@@ -151,18 +151,20 @@ private class LiquidBackdropShader {
                 float3 prismTint = float3(0.0);
 
                 if (uMode > 5.5) {
-                    // 6: Prism Crystal — 프리즘 신스 크리스탈 전용: 선명한 다이아몬드 프리즘 광축 · 색분산 리본 · 투명 커스틱 베일
+                    // 6: Prism Crystal — 설정한 강조 색상 기반 다이아몬드 프리즘 광축 · 색분산 리본 · 투명 커스틱 베일
                     float beamMain = exp(-pow((q.x * 0.72 - q.y * 0.69) + sin(a) * 0.14 - 0.05, 2.0) * 8.2);
                     float beamR = exp(-pow((q.x * 0.72 - q.y * 0.69) + sin(a) * 0.14 - 0.085, 2.0) * 11.0);
                     float beamB = exp(-pow((q.x * 0.72 - q.y * 0.69) + sin(a) * 0.14 - 0.015, 2.0) * 11.0);
                     float beamCross = exp(-pow((q.x * 0.56 + q.y * 0.83) - cos(a) * 0.13 + 0.08, 2.0) * 9.5);
                     float arcWave = exp(-pow(sin(q.x * 2.1 - q.y * 1.65 + a) * 0.65 + cos(q.y * 2.0 + a) * 0.35, 2.0) * 6.0);
                     float nodeFlare = beamMain * beamCross;
-                    sheen = beamMain * 0.52 + beamCross * 0.38 + arcWave * 0.20 + nodeFlare * 0.45;
-                    prismTint = uC0 * (beamB * 0.36 + arcWave * 0.16)
-                              + uC1 * (beamCross * 0.34 + beamMain * 0.18)
-                              + uC2 * (beamR * 0.32 + nodeFlare * 0.42)
-                              + float3(0.76, 0.94, 1.0) * (nodeFlare * 0.22);
+                    float crystScale = mix(0.62, 1.0, uCrystal);
+                    sheen = (beamMain * 0.46 + beamCross * 0.34 + arcWave * 0.18 + nodeFlare * 0.40) * crystScale;
+                    float3 accentHighlight = mix(uC0, float3(0.95), 0.28);
+                    prismTint = uC0 * (beamB * 0.34 + arcWave * 0.14)
+                              + uC1 * (beamCross * 0.30 + beamMain * 0.16)
+                              + uC2 * (beamR * 0.28 + nodeFlare * 0.36)
+                              + accentHighlight * (nodeFlare * 0.16 * crystScale);
                 } else if (uMode > 0.5 && uMode < 1.5) {
                     // 1: Crystal Prism — 부드러운 대각선 프리즘 스펙트럼 빔
                     float diagA = exp(-pow((q.x * 0.80 - q.y * 0.60) + sin(a) * 0.12, 2.0) * 6.5);
@@ -212,20 +214,27 @@ private class LiquidBackdropShader {
 
                 if (uDark > 0.5) {
                     float isPrismCrystal = step(5.5, uMode);
-                    float glowGain = (0.30 + 0.08 * uCrystal + 0.08 * isPrismCrystal) * uStrength * readFade;
-                    float3 sheenAdd = mix(uC1, float3(0.92, 0.97, 1.0), 0.48 + 0.16 * isPrismCrystal) * sheen * (0.14 + 0.08 * uCrystal + 0.08 * isPrismCrystal) * uStrength * readFade;
+                    float pcDarkFactor = mix(1.0, mix(0.56, 0.92, uCrystal), isPrismCrystal);
+                    float pcSheenFactor = mix(1.0, mix(0.42, 0.86, uCrystal), isPrismCrystal);
+                    float glowGain = (0.30 + 0.08 * uCrystal + 0.04 * isPrismCrystal * uCrystal) * pcDarkFactor * uStrength * readFade;
+                    float3 standardSheenTint = mix(uC1, float3(0.92, 0.97, 1.0), 0.48);
+                    float3 pcSheenTint = mix(uC0, float3(0.96), 0.24 + 0.14 * uCrystal);
+                    float3 sheenTint = mix(standardSheenTint, pcSheenTint, isPrismCrystal);
+                    float3 sheenAdd = sheenTint * sheen * (0.14 + 0.08 * uCrystal + 0.04 * isPrismCrystal * uCrystal) * pcSheenFactor * uStrength * readFade;
                     outCol = uBase + fieldCol * glowGain + sheenAdd;
                     // 채널별 절단(색상 왜곡) 대신 휘도 보존 소프트 톤매핑으로 색 순도와 4.5:1 대비 동시 보장
                     float lum = dot(outCol, float3(0.2126, 0.7152, 0.0722));
-                    float maxLum = mix(0.29, 0.34, isPrismCrystal);
+                    float pcMaxLum = mix(0.15, 0.23, uCrystal);
+                    float maxLum = mix(0.29, pcMaxLum, isPrismCrystal);
                     float softLum = min(lum / (1.0 + lum * 1.28), maxLum);
                     outCol = (lum > 0.0001) ? outCol * (softLum / lum) : outCol;
                 } else {
+                    float isPrismCrystal = step(5.5, uMode);
                     float tintGain = (0.26 + 0.06 * uCrystal) * uStrength * readFade;
-                    float3 pastelField = mix(uBase, fieldCol * 0.84 + float3(0.16), 0.70);
+                    float3 pastelField = mix(uBase, fieldCol * mix(0.84, 0.76, isPrismCrystal) + float3(mix(0.16, 0.10, isPrismCrystal)), 0.70);
                     outCol = mix(uBase, pastelField, clamp((b0 + b1 + b2) * 0.34 * tintGain + silkFold * 0.10 * uStrength, 0.0, 0.56));
-                    outCol = min(outCol + float3(sheen * (0.07 + 0.05 * uCrystal) * uStrength), float3(1.0));
-                    outCol = max(outCol, float3(0.78));
+                    outCol = min(outCol + float3(sheen * (0.07 + 0.05 * uCrystal) * mix(1.0, mix(0.55, 0.90, uCrystal), isPrismCrystal) * uStrength), float3(1.0));
+                    outCol = max(outCol, float3(mix(0.78, mix(0.68, 0.75, uCrystal), isPrismCrystal)));
                 }
 
                 // 서브-LSB 디더링으로 8bit 그라디언트 밴딩 제거
@@ -261,6 +270,18 @@ private fun shiftHueColor(color: Color, deltaDeg: Float, dark: Boolean): Color {
         hsl[1] = hsl[1].coerceIn(0.34f, 0.82f)
         hsl[2] = hsl[2].coerceIn(0.60f, 0.82f)
     }
+    return Color(ColorUtils.HSLToColor(hsl))
+}
+
+/**
+ * 프리즘 크리스탈 전용 톤 보정:
+ * 기준 광학 필드 색상에서 명도를 40% 낮추고(×0.60), 채도를 10% 낮춥니다(×0.90).
+ */
+private fun adjustPrismCrystalTone(color: Color, dark: Boolean): Color {
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(color.toArgb(), hsl)
+    hsl[1] = (hsl[1] * 0.90f).coerceIn(0f, 1f)
+    hsl[2] = (hsl[2] * 0.60f).coerceIn(if (dark) 0.06f else 0.18f, if (dark) 0.45f else 0.65f)
     return Color(ColorUtils.HSLToColor(hsl))
 }
 
@@ -360,17 +381,18 @@ fun LiquidGlassBackdrop(
     modifier: Modifier = Modifier,
 ) {
     if (style == Backdrop.PRISM_CRYSTAL) {
-        val c = LocalContainer.current
-        val current by c.player.currentSong.collectAsState()
-        val recent by c.library.recent.collectAsState()
-        val url = current?.thumbnail ?: recent.firstOrNull()?.thumbnail
-        val album = rememberAlbumThreeColors(url, MaterialTheme.colorScheme.primary)
-        val crystalCyan = if (dark) Color(0xFF38E8FF) else Color(0xFF7CEEFF)
-        val crystalViolet = if (dark) Color(0xFFA87BFF) else Color(0xFFC5A8FF)
-        val targetBase = if (pureBlack) Color.Black else if (dark) lerp(Color(0xFF040710), album.c0, 0.055f) else lerp(Color(0xFFF3F8FF), album.c0, 0.045f)
-        val targetC0 = tuneFieldColor(lerp(album.c0, crystalCyan, 0.34f), dark)
-        val targetC1 = tuneFieldColor(lerp(album.c1, crystalViolet, 0.32f), dark)
-        val targetC2 = tuneFieldColor(album.c2, dark)
+        val accent = MaterialTheme.colorScheme.primary
+        val crystalOn = CustomLiquidGlass.isCrystalTone() || LocalPrismDesignTokens.current.isCrystalCut
+        val targetBase = when {
+            pureBlack -> Color.Black
+            dark && !crystalOn -> lerp(Color(0xFF020307), accent, 0.025f)
+            dark -> lerp(Color(0xFF04060D), accent, 0.04f)
+            !crystalOn -> lerp(Color(0xFFE5EAF2), accent, 0.055f)
+            else -> lerp(Color(0xFFF3F6FC), accent, 0.045f)
+        }
+        val targetC0 = adjustPrismCrystalTone(tuneFieldColor(accent, dark), dark)
+        val targetC1 = adjustPrismCrystalTone(shiftHueColor(accent, 18f, dark), dark)
+        val targetC2 = adjustPrismCrystalTone(shiftHueColor(accent, -20f, dark), dark)
         val animBase by animateColorAsState(targetBase, tween(900, easing = FastOutSlowInEasing), label = "prismCrystBase")
         val animC0 by animateColorAsState(targetC0, tween(900, easing = FastOutSlowInEasing), label = "prismCryst0")
         val animC1 by animateColorAsState(targetC1, tween(900, easing = FastOutSlowInEasing), label = "prismCryst1")
@@ -458,7 +480,7 @@ private fun LiquidOpticsSurface(
 ) {
     val sharedClock = LocalBackdropClock.current
     val clock = sharedClock ?: if (motion) drift(true, 26_000, 0.18f) else remember { mutableFloatStateOf(0.18f) }
-    val crystal = if (CustomLiquidGlass.isCrystalTone()) 1f else 0f
+    val crystal = if (CustomLiquidGlass.isCrystalTone() || LocalPrismDesignTokens.current.isCrystalCut) 1f else 0f
     // dim(0f..0.8f, default 0.35f)에 따라 필드 강도를 깨끗하게 조절 (탁한 회색 워시 없음)
     val dimFactor = (1.16f - dim.coerceIn(0f, 0.8f) * 0.68f).coerceIn(0.48f, 1.18f)
     val blackFactor = if (pureBlack) 0.50f else 1f
@@ -490,6 +512,7 @@ private fun LiquidOpticsSurface(
             drawRect(brush = br)
         } else {
             drawLiquidBackdropCanvas(
+                mode = mode,
                 base = base,
                 c0 = c0,
                 c1 = c1,
@@ -504,6 +527,7 @@ private fun LiquidOpticsSurface(
 }
 
 private fun DrawScope.drawLiquidBackdropCanvas(
+    mode: Int,
     base: Color,
     c0: Color,
     c1: Color,
@@ -519,7 +543,8 @@ private fun DrawScope.drawLiquidBackdropCanvas(
     val a = phase * (2f * PI.toFloat())
     val maxD = max(w, h)
     val minD = min(w, h)
-    val baseA = ((if (dark) 0.28f else 0.24f) + 0.08f * crystal) * strength
+    val pcDarkMul = if (mode == 6) (if (crystal < 0.5f) 0.56f else 0.88f) else 1f
+    val baseA = ((if (dark) 0.28f else 0.24f) + 0.08f * crystal) * strength * pcDarkMul
 
     fun orb(col: Color, cx: Float, cy: Float, r: Float, alpha: Float) {
         drawCircle(

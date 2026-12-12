@@ -198,6 +198,12 @@ internal class MoodRenderCache {
 
     var maxAmbientParticles: Int = MOOD_PARTICLE_COUNT
 
+    /**
+     * 전체 화면 배경 색상 워시(그라디언트 틴트) 배율.
+     * 플레이어에서는 `0f`로 설정해 분위기 이펙트 파티클은 그대로 살리면서 플레이어 배경 색상 자체가 변색되는 현상을 차단합니다.
+     */
+    var backgroundWashScale: Float = 1f
+
     val nativePath: AndroidPath = AndroidPath()
     val auxNativePath: AndroidPath = AndroidPath()
 
@@ -287,8 +293,10 @@ internal class MoodRenderCache {
         a1: Float,
         slot: Int = 0,
     ) {
-        val b0 = (a0.coerceIn(0f, 1f) * 12f).roundToInt()
-        val b1 = (a1.coerceIn(0f, 1f) * 12f).roundToInt()
+        val wash = backgroundWashScale
+        if (wash <= 0.001f) return
+        val b0 = ((a0 * wash).coerceIn(0f, 1f) * 12f).roundToInt()
+        val b1 = ((a1 * wash).coerceIn(0f, 1f) * 12f).roundToInt()
         if (b0 == 0 && b1 == 0) return
         val wi = w.toInt()
         val hi = maxOf(y1, y0 + 1f).toInt()
@@ -313,9 +321,12 @@ internal class MoodRenderCache {
         rgb2: Int,
         a2: Float,
     ) {
-        val b0 = (a0.coerceIn(0f, 1f) * 12f).roundToInt()
-        val b1 = (a1.coerceIn(0f, 1f) * 12f).roundToInt()
-        val b2 = (a2.coerceIn(0f, 1f) * 12f).roundToInt()
+        val wash = backgroundWashScale
+        if (wash <= 0.001f) return
+        val b0 = ((a0 * wash).coerceIn(0f, 1f) * 12f).roundToInt()
+        val b1 = ((a1 * wash).coerceIn(0f, 1f) * 12f).roundToInt()
+        val b2 = ((a2 * wash).coerceIn(0f, 1f) * 12f).roundToInt()
+        if (b0 == 0 && b1 == 0 && b2 == 0) return
         val key = shaderKey(tag, w.toInt(), h.toInt(), (b0 shl 6) or b1, b2)
         tmpColors3[0] = argb(rgb0, b0 / 12f)
         tmpColors3[1] = argb(rgb1, b1 / 12f)
@@ -344,10 +355,13 @@ internal class MoodRenderCache {
         rgb3: Int,
         a3: Float,
     ) {
-        val b0 = (a0.coerceIn(0f, 1f) * 12f).roundToInt()
-        val b1 = (a1.coerceIn(0f, 1f) * 12f).roundToInt()
-        val b2 = (a2.coerceIn(0f, 1f) * 12f).roundToInt()
-        val b3 = (a3.coerceIn(0f, 1f) * 12f).roundToInt()
+        val wash = backgroundWashScale
+        if (wash <= 0.001f) return
+        val b0 = ((a0 * wash).coerceIn(0f, 1f) * 12f).roundToInt()
+        val b1 = ((a1 * wash).coerceIn(0f, 1f) * 12f).roundToInt()
+        val b2 = ((a2 * wash).coerceIn(0f, 1f) * 12f).roundToInt()
+        val b3 = ((a3 * wash).coerceIn(0f, 1f) * 12f).roundToInt()
+        if (b0 == 0 && b1 == 0 && b2 == 0 && b3 == 0) return
         val key = shaderKey(tag, w.toInt(), h.toInt(), (b0 shl 6) or b1, (b2 shl 6) or b3)
         tmpColors4[0] = argb(rgb0, b0 / 12f)
         tmpColors4[1] = argb(rgb1, b1 / 12f)
@@ -376,8 +390,11 @@ internal class MoodRenderCache {
         slot: Int = 0,
         clipFullScreen: Boolean = false,
     ) {
+        val isFullWash = clipFullScreen || radius >= min(w, h) * 0.42f
+        val effectiveScale = if (isFullWash) backgroundWashScale else backgroundWashScale.coerceAtLeast(0.42f)
+        if (effectiveScale <= 0.001f) return
         val r = radius.coerceAtLeast(1f)
-        val aInt = (a0.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
+        val aInt = ((a0 * effectiveScale).coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
         if (aInt <= 2) return
         val key = shaderKey(tag, w.toInt(), h.toInt(), rgb0, rgb1, slot)
         tmpColors2[0] = argb(rgb0, 1f)
@@ -406,9 +423,12 @@ internal class MoodRenderCache {
         slot: Int = 0,
         clipFullScreen: Boolean = false,
     ) {
+        val isFullWash = clipFullScreen || radius >= min(w, h) * 0.42f
+        val effectiveScale = if (isFullWash) backgroundWashScale else backgroundWashScale.coerceAtLeast(0.42f)
+        if (effectiveScale <= 0.001f) return
         val r = radius.coerceAtLeast(1f)
-        val b0 = (a0.coerceIn(0f, 1f) * 12f).roundToInt()
-        val b1 = (a1.coerceIn(0f, 1f) * 12f).roundToInt()
+        val b0 = ((a0 * effectiveScale).coerceIn(0f, 1f) * 12f).roundToInt()
+        val b1 = ((a1 * effectiveScale).coerceIn(0f, 1f) * 12f).roundToInt()
         if (b0 == 0 && b1 == 0) return
         val key = shaderKey(tag, w.toInt(), h.toInt(), (b0 shl 6) or b1, slot)
         tmpColors3[0] = argb(rgb0, b0 / 12f)
@@ -436,7 +456,8 @@ internal class MoodRenderCache {
         aMid: Float,
         strokeWidth: Float,
     ) {
-        val aInt = (aMid.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
+        val bandScale = if (backgroundWashScale <= 0.01f) 0.40f else backgroundWashScale
+        val aInt = ((aMid * bandScale).coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
         if (aInt <= 2) return
         val key = shaderKey(tag, w.toInt(), h.toInt(), rgbMid, 1)
         tmpColors3[0] = rgbMid and 0x00FFFFFF
@@ -1567,8 +1588,12 @@ internal fun DrawScope.drawMoodAmbientTheme(
             val flashPhase = (t * 0.28f) % 1f
             if (flashPhase < 0.09f) {
                 val pulse = exp((-flashPhase * 32.0)).toFloat()
-                fillP.color = argb(0xE0F2FE, (pulse * 0.20f * capped).coerceIn(0f, 0.24f))
-                nc.drawRect(0f, 0f, w, h, fillP)
+                val flashMul = if (cache.backgroundWashScale <= 0.01f) 0.28f else cache.backgroundWashScale
+                val flashAlpha = (pulse * 0.20f * capped * flashMul).coerceIn(0f, 0.24f)
+                if (flashAlpha > 0.008f) {
+                    fillP.color = argb(0xE0F2FE, flashAlpha)
+                    nc.drawRect(0f, 0f, w, h, fillP)
+                }
                 drawNativeLightning(nc, d, w * 0.89f, h * 0.04f, h * 0.74f, w * 0.055f, argb(0x38BDF8, (pulse * 0.52f * capped).coerceIn(0f, 0.58f)), path, strokeP, wide = true)
                 drawNativeLightning(nc, d, w * 0.89f, h * 0.04f, h * 0.74f, w * 0.055f, argb(0xFFFFFF, (pulse * 0.72f * capped).coerceIn(0f, 0.76f)), path, strokeP, wide = false)
             }

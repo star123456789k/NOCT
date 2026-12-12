@@ -1735,6 +1735,8 @@ fun MoodEffectOverlayLayer(
         if (vis <= 0.006f) return@Canvas
 
         renderCache.setSurfaceBlendMode(light = false, prismSynthScreen = prismTokens.moodParticleScreenBlend)
+        // 플레이어 배경 본연의 색감을 덮어쓰지 않도록 분위기 이펙트의 전체 화면 배경 색상 워시는 끄고 파티클·광원 요소만 표시
+        renderCache.backgroundWashScale = 0f
 
         val t = anim.timeSec
         val pT = anim.transitionProgress.coerceIn(0f, 1f)
@@ -2046,6 +2048,7 @@ fun GlobalAppMoodBackdrop(
             light = !darkSurface && !prismTokens.isPrismSynth,
             prismSynthScreen = prismTokens.moodParticleScreenBlend,
         )
+        renderCache.backgroundWashScale = if (prismTokens.isPrismSynth) 0f else 0.22f
         renderCache.maxAmbientParticles = 38
 
         val t = state.anim.timeSec
