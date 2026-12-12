@@ -1282,10 +1282,10 @@ enum class ScrubberThumb(val label: String) { AUTO(tr(R.string.with_the_style)),
 
 /** 실시간 오디오 반응형 비주얼라이저 모드 (끄기 / 오토 / 멜로디 / 베이스). */
 enum class VisualizerStyle(val label: String, val note: String) {
-    OFF("끄기", "오디오 반응형 비주얼라이저를 사용하지 않습니다."),
-    AUTO("오토", "곡의 분위기와 저음 킥 강도에 맞춰 멜로디 ↔ 베이스를 자연스럽게 자동 전환합니다."),
-    MELODY("멜로디", "J-Pop·J-Rock용: 절제된 표지 호흡, 실크 웨이브와 오로라 블룸"),
-    BASS("베이스", "Phonk·EDM용: 탄력 있는 킥 바운스, 통짜 밀착 스펙트럼과 우주 워프 파티클"),
+    OFF(com.prism.music.trBi("끄기", "Off"), com.prism.music.trBi("오디오 반응형 비주얼라이저를 사용하지 않습니다.", "Disables the audio-reactive visualizer.")),
+    AUTO(com.prism.music.trBi("오토", "Auto"), com.prism.music.trBi("곡의 분위기와 저음 킥 강도에 맞춰 멜로디 ↔ 베이스를 자연스럽게 자동 전환합니다.", "Automatically blends between Melody and Bass styles based on song mood and kick punch.")),
+    MELODY(com.prism.music.trBi("멜로디", "Melody"), com.prism.music.trBi("J-Pop·J-Rock용: 절제된 표지 호흡, 실크 웨이브와 오로라 블룸", "For melodic tracks: subtle cover breathing, silk waves, and aurora bloom.")),
+    BASS(com.prism.music.trBi("베이스", "Bass"), com.prism.music.trBi("Phonk·EDM용: 탄력 있는 킥 바운스, 통짜 밀착 스펙트럼과 우주 워프 파티클", "For bass-heavy tracks: punchy kick bounce, solid edge spectrum, and warp particles.")),
 }
 
 /** The parts under the player's title, in the order the listener arranged them. */
@@ -1311,7 +1311,7 @@ enum class PlayerButton(val label: String) {
  */
 enum class SessionButton(val label: String) {
     LIKE(tr(R.string.widget_like)), SHUFFLE(tr(R.string.shuffle)), REPEAT(tr(R.string.repeat)), CAR_LYRICS(tr(R.string.lyrics)), RADIO(tr(R.string.start_radio)),
-    DISLIKE(tr(R.string.not_for_me)), BACK_10(tr(R.string.back_10_s)), AHEAD_30(tr(R.string.ahead_30_s)), FLOATING_LYRICS("플로팅 가사");
+    DISLIKE(tr(R.string.not_for_me)), BACK_10(tr(R.string.back_10_s)), AHEAD_30(tr(R.string.ahead_30_s)), FLOATING_LYRICS(com.prism.music.trBi("플로팅 가사", "Floating lyrics"));
 
     companion object {
         /** Floating lyrics ON/OFF on the left and shuffle on the right beside play on the phone media card. */

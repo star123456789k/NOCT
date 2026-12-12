@@ -212,9 +212,12 @@ internal fun BackupAboutContent(
         // "Your data stays here" was a row that did nothing: its words are the group's ⓘ (§2.7).
         group(tr(R.string.about_3), info = tr(R.string.about_data_info)) {
             LinkRow(
-                "원본 Prism 출처",
+                com.prism.music.trBi("원본 Prism 출처", "Original Prism source"),
                 value = "github.com/Yigder/Prism · GNU GPL-3.0",
-                info = "이 앱은 오픈소스 Prism 프로젝트를 기반으로 제작되었으며 GNU GPL-3.0 라이선스를 따릅니다.",
+                info = com.prism.music.trBi(
+                    "이 앱은 오픈소스 Prism 프로젝트를 기반으로 제작되었으며 GNU GPL-3.0 라이선스를 따릅니다.",
+                    "Based on the open-source original Prism project and licensed under GNU GPL-3.0.",
+                ),
                 external = true,
             ) { runCatching { uri.openUri(SOURCE_URL) } }
             LinkRow(
@@ -224,12 +227,12 @@ internal fun BackupAboutContent(
             ) { runCatching { uri.openUri(FORK_SOURCE_URL) } }
             LinkRow(
                 tr(R.string.guide),
-                value = "주요 기능 안내 · 사용법 검색",
+                value = com.prism.music.trBi("주요 기능 안내 · 사용법 검색", "Feature guide · Search tips"),
                 info = tr(R.string.guide_info),
             ) { nav.go(Routes.GUIDE) }
             LinkRow(
                 tr(R.string.open_source_licenses),
-                value = "원본 Prism · GNU GPL-3.0",
+                value = com.prism.music.trBi("원본 Prism · GNU GPL-3.0", "Original Prism · GNU GPL-3.0"),
             ) { nav.go(Routes.settings(SettingsSection.LICENSES.key)) }
             // Debug builds only, so it's left out of Settings search (named title: SettingsIndexTest skips it).
             if (BuildConfig.DEBUG) LinkRow(title = tr(R.string.design_gallery), info = tr(R.string.every_component_of_the_redesign_in)) { nav.go(Routes.DESIGN_GALLERY) }
@@ -262,7 +265,10 @@ internal fun BackupAboutContent(
         // Not an explanation but what Prism has to say about itself: always on the page, under the groups.
         item(BACKUP_ABOUT_FOOT) {
             Text(
-                "${tr(R.string.unofficial_not_affiliated_with_google_or)}\n원본 Prism (github.com/Yigder/Prism) 기반 · GNU GPL-3.0",
+                "${tr(R.string.unofficial_not_affiliated_with_google_or)}\n" + com.prism.music.trBi(
+                    "원본 Prism (github.com/Yigder/Prism) 기반 · GNU GPL-3.0",
+                    "Based on Original Prism (github.com/Yigder/Prism) · GNU GPL-3.0",
+                ),
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag(BACKUP_ABOUT_FOOT),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             )

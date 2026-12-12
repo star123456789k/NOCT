@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.prism.music.AppContainer
 import com.prism.music.data.SongVersions
 import com.prism.music.data.model.Song
+import com.prism.music.trBi
 import com.prism.music.ui.player.defaultTranslateTarget
 import com.prism.music.ui.theme.LocalContainer
 import kotlinx.coroutines.CancellationException
@@ -176,8 +177,8 @@ object PlaylistAiPreprocessManager {
         activeJob = null
         val cur = _state.value
         if (cur.running) {
-            _state.value = cur.copy(running = false, cancelled = true, currentStep = "사용자 요청으로 중단됨")
-            toast(context, "플레이리스트 사전 처리를 중단했습니다.")
+            _state.value = cur.copy(running = false, cancelled = true, currentStep = trBi("사용자 요청으로 중단됨", "Stopped by user"))
+            toast(context, trBi("플레이리스트 사전 처리를 중단했습니다.", "Stopped playlist preprocessing."))
         }
     }
 
@@ -190,17 +191,17 @@ object PlaylistAiPreprocessManager {
     ) {
         val appCtx = context.applicationContext
         if (!options.anySelected()) {
-            toast(appCtx, "사전 처리할 항목을 하나 이상 선택해 주세요.")
+            toast(appCtx, trBi("사전 처리할 항목을 하나 이상 선택해 주세요.", "Select at least one item to preprocess."))
             return
         }
         val uniqueSongs = songs.distinctBy { it.id }
         if (uniqueSongs.isEmpty()) {
-            toast(appCtx, "처리할 곡이 없습니다.")
+            toast(appCtx, trBi("처리할 곡이 없습니다.", "No tracks to process."))
             return
         }
 
         if (_state.value.running) {
-            toast(appCtx, "이미 '${_state.value.playlistTitle}' 사전 처리가 진행 중입니다.")
+            toast(appCtx, trBi("이미 '%s' 사전 처리가 진행 중입니다.", "Preprocessing for '%s' is already running.", _state.value.playlistTitle))
             return
         }
 
@@ -220,7 +221,7 @@ object PlaylistAiPreprocessManager {
             skippedCount = 0,
             failedCount = 0,
             currentSongTitle = uniqueSongs.first().title,
-            currentStep = "준비 중...",
+            currentStep = trBi("준비 중...", "Preparing..."),
         )
 
         activeJob = scope.launch {
@@ -243,14 +244,18 @@ object PlaylistAiPreprocessManager {
                     if (uncachedTitles > 0) {
                         _state.value = _state.value.copy(
                             currentSongTitle = playlistTitle,
-                            currentStep = "곡명 ${uncachedTitles}곡 일괄 배치 번역 중...",
+                            currentStep = trBi("곡명 %d곡 일괄 배치 번역 중...", "Batch translating %d track titles...", uncachedTitles),
                         )
                         runCatching {
                             runWithRateLimitRetry(
                                 onRateLimitWait = { attempt, waitMs ->
                                     _state.value = _state.value.copy(
                                         currentSongTitle = playlistTitle,
-                                        currentStep = "API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                        currentStep = if (com.prism.music.isKoreanLocale()) {
+                                            "API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)..."
+                                        } else {
+                                            "Rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
+                                        },
                                     )
                                 },
                             ) {
@@ -310,14 +315,17 @@ object PlaylistAiPreprocessManager {
                         if (options.translateTitle && !CustomTitleTranslator.isPlayerTranslated(appCtx, shown, targetLang)) {
                             _state.value = _state.value.copy(
                                 currentSongTitle = shown.title,
-                                currentStep = "곡명 번역 보완 중...",
+                                currentStep = trBi("곡명 번역 보완 중...", "Translating remaining title..."),
                             )
                             runCatching {
                                 runWithRateLimitRetry(
                                     onRateLimitWait = { attempt, waitMs ->
                                         _state.value = _state.value.copy(
                                             currentSongTitle = shown.title,
-                                            currentStep = "API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                            currentStep = trBi(
+                                                "API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                                "Rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
+                                            ),
                                         )
                                     },
                                 ) {
@@ -345,7 +353,7 @@ object PlaylistAiPreprocessManager {
                             cachedLyrics ?: run {
                                 _state.value = _state.value.copy(
                                     currentSongTitle = shown.title,
-                                    currentStep = "가사 다운로드 · 싱크 정렬 중...",
+                                    currentStep = trBi("가사 다운로드 · 싱크 정렬 중...", "Fetching & syncing lyrics..."),
                                 )
                                 localWorked = true
                                 runCatching { container.lyrics.auto(song) }.onFailure { e ->
@@ -385,9 +393,9 @@ object PlaylistAiPreprocessManager {
                                 _state.value = _state.value.copy(
                                     currentSongTitle = shown.title,
                                     currentStep = when {
-                                        needLyricsTranslate && needMoodAi -> "AI 가사 번역 · 60종 분위기 병렬 분석 중..."
-                                        needLyricsTranslate -> if (aiTranslationOn && hasAiKey) "AI 가사 번역 중..." else "가사 번역 중..."
-                                        else -> "곡 분위기 이펙트(60종) AI 분석 중..."
+                                        needLyricsTranslate && needMoodAi -> trBi("AI 가사 번역 · 60종 분위기 병렬 분석 중...", "Translating lyrics & analyzing 60 mood effects...")
+                                        needLyricsTranslate -> if (aiTranslationOn && hasAiKey) trBi("AI 가사 번역 중...", "Translating lyrics with AI...") else trBi("가사 번역 중...", "Translating lyrics...")
+                                        else -> trBi("곡 분위기 이펙트(60종) AI 분석 중...", "Analyzing song mood effect (60 themes)...")
                                     },
                                 )
                             }
@@ -403,7 +411,10 @@ object PlaylistAiPreprocessManager {
                                             onRateLimitWait = { attempt, waitMs ->
                                                 _state.value = _state.value.copy(
                                                     currentSongTitle = shown.title,
-                                                    currentStep = "가사 번역 API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                                    currentStep = trBi(
+                                                        "가사 번역 API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                                        "Lyrics API rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
+                                                    ),
                                                 )
                                             },
                                         ) {
@@ -431,7 +442,10 @@ object PlaylistAiPreprocessManager {
                                             onRateLimitWait = { attempt, waitMs ->
                                                 _state.value = _state.value.copy(
                                                     currentSongTitle = shown.title,
-                                                    currentStep = "분위기 분석 API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                                    currentStep = trBi(
+                                                        "분위기 분석 API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                                        "Mood analysis API rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
+                                                    ),
                                                 )
                                             },
                                         ) {
@@ -465,14 +479,17 @@ object PlaylistAiPreprocessManager {
                             ) {
                                 _state.value = _state.value.copy(
                                     currentSongTitle = shown.title,
-                                    currentStep = "AI 노래·가사 종합 해석 생성 중...",
+                                    currentStep = trBi("AI 노래·가사 종합 해석 생성 중...", "Generating AI song & lyrics analysis..."),
                                 )
                                 runCatching {
                                     runWithRateLimitRetry(
                                         onRateLimitWait = { attempt, waitMs ->
                                             _state.value = _state.value.copy(
                                                 currentSongTitle = shown.title,
-                                                currentStep = "곡 해석 API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                                currentStep = trBi(
+                                                    "곡 해석 API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                                    "Song analysis API rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
+                                                ),
                                             )
                                         },
                                     ) {
@@ -516,9 +533,15 @@ object PlaylistAiPreprocessManager {
                     _state.value = _state.value.copy(
                         running = false,
                         finished = true,
-                        currentStep = "모든 선택 항목의 사전 처리 및 저장이 완료되었습니다.",
+                        currentStep = trBi("모든 선택 항목의 사전 처리 및 저장이 완료되었습니다.", "All selected items have been preprocessed and cached."),
                     )
-                    toast(appCtx, "'$playlistTitle' 사전 처리 완료 (처리 ${updatedCount}곡 · 캐시 ${skippedCount}곡)")
+                    toast(
+                        appCtx,
+                        trBi(
+                            "'$playlistTitle' 사전 처리 완료 (처리 ${updatedCount}곡 · 캐시 ${skippedCount}곡)",
+                            "'$playlistTitle' preprocessing done ($updatedCount processed · $skippedCount cached)"
+                        )
+                    )
                 }
             } catch (_: CancellationException) {
                 _state.value = _state.value.copy(running = false, cancelled = true)
@@ -571,53 +594,63 @@ fun PlaylistPreprocessSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "플레이리스트 전체 AI 사전 처리",
+                text = trBi("플레이리스트 전체 AI 사전 처리", "Playlist AI Preprocessing"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
 
             if (showConfig && !st.running) {
+                val distinctCount = songs.distinctBy { it.id }.size
                 Text(
-                    text = "$playlistTitle (${songs.distinctBy { it.id }.size}곡) · 재생 전에 미리 캐시에 저장할 항목을 선택하세요.",
+                    text = trBi(
+                        "$playlistTitle (${distinctCount}곡) · 재생 전에 미리 캐시에 저장할 항목을 선택하세요.",
+                        "$playlistTitle ($distinctCount tracks) · Select items to cache ahead of playback."
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 PreprocessOptionCheckRow(
-                    title = "좋아요 수 · 음원 재생수",
-                    subtitle = "곡 정보 및 인기 지표를 미리 저장합니다.",
+                    title = trBi("좋아요 수 · 음원 재생수", "Likes & Play Counts"),
+                    subtitle = trBi("곡 정보 및 인기 지표를 미리 저장합니다.", "Pre-fetch track stats and popularity metrics."),
                     checked = options.fetchStats,
                 ) { options = options.copy(fetchStats = it) }
 
                 PreprocessOptionCheckRow(
-                    title = "곡명 자동 번역",
-                    subtitle = "노래 제목 번역을 미리 생성·저장합니다.",
+                    title = trBi("곡명 자동 번역", "Auto Title Translation"),
+                    subtitle = trBi("노래 제목 번역을 미리 생성·저장합니다.", "Pre-generate and cache translated track titles."),
                     checked = options.translateTitle,
                 ) { options = options.copy(translateTitle = it) }
 
                 PreprocessOptionCheckRow(
-                    title = "가사 다운로드 · 싱크 정렬 · 가사 번역",
-                    subtitle = "싱크 가사와 번역을 미리 저장합니다 (이미 캐시된 곡은 건너뜀).",
+                    title = trBi("가사 다운로드 · 싱크 정렬 · 가사 번역", "Lyrics Fetch · Sync · Translation"),
+                    subtitle = trBi("싱크 가사와 번역을 미리 저장합니다 (이미 캐시된 곡은 건너뜀).", "Pre-fetch synced lyrics and translations (skips cached tracks)."),
                     checked = options.fetchAndTranslateLyrics,
                 ) { options = options.copy(fetchAndTranslateLyrics = it) }
 
                 PreprocessOptionCheckRow(
-                    title = "60종 곡 분위기 자동 이펙트 (AI 분석)",
+                    title = trBi("60종 곡 분위기 자동 이펙트 (AI 분석)", "60 Auto Song Mood Effects (AI)"),
                     subtitle = if (aiConfigured) {
-                        "가사를 분석해 60종 전용 배경·아일랜드 이펙트(v4 캐시)를 미리 매칭합니다."
+                        trBi(
+                            "가사를 분석해 60종 전용 배경·아일랜드 이펙트(v4 캐시)를 미리 매칭합니다.",
+                            "Analyzes lyrics to pre-match 60 custom background & island effects (v4 cache)."
+                        )
                     } else {
-                        "AI API 키가 설정되지 않아 설정 후 사용 가능합니다."
+                        trBi("AI API 키가 설정되지 않아 설정 후 사용 가능합니다.", "Requires an AI API key in Settings.")
                     },
                     checked = options.classifyMoodEffect && aiConfigured,
                     enabled = aiConfigured,
                 ) { options = options.copy(classifyMoodEffect = it) }
 
                 PreprocessOptionCheckRow(
-                    title = "AI 노래 · 가사 종합 해석 (심층 분석)",
+                    title = trBi("AI 노래 · 가사 종합 해석 (심층 분석)", "AI Deep Song & Lyrics Analysis"),
                     subtitle = if (aiConfigured) {
-                        "곡별 화자·감정선·표현 노트를 생성합니다 (AI 토큰 사용량이 높음)."
+                        trBi(
+                            "곡별 화자·감정선·표현 노트를 생성합니다 (AI 토큰 사용량이 높음).",
+                            "Generates narrative, emotional arc, and expression notes per track (higher AI token usage)."
+                        )
                     } else {
-                        "AI API 키가 설정되지 않아 설정 후 사용 가능합니다."
+                        trBi("AI API 키가 설정되지 않아 설정 후 사용 가능합니다.", "Requires an AI API key in Settings.")
                     },
                     checked = options.analyzeSongMeaning && aiConfigured,
                     enabled = aiConfigured,
@@ -646,16 +679,25 @@ fun PlaylistPreprocessSheet(
                 ) {
                     Text(
                         text = if (estimatedAiCalls > 0) {
-                            "대상 ${uniqueSongCount}곡 · 예상 AI 요청 최대 약 ${estimatedAiCalls}회"
+                            trBi(
+                                "대상 ${uniqueSongCount}곡 · 예상 AI 요청 최대 약 ${estimatedAiCalls}회",
+                                "$uniqueSongCount tracks · up to ~$estimatedAiCalls AI requests"
+                            )
                         } else {
-                            "대상 ${uniqueSongCount}곡 · AI API 요청 없이 메타데이터·가사 캐시만 준비"
+                            trBi(
+                                "대상 ${uniqueSongCount}곡 · AI API 요청 없이 메타데이터·가사 캐시만 준비",
+                                "$uniqueSongCount tracks · metadata & lyrics cache only (no AI calls)"
+                            )
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        text = "이미 저장된 곡은 자동 건너뛰며, 한도 초과(429) 시 지수 백오프로 자동 재시도합니다.",
+                        text = trBi(
+                            "이미 저장된 곡은 자동 건너뛰며, 한도 초과(429) 시 지수 백오프로 자동 재시도합니다.",
+                            "Already cached tracks are skipped automatically, and 429 rate limits retry with exponential backoff."
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -671,7 +713,7 @@ fun PlaylistPreprocessSheet(
                         onClick = onDismiss,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("닫기")
+                        Text(trBi("닫기", "Close"))
                     }
                     Button(
                         onClick = {
@@ -685,17 +727,20 @@ fun PlaylistPreprocessSheet(
                         enabled = options.anySelected(),
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("사전 처리 시작")
+                        Text(trBi("사전 처리 시작", "Start"))
                     }
                 }
 
                 if (confirmLargeBatch) {
                     AlertDialog(
                         onDismissRequest = { confirmLargeBatch = false },
-                        title = { Text("대량 AI 사전 처리 확인") },
+                        title = { Text(trBi("대량 AI 사전 처리 확인", "Confirm Large AI Batch")) },
                         text = {
                             Text(
-                                "'$playlistTitle'의 ${uniqueSongCount}곡에 대해 최대 약 ${estimatedAiCalls}회의 AI 요청이 발생할 수 있습니다.\n\n이미 캐시된 곡은 자동으로 건너뛰며, 진행 중 언제든 중단할 수 있습니다. 시작할까요?"
+                                trBi(
+                                    "'$playlistTitle'의 ${uniqueSongCount}곡에 대해 최대 약 ${estimatedAiCalls}회의 AI 요청이 발생할 수 있습니다.\n\n이미 캐시된 곡은 자동으로 건너뛰며, 진행 중 언제든 중단할 수 있습니다. 시작할까요?",
+                                    "Preprocessing $uniqueSongCount tracks in '$playlistTitle' may make up to ~$estimatedAiCalls AI requests.\n\nAlready cached tracks are skipped automatically, and you can stop anytime. Start?"
+                                )
                             )
                         },
                         confirmButton = {
@@ -706,19 +751,22 @@ fun PlaylistPreprocessSheet(
                                     showConfig = false
                                 },
                             ) {
-                                Text("시작")
+                                Text(trBi("시작", "Start"))
                             }
                         },
                         dismissButton = {
                             TextButton(onClick = { confirmLargeBatch = false }) {
-                                Text("취소")
+                                Text(trBi("취소", "Cancel"))
                             }
                         },
                     )
                 }
             } else {
                 Text(
-                    text = "${st.playlistTitle} · 선택한 항목을 순차 저장합니다 (기존 캐시 자동 건너뜀).",
+                    text = trBi(
+                        "${st.playlistTitle} · 선택한 항목을 순차 저장합니다 (기존 캐시 자동 건너뜀).",
+                        "${st.playlistTitle} · Caching selected items sequentially (cached tracks skipped)."
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -730,7 +778,7 @@ fun PlaylistPreprocessSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "${st.processed} / ${st.total}곡",
+                            text = trBi("${st.processed} / ${st.total}곡", "${st.processed} / ${st.total} tracks"),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -766,8 +814,10 @@ fun PlaylistPreprocessSheet(
                 }
 
                 Text(
-                    text = "신규 처리 ${st.updatedCount}곡 · 이미 저장됨 ${st.skippedCount}곡" +
-                        if (st.failedCount > 0) " · 일부 실패 ${st.failedCount}곡" else "",
+                    text = trBi(
+                        "신규 처리 ${st.updatedCount}곡 · 이미 저장됨 ${st.skippedCount}곡",
+                        "Processed ${st.updatedCount} · Cached ${st.skippedCount}"
+                    ) + if (st.failedCount > 0) trBi(" · 일부 실패 ${st.failedCount}곡", " · Failed ${st.failedCount}") else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -781,26 +831,26 @@ fun PlaylistPreprocessSheet(
                             onClick = { PlaylistAiPreprocessManager.cancel(context) },
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("중단")
+                            Text(trBi("중단", "Stop"))
                         }
                         Button(
                             onClick = onDismiss,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("백그라운드 실행")
+                            Text(trBi("백그라운드 실행", "Run in Background"))
                         }
                     } else {
                         OutlinedButton(
                             onClick = { showConfig = true },
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("다시 설정")
+                            Text(trBi("다시 설정", "Configure Again"))
                         }
                         Button(
                             onClick = onDismiss,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("닫기")
+                            Text(trBi("닫기", "Close"))
                         }
                     }
                 }

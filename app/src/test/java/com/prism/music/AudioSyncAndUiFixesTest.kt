@@ -49,22 +49,34 @@ class AudioSyncAndUiFixesTest {
 
     @Test
     fun resolveAndPrioritizeAudioOutputDevices() {
-        val speaker = AudioSyncPresetStore.resolveDeviceInfo(AudioSyncPresetStore.TYPE_BUILTIN_SPEAKER, null)
-        val wired = AudioSyncPresetStore.resolveDeviceInfo(AudioSyncPresetStore.TYPE_WIRED_HEADPHONES, null)
-        val buds = AudioSyncPresetStore.resolveDeviceInfo(AudioSyncPresetStore.TYPE_BLUETOOTH_A2DP, "Galaxy Buds")
+        val originalLocale = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.KOREAN)
+            val speakerKo = AudioSyncPresetStore.resolveDeviceInfo(AudioSyncPresetStore.TYPE_BUILTIN_SPEAKER, null)
+            val wiredKo = AudioSyncPresetStore.resolveDeviceInfo(AudioSyncPresetStore.TYPE_WIRED_HEADPHONES, null)
+            assertEquals("내장 스피커", speakerKo.name)
+            assertEquals("유선 이어폰", wiredKo.name)
 
-        assertEquals("내장 스피커", speaker.name)
-        assertFalse(speaker.isWireless)
-        assertEquals("유선 이어폰", wired.name)
-        assertFalse(wired.isWireless)
-        assertEquals("Galaxy Buds", buds.name)
-        assertTrue(buds.isWireless)
-        assertEquals("Galaxy Buds · 340ms", AudioSyncPresetStore.formatDeviceSummary(buds, 340))
+            java.util.Locale.setDefault(java.util.Locale.ENGLISH)
+            val speaker = AudioSyncPresetStore.resolveDeviceInfo(AudioSyncPresetStore.TYPE_BUILTIN_SPEAKER, null)
+            val wired = AudioSyncPresetStore.resolveDeviceInfo(AudioSyncPresetStore.TYPE_WIRED_HEADPHONES, null)
+            val buds = AudioSyncPresetStore.resolveDeviceInfo(AudioSyncPresetStore.TYPE_BLUETOOTH_A2DP, "Galaxy Buds")
 
-        // 블루투스 A2DP > 유선 이어폰 > 내장 스피커 우선순위
-        assertEquals(buds, AudioSyncPresetStore.selectPrimaryOutputDevice(listOf(speaker, wired, buds)))
-        assertEquals(wired, AudioSyncPresetStore.selectPrimaryOutputDevice(listOf(speaker, wired)))
-        assertEquals(speaker, AudioSyncPresetStore.selectPrimaryOutputDevice(listOf(speaker)))
+            assertEquals("Built-in speaker", speaker.name)
+            assertFalse(speaker.isWireless)
+            assertEquals("Wired headphones", wired.name)
+            assertFalse(wired.isWireless)
+            assertEquals("Galaxy Buds", buds.name)
+            assertTrue(buds.isWireless)
+            assertEquals("Galaxy Buds · 340ms", AudioSyncPresetStore.formatDeviceSummary(buds, 340))
+
+            // 블루투스 A2DP > 유선 이어폰 > 내장 스피커 우선순위
+            assertEquals(buds, AudioSyncPresetStore.selectPrimaryOutputDevice(listOf(speaker, wired, buds)))
+            assertEquals(wired, AudioSyncPresetStore.selectPrimaryOutputDevice(listOf(speaker, wired)))
+            assertEquals(speaker, AudioSyncPresetStore.selectPrimaryOutputDevice(listOf(speaker)))
+        } finally {
+            java.util.Locale.setDefault(originalLocale)
+        }
     }
 
     @Test

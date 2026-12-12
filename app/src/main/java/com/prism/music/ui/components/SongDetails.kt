@@ -89,10 +89,10 @@ fun SongDetailsSheet(song: Song, onDismiss: () -> Unit) {
             val playingId = playing?.let { c.versions.streamedOf(it.id) ?: it.id }
             if (playing != null && (playing.id == song.id || playingId == id)) {
                 c.player.seekTo(ms)
-                Toast.makeText(context, "$label 으로 이동", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, com.prism.music.trBi("%s 으로 이동", "Jumped to %s", label), Toast.LENGTH_SHORT).show()
             } else {
                 c.player.playSingleFrom(song, ms)
-                Toast.makeText(context, "${shown.title} · $label 재생", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, com.prism.music.trBi("%s · %s 재생", "Playing %s · %s", shown.title, label), Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -121,7 +121,7 @@ fun SongDetailsSheet(song: Song, onDismiss: () -> Unit) {
             // 유튜브 영상 챕터 / 타임스탬프 (누르면 즉시 이동)
             if (chapters.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Eyebrow("타임스탬프 · 챕터 (${chapters.size})")
+                    Eyebrow(com.prism.music.trBi("타임스탬프 · 챕터 (%d)", "Timestamps · Chapters (%d)", chapters.size))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -178,7 +178,7 @@ fun SongDetailsSheet(song: Song, onDismiss: () -> Unit) {
                 var descExpanded by remember(id) { mutableStateOf(false) }
                 val isLong = remember(description) { description.length > 280 || description.count { it == '\n' } >= 7 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Eyebrow("영상 설명")
+                    Eyebrow(com.prism.music.trBi("영상 설명", "Video Description"))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -203,7 +203,7 @@ fun SongDetailsSheet(song: Song, onDismiss: () -> Unit) {
                         if (isLong) {
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = if (descExpanded) "설명 접기" else "전체 설명 보기",
+                                text = if (descExpanded) com.prism.music.trBi("설명 접기", "Show less") else com.prism.music.trBi("전체 설명 보기", "Show full description"),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,

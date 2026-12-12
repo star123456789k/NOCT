@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.prism.music.data.SongVersions
 import com.prism.music.data.lyrics.LyricsTranslator
 import com.prism.music.data.model.Song
+import com.prism.music.trBi
 import com.prism.music.ui.player.defaultTranslateTarget
 import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.LocalContainer
@@ -668,15 +669,15 @@ Rules:
         if (!CustomSettings.isTitleTranslationEnabled(appCtx)) {
             CustomSettings.setTitleTranslationEnabled(appCtx, true)
         }
-        showToast(appCtx, "곡명을 다시 번역하는 중...")
+        showToast(appCtx, trBi("곡명을 다시 번역하는 중...", "Retranslating track title..."))
         batchScope.launch {
             val res = runCatching {
                 forceRetranslateSong(appCtx, http, translator, song, targetLang, clearManual = true)
             }.getOrNull()
             if (!res.isNullOrBlank()) {
-                showToast(appCtx, "번역 완료: $res")
+                showToast(appCtx, trBi("번역 완료: %s", "Translated: %s", res))
             } else {
-                showToast(appCtx, "번역할 내용이 없거나 번역을 가져오지 못했습니다.")
+                showToast(appCtx, trBi("번역할 내용이 없거나 번역을 가져오지 못했습니다.", "Nothing to translate or couldn't fetch translation."))
             }
         }
     }
@@ -828,10 +829,10 @@ Rules:
                     !shouldSkipForLanguagePolicy(appCtx, raw, targetLang)
             }
         if (targets.isEmpty()) {
-            showToast(appCtx, "다시 번역할 외국어 곡 제목이 없습니다.")
+            showToast(appCtx, trBi("다시 번역할 외국어 곡 제목이 없습니다.", "No foreign track titles to retranslate."))
             return
         }
-        showToast(appCtx, "${targets.size}곡 제목을 다시 번역합니다...")
+        showToast(appCtx, trBi("%d곡 제목을 다시 번역합니다...", "Retranslating %d track titles...", targets.size))
 
         batchScope.launch {
             ensureLoaded(appCtx)
@@ -884,7 +885,7 @@ Rules:
                     }
                 }
             }
-            showToast(appCtx, "${translatedCount}곡 제목 다시 번역 완료")
+            showToast(appCtx, trBi("%d곡 제목 다시 번역 완료", "Retranslated %d track titles", translatedCount))
         }
     }
 
@@ -1110,7 +1111,7 @@ fun TranslatedTitleEditSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "번역 제목 편집",
+                text = trBi("번역 제목 편집", "Edit Translated Title"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -1132,7 +1133,10 @@ fun TranslatedTitleEditSheet(
                     )
                 }
                 Text(
-                    text = "직접 입력한 제목은 영구 저장되어 재생화면과 플레이리스트에 우선 표시됩니다.",
+                    text = trBi(
+                        "직접 입력한 제목은 영구 저장되어 재생화면과 플레이리스트에 우선 표시됩니다.",
+                        "Custom titles are saved permanently and shown across the player and playlists."
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1141,8 +1145,8 @@ fun TranslatedTitleEditSheet(
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
-                label = { Text("번역 제목") },
-                placeholder = { Text("원하는 번역 제목을 직접 입력하세요") },
+                label = { Text(trBi("번역 제목", "Translated Title")) },
+                placeholder = { Text(trBi("원하는 번역 제목을 직접 입력하세요", "Enter your preferred translated title")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -1173,9 +1177,9 @@ fun TranslatedTitleEditSheet(
                             retranslating = false
                             if (!fresh.isNullOrBlank()) {
                                 text = fresh
-                                Toast.makeText(context, "다시 번역 완료: $fresh", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, trBi("다시 번역 완료: %s", "Retranslated: %s", fresh), Toast.LENGTH_SHORT).show()
                             } else {
-                                Toast.makeText(context, "다시 번역을 가져오지 못했습니다.", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, trBi("다시 번역을 가져오지 못했습니다.", "Couldn't fetch a new translation."), Toast.LENGTH_SHORT).show()
                             }
                         }
                     },
@@ -1186,7 +1190,7 @@ fun TranslatedTitleEditSheet(
                         Icon(PrismIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
                     Spacer(Modifier.width(6.dp))
-                    Text("다시 번역")
+                    Text(trBi("다시 번역", "Retranslate"))
                 }
 
                 if (existingManual != null) {
@@ -1194,11 +1198,11 @@ fun TranslatedTitleEditSheet(
                         enabled = !retranslating,
                         onClick = {
                             CustomTitleTranslator.setManualTranslation(context, shown.id, null)
-                            Toast.makeText(context, "직접 입력을 초기화했습니다.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, trBi("직접 입력을 초기화했습니다.", "Custom title reset."), Toast.LENGTH_SHORT).show()
                             onDismiss()
                         },
                     ) {
-                        Text("초기화")
+                        Text(trBi("초기화", "Reset"))
                     }
                 }
 
@@ -1214,13 +1218,14 @@ fun TranslatedTitleEditSheet(
                         CustomTitleTranslator.setManualTranslation(context, shown.id, trimmed.ifBlank { null })
                         Toast.makeText(
                             context,
-                            if (trimmed.isNotBlank()) "번역 제목을 저장했습니다." else "직접 입력을 해제했습니다.",
+                            if (trimmed.isNotBlank()) trBi("번역 제목을 저장했습니다.", "Translated title saved.")
+                            else trBi("직접 입력을 해제했습니다.", "Custom title cleared."),
                             Toast.LENGTH_SHORT,
                         ).show()
                         onDismiss()
                     },
                 ) {
-                    Text("저장")
+                    Text(trBi("저장", "Save"))
                 }
             }
         }

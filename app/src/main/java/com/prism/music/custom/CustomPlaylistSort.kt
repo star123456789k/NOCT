@@ -10,11 +10,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.prism.music.data.model.Song
+import com.prism.music.trBi
 import com.prism.music.ui.theme.PrismIcons
 
-enum class SortDirection(val label: String) {
-    ASCENDING("오름차순"),
-    DESCENDING("내림차순");
+enum class SortDirection(private val labelKo: String, private val labelEn: String) {
+    ASCENDING("오름차순", "Ascending"),
+    DESCENDING("내림차순", "Descending");
+
+    val label: String get() = trBi(labelKo, labelEn)
 
     fun toggled(): SortDirection = when (this) {
         ASCENDING -> DESCENDING
@@ -61,7 +64,7 @@ object CustomPlaylistSort {
         IconButton(onClick = onToggle, modifier = modifier) {
             Icon(
                 imageVector = if (isDesc) PrismIcons.ChevronDown else PrismIcons.ChevronUp,
-                contentDescription = if (isDesc) "내림차순 (Descending)" else "오름차순 (Ascending)",
+                contentDescription = if (isDesc) trBi("내림차순", "Descending") else trBi("오름차순", "Ascending"),
                 tint = if (isDesc) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -74,14 +77,14 @@ object CustomPlaylistSort {
     ) {
         HorizontalDivider()
         DropdownMenuItem(
-            text = { Text("오름차순 (Ascending)") },
+            text = { Text(trBi("오름차순", "Ascending")) },
             onClick = { onSelectDirection(SortDirection.ASCENDING) },
             trailingIcon = {
                 if (currentDirection == SortDirection.ASCENDING) Icon(PrismIcons.Check, null)
             }
         )
         DropdownMenuItem(
-            text = { Text("내림차순 (Descending)") },
+            text = { Text(trBi("내림차순", "Descending")) },
             onClick = { onSelectDirection(SortDirection.DESCENDING) },
             trailingIcon = {
                 if (currentDirection == SortDirection.DESCENDING) Icon(PrismIcons.Check, null)

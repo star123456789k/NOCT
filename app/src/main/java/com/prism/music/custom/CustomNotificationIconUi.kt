@@ -49,7 +49,7 @@ object CustomNotificationIconUi {
                 .padding(vertical = 12.dp)
         ) {
             Text(
-                text = "알림 아이콘 스타일",
+                text = com.prism.music.trBi("알림 아이콘 스타일", "Notification icon style"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -57,7 +57,7 @@ object CustomNotificationIconUi {
             )
 
             Text(
-                text = "미디어 재생 시 상단 상태바 및 알림창에 표시되는 작은 로고를 변경합니다.",
+                text = com.prism.music.trBi("미디어 재생 시 상단 상태바 및 알림창에 표시되는 작은 로고를 변경합니다.", "Changes the small logo shown in the status bar and media notification while playing."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
@@ -79,7 +79,7 @@ object CustomNotificationIconUi {
                     ) {
                         currentStyle = style
                         CustomNotificationIconHelper.setStyle(context, style)
-                        Toast.makeText(context, "${style.title} 스타일로 변경되었습니다.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, com.prism.music.trBi("${style.title} 스타일로 변경되었습니다.", "Notification icon changed to ${style.title}."), Toast.LENGTH_SHORT).show()
                     }
                 }
             }

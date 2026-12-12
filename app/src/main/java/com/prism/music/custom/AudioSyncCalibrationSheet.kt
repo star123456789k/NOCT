@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prism.music.custom.CustomLiquidGlass.specularGlassBorder
+import com.prism.music.trBi
 import com.prism.music.ui.theme.PrismIcons
 import com.prism.music.ui.theme.rememberHaptics
 import kotlinx.coroutines.CoroutineScope
@@ -361,14 +362,17 @@ fun AudioSyncCalibrationSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "오디오 싱크 맞추기",
+                        text = trBi("오디오 싱크 맞추기", "Audio sync calibration"),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = scheme.onSurface,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "가사 · 808 햅틱 · 비주얼라이저 타이밍을 출력 기기에 맞춰요",
+                        text = trBi(
+                            "가사 · 808 햅틱 · 비주얼라이저 타이밍을 출력 기기에 맞춰요",
+                            "Align lyrics, 808 haptics, and visualizer timing to your output device",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
                     )
@@ -382,7 +386,7 @@ fun AudioSyncCalibrationSheet(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "닫기",
+                        contentDescription = trBi("닫기", "Close"),
                         tint = scheme.onSurfaceVariant,
                     )
                 }
@@ -438,7 +442,10 @@ fun AudioSyncCalibrationSheet(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = "120 BPM 클릭음이 들릴 때마다 가운데 유리 링을 8번 탭해 주세요.\n처음 2회는 워밍업으로 자동 제외돼요.",
+                                text = trBi(
+                                    "120 BPM 클릭음이 들릴 때마다 가운데 유리 링을 8번 탭해 주세요.\n처음 2회는 워밍업으로 자동 제외돼요.",
+                                    "Tap the center glass ring 8 times whenever you hear the 120 BPM click.\nThe first 2 taps are ignored as warm-up.",
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = scheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -471,7 +478,7 @@ fun AudioSyncCalibrationSheet(
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Text(
-                                        text = "캘리브레이션 시작",
+                                        text = trBi("캘리브레이션 시작", "Start calibration"),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (isDark) Color(0xFF101318) else scheme.onPrimary,
@@ -496,7 +503,11 @@ fun AudioSyncCalibrationSheet(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = "현재 오프셋(${savedActiveOffsetMs}ms)으로 바로 싱크 확인 · 미세 조정",
+                                    text = trBi(
+                                        "현재 오프셋(%dms)으로 바로 싱크 확인 · 미세 조정",
+                                        "Verify & fine-tune current offset (%dms)",
+                                        savedActiveOffsetMs,
+                                    ),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = scheme.onSurface,
                                 )
@@ -534,9 +545,19 @@ fun AudioSyncCalibrationSheet(
                             Spacer(Modifier.height(10.dp))
                             Text(
                                 text = if (rawTaps.size < AudioSyncPresetStore.CALIBRATION_WARMUP_TAPS) {
-                                    "리듬에 맞춰 탭해 주세요 (워밍업 ${rawTaps.size}/${AudioSyncPresetStore.CALIBRATION_WARMUP_TAPS})"
+                                    trBi(
+                                        "리듬에 맞춰 탭해 주세요 (워밍업 %d/%d)",
+                                        "Tap along with the beat (warm-up %d/%d)",
+                                        rawTaps.size,
+                                        AudioSyncPresetStore.CALIBRATION_WARMUP_TAPS,
+                                    )
                                 } else {
-                                    "클릭음이 들리는 순간 바로 탭해 주세요 (${rawTaps.size}/${AudioSyncPresetStore.CALIBRATION_TOTAL_TAPS})"
+                                    trBi(
+                                        "클릭음이 들리는 순간 바로 탭해 주세요 (%d/%d)",
+                                        "Tap the moment you hear the click (%d/%d)",
+                                        rawTaps.size,
+                                        AudioSyncPresetStore.CALIBRATION_TOTAL_TAPS,
+                                    )
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = scheme.onSurface,
@@ -558,7 +579,7 @@ fun AudioSyncCalibrationSheet(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = "측정 취소",
+                                    text = trBi("측정 취소", "Cancel"),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = scheme.onSurfaceVariant,
                                 )
@@ -572,7 +593,10 @@ fun AudioSyncCalibrationSheet(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = "싱크 확인 · 링의 반짝임과 클릭음이 일치하는지 확인해 주세요",
+                                text = trBi(
+                                    "싱크 확인 · 링의 반짝임과 클릭음이 일치하는지 확인해 주세요",
+                                    "Verify sync · check if the ring pulse aligns with the click sound",
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -657,7 +681,7 @@ fun AudioSyncCalibrationSheet(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Text(
-                                            text = "다시 측정",
+                                            text = trBi("다시 측정", "Measure again"),
                                             style = MaterialTheme.typography.labelLarge,
                                             color = scheme.onSurface,
                                         )
@@ -673,7 +697,12 @@ fun AudioSyncCalibrationSheet(
                                         .clickable(role = Role.Button) {
                                             AudioSyncPresetStore.savePresetForCurrentDevice(context, verifyOffsetMs)
                                             haptics.click()
-                                            savedFeedbackMessage = "${activeDevice.name} · ${verifyOffsetMs}ms 저장됨"
+                                            savedFeedbackMessage = trBi(
+                                                "%s · %dms 저장됨",
+                                                "Saved %s · %dms",
+                                                activeDevice.name,
+                                                verifyOffsetMs,
+                                            )
                                             phase = CalibrationPhase.READY
                                         }
                                         .testTag("audio_sync_save_button"),
@@ -690,7 +719,7 @@ fun AudioSyncCalibrationSheet(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Text(
-                                            text = "이 기기에 저장",
+                                            text = trBi("이 기기에 저장", "Save for this device"),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = if (isDark) Color(0xFF101318) else scheme.onPrimary,
@@ -766,7 +795,7 @@ private fun ActiveOutputDeviceBanner(
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "현재 출력 기기",
+                text = trBi("현재 출력 기기", "Current output device"),
                 style = MaterialTheme.typography.labelSmall,
                 color = scheme.onSurfaceVariant,
             )
@@ -818,7 +847,7 @@ private fun GlassPulseCalibrationRing(
         .size(214.dp)
         .clip(CircleShape)
         .semantics {
-            contentDescription = if (interactive) "클릭음이 들릴 때 탭" else "오디오 싱크 펄스 링"
+            contentDescription = if (interactive) trBi("클릭음이 들릴 때 탭", "Tap on click sound") else trBi("오디오 싱크 펄스 링", "Audio sync pulse ring")
         }
         .then(
             if (interactive) {
@@ -919,7 +948,7 @@ private fun GlassPulseCalibrationRing(
                         color = scheme.onSurface,
                     )
                     Text(
-                        text = "준비됨",
+                        text = trBi("준비됨", "Ready"),
                         style = MaterialTheme.typography.labelMedium,
                         color = scheme.onSurfaceVariant,
                     )
@@ -948,7 +977,7 @@ private fun GlassPulseCalibrationRing(
                         color = scheme.onSurface,
                     )
                     Text(
-                        text = "싱크 확인 중",
+                        text = trBi("싱크 확인 중", "Verifying sync"),
                         style = MaterialTheme.typography.labelSmall,
                         color = accent,
                         fontWeight = FontWeight.Medium,
@@ -1022,14 +1051,14 @@ private fun SavedDevicePresetsSection(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "저장된 기기 프리셋",
+                text = trBi("저장된 기기 프리셋", "Saved device presets"),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = scheme.onSurface,
             )
             if (presets.isNotEmpty()) {
                 Text(
-                    text = "전체 초기화",
+                    text = trBi("전체 초기화", "Reset all"),
                     style = MaterialTheme.typography.labelMedium,
                     color = scheme.error.copy(alpha = 0.88f),
                     fontWeight = FontWeight.Medium,
@@ -1046,7 +1075,10 @@ private fun SavedDevicePresetsSection(
 
         if (presets.isEmpty()) {
             Text(
-                text = "저장된 프리셋이 없어요. 기기를 연결하고 캘리브레이션하면 출력 기기 전환 시 자동으로 적용돼요.",
+                text = trBi(
+                    "저장된 프리셋이 없어요. 기기를 연결하고 캘리브레이션하면 출력 기기 전환 시 자동으로 적용돼요.",
+                    "No saved presets yet. Connect a device and calibrate to apply offsets automatically when switching outputs.",
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
                 lineHeight = 18.sp,
@@ -1090,7 +1122,7 @@ private fun SavedDevicePresetsSection(
                         )
                         if (isActive) {
                             Text(
-                                text = "현재 적용 중",
+                                text = trBi("현재 적용 중", "Active now"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = accent,
                             )
@@ -1109,7 +1141,7 @@ private fun SavedDevicePresetsSection(
                     ) {
                         Icon(
                             imageVector = PrismIcons.Delete,
-                            contentDescription = "${preset.deviceName} 프리셋 삭제",
+                            contentDescription = trBi("%s 프리셋 삭제", "Delete %s preset", preset.deviceName),
                             tint = scheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )

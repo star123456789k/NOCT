@@ -50,80 +50,87 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 
 enum class MoodEffectTheme(
-    val label: String,
+    val labelKo: String,
+    val labelEn: String,
     val emoji: String,
     val sampleKeywords: String,
     val primaryColorInt: Int,
     val secondaryColorInt: Int,
 ) {
-    RAIN("비", "🌧️", "비, 빗소리, 장마, 우산, 소나기, 雨, rain", 0xFF60A5FA.toInt(), 0xFFBAE6FD.toInt()),
-    SNOW("눈", "❄️", "첫눈, 함박눈, 눈송이, 雪, 粉雪, snow", 0xFFBAE6FD.toInt(), 0xFFFFFFFF.toInt()),
-    NIGHT_SKY("밤하늘", "🌌", "밤하늘, 은하수, 별빛, 유성, 달빛, 夜空, 星空, starry", 0xFF818CF8.toInt(), 0xFFC4B5FD.toInt()),
-    CHERRY_BLOSSOM("벚꽃", "🌸", "벚꽃, 꽃잎, 꽃비, 사쿠라, 桜, 花びら, sakura", 0xFFF9A8D4.toInt(), 0xFFF472B6.toInt()),
-    OCEAN("바다", "🌊", "바다, 파도, 해변, 수평선, 심해, 海, 波, ocean", 0xFF0EA5E9.toInt(), 0xFF67E8F9.toInt()),
-    SPRING("봄", "🌿", "봄바람, 봄날, 새싹, 꽃바람, 春, 春風, spring", 0xFF4ADE80.toInt(), 0xFFFDE68A.toInt()),
-    SUMMER("여름", "☀️", "여름, 한여름, 태양, 해바라기, 청량, 夏, summer", 0xFFFACC15.toInt(), 0xFFFB923C.toInt()),
-    AUTUMN("가을", "🍁", "가을, 낙엽, 단풍, 코스모스, 秋, 紅葉, autumn", 0xFFF97316.toInt(), 0xFFFBBF24.toInt()),
-    WINTER("겨울", "🧊", "겨울, 한겨울, 입김, 서리, 빙하, 冬, winter", 0xFF38BDF8.toInt(), 0xFFA5F3FC.toInt()),
-    BREAKUP("이별", "💧", "이별, 그리움, 눈물, 외로움, 슬픔, 別れ, 涙, goodbye", 0xFF3B82F6.toInt(), 0xFF93C5FD.toInt()),
-    LOVE("사랑", "💗", "사랑, 설렘, 고백, 두근, 로맨스, 愛, 恋, love", 0xFFF43F5E.toInt(), 0xFFF9A8D4.toInt()),
-    FIRE("불꽃", "🔥", "불꽃, 타올라, 화염, 불타, 열정, 炎, fire, flame", 0xFFEF4444.toInt(), 0xFFFACC15.toInt()),
-    SUNSET("노을", "🌅", "노을, 석양, 황혼, 해질녘, 夕焼け, 黄昏, sunset", 0xFFF97316.toInt(), 0xFFEC4899.toInt()),
-    FIREFLY("반딧불", "✨", "반딧불, 숲속, 초원, 여름밤, 마법, 蛍, firefly", 0xFFBEF264.toInt(), 0xFFFDE047.toInt()),
-    NEON_CITY("도시·네온", "🌃", "네온, 야경, 도시, 빌딩, 가로등, ネオン, neon, city", 0xFF06B6D4.toInt(), 0xFFEC4899.toInt()),
-    DREAM("꿈·몽환", "☁️", "꿈, 몽환, 환상, 날개, 夢, 雲, dream, daydream", 0xFFA78BFA.toInt(), 0xFF7DD3FC.toInt()),
-    FIREWORKS("불꽃놀이", "🎆", "불꽃놀이, 축제, 파티, 팡파레, 폭죽, 花火, fireworks", 0xFFFDE047.toInt(), 0xFFFB7185.toInt()),
-    STORM("폭풍·번개", "⚡", "폭풍, 번개, 천둥, 태풍, 벼락, 嵐, 雷, storm", 0xFF38BDF8.toInt(), 0xFFE2E8F0.toInt()),
-    FOREST("숲·자연", "🌲", "숲, 나무, 나뭇잎, 초록, 들판, 森, 木々, 木漏れ日, forest", 0xFF22C55E.toInt(), 0xFFA3E635.toInt()),
-    AURORA("오로라", "🌠", "오로라, 극광, 북극, 빛의 커튼, オーロラ, 極光, aurora", 0xFF34D399.toInt(), 0xFFA78BFA.toInt()),
-    SPACE("우주·성운", "🪐", "우주, 행성, 궤도, 무중력, 블랙홀, 宇宙, 惑星, space, cosmos", 0xFFC084FC.toInt(), 0xFF22D3EE.toInt()),
-    MOONLIGHT("달빛·만월", "🌕", "보름달, 초승달, 달빛, 월광, 은빛, 満月, 月光, moonlight", 0xFFE2E8F0.toInt(), 0xFF818CF8.toInt()),
-    DAWN("새벽·여명", "🌄", "새벽, 여명, 첫빛, 일출, 아침안개, 夜明け, 朝焼け, dawn", 0xFFFDBA74.toInt(), 0xFFF472B6.toInt()),
-    NOSTALGIA("추억·레트로", "🎞️", "추억, 사진, 필름, 기억, 아날로그, 思い出, レトロ, retro", 0xFFF59E0B.toInt(), 0xFFFDE68A.toInt()),
-    CYBER("사이버·신스", "💠", "사이버, 글리치, 디지털, 매트릭스, サイバー, cyber, glitch", 0xFF00F5D4.toInt(), 0xFFF43F5E.toInt()),
-    CLUB("클럽·파티", "🪩", "춤, 댄스, 리듬, 비트, 미러볼, 클럽, ダンス, dance, disco", 0xFFEC4899.toInt(), 0xFF22D3EE.toInt()),
-    ROSE("장미·유혹", "🌹", "장미, 가시, 매혹, 유혹, 벨벳, 루비, 薔薇, rose, crimson", 0xFFE11D48.toInt(), 0xFFFB7185.toInt()),
-    DESERT("사막·모래바람", "🏜️", "사막, 모래, 신기루, 오아시스, 砂漠, 砂, desert, sand, mirage", 0xFFD97706.toInt(), 0xFFFDE68A.toInt()),
+    RAIN("비", "Rain", "🌧️", "비, 빗소리, 장마, 우산, 소나기, 雨, rain", 0xFF60A5FA.toInt(), 0xFFBAE6FD.toInt()),
+    SNOW("눈", "Snow", "❄️", "첫눈, 함박눈, 눈송이, 雪, 粉雪, snow", 0xFFBAE6FD.toInt(), 0xFFFFFFFF.toInt()),
+    NIGHT_SKY("밤하늘", "Night Sky", "🌌", "밤하늘, 은하수, 별빛, 유성, 달빛, 夜空, 星空, starry", 0xFF818CF8.toInt(), 0xFFC4B5FD.toInt()),
+    CHERRY_BLOSSOM("벚꽃", "Cherry Blossom", "🌸", "벚꽃, 꽃잎, 꽃비, 사쿠라, 桜, 花びら, sakura", 0xFFF9A8D4.toInt(), 0xFFF472B6.toInt()),
+    OCEAN("바다", "Ocean", "🌊", "바다, 파도, 해변, 수평선, 심해, 海, 波, ocean", 0xFF0EA5E9.toInt(), 0xFF67E8F9.toInt()),
+    SPRING("봄", "Spring", "🌿", "봄바람, 봄날, 새싹, 꽃바람, 春, 春風, spring", 0xFF4ADE80.toInt(), 0xFFFDE68A.toInt()),
+    SUMMER("여름", "Summer", "☀️", "여름, 한여름, 태양, 해바라기, 청량, 夏, summer", 0xFFFACC15.toInt(), 0xFFFB923C.toInt()),
+    AUTUMN("가을", "Autumn", "🍁", "가을, 낙엽, 단풍, 코스모스, 秋, 紅葉, autumn", 0xFFF97316.toInt(), 0xFFFBBF24.toInt()),
+    WINTER("겨울", "Winter", "🧊", "겨울, 한겨울, 입김, 서리, 빙하, 冬, winter", 0xFF38BDF8.toInt(), 0xFFA5F3FC.toInt()),
+    BREAKUP("이별", "Heartbreak", "💧", "이별, 그리움, 눈물, 외로움, 슬픔, 別れ, 涙, goodbye", 0xFF3B82F6.toInt(), 0xFF93C5FD.toInt()),
+    LOVE("사랑", "Love", "💗", "사랑, 설렘, 고백, 두근, 로맨스, 愛, 恋, love", 0xFFF43F5E.toInt(), 0xFFF9A8D4.toInt()),
+    FIRE("불꽃", "Flame", "🔥", "불꽃, 타올라, 화염, 불타, 열정, 炎, fire, flame", 0xFFEF4444.toInt(), 0xFFFACC15.toInt()),
+    SUNSET("노을", "Sunset", "🌅", "노을, 석양, 황혼, 해질녘, 夕焼け, 黄昏, sunset", 0xFFF97316.toInt(), 0xFFEC4899.toInt()),
+    FIREFLY("반딧불", "Fireflies", "✨", "반딧불, 숲속, 초원, 여름밤, 마법, 蛍, firefly", 0xFFBEF264.toInt(), 0xFFFDE047.toInt()),
+    NEON_CITY("도시·네온", "Neon City", "🌃", "네온, 야경, 도시, 빌딩, 가로등, ネオン, neon, city", 0xFF06B6D4.toInt(), 0xFFEC4899.toInt()),
+    DREAM("꿈·몽환", "Dreamy", "☁️", "꿈, 몽환, 환상, 날개, 夢, 雲, dream, daydream", 0xFFA78BFA.toInt(), 0xFF7DD3FC.toInt()),
+    FIREWORKS("불꽃놀이", "Fireworks", "🎆", "불꽃놀이, 축제, 파티, 팡파레, 폭죽, 花火, fireworks", 0xFFFDE047.toInt(), 0xFFFB7185.toInt()),
+    STORM("폭풍·번개", "Storm", "⚡", "폭풍, 번개, 천둥, 태풍, 벼락, 嵐, 雷, storm", 0xFF38BDF8.toInt(), 0xFFE2E8F0.toInt()),
+    FOREST("숲·자연", "Forest", "🌲", "숲, 나무, 나뭇잎, 초록, 들판, 森, 木々, 木漏れ日, forest", 0xFF22C55E.toInt(), 0xFFA3E635.toInt()),
+    AURORA("오로라", "Aurora", "🌠", "오로라, 극광, 북극, 빛의 커튼, オーロラ, 極光, aurora", 0xFF34D399.toInt(), 0xFFA78BFA.toInt()),
+    SPACE("우주·성운", "Cosmos", "🪐", "우주, 행성, 궤도, 무중력, 블랙홀, 宇宙, 惑星, space, cosmos", 0xFFC084FC.toInt(), 0xFF22D3EE.toInt()),
+    MOONLIGHT("달빛·만월", "Moonlight", "🌕", "보름달, 초승달, 달빛, 월광, 은빛, 満月, 月光, moonlight", 0xFFE2E8F0.toInt(), 0xFF818CF8.toInt()),
+    DAWN("새벽·여명", "Dawn", "🌄", "새벽, 여명, 첫빛, 일출, 아침안개, 夜明け, 朝焼け, dawn", 0xFFFDBA74.toInt(), 0xFFF472B6.toInt()),
+    NOSTALGIA("추억·레트로", "Nostalgia", "🎞️", "추억, 사진, 필름, 기억, 아날로그, 思い出, レトロ, retro", 0xFFF59E0B.toInt(), 0xFFFDE68A.toInt()),
+    CYBER("사이버·신스", "Cyber Synth", "💠", "사이버, 글리치, 디지털, 매트릭스, サイバー, cyber, glitch", 0xFF00F5D4.toInt(), 0xFFF43F5E.toInt()),
+    CLUB("클럽·파티", "Club Party", "🪩", "춤, 댄스, 리듬, 비트, 미러볼, 클럽, ダンス, dance, disco", 0xFFEC4899.toInt(), 0xFF22D3EE.toInt()),
+    ROSE("장미·유혹", "Crimson Rose", "🌹", "장미, 가시, 매혹, 유혹, 벨벳, 루비, 薔薇, rose, crimson", 0xFFE11D48.toInt(), 0xFFFB7185.toInt()),
+    DESERT("사막·모래바람", "Desert Wind", "🏜️", "사막, 모래, 신기루, 오아시스, 砂漠, 砂, desert, sand, mirage", 0xFFD97706.toInt(), 0xFFFDE68A.toInt()),
     // 신규 14종 분위기 테마 (총 42종)
-    LANTERN("풍등·등불", "🏮", "등불, 풍등, 소원, 촛불, 호롱불, ランタン, 灯り, lantern", 0xFFF59E0B.toInt(), 0xFFFEF08A.toInt()),
-    BUTTERFLY("나비·환상", "🦋", "나비, 호접몽, 날갯짓, 팔랑, 蝶, ちょう, butterfly", 0xFF60A5FA.toInt(), 0xFFC084FC.toInt()),
-    GOLD_LUXURY("골드·찬란", "👑", "황금, 다이아, 보석, 왕관, 영광, 輝き, 黄金, gold, diamond", 0xFFFBBF24.toInt(), 0xFFFEF3C7.toInt()),
-    RAINBOW("무지개·프리즘", "🌈", "무지개, 프리즘, 일곱빛깔, 스펙트럼, 虹, rainbow, prism", 0xFF38BDF8.toInt(), 0xFFF472B6.toInt()),
-    BLOOD_MOON("붉은 달·다크", "🩸", "월식, 블러드문, 핏빛, 그림자, 뱀파이어, 紅い月, 闇, eclipse", 0xFFDC2626.toInt(), 0xFFFB7185.toInt()),
-    CLOUD_SKY("푸른 하늘·구름", "🌤️", "파란 하늘, 흰구름, 비행운, 청명, 青空, 白い雲, blue sky", 0xFF38BDF8.toInt(), 0xFFE0F2FE.toInt()),
-    COFFEE_CAFE("카페·로파이", "☕", "커피, 라떼, 카페, 에스프레소, 비오는 창가, 珈琲, 喫茶店, coffee", 0xFFD97706.toInt(), 0xFFFDE68A.toInt()),
-    MIDNIGHT_DRIVE("새벽 드라이브", "🚗", "드라이브, 고속도로, 헤드라이트, 백미러, ドライブ, 夜道, highway", 0xFFF59E0B.toInt(), 0xFFEF4444.toInt()),
-    ANIME_MAGIC("마법·판타지", "🪄", "마법, 마법진, 주문, 요정, 신비, 魔法, 呪文, magic, spell", 0xFFA855F7.toInt(), 0xFF22D3EE.toInt()),
-    CHERRY_WINE("와인·재즈바", "🍷", "와인, 샴페인, 재즈, 칵테일, 위스키, ワイン, ジャズ, jazz, wine", 0xFFBE123C.toInt(), 0xFFFCD34D.toInt()),
-    WATER_RIPPLE("호수·물결", "🪷", "호수, 연못, 잔물결, 반영, 연꽃, 湖, 波紋, ripple, lake", 0xFF14B8A6.toInt(), 0xFFBAE6FD.toInt()),
-    UNDERWATER("심해·아쿠아리움", "🪼", "수족관, 아쿠아리움, 해파리, 물고기, 深海, クラゲ, aquarium, jellyfish", 0xFF0284C7.toInt(), 0xFF38BDF8.toInt()),
-    SUNFLOWER("해바라기·들꽃", "🌻", "해바라기, 민들레, 들꽃, 꽃밭, 햇살, ひまわり, 花畑, sunflower", 0xFFFACC15.toInt(), 0xFF84CC16.toInt()),
-    SNOWY_NIGHT("눈 오는 밤·성탄", "🎄", "크리스마스, 성탄절, 캐롤, 트리, 산타, 종소리, 聖夜, イブ, christmas", 0xFFF59E0B.toInt(), 0xFFEF4444.toInt()),
+    LANTERN("풍등·등불", "Sky Lanterns", "🏮", "등불, 풍등, 소원, 촛불, 호롱불, ランタン, 灯り, lantern", 0xFFF59E0B.toInt(), 0xFFFEF08A.toInt()),
+    BUTTERFLY("나비·환상", "Butterfly", "🦋", "나비, 호접몽, 날갯짓, 팔랑, 蝶, ちょう, butterfly", 0xFF60A5FA.toInt(), 0xFFC084FC.toInt()),
+    GOLD_LUXURY("골드·찬란", "Golden Glow", "👑", "황금, 다이아, 보석, 왕관, 영광, 輝き, 黄金, gold, diamond", 0xFFFBBF24.toInt(), 0xFFFEF3C7.toInt()),
+    RAINBOW("무지개·프리즘", "Rainbow Prism", "🌈", "무지개, 프리즘, 일곱빛깔, 스펙트럼, 虹, rainbow, prism", 0xFF38BDF8.toInt(), 0xFFF472B6.toInt()),
+    BLOOD_MOON("붉은 달·다크", "Blood Moon", "🩸", "월식, 블러드문, 핏빛, 그림자, 뱀파이어, 紅い月, 闇, eclipse", 0xFFDC2626.toInt(), 0xFFFB7185.toInt()),
+    CLOUD_SKY("푸른 하늘·구름", "Blue Sky", "🌤️", "파란 하늘, 흰구름, 비행운, 청명, 青空, 白い雲, blue sky", 0xFF38BDF8.toInt(), 0xFFE0F2FE.toInt()),
+    COFFEE_CAFE("카페·로파이", "Lo-Fi Cafe", "☕", "커피, 라떼, 카페, 에스프레소, 비오는 창가, 珈琲, 喫茶店, coffee", 0xFFD97706.toInt(), 0xFFFDE68A.toInt()),
+    MIDNIGHT_DRIVE("새벽 드라이브", "Midnight Drive", "🚗", "드라이브, 고속도로, 헤드라이트, 백미러, ドライブ, 夜道, highway", 0xFFF59E0B.toInt(), 0xFFEF4444.toInt()),
+    ANIME_MAGIC("마법·판타지", "Arcane Magic", "🪄", "마법, 마법진, 주문, 요정, 신비, 魔法, 呪文, magic, spell", 0xFFA855F7.toInt(), 0xFF22D3EE.toInt()),
+    CHERRY_WINE("와인·재즈바", "Jazz Lounge", "🍷", "와인, 샴페인, 재즈, 칵테일, 위스키, ワイン, ジャズ, jazz, wine", 0xFFBE123C.toInt(), 0xFFFCD34D.toInt()),
+    WATER_RIPPLE("호수·물결", "Lake Ripple", "🪷", "호수, 연못, 잔물결, 반영, 연꽃, 湖, 波紋, ripple, lake", 0xFF14B8A6.toInt(), 0xFFBAE6FD.toInt()),
+    UNDERWATER("심해·아쿠아리움", "Deep Sea", "🪼", "수족관, 아쿠아리움, 해파리, 물고기, 深海, クラゲ, aquarium, jellyfish", 0xFF0284C7.toInt(), 0xFF38BDF8.toInt()),
+    SUNFLOWER("해바라기·들꽃", "Sunflowers", "🌻", "해바라기, 민들레, 들꽃, 꽃밭, 햇살, ひまわり, 花畑, sunflower", 0xFFFACC15.toInt(), 0xFF84CC16.toInt()),
+    SNOWY_NIGHT("눈 오는 밤·성탄", "Snowy Eve", "🎄", "크리스마스, 성탄절, 캐롤, 트리, 산타, 종소리, 聖夜, イブ, christmas", 0xFFF59E0B.toInt(), 0xFFEF4444.toInt()),
     // 신규 18종 분위기 테마 (총 60종)
-    METEOR_SHOWER("유성우", "☄️", "유성우, 별똥별, 유성, 소원빌기, 流星群, 流れ星, meteor, shooting star", 0xFF60A5FA.toInt(), 0xFFF8FAFC.toInt()),
-    BLIZZARD("눈보라", "🌬️", "눈보라, 폭설, 설원, 혹한, 吹雪, 銀世界, blizzard, snowstorm", 0xFFBAE6FD.toInt(), 0xFFF0F9FF.toInt()),
-    MIST_FOG("새벽 안개", "🌫️", "안개, 물안개, 새벽안개, 흐린날, 霧, 朝霧, mist, fog, haze", 0xFFCBD5E1.toInt(), 0xFF94A3B8.toInt()),
-    CANDLELIGHT("촛불·온기", "🕯️", "촛불, 벽난로, 온기, 촛농, 따스함, ろうそく, 暖炉, candle, fireplace", 0xFFF59E0B.toInt(), 0xFFFDE68A.toInt()),
-    DANDELION("민들레 홀씨", "🌼", "민들레, 홀씨, 솜털, 바람결, たんぽぽ, 綿毛, dandelion, seeds", 0xFFFEFCE8.toInt(), 0xFFFDE047.toInt()),
-    CITY_RAIN("도시의 빗속", "☔", "밤비, 빗길, 네온비, 가로등 비, 雨の街, 夜雨, city rain, rainy night", 0xFF22D3EE.toInt(), 0xFFF472B6.toInt()),
-    SUN_GLINT("윤슬·물빛", "💎", "윤슬, 물빛, 반짝이는 물결, 햇살 파도, きらめき, 水面, sun glint, shimmer", 0xFF38BDF8.toInt(), 0xFFFEF9C3.toInt()),
-    COSMIC_DUST("은하수·성단", "✨", "은하수, 성운, 성간, 별먼지, 天の川, 星屑, milky way, stardust", 0xFFA78BFA.toInt(), 0xFFF9A8D4.toInt()),
-    CRYSTAL_PRISM("크리스탈 프리즘", "🔮", "크리스탈, 수정, 유리구슬, 굴절, 結晶, ガラス, crystal, prism glass", 0xFFE0F2FE.toInt(), 0xFFC4B5FD.toInt()),
-    GOLDEN_HOUR("골든아워", "🌇", "골든아워, 오후 햇살, 창가 햇빛, 주황빛, 夕日, 木漏れ日, golden hour, sunlight", 0xFFFBBF24.toInt(), 0xFFFB923C.toInt()),
-    PAPER_PLANE("종이비행기", "✈️", "종이비행기, 여행, 떠나자, 비행기, 紙飛行機, 旅立ち, paper plane, journey", 0xFF60A5FA.toInt(), 0xFFF8FAFC.toInt()),
-    VINYL_LOUNGE("바이닐 라운지", "💿", "바이닐, LP, 턴테이블, 레코드, 어쿠스틱, レコード, 蓄音機, vinyl, turntable", 0xFFD97706.toInt(), 0xFFFCD34D.toInt()),
-    THUNDER_CLOUD("먹구름", "⛈️", "먹구름, 흐린 하늘, 소나기 전, 우울한 구름, 暗雲, 曇り空, dark clouds, overcast", 0xFF64748B.toInt(), 0xFFA5B4FC.toInt()),
-    WISTERIA("등나무 꽃비", "🪻", "등나무, 라벤더, 보라꽃, 제비꽃, 藤の花, ラベンダー, wisteria, lavender", 0xFFC084FC.toInt(), 0xFFE9D5FF.toInt()),
-    BAMBOO_WIND("대나무 숲", "🎋", "대나무, 댓잎, 산들바람, 정원, 竹林, そよ風, bamboo, breeze", 0xFF34D399.toInt(), 0xFF6EE7B7.toInt()),
-    FIRE_SPARKS("불꽃 스파크", "⚡", "스파크, 불티, 전율, 폭발, 질주, 火花, 閃光, sparks, ignite, electric", 0xFFFB923C.toInt(), 0xFFFEF08A.toInt()),
-    PASTEL_CLOUDS("파스텔 구름", "🫧", "솜사탕, 파스텔, 분홍구름, 포근한, 綿あめ, パステル, pastel, cotton candy", 0xFFF9A8D4.toInt(), 0xFF93C5FD.toInt()),
-    MIDNIGHT_OCEAN("달빛 밤바다", "🌙", "밤바다, 새벽바다, 달빛 파도, 고요한 바다, 夜の海, 月の海, midnight sea, dark ocean", 0xFF3B82F6.toInt(), 0xFFCBD5E1.toInt());
+    METEOR_SHOWER("유성우", "Meteor Shower", "☄️", "유성우, 별똥별, 유성, 소원빌기, 流星群, 流れ星, meteor, shooting star", 0xFF60A5FA.toInt(), 0xFFF8FAFC.toInt()),
+    BLIZZARD("눈보라", "Blizzard", "🌬️", "눈보라, 폭설, 설원, 혹한, 吹雪, 銀世界, blizzard, snowstorm", 0xFFBAE6FD.toInt(), 0xFFF0F9FF.toInt()),
+    MIST_FOG("새벽 안개", "Morning Mist", "🌫️", "안개, 물안개, 새벽안개, 흐린날, 霧, 朝霧, mist, fog, haze", 0xFFCBD5E1.toInt(), 0xFF94A3B8.toInt()),
+    CANDLELIGHT("촛불·온기", "Candlelight", "🕯️", "촛불, 벽난로, 온기, 촛농, 따스함, ろうそく, 暖炉, candle, fireplace", 0xFFF59E0B.toInt(), 0xFFFDE68A.toInt()),
+    DANDELION("민들레 홀씨", "Dandelion", "🌼", "민들레, 홀씨, 솜털, 바람결, たんぽぽ, 綿毛, dandelion, seeds", 0xFFFEFCE8.toInt(), 0xFFFDE047.toInt()),
+    CITY_RAIN("도시의 빗속", "City Rain", "☔", "밤비, 빗길, 네온비, 가로등 비, 雨の街, 夜雨, city rain, rainy night", 0xFF22D3EE.toInt(), 0xFFF472B6.toInt()),
+    SUN_GLINT("윤슬·물빛", "Sun Glint", "💎", "윤슬, 물빛, 반짝이는 물결, 햇살 파도, きらめき, 水面, sun glint, shimmer", 0xFF38BDF8.toInt(), 0xFFFEF9C3.toInt()),
+    COSMIC_DUST("은하수·성단", "Stardust", "✨", "은하수, 성운, 성간, 별먼지, 天の川, 星屑, milky way, stardust", 0xFFA78BFA.toInt(), 0xFFF9A8D4.toInt()),
+    CRYSTAL_PRISM("크리스탈 프리즘", "Crystal Prism", "🔮", "크리스탈, 수정, 유리구슬, 굴절, 結晶, ガラス, crystal, prism glass", 0xFFE0F2FE.toInt(), 0xFFC4B5FD.toInt()),
+    GOLDEN_HOUR("골든아워", "Golden Hour", "🌇", "골든아워, 오후 햇살, 창가 햇빛, 주황빛, 夕日, 木漏れ日, golden hour, sunlight", 0xFFFBBF24.toInt(), 0xFFFB923C.toInt()),
+    PAPER_PLANE("종이비행기", "Paper Plane", "✈️", "종이비행기, 여행, 떠나자, 비행기, 紙飛行機, 旅立ち, paper plane, journey", 0xFF60A5FA.toInt(), 0xFFF8FAFC.toInt()),
+    VINYL_LOUNGE("바이닐 라운지", "Vinyl Lounge", "💿", "바이닐, LP, 턴테이블, 레코드, 어쿠스틱, レコード, 蓄音機, vinyl, turntable", 0xFFD97706.toInt(), 0xFFFCD34D.toInt()),
+    THUNDER_CLOUD("먹구름", "Thunderclouds", "⛈️", "먹구름, 흐린 하늘, 소나기 전, 우울한 구름, 暗雲, 曇り空, dark clouds, overcast", 0xFF64748B.toInt(), 0xFFA5B4FC.toInt()),
+    WISTERIA("등나무 꽃비", "Wisteria", "🪻", "등나무, 라벤더, 보라꽃, 제비꽃, 藤の花, ラベンダー, wisteria, lavender", 0xFFC084FC.toInt(), 0xFFE9D5FF.toInt()),
+    BAMBOO_WIND("대나무 숲", "Bamboo Grove", "🎋", "대나무, 댓잎, 산들바람, 정원, 竹林, そよ風, bamboo, breeze", 0xFF34D399.toInt(), 0xFF6EE7B7.toInt()),
+    FIRE_SPARKS("불꽃 스파크", "Electric Sparks", "⚡", "스파크, 불티, 전율, 폭발, 질주, 火花, 閃光, sparks, ignite, electric", 0xFFFB923C.toInt(), 0xFFFEF08A.toInt()),
+    PASTEL_CLOUDS("파스텔 구름", "Pastel Clouds", "🫧", "솜사탕, 파스텔, 분홍구름, 포근한, 綿あめ, パステル, pastel, cotton candy", 0xFFF9A8D4.toInt(), 0xFF93C5FD.toInt()),
+    MIDNIGHT_OCEAN("달빛 밤바다", "Midnight Sea", "🌙", "밤바다, 새벽바다, 달빛 파도, 고요한 바다, 夜の海, 月の海, midnight sea, dark ocean", 0xFF3B82F6.toInt(), 0xFFCBD5E1.toInt());
+
+    val label: String
+        get() = com.prism.music.trBi(labelKo, labelEn)
 
     companion object {
         fun fromKey(raw: String?): MoodEffectTheme? {
             if (raw.isNullOrBlank()) return null
-            val norm = raw.trim().uppercase()
-            return entries.firstOrNull { it.name == norm || it.label == raw.trim() }
+            val trimmed = raw.trim()
+            val norm = trimmed.uppercase()
+            return entries.firstOrNull {
+                it.name == norm || it.labelKo == trimmed || it.labelEn.equals(trimmed, ignoreCase = true)
+            }
         }
     }
 }
@@ -613,12 +620,24 @@ object CustomMoodEffects {
         return null
     }
 
+    fun localizeSource(raw: String): String = when (raw.trim()) {
+        "AI 분석", "AI Analysis" -> com.prism.music.trBi("AI 분석", "AI Analysis")
+        "AI 가사 분석", "AI Lyrics Analysis" -> com.prism.music.trBi("AI 가사 분석", "AI Lyrics Analysis")
+        "AI · 가사 키워드", "AI · Lyrics Keywords" -> com.prism.music.trBi("AI · 가사 키워드", "AI · Lyrics Keywords")
+        "가사 · 제목 키워드", "Lyrics · Title Keywords" -> com.prism.music.trBi("가사 · 제목 키워드", "Lyrics · Title Keywords")
+        "감성 분위기 추론", "Mood Inference" -> com.prism.music.trBi("감성 분위기 추론", "Mood Inference")
+        "가사 감성 분석", "Lyrics Sentiment" -> com.prism.music.trBi("가사 감성 분석", "Lyrics Sentiment")
+        "자동 판별", "Auto-detected" -> com.prism.music.trBi("자동 판별", "Auto-detected")
+        "직접 고정 선택", "Manual selection" -> com.prism.music.trBi("직접 고정 선택", "Manual selection")
+        else -> raw
+    }
+
     private fun parseAiCacheFile(file: File): MoodMatchResult? = runCatching {
         val obj = JSONObject(file.readText(Charsets.UTF_8))
         val theme = MoodEffectTheme.fromKey(obj.optString("theme")) ?: return@runCatching null
         val keyword = obj.optString("keyword", theme.label).trim().ifBlank { theme.label }
         val reason = obj.optString("reason", "").trim()
-        MoodMatchResult(theme = theme, keyword = keyword, source = "AI 분석", reason = reason)
+        MoodMatchResult(theme = theme, keyword = keyword, source = com.prism.music.trBi("AI 분석", "AI Analysis"), reason = reason)
     }.getOrNull()
 
     private fun saveAiMatch(context: Context, key: String, song: Song, result: MoodMatchResult) {
@@ -663,7 +682,7 @@ object CustomMoodEffects {
                             thumbnail = o.optString("thumbnail").takeIf { it.isNotBlank() },
                             durationSec = o.optInt("durationSec", 0),
                             keyword = o.optString("keyword", theme.label),
-                            source = o.optString("source", "자동 판별"),
+                            source = localizeSource(o.optString("source", com.prism.music.trBi("자동 판별", "Auto-detected"))),
                             updatedAt = o.optLong("updatedAt", 0L),
                         )
                     }
@@ -716,7 +735,7 @@ object CustomMoodEffects {
                             thumbnail = obj.optString("thumbnail").takeIf { it.isNotBlank() },
                             durationSec = obj.optInt("durationSec", 0),
                             keyword = obj.optString("keyword", theme.label).trim().ifBlank { theme.label },
-                            source = "AI 분석",
+                            source = com.prism.music.trBi("AI 분석", "AI Analysis"),
                             updatedAt = obj.optLong("savedAt", f.lastModified()),
                         )
                     }
@@ -738,7 +757,7 @@ object CustomMoodEffects {
     }
 
     fun recordResolvedMood(context: Context, song: Song, result: MoodMatchResult) {
-        if (result.source == "직접 고정 선택") return
+        if (result.source == "직접 고정 선택" || result.source == "Manual selection") return
         val appCtx = context.applicationContext
         ensureIndexLoaded(appCtx)
         val shown = SongVersions.shownOf(song)
@@ -908,7 +927,7 @@ object CustomMoodEffects {
                             thumbnail = shown.thumbnail ?: song.thumbnail,
                             durationSec = song.durationSec,
                             keyword = cached.keyword,
-                            source = "AI 분석",
+                            source = com.prism.music.trBi("AI 분석", "AI Analysis"),
                             updatedAt = cached.savedAt,
                         )
                         added = true
@@ -921,7 +940,7 @@ object CustomMoodEffects {
                             thumbnail = cached.thumbnail,
                             durationSec = cached.durationSec,
                             keyword = cached.keyword,
-                            source = "AI 분석",
+                            source = com.prism.music.trBi("AI 분석", "AI Analysis"),
                             updatedAt = cached.savedAt,
                         )
                         added = true
@@ -939,7 +958,7 @@ object CustomMoodEffects {
                         thumbnail = shown.thumbnail ?: matched.thumbnail,
                         durationSec = matched.durationSec,
                         keyword = cached.keyword,
-                        source = "AI 분석",
+                        source = com.prism.music.trBi("AI 분석", "AI Analysis"),
                         updatedAt = cached.savedAt,
                     )
                     added = true
@@ -1059,52 +1078,52 @@ object CustomMoodEffects {
         val buckets = listOf(
             SentimentBucket(
                 MoodEffectTheme.FIRE_SPARKS,
-                "강렬한 에너지",
+                com.prism.music.trBi("강렬한 에너지", "High Energy"),
                 listOf("fight", "run", "faster", "wild", "power", "crazy", "boom", "burn", "loud", "higher", "미쳐", "달려", "터져", "뜨거워", "강렬", "멈추지", "질주", "소리쳐", "燃え", "走れ"),
             ),
             SentimentBucket(
                 MoodEffectTheme.CITY_RAIN,
-                "쓸쓸한 밤 감성",
+                com.prism.music.trBi("쓸쓸한 밤 감성", "Lonely Night"),
                 listOf("alone", "cry", "sorry", "hurt", "empty", "cold", "pain", "gone", "leave", "forget", "아파", "미안", "지워", "차가운", "혼자", "공허", "슬퍼", "울어", "切ない", "痛い"),
             ),
             SentimentBucket(
                 MoodEffectTheme.CANDLELIGHT,
-                "따스한 위로",
+                com.prism.music.trBi("따스한 위로", "Warm Comfort"),
                 listOf("warm", "hold", "stay", "home", "hug", "gentle", "soft", "safe", "beside", "always", "따뜻", "안아", "곁에", "위로", "포근", "지켜줄", "괜찮아", "머물러", "優しい", "そばに"),
             ),
             SentimentBucket(
                 MoodEffectTheme.GOLDEN_HOUR,
-                "설레는 빛",
+                com.prism.music.trBi("설레는 빛", "Radiant Glow"),
                 listOf("smile", "laugh", "happy", "bright", "shine", "beautiful", "today", "together", "hand", "웃어", "행복", "빛나", "아름다", "함께", "손을 잡", "눈부셔", "설레", "笑顔", "幸せ"),
             ),
             SentimentBucket(
                 MoodEffectTheme.COSMIC_DUST,
-                "몽환적 울림",
+                com.prism.music.trBi("몽환적 울림", "Ethereal Echo"),
                 listOf("forever", "eternal", "infinity", "fade", "echo", "silence", "slow", "deep", "wonder", "영원", "아득", "깊은", "고요", "울려", "스며", "시간을 멈", "永遠", "響く"),
             ),
             SentimentBucket(
                 MoodEffectTheme.VINYL_LOUNGE,
-                "아날로그 여운",
+                com.prism.music.trBi("아날로그 여운", "Analog Warmth"),
                 listOf("memory", "yesterday", "old", "time", "story", "letter", "song", "melody", "guitar", "기억", "어제", "시간", "편지", "노래", "멜로디", "계절", "그때", "記憶", "季節"),
             ),
             SentimentBucket(
                 MoodEffectTheme.PAPER_PLANE,
-                "자유로운 비행",
+                com.prism.music.trBi("자유로운 비행", "Free Flight"),
                 listOf("free", "fly", "road", "way", "tomorrow", "new", "world", "far", "step", "자유", "내일", "세상", "멀리", "발걸음", "길 위", "새로운", "향해", "明日", "世界"),
             ),
             SentimentBucket(
                 MoodEffectTheme.PASTEL_CLOUDS,
-                "포근한 설렘",
+                com.prism.music.trBi("포근한 설렘", "Soft Flutter"),
                 listOf("sweet", "cute", "pink", "candy", "sugar", "heart", "crush", "kiss", "달콤", "두근", "부드러", "향기", "좋아해", "설레는", "甘い", "ときめき"),
             ),
             SentimentBucket(
                 MoodEffectTheme.MIDNIGHT_OCEAN,
-                "깊은 밤의 여운",
+                com.prism.music.trBi("깊은 밤의 여운", "Deep Midnight"),
                 listOf("night", "midnight", "dark", "shadow", "secret", "breathe", "sleep", "quiet", "밤", "새벽", "어둠", "그림자", "숨결", "고요한", "잠들", "夜", "静か"),
             ),
             SentimentBucket(
                 MoodEffectTheme.CRYSTAL_PRISM,
-                "투명한 울림",
+                com.prism.music.trBi("투명한 울림", "Crystal Clarity"),
                 listOf("clear", "pure", "glass", "mirror", "light", "voice", "true", "miracle", "투명", "거울", "목소리", "기적", "순수", "반짝", "奇跡", "光"),
             ),
         )
@@ -1136,13 +1155,13 @@ object CustomMoodEffects {
             return MoodMatchResult(
                 theme = fallbackPool[idx],
                 keyword = fallbackPool[idx].label,
-                source = "감성 분위기 추론",
+                source = com.prism.music.trBi("감성 분위기 추론", "Mood Inference"),
             )
         }
         return MoodMatchResult(
             theme = chosen.theme,
             keyword = chosen.label,
-            source = "가사 감성 분석",
+            source = com.prism.music.trBi("가사 감성 분석", "Lyrics Sentiment"),
         )
     }
 
@@ -1260,7 +1279,7 @@ object CustomMoodEffects {
 
         val chosen = bestTheme
         if (chosen != null) {
-            val src = if (bestFromAi) "AI · 가사 키워드" else "가사 · 제목 키워드"
+            val src = if (bestFromAi) com.prism.music.trBi("AI · 가사 키워드", "AI · Lyrics Keywords") else com.prism.music.trBi("가사 · 제목 키워드", "Lyrics · Title Keywords")
             return MoodMatchResult(
                 theme = chosen,
                 keyword = bestKeyword,
@@ -1362,13 +1381,18 @@ object CustomMoodEffects {
             val localHint = runCatching { matchByKeywords(context, song, lyricsLines, null) }.getOrNull()
 
             val allowedKeys = MoodEffectTheme.entries.joinToString(", ") { "${it.name}(${it.label})" }
+            val jsonSchemaLine = if (com.prism.music.isKoreanLocale()) {
+                """{"theme":"THEME_KEY","keyword":"가장 상징적인 한국어 키워드 1~2단어","reason":"짧은 한국어 이유 1문장"}"""
+            } else {
+                """{"theme":"THEME_KEY","keyword":"1-2 vivid English keywords","reason":"One short English sentence explaining the mood"}"""
+            }
             val systemPrompt = """You are an art director classifying a song's dominant visual & emotional atmosphere from its title, artist, and lyrics into ONE visual theme key.
 Prefer vivid, poetic, and specific themes over generic ones whenever the song's imagery or mood fits.
 Allowed theme keys (choose exactly ONE key name before parentheses):
 $allowedKeys
 
 Return pure JSON only:
-{"theme":"THEME_KEY","keyword":"가장 상징적인 한국어 키워드 1~2단어","reason":"짧은 한국어 이유 1문장"}"""
+$jsonSchemaLine"""
 
             val userPrompt = buildString {
                 appendLine("Title: ${song.title}")
@@ -1401,7 +1425,7 @@ Return pure JSON only:
                 val result = MoodMatchResult(
                     theme = theme,
                     keyword = keyword,
-                    source = "AI 가사 분석",
+                    source = com.prism.music.trBi("AI 가사 분석", "AI Lyrics Analysis"),
                     reason = reason,
                 )
                 saveAiMatch(context, key, song, result)
@@ -1510,7 +1534,7 @@ fun MoodEffectOverlayLayer(
     LaunchedEffect(song.id, lyricsKey, lyricsLoading, overrideName) {
         val manual = MoodEffectTheme.fromKey(overrideName)
         if (manual != null) {
-            val res = MoodMatchResult(manual, manual.label, "직접 고정 선택")
+            val res = MoodMatchResult(manual, manual.label, com.prism.music.trBi("직접 고정 선택", "Manual selection"))
             resolvedMatch = res
             resolvedAccentMode = false
             CustomMoodEffects.setNoLyricsAccentMode(false)
@@ -1817,7 +1841,7 @@ fun GlobalAppMoodDriver(
         }
         val manual = MoodEffectTheme.fromKey(overrideName)
         if (manual != null) {
-            val res = MoodMatchResult(manual, manual.label, "직접 고정 선택")
+            val res = MoodMatchResult(manual, manual.label, com.prism.music.trBi("직접 고정 선택", "Manual selection"))
             CustomMoodEffects.setNoLyricsAccentMode(false)
             CustomMoodEffects.updateActiveMood(res)
             CustomMoodEffects.markResolved(curSong.id, overrideName)

@@ -7,6 +7,7 @@ import com.prism.music.data.model.BrowseItem
 import com.prism.music.data.model.PlaylistItem
 import com.prism.music.data.model.Shelf
 import com.prism.music.data.model.SongItem
+import com.prism.music.isKoreanLocale
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.util.Locale
@@ -322,7 +323,7 @@ object CustomChartsProvider {
         ),
     )
 
-    private fun isKorean(): Boolean = Locale.getDefault().language.equals("ko", ignoreCase = true)
+    private fun isKorean(): Boolean = isKoreanLocale()
 
     private fun CountrySpec.toChartCountry(): ChartCountry =
         ChartCountry(code, if (isKorean()) koName else enName)

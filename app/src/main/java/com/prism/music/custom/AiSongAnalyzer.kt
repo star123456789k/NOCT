@@ -3,6 +3,8 @@ package com.prism.music.custom
 import android.content.Context
 import com.prism.music.data.lyrics.LyricLine
 import com.prism.music.data.model.Song
+import com.prism.music.isKoreanLocale
+import com.prism.music.trBi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,7 +92,7 @@ data class SongAnalysisResult(
         if (hasUnifiedSections) {
             return sections.mapIndexed { idx, sec ->
                 val fallbackIntensity = emotionArc.getOrNull(idx)?.intensity ?: 3
-                val label = sec.phase.trim().ifBlank { sec.sectionTitle.trim() }.ifBlank { "구간 ${idx + 1}" }
+                val label = sec.phase.trim().ifBlank { sec.sectionTitle.trim() }.ifBlank { trBi("구간 %d", "Section %d", idx + 1) }
                 EmotionArcPoint(
                     stage = label,
                     emotion = sec.emotionTag.trim(),
@@ -108,7 +110,7 @@ data class SongAnalysisResult(
             return@buildString
         }
         if (oneLineSummary.isNotBlank()) {
-            appendLine("■ 한 줄 요약")
+            appendLine(trBi("■ 한 줄 요약", "■ Summary"))
             appendLine(oneLineSummary)
             appendLine()
         }
@@ -117,25 +119,25 @@ data class SongAnalysisResult(
             appendLine()
         }
         narrativeFrame?.takeIf { it.isNotEmpty() }?.let { nf ->
-            appendLine("■ 화자 · 시점 · 제목의 의미")
-            if (nf.speaker.isNotBlank()) appendLine("• 화자: ${nf.speaker}")
-            if (nf.listener.isNotBlank()) appendLine("• 대상: ${nf.listener}")
-            if (nf.setting.isNotBlank()) appendLine("• 배경: ${nf.setting}")
-            if (nf.titleMeaning.isNotBlank()) appendLine("• 제목의 의미: ${nf.titleMeaning}")
+            appendLine(trBi("■ 화자 · 시점 · 제목의 의미", "■ Speaker · Perspective · Title Meaning"))
+            if (nf.speaker.isNotBlank()) appendLine(trBi("• 화자: %s", "• Speaker: %s", nf.speaker))
+            if (nf.listener.isNotBlank()) appendLine(trBi("• 대상: %s", "• Addressee: %s", nf.listener))
+            if (nf.setting.isNotBlank()) appendLine(trBi("• 배경: %s", "• Setting: %s", nf.setting))
+            if (nf.titleMeaning.isNotBlank()) appendLine(trBi("• 제목의 의미: %s", "• Title meaning: %s", nf.titleMeaning))
             appendLine()
         }
         if (emotionArc.isNotEmpty()) {
-            appendLine("■ 감정선 흐름")
+            appendLine(trBi("■ 감정선 흐름", "■ Emotion Arc"))
             appendLine(emotionArc.joinToString(" → ") { "${it.stage}(${it.emotion})" })
             appendLine()
         }
         if (backgroundAndTheme.isNotBlank()) {
-            appendLine("■ 노래 배경 및 전반적 해석")
+            appendLine(trBi("■ 노래 배경 및 전반적 해석", "■ Background & Theme"))
             appendLine(backgroundAndTheme)
             appendLine()
         }
         if (sections.isNotEmpty()) {
-            appendLine("■ 구간별 전체 가사 해석")
+            appendLine(trBi("■ 구간별 전체 가사 해석", "■ Section-by-Section Analysis"))
             sections.forEach { sec ->
                 appendLine()
                 val tag = if (sec.emotionTag.isNotBlank()) " · ${sec.emotionTag}" else ""
@@ -147,22 +149,22 @@ data class SongAnalysisResult(
             appendLine()
         }
         if (expressionCards.isNotEmpty()) {
-            appendLine("■ 핵심 표현 · 은유 · 어감 노트")
+            appendLine(trBi("■ 핵심 표현 · 은유 · 어감 노트", "■ Key Expressions · Metaphors · Nuance"))
             expressionCards.forEach { card ->
                 val displayRead = card.displayReading()
                 val readPart = if (displayRead.isNotBlank()) " ($displayRead)" else ""
-                val litPart = if (card.literalMeaning.isNotBlank()) " [직역: ${card.literalMeaning}]" else ""
+                val litPart = if (card.literalMeaning.isNotBlank()) trBi(" [직역: %s]", " [Literal: %s]", card.literalMeaning) else ""
                 appendLine("• ${card.expression}$readPart$litPart")
                 if (card.nuance.isNotBlank()) appendLine("  ${card.nuance}")
             }
             appendLine()
         } else if (notableExpressions.isNotEmpty()) {
-            appendLine("■ 인상적인 구절 · 표현 노트")
+            appendLine(trBi("■ 인상적인 구절 · 표현 노트", "■ Notable Expressions"))
             notableExpressions.forEach { note -> appendLine("• $note") }
             appendLine()
         }
         if (musicalHighlights.isNotEmpty()) {
-            appendLine("■ 음악적 · 사운드 감상 포인트")
+            appendLine(trBi("■ 음악적 · 사운드 감상 포인트", "■ Musical & Sound Highlights"))
             musicalHighlights.forEach { h -> appendLine("• $h") }
         }
     }.trim()
@@ -343,8 +345,9 @@ object AiSongAnalyzer {
         cleanedLines: List<String>,
         config: AiConfig,
     ): String {
+        val langTag = if (isKoreanLocale()) "ko" else "en"
         val lyricsHash = md5(cleanedLines.joinToString("\n"))
-        val modelHash = md5("${CACHE_VERSION}_comprehensive_${config.provider.name}_${config.model}_${config.endpoint}")
+        val modelHash = md5("${CACHE_VERSION}_comprehensive_${langTag}_${config.provider.name}_${config.model}_${config.endpoint}")
         return "${CACHE_VERSION}_comprehensive_${md5(songId)}_${lyricsHash.take(12)}_${modelHash.take(12)}"
     }
 
@@ -482,13 +485,18 @@ object AiSongAnalyzer {
         val config = AiTranslationConfigStore.getConfig(context)
         if (config.apiKey.isBlank()) {
             return@withContext Result.failure(
-                IllegalStateException("AI API 키가 설정되지 않았습니다.\n설정 → 가사 및 노래 → 번역 엔진(AI 번역)에서 API 키를 입력해 주세요.")
+                IllegalStateException(
+                    trBi(
+                        "AI API 키가 설정되지 않았습니다.\n설정 → 가사 및 노래 → 번역 엔진(AI 번역)에서 API 키를 입력해 주세요.",
+                        "AI API key is not configured.\nGo to Settings → Lyrics & Sing → Translation engine (AI Translate) to enter your API key."
+                    )
+                )
             )
         }
 
         val cleaned = cleanLyricLines(lyricsLines)
         if (cleaned.isEmpty()) {
-            return@withContext Result.failure(IllegalStateException("해석할 가사가 없습니다."))
+            return@withContext Result.failure(IllegalStateException(trBi("해석할 가사가 없습니다.", "No lyrics available to analyze.")))
         }
 
         val key = cacheKey(song.id, cleaned, config)
@@ -539,7 +547,8 @@ object AiSongAnalyzer {
                 append(lyricsBody)
             }
 
-            val systemPrompt = """당신은 음악 평론가이자 문학·다국어 가사 해석 전문가입니다.
+            val systemPrompt = if (isKoreanLocale()) {
+                """당신은 음악 평론가이자 문학·다국어 가사 해석 전문가입니다.
 주어진 노래 정보와 전체 가사를 깊이 분석하여 노래의 스토리, 화자의 심리 변화, 감정선, 구간별 해석, 시적 은유 및 핵심 원문 표현(발음·어감 차이), 음악적 포인트를 한국어로 통찰력 있고 품격 있게 종합 해석해 주세요.
 
 반드시 아래 JSON 객체 형식만 반환하세요 (코드블록 없이 순수 JSON):
@@ -588,6 +597,57 @@ object AiSongAnalyzer {
 - 각 구간의 lyricExcerpt와 expressionCards의 expression은 [전체 가사]에 실제로 등장하는 원문 구절을 타임스탬프([mm:ss]) 없이 변형 없이 그대로 인용하세요.
 - 할루시네이션 방지(필수): 곡 제목·아티스트 메타데이터와 가사 원문에 명시되지 않은 인명(보컬 본명·작곡가·프로듀서 이름·별명 등)이나 확인되지 않은 제작 비화는 절대 추측하거나 지어내지 마세요.
 - 마크다운 기호(**, ## 등)는 사용하지 마세요."""
+            } else {
+                """You are an acclaimed music critic and literary/multilingual lyrics analyst.
+Deeply analyze the provided song metadata and full lyrics, explaining the story, speaker's psychological shift, emotional arc, section-by-section breakdown, poetic metaphors and key original expressions (readings/nuances), and musical highlights in insightful, refined English.
+
+Return ONLY a pure JSON object in the exact schema below (no markdown code fences or extra text):
+{
+  "oneLineSummary": "A concise 1-2 sentence summary capturing the song's core message and emotional arc",
+  "moodKeywords": ["Keyword1", "Keyword2", "Keyword3", "Keyword4", "Keyword5"],
+  "narrativeFrame": {
+    "speaker": "Identity and psychological state of the lyrical speaker (1 sentence)",
+    "listener": "Who the speaker is addressing (lover, past self, the world, etc., 1 sentence)",
+    "setting": "Temporal, spatial, or seasonal backdrop of the song (1 sentence)",
+    "titleMeaning": "Surface meaning and hidden symbolism or double meaning of the song title (1-2 sentences)"
+  },
+  "backgroundAndTheme": "4-6 insightful sentences exploring the overarching narrative, symbolism, and emotional resonance",
+  "sections": [
+    {
+      "sectionTitle": "4-6 sections following the song structure (e.g., Verse 1, Pre-Chorus, Chorus, Verse 2, Bridge, Outro)",
+      "phase": "Short narrative arc label (e.g., Intro, Build, Surge, Climax, Shift, Afterglow)",
+      "intensity": 3,
+      "startTimeSec": 12,
+      "endTimeSec": 45,
+      "emotionTag": "Single core emotion word for this section (e.g., Longing, Euphoria, Resignation)",
+      "lyricExcerpt": "1-2 representative original lyric lines from this section (without [mm:ss])",
+      "translatedExcerpt": "Natural literary English translation of the excerpt above (empty string if original is English)",
+      "interpretation": "3-5 sentences analyzing the meaning, metaphors, and emotional shift in this section"
+    }
+  ],
+  "expressionCards": [
+    {
+      "expression": "4-6 standout original phrases, words, or idioms from the lyrics",
+      "readingNative": "Native phonetic reading such as Japanese furigana (hiragana/katakana) if applicable; empty string for English",
+      "readingKo": "Romanized pronunciation guide for non-Latin expressions; empty string for English",
+      "literalMeaning": "Literal or dictionary meaning",
+      "nuance": "2-3 sentences explaining literary nuance, wordplay, double meaning, and cultural context"
+    }
+  ],
+  "musicalHighlights": [
+    "2-4 musical listening points such as vocal delivery, arrangement shifts, key changes, or rhythmic interplay with lyrics"
+  ]
+}
+
+Rules:
+- Write all explanations in natural, refined English.
+- The sections array is the single source of truth for both the top emotion curve and section cards. Always include intensity (1=calmest to 5=peak climax) and phase for every section.
+- Cover the entire song from beginning to end across 4-6 sections. Even if there is a long instrumental break, never stop early—always continue through Verse 2, Bridge, final Chorus, and Outro.
+- When [mm:ss] timestamps are present in the lyrics, accurately record integer startTimeSec and endTimeSec for each section, with the final section extending to the end of the track (omit if unsynced).
+- Quote lyricExcerpt and expressionCards.expression verbatim from the original lyrics without [mm:ss] prefixes.
+- Strict anti-hallucination: Never invent unverified personal names (real names of vocalists, composers, producers) or fabricated production trivia not present in the metadata or lyrics.
+- Do not use markdown formatting (**, ##, etc.)."""
+            }
 
             try {
                 val tokenLimit = if (config.provider == AiProvider.GEMINI) 8192 else 6144
@@ -632,7 +692,7 @@ object AiSongAnalyzer {
             moodKeywords = emptyList(),
             backgroundAndTheme = "",
             sections = emptyList(),
-            rawFallback = text.ifBlank { "AI 해석 응답이 비어 있습니다." },
+            rawFallback = text.ifBlank { trBi("AI 해석 응답이 비어 있습니다.", "AI analysis response was empty.") },
             modelLabel = modelLabel,
             analyzedAt = now,
         )
@@ -671,7 +731,7 @@ object AiSongAnalyzer {
                 val emotion = item.optString("emotion", "").trim()
                 val intensity = item.optInt("intensity", 3).coerceIn(1, 5)
                 if (stage.isNotBlank() || emotion.isNotBlank()) {
-                    arc.add(EmotionArcPoint(stage.ifBlank { "단계 ${i + 1}" }, emotion, intensity))
+                    arc.add(EmotionArcPoint(stage.ifBlank { trBi("단계 %d", "Stage %d", i + 1) }, emotion, intensity))
                 }
             }
         }
@@ -680,7 +740,7 @@ object AiSongAnalyzer {
         obj.optJSONArray("sections")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue
-                val title = item.optString("sectionTitle", "").trim().ifBlank { "구간 ${i + 1}" }
+                val title = item.optString("sectionTitle", "").trim().ifBlank { trBi("구간 %d", "Section %d", i + 1) }
                 val phase = item.optString("phase", "").trim()
                 val rawIntensity = if (item.has("intensity") && !item.isNull("intensity")) {
                     item.optInt("intensity", 0)

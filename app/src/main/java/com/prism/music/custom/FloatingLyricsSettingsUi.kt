@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prism.music.data.prefs.VisualizerStyle
+import com.prism.music.trBi
 import com.prism.music.ui.components.rememberResumeCount
 import com.prism.music.ui.lockscreen.LockScreenGate
 import com.prism.music.ui.screens.settings.ChoiceRow
@@ -59,16 +60,19 @@ object FloatingLyricsSettingsUi {
         }
 
         SwitchRow(
-            title = "다이나믹 아일랜드 플로팅 가사",
+            title = trBi("다이나믹 아일랜드 플로팅 가사", "Dynamic Island floating lyrics"),
             checked = config.enabled,
             value = when {
                 !config.enabled -> null
-                !hasPermission -> "다른 앱 위 표시 권한 필요"
-                config.effectOnlyMode -> "이펙트 전용 모드"
-                config.touchThrough -> "잠금(터치 통과) · ${config.style.label}"
+                !hasPermission -> trBi("다른 앱 위 표시 권한 필요", "Overlay permission needed")
+                config.effectOnlyMode -> trBi("이펙트 전용 모드", "Effect-only mode")
+                config.touchThrough -> trBi("잠금(터치 통과) · %s", "Locked (touch-through) · %s", config.style.label)
                 else -> config.style.label
             },
-            info = "다른 앱을 사용할 때 화면 최상단 상태바에 연결된 다이나믹 아일랜드 가사 창 또는 전역 화면 가장자리 분위기 링 이펙트를 표시합니다",
+            info = trBi(
+                "다른 앱을 사용할 때 화면 최상단 상태바에 연결된 다이나믹 아일랜드 가사 창 또는 전역 화면 가장자리 분위기 링 이펙트를 표시합니다",
+                "Shows a Dynamic Island lyrics capsule attached to the top status bar or a global screen-edge mood ring while using other apps",
+            ),
             onChange = { enabled ->
                 FloatingLyricsSettings.update(context) { it.copy(enabled = enabled) }
                 if (enabled && !FloatingLyricsSettings.canDrawOverlays(context) && !LockScreenGate.mayBeRestricted) {
@@ -78,9 +82,12 @@ object FloatingLyricsSettingsUi {
         )
 
         SwitchRow(
-            title = "미디어 알림창에 플로팅 가사 버튼 표시",
+            title = trBi("미디어 알림창에 플로팅 가사 버튼 표시", "Show floating lyrics toggle in media notification"),
             checked = config.showMediaButton,
-            info = "알림창·잠금화면의 미디어 재생 카드 좌측(이전 곡 왼쪽)에 플로팅 가사 ON/OFF 버튼을 배치하고 우측 셔플 버튼은 유지합니다",
+            info = trBi(
+                "알림창·잠금화면의 미디어 재생 카드 좌측(이전 곡 왼쪽)에 플로팅 가사 ON/OFF 버튼을 배치하고 우측 셔플 버튼은 유지합니다",
+                "Places a floating lyrics ON/OFF button on the left of the notification/lock-screen media card while keeping shuffle on the right",
+            ),
             onChange = { show ->
                 FloatingLyricsSettings.update(context) { it.copy(showMediaButton = show) }
             }
@@ -116,7 +123,7 @@ object FloatingLyricsSettingsUi {
                             .padding(12.dp)
                     ) {
                         Text(
-                            text = "'다른 앱 위에 표시' 권한이 필요합니다",
+                            text = trBi("'다른 앱 위에 표시' 권한이 필요합니다", "'Display over other apps' permission required"),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.error
@@ -124,9 +131,15 @@ object FloatingLyricsSettingsUi {
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = if (LockScreenGate.mayBeRestricted) {
-                                "Android 13 이상에서는 설치된 APK에 권한이 잠겨 있을 수 있습니다. [앱 정보] → 우측 상단 ⋮ → '제한된 설정 허용' 후 권한을 켜주세요."
+                                trBi(
+                                    "Android 13 이상에서는 설치된 APK에 권한이 잠겨 있을 수 있습니다. [앱 정보] → 우측 상단 ⋮ → '제한된 설정 허용' 후 권한을 켜주세요.",
+                                    "On Android 13+, sideloaded APKs may have this permission restricted. Open App info → top-right ⋮ → 'Allow restricted settings', then enable the permission.",
+                                )
                             } else {
-                                "아래 버튼을 눌러 ${com.prism.music.Strings.brand.label}의 '다른 앱 위에 표시' 권한을 허용해 주세요."
+                                trBi(
+                                    "아래 버튼을 눌러 ${com.prism.music.Strings.brand.label}의 '다른 앱 위에 표시' 권한을 허용해 주세요.",
+                                    "Tap below to allow 'Display over other apps' for ${com.prism.music.Strings.brand.label}.",
+                                )
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -138,14 +151,14 @@ object FloatingLyricsSettingsUi {
                                 onClick = { LockScreenGate.openPermissionPage(context) },
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("권한 허용하기", fontSize = 12.sp)
+                                Text(trBi("권한 허용하기", "Grant permission"), fontSize = 12.sp)
                             }
                             if (LockScreenGate.mayBeRestricted) {
                                 OutlinedButton(
                                     onClick = { LockScreenGate.openAppInfo(context) },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("앱 정보 열기", fontSize = 12.sp)
+                                    Text(trBi("앱 정보 열기", "Open app info"), fontSize = 12.sp)
                                 }
                             }
                         }
@@ -164,9 +177,12 @@ object FloatingLyricsSettingsUi {
                 Spacer(Modifier.height(10.dp))
 
                 SwitchRow(
-                    title = "가사 숨기고 이펙트만 표시",
+                    title = trBi("가사 숨기고 이펙트만 표시", "Hide lyrics and show effects only"),
                     checked = config.effectOnlyMode,
-                    info = "켜면 상단 다이나믹 아일랜드 가사 창은 띄우지 않고 화면 전체 가장자리 라운드 링 이펙트만 전역으로 표시합니다",
+                    info = trBi(
+                        "켜면 상단 다이나믹 아일랜드 가사 창은 띄우지 않고 화면 전체 가장자리 라운드 링 이펙트만 전역으로 표시합니다",
+                        "Hides the top Dynamic Island lyrics capsule and displays only the global rounded screen-edge ring effect",
+                    ),
                     onChange = { only ->
                         FloatingLyricsSettings.update(context) { cur ->
                             cur.copy(
@@ -180,14 +196,20 @@ object FloatingLyricsSettingsUi {
                 val appSettings = LocalAppSettings.current
                 if (!config.effectOnlyMode) {
                     ChoiceRow(
-                    title = "아일랜드 스타일",
+                    title = trBi("아일랜드 스타일", "Island style"),
                     options = FloatingIslandStyle.entries,
                     selected = config.style,
                     label = { it.label },
                     info = if (config.style == FloatingIslandStyle.NOTCH_CONNECTED) {
-                        "상단 상태바·펀치홀에 자연스럽게 이어지는 드롭다운 형태"
+                        trBi(
+                            "상단 상태바·펀치홀에 자연스럽게 이어지는 드롭다운 형태",
+                            "Dropdown style seamlessly connected to the top status bar and camera cutout",
+                        )
                     } else {
-                        "상단 아래에 둥글게 떠 있는 캡슐 알약 형태"
+                        trBi(
+                            "상단 아래에 둥글게 떠 있는 캡슐 알약 형태",
+                            "Floating rounded pill capsule below the status bar",
+                        )
                     },
                     onSelect = { style ->
                         FloatingLyricsSettings.update(context) { it.copy(style = style) }
@@ -195,33 +217,33 @@ object FloatingLyricsSettingsUi {
                 )
 
                 SliderRow(
-                    title = "배경 투명도",
+                    title = trBi("배경 투명도", "Background opacity"),
                     value = config.opacity,
                     range = FloatingLyricsConfig.OPACITY_RANGE,
                     valueText = { "${(it * 100).roundToInt()}%" },
-                    info = "아일랜드 배경의 불투명도를 조절합니다",
+                    info = trBi("아일랜드 배경의 불투명도를 조절합니다", "Adjusts the background opacity of the island"),
                     onSave = { v ->
                         FloatingLyricsSettings.update(context) { it.copy(opacity = v) }
                     }
                 )
 
                 SliderRow(
-                    title = "아일랜드 프레임 크기 (여백 · 높이)",
+                    title = trBi("아일랜드 프레임 크기 (여백 · 높이)", "Island frame size (padding · height)"),
                     value = config.scale,
                     range = FloatingLyricsConfig.SCALE_RANGE,
                     valueText = { "${(it * 100).roundToInt()}%" },
-                    info = "아일랜드 캡슐의 여백과 앨범 아트, 파형 비율을 조절합니다",
+                    info = trBi("아일랜드 캡슐의 여백과 앨범 아트, 파형 비율을 조절합니다", "Adjusts the capsule padding, album art, and waveform proportions"),
                     onSave = { v ->
                         FloatingLyricsSettings.update(context) { it.copy(scale = v) }
                     }
                 )
 
                 SliderRow(
-                    title = "플로팅 원문 가사 크기",
+                    title = trBi("플로팅 원문 가사 크기", "Floating original lyrics size"),
                     value = config.origTextScale,
                     range = FloatingLyricsConfig.ORIG_TEXT_SCALE_RANGE,
                     valueText = { "${(it * 100).roundToInt()}%" },
-                    info = "번역문과 독립적으로 아일랜드 원문 가사의 글자 크기만 조절합니다",
+                    info = trBi("번역문과 독립적으로 아일랜드 원문 가사의 글자 크기만 조절합니다", "Adjusts only the original lyric text size independently from translation"),
                     onSave = { v ->
                         FloatingLyricsSettings.update(context) { it.copy(origTextScale = v) }
                     }
@@ -229,11 +251,11 @@ object FloatingLyricsSettingsUi {
 
                 if (config.showTranslation) {
                     SliderRow(
-                        title = "플로팅 번역 가사 크기",
+                        title = trBi("플로팅 번역 가사 크기", "Floating translated lyrics size"),
                         value = config.transTextScale,
                         range = FloatingLyricsConfig.TRANS_TEXT_SCALE_RANGE,
                         valueText = { "${(it * 100).roundToInt()}%" },
-                        info = "원문과 독립적으로 아일랜드 번역 가사의 글자 크기만 조절합니다",
+                        info = trBi("원문과 독립적으로 아일랜드 번역 가사의 글자 크기만 조절합니다", "Adjusts only the translated lyric text size independently from the original"),
                         onSave = { v ->
                             FloatingLyricsSettings.update(context) { it.copy(transTextScale = v) }
                         }
@@ -241,61 +263,67 @@ object FloatingLyricsSettingsUi {
                 }
 
                 SliderRow(
-                    title = "가로 너비",
+                    title = trBi("가로 너비", "Width"),
                     value = config.widthPercent,
                     range = FloatingLyricsConfig.WIDTH_RANGE,
                     valueText = { "${(it * 100).roundToInt()}%" },
-                    info = "화면 가로 폭 대비 아일랜드 너비를 조절합니다",
+                    info = trBi("화면 가로 폭 대비 아일랜드 너비를 조절합니다", "Adjusts the island width relative to screen width"),
                     onSave = { v ->
                         FloatingLyricsSettings.update(context) { it.copy(widthPercent = v) }
                     }
                 )
 
                 SliderRow(
-                    title = "상단 위치 미세 조절",
+                    title = trBi("상단 위치 미세 조절", "Top vertical offset"),
                     value = config.topOffsetDp,
                     range = FloatingLyricsConfig.TOP_OFFSET_RANGE,
                     valueText = {
                         val rounded = it.roundToInt()
                         if (rounded > 0) "+${rounded}dp" else "${rounded}dp"
                     },
-                    info = "기종의 노치·카메라 펀치홀 위치에 맞게 상하 높이를 맞춥니다",
+                    info = trBi("기종의 노치·카메라 펀치홀 위치에 맞게 상하 높이를 맞춥니다", "Fine-tunes vertical placement to fit your device notch or camera cutout"),
                     onSave = { v ->
                         FloatingLyricsSettings.update(context) { it.copy(topOffsetDp = v) }
                     }
                 )
 
                 SwitchRow(
-                    title = "번역 가사 함께 표시",
+                    title = trBi("번역 가사 함께 표시", "Show translated lyrics"),
                     checked = config.showTranslation,
-                    info = "원문 가사 바로 아래에 AI 또는 Google 번역 가사를 함께 표시합니다",
+                    info = trBi("원문 가사 바로 아래에 AI 또는 Google 번역 가사를 함께 표시합니다", "Shows AI or Google translated lyrics directly beneath the original line"),
                     onChange = { on ->
                         FloatingLyricsSettings.update(context) { it.copy(showTranslation = on) }
                     }
                 )
 
                 SwitchRow(
-                    title = "미니 앨범 커버 표시",
+                    title = trBi("미니 앨범 커버 표시", "Show mini album cover"),
                     checked = config.showAlbumArt,
-                    info = "아일랜드 좌측에 현재 곡의 원형 앨범 커버를 표시합니다",
+                    info = trBi("아일랜드 좌측에 현재 곡의 원형 앨범 커버를 표시합니다", "Displays the current track's circular cover on the left side of the island"),
                     onChange = { on ->
                         FloatingLyricsSettings.update(context) { it.copy(showAlbumArt = on) }
                     }
                 )
 
                 SwitchRow(
-                    title = "실시간 오디오 파형 (20Hz–20kHz)",
+                    title = trBi("실시간 오디오 파형 (20Hz–20kHz)", "Live audio waveform (20Hz–20kHz)"),
                     checked = config.audioReactiveBorder,
-                    info = "아일랜드 하단에 20Hz 저음부터 20kHz 고음까지 노래에 맞춰 실시간으로 움직이는 32밴드 오디오 파형을 표시합니다",
+                    info = trBi(
+                        "아일랜드 하단에 20Hz 저음부터 20kHz 고음까지 노래에 맞춰 실시간으로 움직이는 32밴드 오디오 파형을 표시합니다",
+                        "Displays a real-time 32-band 20Hz–20kHz audio spectrum along the bottom of the island",
+                    ),
                     onChange = { on ->
                         FloatingLyricsSettings.update(context) { it.copy(audioReactiveBorder = on) }
                     }
                 )
 
                 SwitchRow(
-                    title = "터치 통과 모드 (위치 잠금)",
+                    title = trBi("터치 통과 모드 (위치 잠금)", "Touch-through mode (lock position)"),
                     checked = config.touchThrough,
-                    info = "켜면 아일랜드 영역을 눌러도 아래 앱이 그대로 터치됩니다 (끄면 탭해서 재생 컨트롤 열기 / 위로 쓸어 숨기기 가능)",
+                    info = trBi(
+                        "켜면 아일랜드 영역을 눌러도 아래 앱이 그대로 터치됩니다 (끄면 탭해서 재생 컨트롤 열기 / 위로 쓸어 숨기기 가능)",
+                        "Passes touches straight through to apps underneath (turn off to tap for mini controls or swipe up to hide)",
+                    ),
                     onChange = { on ->
                         FloatingLyricsSettings.update(context) { it.copy(touchThrough = on) }
                     }
@@ -303,19 +331,25 @@ object FloatingLyricsSettingsUi {
                 } // end if (!config.effectOnlyMode)
 
                 val edgeStatusInfo = when {
-                    config.effectOnlyMode ->
-                        "이펙트 전용 모드 활성화됨 · 화면 가장자리 라운드 전체를 감싸는 슬림한 링 이펙트(곡 분위기 자동 연동)만 표시합니다"
-                    appSettings.visualizer == VisualizerStyle.OFF ->
-                        "현재 재생 화면 비주얼라이저가 '끄기'로 되어 있습니다. (곡 분위기 이펙트 또는 비주얼라이저 켜기 시 자동 연동)"
-                    else ->
-                        "아일랜드가 켜져 있을 때 화면 가장자리 라운드까지 둘러싸는 슬림한 링(비주얼라이저 · 곡 분위기 연동)을 전역으로 표시합니다"
+                    config.effectOnlyMode -> trBi(
+                        "이펙트 전용 모드 활성화됨 · 화면 가장자리 라운드 전체를 감싸는 슬림한 링 이펙트(곡 분위기 자동 연동)만 표시합니다",
+                        "Effect-only mode active · shows only the slim rounded screen-edge ring synced to song mood",
+                    )
+                    appSettings.visualizer == VisualizerStyle.OFF -> trBi(
+                        "현재 재생 화면 비주얼라이저가 '끄기'로 되어 있습니다. (곡 분위기 이펙트 또는 비주얼라이저 켜기 시 자동 연동)",
+                        "Now Playing visualizer is currently Off (syncs automatically when Mood effects or Visualizer is enabled)",
+                    )
+                    else -> trBi(
+                        "아일랜드가 켜져 있을 때 화면 가장자리 라운드까지 둘러싸는 슬림한 링(비주얼라이저 · 곡 분위기 연동)을 전역으로 표시합니다",
+                        "Shows a slim rounded ring around the screen edges synced with the visualizer and song mood while the island is active",
+                    )
                 }
 
                 SwitchRow(
-                    title = "전역 화면 가장자리 분위기 링",
+                    title = trBi("전역 화면 가장자리 분위기 링", "Global screen-edge mood ring"),
                     checked = config.edgeVisualizer || config.effectOnlyMode,
                     value = if (config.edgeVisualizer || config.effectOnlyMode) {
-                        if (appSettings.visualizer == VisualizerStyle.OFF) "분위기 연동" else "켜짐 · 분위기 연동"
+                        if (appSettings.visualizer == VisualizerStyle.OFF) trBi("분위기 연동", "Mood synced") else trBi("켜짐 · 분위기 연동", "On · Mood synced")
                     } else null,
                     info = edgeStatusInfo,
                     onChange = { on ->
@@ -330,11 +364,11 @@ object FloatingLyricsSettingsUi {
 
                 if (config.edgeVisualizer || config.effectOnlyMode) {
                     SliderRow(
-                        title = "가장자리 링 밝기 · 두께",
+                        title = trBi("가장자리 링 밝기 · 두께", "Edge ring brightness · thickness"),
                         value = config.edgeVisualizerIntensity,
                         range = FloatingLyricsConfig.EDGE_INTENSITY_RANGE,
                         valueText = { "${(it * 100).roundToInt()}%" },
-                        info = "다른 작업에 방해되지 않는 슬림한 링의 밝기와 두께를 조절합니다",
+                        info = trBi("다른 작업에 방해되지 않는 슬림한 링의 밝기와 두께를 조절합니다", "Adjusts brightness and thickness of the unobtrusive screen-edge ring"),
                         onSave = { v ->
                             FloatingLyricsSettings.update(context) { it.copy(edgeVisualizerIntensity = v) }
                         }
@@ -342,27 +376,30 @@ object FloatingLyricsSettingsUi {
                 }
 
                 SwitchRow(
-                    title = "${com.prism.music.Strings.brand.label} 앱 안에서도 표시",
+                    title = trBi("${com.prism.music.Strings.brand.label} 앱 안에서도 표시", "Also show inside ${com.prism.music.Strings.brand.label}"),
                     checked = config.showInApp,
-                    info = "끄면 다른 앱을 쓸 때만 자동으로 표시됩니다. 켜면 지금 이 화면에서도 바로 확인하며 조절할 수 있습니다",
+                    info = trBi(
+                        "끄면 다른 앱을 쓸 때만 자동으로 표시됩니다. 켜면 지금 이 화면에서도 바로 확인하며 조절할 수 있습니다",
+                        "When off, displays only while using other apps. Turn on to preview and adjust right on this screen",
+                    ),
                     onChange = { on ->
                         FloatingLyricsSettings.update(context) { it.copy(showInApp = on) }
                     }
                 )
 
                 SwitchRow(
-                    title = "일시정지 시 자동 숨김",
+                    title = trBi("일시정지 시 자동 숨김", "Auto-hide when paused"),
                     checked = config.hideWhenPaused,
-                    info = "음악을 일시정지하면 3초 뒤 아일랜드를 자동으로 숨깁니다",
+                    info = trBi("음악을 일시정지하면 3초 뒤 아일랜드를 자동으로 숨깁니다", "Automatically hides the island 3 seconds after playback is paused"),
                     onChange = { on ->
                         FloatingLyricsSettings.update(context) { it.copy(hideWhenPaused = on) }
                     }
                 )
 
                 SwitchRow(
-                    title = "상단 알림바 별도 빠른 제어 알림",
+                    title = trBi("상단 알림바 별도 빠른 제어 알림", "Separate quick-control notification"),
                     checked = config.showNotificationControl,
-                    info = "미디어 재생 카드 외에 별도의 조용한 상태 알림으로도 ON/OFF 제어합니다",
+                    info = trBi("미디어 재생 카드 외에 별도의 조용한 상태 알림으로도 ON/OFF 제어합니다", "Adds a separate silent status notification to toggle floating lyrics ON/OFF"),
                     onChange = { show ->
                         FloatingLyricsSettings.update(context) { it.copy(showNotificationControl = show) }
                     }
@@ -375,7 +412,7 @@ object FloatingLyricsSettingsUi {
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = { FloatingLyricsSettings.resetAppearance(context) }) {
-                        Text("모양 기본값으로 복원", fontSize = 12.sp)
+                        Text(trBi("모양 기본값으로 복원", "Reset appearance"), fontSize = 12.sp)
                     }
                 }
             }
@@ -450,7 +487,10 @@ object FloatingLyricsSettingsUi {
 
                 if (config.effectOnlyMode) {
                     Text(
-                        text = "✨ 이펙트 전용 모드\n화면 라운드 가장자리 분위기 링만 표시",
+                        text = trBi(
+                            "✨ 이펙트 전용 모드\n화면 라운드 가장자리 분위기 링만 표시",
+                            "✨ Effect-only mode\nShowing only the screen-edge mood ring",
+                        ),
                         color = Color(0xFFD8D0FF).copy(alpha = 0.85f),
                         fontSize = 11.5.sp,
                         lineHeight = 16.sp,
@@ -531,7 +571,7 @@ object FloatingLyricsSettingsUi {
                             )
                             if (config.showTranslation) {
                                 Text(
-                                    text = "다이아몬드처럼 환하게 빛나",
+                                    text = trBi("다이아몬드처럼 환하게 빛나", "Translated lyric preview"),
                                     color = Color(0xFFCEE0FF).copy(alpha = 0.88f),
                                     fontSize = (12.5f * transS).sp,
                                     lineHeight = (15.5f * transS).sp,
@@ -593,9 +633,15 @@ object FloatingLyricsSettingsUi {
             Spacer(Modifier.height(6.dp))
             Text(
                 text = if (config.effectOnlyMode) {
-                    "미리보기 · 가사 없이 화면 가장자리 라운드 분위기 링만 전역 표시"
+                    trBi(
+                        "미리보기 · 가사 없이 화면 가장자리 라운드 분위기 링만 전역 표시",
+                        "Preview · global screen-edge mood ring only (no lyrics)",
+                    )
                 } else {
-                    "미리보기 · 탭: 미니 컨트롤 / 위로 쓸기: 잠시 숨김"
+                    trBi(
+                        "미리보기 · 탭: 미니 컨트롤 / 위로 쓸기: 잠시 숨김",
+                        "Preview · Tap: mini controls / Swipe up: hide",
+                    )
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.5f),

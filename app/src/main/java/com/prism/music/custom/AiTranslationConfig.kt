@@ -13,14 +13,28 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-enum class TranslationEngine(val label: String) {
-    GOOGLE("Google 번역"),
-    AI("AI 번역");
+import com.prism.music.trBi
+
+enum class TranslationEngine {
+    GOOGLE,
+    AI;
+
+    val label: String
+        get() = when (this) {
+            GOOGLE -> trBi("Google 번역", "Google Translate")
+            AI -> trBi("AI 번역", "AI Translate")
+        }
 }
 
-enum class AiProvider(val label: String) {
-    OPENAI("OpenAI 호환"),
-    GEMINI("Google Gemini");
+enum class AiProvider {
+    OPENAI,
+    GEMINI;
+
+    val label: String
+        get() = when (this) {
+            OPENAI -> trBi("OpenAI 호환", "OpenAI-Compatible")
+            GEMINI -> "Google Gemini"
+        }
 }
 
 data class AiConfig(

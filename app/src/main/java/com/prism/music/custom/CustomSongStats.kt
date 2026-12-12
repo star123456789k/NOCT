@@ -15,6 +15,7 @@ import com.prism.music.data.innertube.obj
 import com.prism.music.data.innertube.str
 import com.prism.music.data.model.Song
 import com.prism.music.data.model.SongItem
+import com.prism.music.isKoreanLocale
 import com.prism.music.ui.theme.LocalContainer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -337,6 +338,7 @@ object CustomSongStats {
         }
 
         val valid = count?.takeIf { it > 0L } ?: return null
-        return formatPlayCount(valid)
+        val appLocale = if (isKoreanLocale()) Locale.KOREAN else Locale.ENGLISH
+        return formatPlayCount(valid, appLocale)
     }
 }

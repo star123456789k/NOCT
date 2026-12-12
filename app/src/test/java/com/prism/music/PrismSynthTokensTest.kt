@@ -35,7 +35,7 @@ class PrismSynthTokensTest {
         assertEquals(VisualThemeStyle.LIQUID_GLASS, VisualThemeStyle.fromStored(null))
         assertEquals(VisualThemeStyle.LIQUID_GLASS, VisualThemeStyle.fromStored("UNKNOWN"))
         assertEquals(VisualThemeStyle.PRISM_SYNTH, VisualThemeStyle.fromStored("PRISM_SYNTH"))
-        assertEquals("✦ 프리즘 신스", VisualThemeStyle.PRISM_SYNTH.label)
+        assertTrue(VisualThemeStyle.PRISM_SYNTH.label == "✦ 프리즘 신스" || VisualThemeStyle.PRISM_SYNTH.label == "✦ Prism Synth")
     }
 
     @Test
@@ -134,7 +134,7 @@ class PrismSynthTokensTest {
     fun glassChoice_exposesFourthPrismSynthCardAndResolvesCorrectly() {
         assertEquals(4, GlassChoice.entries.size)
         assertEquals(GlassChoice.PRISM_SYNTH, GlassChoice.entries.last())
-        assertEquals("✦ 프리즘 신스", GlassChoice.PRISM_SYNTH.label)
+        assertTrue(GlassChoice.PRISM_SYNTH.label == "✦ 프리즘 신스" || GlassChoice.PRISM_SYNTH.label == "✦ Prism Synth")
 
         val settings = AppSettings(liquidGlass = true)
         assertEquals(GlassChoice.PRISM_SYNTH, LookChoices.glass(settings, VisualThemeStyle.PRISM_SYNTH))

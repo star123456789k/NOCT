@@ -277,73 +277,49 @@ private class RefractiveRippleNode(
 ) : Modifier.Node(), DrawModifierNode {
 
     private val pressScaleAnim = Animatable(1f)
-    private val ringProgressAnim = Animatable(0f)
-    private val ringAlphaAnim = Animatable(0f)
-    private var lastPressPosition: Offset = Offset.Unspecified
-    private var ringJob: Job? = null
+    private val pressTintAnim = Animatable(0f)
     private var scaleJob: Job? = null
+    private var tintJob: Job? = null
 
     override fun onAttach() {
         coroutineScope.launch {
             interactionSource.interactions.collect { interaction ->
                 when (interaction) {
                     is PressInteraction.Press -> {
-                        lastPressPosition = interaction.pressPosition
-                        animatePressScale(pressScale)
-                        triggerSpecularRing()
+                        animatePress(pressed = true)
                     }
                     is PressInteraction.Release, is PressInteraction.Cancel -> {
-                        animatePressScale(1f)
+                        animatePress(pressed = false)
                     }
                 }
             }
         }
     }
 
-    private fun animatePressScale(target: Float) {
+    private fun animatePress(pressed: Boolean) {
         scaleJob?.cancel()
         scaleJob = coroutineScope.launch {
             pressScaleAnim.animateTo(
-                targetValue = target,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = if (target < 1f) Spring.StiffnessMedium else Spring.StiffnessMediumLow,
-                ),
+                targetValue = if (pressed) pressScale.coerceAtLeast(0.97f) else 1f,
+                animationSpec = tween(durationMillis = if (pressed) 90 else 150, easing = FastOutSlowInEasing),
+            ) {
+                invalidateDraw()
+            }
+        }
+        tintJob?.cancel()
+        tintJob = coroutineScope.launch {
+            pressTintAnim.animateTo(
+                targetValue = if (pressed) 1f else 0f,
+                animationSpec = tween(durationMillis = if (pressed) 90 else 160, easing = FastOutSlowInEasing),
             ) {
                 invalidateDraw()
             }
         }
     }
 
-    private fun triggerSpecularRing() {
-        ringJob?.cancel()
-        ringJob = coroutineScope.launch {
-            ringProgressAnim.snapTo(0.06f)
-            ringAlphaAnim.snapTo(0.88f)
-            invalidateDraw()
-            launch {
-                ringProgressAnim.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
-                ) {
-                    invalidateDraw()
-                }
-            }
-            launch {
-                ringAlphaAnim.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
-                ) {
-                    invalidateDraw()
-                }
-            }
-        }
-    }
-
     override fun ContentDrawScope.draw() {
         val currentScale = pressScaleAnim.value
-        val ringAlpha = ringAlphaAnim.value
-        val ringProgress = ringProgressAnim.value
+        val tintAlpha = pressTintAnim.value
 
         if (currentScale != 1f) {
             scale(scaleX = currentScale, scaleY = currentScale, pivot = center) {
@@ -353,56 +329,14 @@ private class RefractiveRippleNode(
             drawContent()
         }
 
-        if (ringAlpha > 0.005f && size.width > 0f && size.height > 0f) {
-            val origin = if (lastPressPosition != Offset.Unspecified) lastPressPosition else center
-            val maxRadius = max(
-                hypot(origin.x, origin.y),
-                max(
-                    hypot(size.width - origin.x, origin.y),
-                    max(
-                        hypot(origin.x, size.height - origin.y),
-                        hypot(size.width - origin.x, size.height - origin.y),
-                    ),
-                ),
-            ).coerceAtLeast(1f)
-            val radius = (maxRadius * (0.14f + 0.92f * ringProgress)).coerceAtLeast(1f)
-            val strokePx = ringWidthDp.toPx() * (1.25f - 0.55f * ringProgress).coerceAtLeast(0.55f)
-
-            val drawRing: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
-                // Soft inner optical glow halo
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        0.00f to Color.Transparent,
-                        0.68f to accentColor.copy(alpha = ringAlpha * 0.22f),
-                        0.92f to Color.White.copy(alpha = ringAlpha * 0.36f),
-                        1.00f to Color.Transparent,
-                        center = origin,
-                        radius = radius,
-                    ),
-                    radius = radius,
-                    center = origin,
-                    blendMode = BlendMode.Screen,
-                )
-                // Crisp specular refracted ring edge
-                drawCircle(
-                    brush = Brush.linearGradient(
-                        0.0f to Color.White.copy(alpha = ringAlpha * 0.92f),
-                        0.5f to accentColor.copy(alpha = ringAlpha * 0.78f),
-                        1.0f to Color.White.copy(alpha = ringAlpha * 0.65f),
-                        start = Offset(origin.x - radius, origin.y - radius),
-                        end = Offset(origin.x + radius, origin.y + radius),
-                    ),
-                    radius = radius,
-                    center = origin,
-                    style = Stroke(width = strokePx),
-                    blendMode = BlendMode.Screen,
-                )
+        if (tintAlpha > 0.005f && size.width > 0f && size.height > 0f) {
+            val drawSubtleTint: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
+                drawRect(color = Color.White.copy(alpha = 0.07f * tintAlpha))
             }
-
             if (bounded) {
-                clipRect { drawRing() }
+                clipRect { drawSubtleTint() }
             } else {
-                drawRing()
+                drawSubtleTint()
             }
         }
     }

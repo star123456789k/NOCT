@@ -135,15 +135,15 @@ fun PlaybackPage(bottomPadding: Dp, find: String? = null, showBack: Boolean = tr
         SponsorBlockManager.resetToDefaults(ctx)
     }
     val sbCategoriesChanged = reset.add(
-        "건너뛸 구간 선택",
+        com.prism.music.trBi("건너뛸 구간 선택", "Segments to skip"),
         sbCategories,
         SponsorBlockCategory.DEFAULT_SET,
-        { "${it.size}개" },
+        { com.prism.music.trBi("${it.size}개", "${it.size} selected") },
     ) { SponsorBlockManager.setEnabledCategories(ctx, it) }
-    val sbToastChanged = reset.add("건너뜀 알림 표시", sbToast, true, onOff) {
+    val sbToastChanged = reset.add(com.prism.music.trBi("건너뜀 알림 표시", "Show skip toast"), sbToast, true, onOff) {
         SponsorBlockManager.setShowSkipToastEnabled(ctx, it)
     }
-    val sbScrubberChanged = reset.add("재생바에 구간 표시", sbScrubber, true, onOff) {
+    val sbScrubberChanged = reset.add(com.prism.music.trBi("재생바에 구간 표시", "Show segments on seek bar"), sbScrubber, true, onOff) {
         SponsorBlockManager.setShowOnScrubberEnabled(ctx, it)
     }
     val faceDownChanged = reset.add(tr(R.string.playback_face_down_pause), s.behavior.faceDownPause, d.behavior.faceDownPause, onOff) { prefs.setFaceDownPause(it) }
@@ -183,27 +183,30 @@ fun PlaybackPage(bottomPadding: Dp, find: String? = null, showBack: Boolean = tr
             SwitchRow(
                 "SponsorBlock",
                 sbEnabled,
-                value = if (sbEnabled) "${sbCategories.size}개 구간 자동 건너뛰기 활성" else null,
-                info = "YouTube 영상과 뮤직비디오의 비음악 구간, 스폰서, 인트로·아웃트로 등을 SponsorBlock 커뮤니티 데이터베이스 기준으로 자동 건너뛰어요. 영상 ID 전체를 보내지 않고 SHA-256 앞 4자리만 전송해 개인정보를 보호해요.",
+                value = if (sbEnabled) com.prism.music.trBi("${sbCategories.size}개 구간 자동 건너뛰기 활성", "Auto-skipping ${sbCategories.size} segment types") else null,
+                info = com.prism.music.trBi(
+                    "YouTube 영상과 뮤직비디오의 비음악 구간, 스폰서, 인트로·아웃트로 등을 SponsorBlock 커뮤니티 데이터베이스 기준으로 자동 건너뛰어요. 영상 ID 전체를 보내지 않고 SHA-256 앞 4자리만 전송해 개인정보를 보호해요.",
+                    "Automatically skips non-music sections, sponsors, intros, and outros in YouTube videos using the SponsorBlock community database. Only the first 4 SHA-256 hash characters of the video ID are sent to protect your privacy.",
+                ),
                 changed = sbEnabledChanged,
             ) { SponsorBlockManager.setEnabled(ctx, it) }
             if (sbEnabled) {
                 var categoriesSheetOpen by rememberSaveable { mutableStateOf(false) }
-                val summary = if (sbCategories.isEmpty()) "선택된 구간 없음"
-                else sbCategories.take(3).joinToString(", ") { it.labelKo } +
-                    if (sbCategories.size > 3) " 외 ${sbCategories.size - 3}개" else ""
+                val summary = if (sbCategories.isEmpty()) com.prism.music.trBi("선택된 구간 없음", "No segments selected")
+                else sbCategories.take(3).joinToString(", ") { it.label } +
+                    if (sbCategories.size > 3) com.prism.music.trBi(" 외 ${sbCategories.size - 3}개", " +${sbCategories.size - 3} more") else ""
                 PickRow(
-                    "건너뛸 구간 선택",
+                    com.prism.music.trBi("건너뛸 구간 선택", "Segments to skip"),
                     summary,
                     changed = sbCategoriesChanged,
                 ) { categoriesSheetOpen = true }
                 if (categoriesSheetOpen) {
-                    RowsSheet("건너뛸 구간 선택", { categoriesSheetOpen = false }) {
+                    RowsSheet(com.prism.music.trBi("건너뛸 구간 선택", "Segments to skip"), { categoriesSheetOpen = false }) {
                         SponsorBlockCategory.entries.forEach { cat ->
                             SwitchRow(
-                                title = cat.labelKo,
+                                title = cat.label,
                                 checked = cat in sbCategories,
-                                value = cat.descriptionKo,
+                                value = cat.description,
                                 changed = (cat in sbCategories) != cat.defaultEnabled,
                             ) { checked ->
                                 SponsorBlockManager.toggleCategory(ctx, cat, checked)
@@ -212,15 +215,21 @@ fun PlaybackPage(bottomPadding: Dp, find: String? = null, showBack: Boolean = tr
                     }
                 }
                 SwitchRow(
-                    "건너뜀 알림 표시",
+                    com.prism.music.trBi("건너뜀 알림 표시", "Show skip toast"),
                     sbToast,
-                    info = "구간을 자동으로 건너뛸 때 어떤 구간을 몇 초 건너뛰었는지 짧게 알려줘요.",
+                    info = com.prism.music.trBi(
+                        "구간을 자동으로 건너뛸 때 어떤 구간을 몇 초 건너뛰었는지 짧게 알려줘요.",
+                        "Briefly shows which segment type and how many seconds were skipped.",
+                    ),
                     changed = sbToastChanged,
                 ) { SponsorBlockManager.setShowSkipToastEnabled(ctx, it) }
                 SwitchRow(
-                    "재생바에 구간 표시",
+                    com.prism.music.trBi("재생바에 구간 표시", "Show segments on seek bar"),
                     sbScrubber,
-                    info = "재생 화면의 탐색바에 SponsorBlock 구간을 카테고리별 색상으로 표시해요.",
+                    info = com.prism.music.trBi(
+                        "재생 화면의 탐색바에 SponsorBlock 구간을 카테고리별 색상으로 표시해요.",
+                        "Highlights SponsorBlock segments on the player seek bar using category colors.",
+                    ),
                     changed = sbScrubberChanged,
                 ) { SponsorBlockManager.setShowOnScrubberEnabled(ctx, it) }
             }
@@ -318,11 +327,14 @@ fun PlaybackPage(bottomPadding: Dp, find: String? = null, showBack: Boolean = tr
             // 1.8.5: the accelerometer, only while this is on and music plays (playback/FaceDown.kt).
             SwitchRow(tr(R.string.playback_face_down_pause), s.behavior.faceDownPause, info = tr(R.string.playback_face_down_pause_info), changed = faceDownChanged) { prefs.setFaceDownPause(it) }
         }
-        group("오디오 싱크") {
+        group(com.prism.music.trBi("오디오 싱크", "Audio sync")) {
             LinkRow(
-                title = "오디오 싱크 맞추기",
+                title = com.prism.music.trBi("오디오 싱크 맞추기", "Calibrate audio sync"),
                 value = AudioSyncPresetStore.formatDeviceSummary(activeAudioDevice, activeAudioSyncOffsetMs),
-                info = "출력 기기별 오디오 지연(0~1200ms)을 120 BPM 클릭음으로 측정하고, 기기가 바뀔 때마다 자동으로 전환해요.",
+                info = com.prism.music.trBi(
+                    "출력 기기별 오디오 지연(0~1200ms)을 120 BPM 클릭음으로 측정하고, 기기가 바뀔 때마다 자동으로 전환해요.",
+                    "Measure per-device audio latency (0–1200 ms) using a 120 BPM click track and switch presets automatically whenever your output device changes.",
+                ),
                 changed = activeAudioSyncOffsetMs > 0,
             ) {
                 showAudioSyncSheet = true
@@ -449,9 +461,9 @@ val playbackIndex: List<SettingEntry> by lazy {
             SettingEntry(page, next, tr(R.string.keep_playing_videos), tr(R.string.music_video_2)),
             SettingEntry(page, next, tr(R.string.explicit_songs), tr(R.string.explicit_songs_keywords)),
             SettingEntry(page, "SponsorBlock", "SponsorBlock", "sponsorblock 스폰서블록 스폰서 광고 비음악 구간 건너뛰기 인트로 아웃트로 skip segments"),
-            SettingEntry(page, "SponsorBlock", "건너뛸 구간 선택", "sponsorblock 비음악 스폰서 인트로 아웃트로 자체 홍보 구독 좋아요 예고 여담 카테고리"),
-            SettingEntry(page, "SponsorBlock", "건너뜀 알림 표시", "sponsorblock 토스트 알림 건너뛰기"),
-            SettingEntry(page, "SponsorBlock", "재생바에 구간 표시", "sponsorblock 스크러버 탐색바 구간 색상"),
+            SettingEntry(page, "SponsorBlock", com.prism.music.trBi("건너뛸 구간 선택", "Segments to skip"), "sponsorblock 비음악 스폰서 인트로 아웃트로 자체 홍보 구독 좋아요 예고 여담 카테고리 segments"),
+            SettingEntry(page, "SponsorBlock", com.prism.music.trBi("건너뜀 알림 표시", "Show skip toast"), "sponsorblock 토스트 알림 건너뛰기 skip toast"),
+            SettingEntry(page, "SponsorBlock", com.prism.music.trBi("재생바에 구간 표시", "Show segments on seek bar"), "sponsorblock 스크러버 탐색바 구간 색상 seek bar"),
             // 1.8.8.5: Q1, Q2.
             SettingEntry(page, shuffle, tr(R.string.add_to_queue_puts), tr(R.string.add_to_queue_keywords) + " " + tr(R.string.add_to_queue_at_the_end) + " " + tr(R.string.add_to_queue_next_in_order)),
             SettingEntry(page, shuffle, tr(R.string.tap_song_title), tr(R.string.tap_song_keywords) + " " + tr(R.string.tap_song_plays_the_list) + " " + tr(R.string.tap_song_keeps_the_queue)),
@@ -474,7 +486,7 @@ val playbackIndex: List<SettingEntry> by lazy {
             SettingEntry(page, stopping, tr(R.string.stop_when_swiped_away), tr(R.string.recents_background)),
             SettingEntry(page, stopping, tr(R.string.pause_when_muted), tr(R.string.volume_zero_mute_pause_resume)),
             SettingEntry(page, stopping, tr(R.string.playback_face_down_pause), tr(R.string.playback_face_down_keywords)),
-            SettingEntry(page, "오디오 싱크", "오디오 싱크 맞추기", "오디오 싱크 캘리브레이션 블루투스 지연 오프셋 프리셋 가사 햅틱 비주얼라이저 audio sync calibration"),
+            SettingEntry(page, com.prism.music.trBi("오디오 싱크", "Audio sync"), com.prism.music.trBi("오디오 싱크 맞추기", "Calibrate audio sync"), "오디오 싱크 캘리브레이션 블루투스 지연 오프셋 프리셋 가사 햅틱 비주얼라이저 audio sync calibration"),
         )
     }
 }

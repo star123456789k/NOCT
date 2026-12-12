@@ -554,7 +554,7 @@ internal fun PlayerCredits(song: Song, onMore: () -> Unit, onCollapse: () -> Uni
             if (!song.isRss) {
                 PlayerQuickPill(
                     icon = PrismIcons.PlaylistAdd,
-                    label = "저장",
+                    label = com.prism.music.trBi("저장", "Save"),
                     contentDescription = tr(R.string.add_to_playlist),
                     modifier = Modifier.weight(1f),
                     onClick = { pickPlaylist = true },
@@ -563,8 +563,8 @@ internal fun PlayerCredits(song: Song, onMore: () -> Unit, onCollapse: () -> Uni
             if (!song.isLocal && !song.isRss) {
                 PlayerQuickPill(
                     icon = com.prism.music.custom.CustomCommentIcons.Comment,
-                    label = "댓글",
-                    contentDescription = "유튜브 댓글",
+                    label = com.prism.music.trBi("댓글", "Comments"),
+                    contentDescription = com.prism.music.trBi("유튜브 댓글", "YouTube comments"),
                     modifier = Modifier.weight(1f),
                     onClick = onComments,
                 )
@@ -572,7 +572,7 @@ internal fun PlayerCredits(song: Song, onMore: () -> Unit, onCollapse: () -> Uni
             if (settings.showsMenuButton(wide = true)) {
                 PlayerQuickPill(
                     icon = PrismIcons.More,
-                    label = "옵션",
+                    label = com.prism.music.trBi("옵션", "Options"),
                     contentDescription = tr(R.string.song_options),
                     modifier = Modifier.weight(1f),
                     onClick = onMore,

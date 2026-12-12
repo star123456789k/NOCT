@@ -2379,10 +2379,10 @@ private fun FullscreenVideo(
                         if (!song.isEpisode && (hasSyncedLyrics || lyricsState.loading)) {
                             // 3단 자막 토글: 원문+번역 -> 번역만 -> 끄기
                             val captionModeLabel = when {
-                                !showVideoLyrics -> "자막 끄기"
-                                videoTranslationOnly -> "번역만"
-                                showVideoTranslation -> "원문+번역"
-                                else -> "원문만"
+                                !showVideoLyrics -> com.prism.music.trBi("자막 끄기", "Captions off")
+                                videoTranslationOnly -> com.prism.music.trBi("번역만", "Translation")
+                                showVideoTranslation -> com.prism.music.trBi("원문+번역", "Dual")
+                                else -> com.prism.music.trBi("원문만", "Original")
                             }
                             Row(
                                 modifier = Modifier
@@ -2419,7 +2419,7 @@ private fun FullscreenVideo(
                                         color = Color.White,
                                     )
                                 } else {
-                                    Icon(PrismIcons.Lyrics, "자막 모드", tint = Color.White, modifier = Modifier.size(17.dp))
+                                    Icon(PrismIcons.Lyrics, com.prism.music.trBi("자막 모드", "Caption mode"), tint = Color.White, modifier = Modifier.size(17.dp))
                                 }
                                 Text(captionModeLabel, color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                             }
@@ -2669,7 +2669,7 @@ private fun PlayerQuickPillRow(
         if (showPlaylist) {
             PlayerQuickPill(
                 icon = PrismIcons.PlaylistAdd,
-                label = "저장",
+                label = com.prism.music.trBi("저장", "Save"),
                 contentDescription = tr(R.string.add_to_playlist),
                 modifier = Modifier.weight(1f),
                 onClick = onAddToPlaylist,
@@ -2678,8 +2678,8 @@ private fun PlayerQuickPillRow(
         if (showComments) {
             PlayerQuickPill(
                 icon = com.prism.music.custom.CustomCommentIcons.Comment,
-                label = "댓글",
-                contentDescription = "유튜브 댓글",
+                label = com.prism.music.trBi("댓글", "Comments"),
+                contentDescription = com.prism.music.trBi("유튜브 댓글", "YouTube comments"),
                 modifier = Modifier.weight(1f),
                 onClick = onComments,
             )
@@ -2687,7 +2687,7 @@ private fun PlayerQuickPillRow(
         if (showMore) {
             PlayerQuickPill(
                 icon = PrismIcons.More,
-                label = "옵션",
+                label = com.prism.music.trBi("옵션", "Options"),
                 contentDescription = tr(R.string.song_options),
                 modifier = Modifier.weight(1f),
                 onClick = onMore,

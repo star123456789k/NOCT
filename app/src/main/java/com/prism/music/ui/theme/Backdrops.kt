@@ -89,7 +89,7 @@ enum class BackdropKind {
 /** Which row of the picker a background sits in. */
 enum class BackdropGroup(val label: String) {
     YOURS(tr(R.string.yours)),
-    GLASS("리퀴드 글래스"),
+    GLASS(com.prism.music.trBi("리퀴드 글래스", "Liquid Glass")),
     COLOR(tr(R.string.color_2)),
     SIMPLE(tr(R.string.simple)),
     DESIGNS(tr(R.string.designs)),
@@ -118,17 +118,17 @@ enum class Backdrop(
     COLOR(tr(R.string.solid_color), BackdropKind.SPECIAL, BackdropGroup.YOURS),
 
     /** Liquid Glass optical backdrops: clean dark/light glass lighting, refraction caustics, and album prism. */
-    LIQUID_SILK("리퀴드 실크", BackdropKind.LIQUID_GLASS, BackdropGroup.GLASS,
+    LIQUID_SILK(com.prism.music.trBi("리퀴드 실크", "Liquid Silk"), BackdropKind.LIQUID_GLASS, BackdropGroup.GLASS,
         listOf(0xFF070910, 0xFF38BDF8, 0xFF818CF8, 0xFFC084FC), listOf(0xFFF5F8FC, 0xFF7DD3FC, 0xFFA5B4FC, 0xFFD8B4FE)),
-    CRYSTAL_PRISM("크리스탈 프리즘", BackdropKind.LIQUID_GLASS, BackdropGroup.GLASS,
+    CRYSTAL_PRISM(com.prism.music.trBi("크리스탈 프리즘", "Crystal Prism"), BackdropKind.LIQUID_GLASS, BackdropGroup.GLASS,
         listOf(0xFF060A14, 0xFF22D3EE, 0xFFA78BFA, 0xFFF472B6), listOf(0xFFF4F9FF, 0xFF67E8F9, 0xFFC4B5FD, 0xFFF9A8D4)),
-    GLASS_CAUSTICS("글래스 커스틱", BackdropKind.LIQUID_GLASS, BackdropGroup.GLASS,
+    GLASS_CAUSTICS(com.prism.music.trBi("글래스 커스틱", "Glass Caustics"), BackdropKind.LIQUID_GLASS, BackdropGroup.GLASS,
         listOf(0xFF05111B, 0xFF06B6D4, 0xFF3B82F6, 0xFF34D399), listOf(0xFFF1FAFD, 0xFF67E8F9, 0xFF93C5FD, 0xFF6EE7B7)),
-    OPTICAL_AURORA("옵티컬 오로라", BackdropKind.LIQUID_GLASS, BackdropGroup.GLASS,
+    OPTICAL_AURORA(com.prism.music.trBi("옵티컬 오로라", "Optical Aurora"), BackdropKind.LIQUID_GLASS, BackdropGroup.GLASS,
         listOf(0xFF060E1A, 0xFF2DD4BF, 0xFF60A5FA, 0xFFA855F7), listOf(0xFFF2FBF9, 0xFF5EEAD4, 0xFF93C5FD, 0xFFD8B4FE)),
-    PEARL_NOIR("펄 누아르", BackdropKind.LIQUID_GLASS, BackdropGroup.GLASS,
+    PEARL_NOIR(com.prism.music.trBi("펄 누아르", "Pearl Noir"), BackdropKind.LIQUID_GLASS, BackdropGroup.GLASS,
         listOf(0xFF090B10, 0xFF64748B, 0xFF94A3B8, 0xFF475569), listOf(0xFFF7F8FB, 0xFFCBD5E1, 0xFFE2E8F0, 0xFF94A3B8)),
-    ALBUM_PRISM("앨범 프리즘", BackdropKind.LIQUID_GLASS, BackdropGroup.GLASS,
+    ALBUM_PRISM(com.prism.music.trBi("앨범 프리즘", "Album Prism"), BackdropKind.LIQUID_GLASS, BackdropGroup.GLASS,
         listOf(0xFF070910, 0xFF38BDF8, 0xFFA78BFA, 0xFFF472B6), listOf(0xFFF5F8FC, 0xFF7DD3FC, 0xFFC4B5FD, 0xFFF9A8D4)),
 
     /** The prism's split light as three slow fields: red, green and violet (1.7). */

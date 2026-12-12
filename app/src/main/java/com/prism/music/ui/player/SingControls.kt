@@ -213,7 +213,7 @@ private fun LyricsDisplayMenuButton(
             }
                 .height(SING_BUTTON)
                 .clip(shape)
-                .clickable(interactionSource = interaction, indication = null, onClickLabel = "가사 표시 모드 선택") {
+                .clickable(interactionSource = interaction, indication = null, onClickLabel = com.prism.music.trBi("가사 표시 모드 선택", "Select lyrics display mode")) {
                     haptics.tick()
                     menuOpen = true
                 }
@@ -236,7 +236,7 @@ private fun LyricsDisplayMenuButton(
                     modifier = Modifier.size(15.dp),
                 )
                 Text(
-                    text = "표시",
+                    text = com.prism.music.trBi("표시", "Display"),
                     style = MaterialTheme.typography.labelLarge,
                     color = Color.White.copy(alpha = 0.94f),
                     maxLines = 1,
@@ -343,7 +343,7 @@ private fun LyricsDisplayMenuButton(
                                 if (selected) {
                                     Icon(
                                         imageVector = PrismIcons.Check,
-                                        contentDescription = "선택됨",
+                                        contentDescription = com.prism.music.trBi("선택됨", "Selected"),
                                         tint = Color.White.copy(alpha = 0.95f),
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -374,7 +374,7 @@ private fun LyricsTranslateMenuButton(
             }
                 .height(SING_BUTTON)
                 .clip(shape)
-                .clickable(interactionSource = interaction, indication = null, enabled = !refining, onClickLabel = "AI 가사 번역 옵션") {
+                .clickable(interactionSource = interaction, indication = null, enabled = !refining, onClickLabel = com.prism.music.trBi("AI 가사 번역 옵션", "AI lyrics translation options")) {
                     haptics.tick()
                     menuOpen = true
                 }
@@ -401,7 +401,7 @@ private fun LyricsTranslateMenuButton(
                     )
                 }
                 Text(
-                    text = if (refining) "개선 중" else "번역",
+                    text = if (refining) com.prism.music.trBi("개선 중", "Refining") else com.prism.music.trBi("번역", "Translate"),
                     style = MaterialTheme.typography.labelLarge,
                     color = Color.White.copy(alpha = 0.92f),
                     maxLines = 1,
@@ -477,7 +477,7 @@ private fun LyricsTranslateMenuButton(
                         ) {
                             Icon(PrismIcons.Edit, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(17.dp))
                             Text(
-                                "AI 감성 번역 개선",
+                                com.prism.music.trBi("AI 감성 번역 개선", "AI Poetic Refinement"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = Color.White.copy(alpha = 0.96f),
                                 maxLines = 1,
@@ -512,7 +512,7 @@ private fun LyricsTranslateMenuButton(
                         ) {
                             Icon(PrismIcons.Refresh, null, tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(17.dp))
                             Text(
-                                "가사 다시 번역",
+                                com.prism.music.trBi("가사 다시 번역", "Retranslate Lyrics"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = Color.White.copy(alpha = 0.92f),
                                 maxLines = 1,
@@ -536,7 +536,7 @@ private fun LyricsAnalyzeButton(onClick: () -> Unit) {
         }
             .height(SING_BUTTON)
             .clip(shape)
-            .clickable(interactionSource = interaction, indication = null, onClickLabel = "AI 가사 해석") { haptics.tick(); onClick() }
+            .clickable(interactionSource = interaction, indication = null, onClickLabel = com.prism.music.trBi("AI 가사 해석", "AI Lyrics Analysis")) { haptics.tick(); onClick() }
             .testTag("lyrics_ai_analyze_button"),
         shape = shape,
         elevation = 6.dp,
@@ -555,7 +555,7 @@ private fun LyricsAnalyzeButton(onClick: () -> Unit) {
                 modifier = Modifier.size(15.dp),
             )
             Text(
-                text = "AI 해석",
+                text = com.prism.music.trBi("AI 해석", "AI Insights"),
                 style = MaterialTheme.typography.labelLarge,
                 color = Color.White.copy(alpha = 0.94f),
                 maxLines = 1,

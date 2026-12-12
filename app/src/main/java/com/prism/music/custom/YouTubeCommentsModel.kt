@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import com.prism.music.trBi
 
 data class YouTubeComment(
     val id: String,
@@ -49,7 +50,9 @@ sealed interface CommentsState {
         val nextContinuationToken: String?,
         val isLoadingMore: Boolean = false
     ) : CommentsState
-    data class Disabled(val message: String = "이 곡에는 댓글이 사용 중지되었거나 없습니다.") : CommentsState
+    data class Disabled(
+        val message: String = trBi("이 곡에는 댓글이 사용 중지되었거나 없습니다.", "Comments are turned off or unavailable for this track.")
+    ) : CommentsState
     data class Error(val message: String) : CommentsState
 }
 

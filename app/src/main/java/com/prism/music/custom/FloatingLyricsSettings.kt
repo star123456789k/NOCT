@@ -7,13 +7,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import com.prism.music.trBi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-enum class FloatingIslandStyle(val label: String) {
-    NOTCH_CONNECTED("상단바 연결형"),
-    CAPSULE("플로팅 캡슐형"),
+enum class FloatingIslandStyle(private val labelKo: String, private val labelEn: String) {
+    NOTCH_CONNECTED("상단바 연결형", "Status bar attached"),
+    CAPSULE("플로팅 캡슐형", "Floating capsule");
+
+    val label: String get() = trBi(labelKo, labelEn)
 }
 
 data class FloatingLyricsConfig(

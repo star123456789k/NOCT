@@ -31,66 +31,87 @@ import java.util.concurrent.TimeUnit
 enum class SponsorBlockCategory(
     val apiKey: String,
     val labelKo: String,
+    val labelEn: String,
     val descriptionKo: String,
+    val descriptionEn: String,
     val defaultEnabled: Boolean,
     val colorArgb: Long,
 ) {
     MUSIC_OFFTOPIC(
         apiKey = "music_offtopic",
         labelKo = "비음악 구간",
+        labelEn = "Non-music section",
         descriptionKo = "뮤직비디오 앞·뒤 대화, 연기, 무음 구간",
+        descriptionEn = "Dialogue, acting, or silence before/after music videos",
         defaultEnabled = true,
         colorArgb = 0xFFFF9900L,
     ),
     SPONSOR(
         apiKey = "sponsor",
         labelKo = "스폰서 · 유료 광고",
+        labelEn = "Sponsor",
         descriptionKo = "유료 프로모션, 협찬 소개",
+        descriptionEn = "Paid promotions and sponsorships",
         defaultEnabled = true,
         colorArgb = 0xFF00D400L,
     ),
     INTRO(
         apiKey = "intro",
         labelKo = "인트로 · 오프닝",
+        labelEn = "Intro / Intermission",
         descriptionKo = "시작 무음, 채널 로고, 오프닝",
+        descriptionEn = "Opening silence, channel logos, and intros",
         defaultEnabled = true,
         colorArgb = 0xFF00E5FFL,
     ),
     OUTRO(
         apiKey = "outro",
         labelKo = "아웃트로 · 엔딩",
+        labelEn = "Outro / Credits",
         descriptionKo = "엔딩 크레딧, 마무리 화면",
+        descriptionEn = "End cards and closing credits",
         defaultEnabled = true,
         colorArgb = 0xFF3B82F6L,
     ),
     SELFPROMO(
         apiKey = "selfpromo",
         labelKo = "자체 홍보",
+        labelEn = "Self-promotion",
         descriptionKo = "굿즈, 공연, 채널·링크 홍보",
+        descriptionEn = "Merch, tour, channel, or link promotions",
         defaultEnabled = true,
         colorArgb = 0xFFFACC15L,
     ),
     INTERACTION(
         apiKey = "interaction",
         labelKo = "구독 · 좋아요 요청",
+        labelEn = "Interaction reminder",
         descriptionKo = "구독, 좋아요, 알림 설정 안내",
+        descriptionEn = "Reminders to like, subscribe, or follow",
         defaultEnabled = true,
         colorArgb = 0xFFD946EFL,
     ),
     PREVIEW(
         apiKey = "preview",
         labelKo = "예고 · 요약",
+        labelEn = "Preview / Recap",
         descriptionKo = "하이라이트 미리보기 또는 요약",
+        descriptionEn = "Highlight previews or recaps",
         defaultEnabled = false,
         colorArgb = 0xFF38BDF8L,
     ),
     FILLER(
         apiKey = "filler",
         labelKo = "여담 · 잡담",
+        labelEn = "Filler / Tangent",
         descriptionKo = "노래·본론과 무관한 잡담 구간",
+        descriptionEn = "Off-topic tangents unrelated to the song",
         defaultEnabled = false,
         colorArgb = 0xFFA855F7L,
     );
+
+    val label: String get() = com.prism.music.trBi(labelKo, labelEn)
+    val description: String get() = com.prism.music.trBi(descriptionKo, descriptionEn)
 
     companion object {
         val DEFAULT_SET: Set<SponsorBlockCategory> = entries.filter { it.defaultEnabled }.toSet()

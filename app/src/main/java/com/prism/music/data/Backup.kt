@@ -2,6 +2,7 @@ package com.prism.music.data
 
 import com.prism.music.R
 import com.prism.music.tr
+import com.prism.music.trBi
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -20,16 +21,27 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /** The parts a backup can hold (1.7.8, #149: settings can be shared without your listening or your sign-in). */
-enum class BackupPart(val label: String, val detail: String) {
-    SETTINGS(tr(R.string.settings_looks), tr(R.string.everything_you_ve_set_your_looks)),
+enum class BackupPart(
+    private val labelProvider: () -> String,
+    private val detailProvider: () -> String,
+) {
+    SETTINGS({ tr(R.string.settings_looks) }, { tr(R.string.everything_you_ve_set_your_looks) }),
     CUSTOM(
-        "커스텀 기능 및 AI 캐시",
-        "정렬 아티스트명, 곡명·가사 번역·AI 종합 해석·댓글 요약, 좋아요·재생수·60종 곡 분위기 이펙트(분위기별 모음 포함) 캐시, 전역 햅틱·싱크, 다이나믹 아일랜드 링·리퀴드 글래스·앱 이름/아이콘 등 커스텀 설정",
+        { trBi("커스텀 기능 및 AI 캐시", "Custom Features & AI Cache") },
+        {
+            trBi(
+                "정렬 아티스트명, 곡명·가사 번역·AI 종합 해석·댓글 요약, 좋아요·재생수·60종 곡 분위기 이펙트(분위기별 모음 포함) 캐시, 전역 햅틱·싱크, 다이나믹 아일랜드 링·리퀴드 글래스·앱 이름/아이콘 등 커스텀 설정",
+                "Sort artist names, title/lyrics translations, AI deep analysis & comment summaries, likes/play counts, 60 mood effects & collections cache, haptics/sync presets, Dynamic Island ring, Liquid Glass, and custom app/notification icons"
+            )
+        },
     ),
-    LIBRARY(tr(R.string.library), tr(R.string.prism_playlists_folders_and_pins_starred)),
-    HISTORY(tr(R.string.listening_history_replay), tr(R.string.what_you_ve_played_likes_replay)),
-    ACCOUNTS(tr(R.string.accounts), tr(R.string.your_youtube_music_sign_in_and)),
-    DOWNLOADS(tr(R.string.downloaded_songs), tr(R.string.the_audio_itself_otherwise_they_re)),
+    LIBRARY({ tr(R.string.library) }, { tr(R.string.prism_playlists_folders_and_pins_starred) }),
+    HISTORY({ tr(R.string.listening_history_replay) }, { tr(R.string.what_you_ve_played_likes_replay) }),
+    ACCOUNTS({ tr(R.string.accounts) }, { tr(R.string.your_youtube_music_sign_in_and) }),
+    DOWNLOADS({ tr(R.string.downloaded_songs) }, { tr(R.string.the_audio_itself_otherwise_they_re) });
+
+    val label: String get() = labelProvider()
+    val detail: String get() = detailProvider()
 }
 
 /** What's written first in every backup. */

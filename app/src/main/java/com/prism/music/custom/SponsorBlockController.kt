@@ -156,7 +156,10 @@ class SponsorBlockController(
     private fun showSkipToast(segment: SponsorSegment) {
         runCatching {
             lastToast?.cancel()
-            val msg = "SponsorBlock · ${segment.category.labelKo} 건너뜀 (${segment.durationSec}초)"
+            val msg = com.prism.music.trBi(
+                "SponsorBlock · ${segment.category.label} 건너뜀 (${segment.durationSec}초)",
+                "SponsorBlock · Skipped ${segment.category.label} (${segment.durationSec}s)",
+            )
             lastToast = Toast.makeText(context.applicationContext, msg, Toast.LENGTH_SHORT).also { it.show() }
         }
     }

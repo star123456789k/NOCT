@@ -158,7 +158,7 @@ const val V1_8_8_5 = 70
      * Every step, in the order they're shown, including those of the release being built: a step dated after this
      * build stays out of [steps] (it could never be marked seen) until the versionCode reaches it.
      */
-    val allSteps: List<TourStep> = listOf(
+    val allSteps: List<TourStep> get() = listOf(
         TourStep(
             V1_7, PrismIcons.Home, tr(R.string.home),
             tr(R.string.your_starting_point_made_from_what),
@@ -323,7 +323,10 @@ const val V1_8_8_5 = 70
             tr(R.string.settings_customize_prism_player_or_player),
             listOf(
                 tr(R.string.layouts_standard_a_big_cover_lyrics),
-                "강조 색상에 맞춰 반응하는 클래식(Auto) 비주얼라이저를 간편하게 켜고 끌 수 있어요",
+                com.prism.music.trBi(
+                    "강조 색상에 맞춰 반응하는 클래식(Auto) 비주얼라이저를 간편하게 켜고 끌 수 있어요",
+                    "Easily toggle the audio-reactive visualizer that adapts to your active accent colors",
+                ),
                 tr(R.string.pick_the_buttons_under_the_controls),
                 tr(R.string.put_the_lyric_line_progress_bar),
                 tr(R.string.a_waveform_progress_bar_its_color),
@@ -701,8 +704,8 @@ const val V1_8_8_5 = 70
             V1_8_4, PrismIcons.Settings, tr(R.string.tour_184_settings_title),
             tr(R.string.tour_184_settings_body),
             listOf(
-                "맨 위에 검색과 내 계정, 원하는 설정을 바로 찾는 통합 검색",
-                "기능별로 정리된 설정 페이지와 현재 적용 값을 한눈에 보여 주는 요약",
+                com.prism.music.trBi("맨 위에 검색과 내 계정, 원하는 설정을 바로 찾는 통합 검색", "Search and your account at the top, with unified search across every setting"),
+                com.prism.music.trBi("기능별로 정리된 설정 페이지와 현재 적용 값을 한눈에 보여 주는 요약", "Organized settings pages with at-a-glance summaries of your active choices"),
                 tr(R.string.tour_184_settings_point_3),
                 tr(R.string.tour_184_settings_point_4),
                 tr(R.string.tour_184_settings_point_5),
@@ -966,86 +969,183 @@ const val V1_8_8_5 = 70
             topic = TourTopic.PLAYING,
         ),
         TourStep(
-            V1_8_8_5, PrismIcons.Translate, "AI 가사 번역 · 곡명 번역 · AI 곡 해석",
-            "외국어 곡의 가사와 제목을 자연스러운 한국어로 감상하고, 곡의 배경과 가사 의미를 AI로 바로 살펴볼 수 있습니다.",
+            V1_8_8_5, PrismIcons.Translate,
+            com.prism.music.trBi("AI 가사 번역 · 곡명 번역 · AI 곡 해석", "AI Lyrics, Title Translation & Song Insights"),
+            com.prism.music.trBi(
+                "외국어 곡의 가사와 제목을 자연스러운 한국어로 감상하고, 곡의 배경과 가사 의미를 AI로 바로 살펴볼 수 있습니다.",
+                "Enjoy natural translations of foreign lyrics and song titles, and explore song backgrounds and line-by-line meanings with AI.",
+            ),
             listOf(
-                "설정 › 가사 및 싱에서 Google 번역 또는 AI 번역(Gemini · OpenAI)을 선택하고 곡명 번역을 켜세요.",
-                "재생 화면 메뉴의 AI 곡 분석으로 곡 분위기·배경·핵심 가사 해설을 확인하고, 번역 제목 직접 입력 및 다시 번역도 할 수 있습니다.",
-                "재생바 위 스트립 가사, 전체화면 영상 가사 크기와 번역 가사 명도를 원하는 비율로 세밀하게 조절하세요.",
-                "제목 번역 유무와 관계없이 곡 제목은 좌상단, 아티스트는 우하단으로 깔끔하게 정렬됩니다.",
+                com.prism.music.trBi(
+                    "설정 › 가사 및 싱에서 Google 번역 또는 AI 번역(Gemini · OpenAI)을 선택하고 곡명 번역을 켜세요.",
+                    "Choose Google Translate or AI translation (Gemini · OpenAI) in Settings › Lyrics & Sing and enable title translation.",
+                ),
+                com.prism.music.trBi(
+                    "재생 화면 메뉴의 AI 곡 분석으로 곡 분위기·배경·핵심 가사 해설을 확인하고, 번역 제목 직접 입력 및 다시 번역도 할 수 있습니다.",
+                    "Open AI Song Analysis from the player to inspect mood, background, and key lyric commentary—or edit and retranslate titles anytime.",
+                ),
+                com.prism.music.trBi(
+                    "재생바 위 스트립 가사, 전체화면 영상 가사 크기와 번역 가사 명도를 원하는 비율로 세밀하게 조절하세요.",
+                    "Fine-tune mini strip lyrics, fullscreen video caption sizes, and translated lyric brightness to your liking.",
+                ),
+                com.prism.music.trBi(
+                    "제목 번역 유무와 관계없이 곡 제목은 좌상단, 아티스트는 우하단으로 깔끔하게 정렬됩니다.",
+                    "Song titles align cleanly to the top-left and artists to the bottom-right whether or not a translated title is shown.",
+                ),
             ),
             listOf(PrismIcons.Lyrics, PrismIcons.Translate),
             showMe = Routes.settings(SettingsPageId.LYRICS_SING.key),
             topic = TourTopic.LYRICS,
         ),
         TourStep(
-            V1_8_8_5, PrismIcons.Lyrics, "플로팅 가사 · 가장자리 링 · 보컬 반응",
-            "다른 앱을 쓰는 동안에도 다이나믹 아일랜드 스타일의 플로팅 가사와 실시간 오디오 효과를 함께 즐길 수 있습니다.",
+            V1_8_8_5, PrismIcons.Lyrics,
+            com.prism.music.trBi("플로팅 가사 · 가장자리 링 · 보컬 반응", "Floating Lyrics, Edge Ring & Vocal Glow"),
+            com.prism.music.trBi(
+                "다른 앱을 쓰는 동안에도 다이나믹 아일랜드 스타일의 플로팅 가사와 실시간 오디오 효과를 함께 즐길 수 있습니다.",
+                "Keep Dynamic Island-style floating lyrics and real-time audio visuals active even while using other apps.",
+            ),
             listOf(
-                "설정 › 가사 및 싱에서 다이나믹 아일랜드 플로팅 가사를 켜면 원문·번역 가사와 실시간 파형을 화면 상단에 띄워 줍니다.",
-                "스타일, 배경 투명도, 크기, 터치 통과(위치 잠금), 일시정지 시 자동 숨김, 알림창 빠른 토글을 지원합니다.",
-                "전역 화면 가장자리 분위기 링을 켜면 곡의 분위기와 리듬에 맞춰 화면 테두리가 은은하게 빛납니다.",
-                "보컬 성량 연동 가사 타이포가 보컬이 고조되는 구간에서 현재 가사 줄에 은은한 광채와 호흡감을 더합니다.",
+                com.prism.music.trBi(
+                    "설정 › 가사 및 싱에서 다이나믹 아일랜드 플로팅 가사를 켜면 원문·번역 가사와 실시간 파형을 화면 상단에 띄워 줍니다.",
+                    "Enable Dynamic Island Floating Lyrics in Settings › Lyrics & Sing for live original + translated lyrics and waveforms at the top of your screen.",
+                ),
+                com.prism.music.trBi(
+                    "스타일, 배경 투명도, 크기, 터치 통과(위치 잠금), 일시정지 시 자동 숨김, 알림창 빠른 토글을 지원합니다.",
+                    "Customize style, opacity, size, touch pass-through lock, auto-hide on pause, and quick toggles from the notification shade.",
+                ),
+                com.prism.music.trBi(
+                    "전역 화면 가장자리 분위기 링을 켜면 곡의 분위기와 리듬에 맞춰 화면 테두리가 은은하게 빛납니다.",
+                    "Turn on the Global Screen Edge Mood Ring for a subtle rhythmic glow around your display.",
+                ),
+                com.prism.music.trBi(
+                    "보컬 성량 연동 가사 타이포가 보컬이 고조되는 구간에서 현재 가사 줄에 은은한 광채와 호흡감을 더합니다.",
+                    "Vocal-reactive typography breathes and glows softly on the active lyric line as vocals swell.",
+                ),
             ),
             listOf(PrismIcons.Lyrics, PrismIcons.Palette),
             showMe = Routes.settings(SettingsPageId.LYRICS_SING.key, find = tr(R.string.ls_language_and_translations)),
             topic = TourTopic.LYRICS,
         ),
         TourStep(
-            V1_8_8_5, PrismIcons.Palette, "리퀴드 글래스 확장 · 앱 이름 및 아이콘",
-            "깊이감 있는 유리 질감 테마와 앱 이름·런처 아이콘·알림 아이콘까지 내 취향대로 맞춤 설정할 수 있습니다.",
+            V1_8_8_5, PrismIcons.Palette,
+            com.prism.music.trBi("리퀴드 글래스 확장 · 앱 이름 및 아이콘", "Liquid Glass Extended, App Name & Icons"),
+            com.prism.music.trBi(
+                "깊이감 있는 유리 질감 테마와 앱 이름·런처 아이콘·알림 아이콘까지 내 취향대로 맞춤 설정할 수 있습니다.",
+                "Personalize optical glass surfaces, Prism Synth styling, app branding, launcher icons, and notification icons.",
+            ),
             listOf(
-                "설정 › 테마 및 색상에서 리퀴드 글래스 확장, 유리 톤, 크리스탈 반사, 커버 광택, 앰비언트 배경을 세부 조절하세요.",
-                "앱 이름을 기본 Prism 또는 YT Music으로 선택하면 앱 곳곳의 안내 문구와 아이콘 구성을 맞춰 줍니다.",
-                "홈 화면 런처 아이콘 2종(Prism · YT Music)과 상태바 알림 아이콘 스타일(기본 · YouTube Music · 숨김)을 고를 수 있습니다.",
+                com.prism.music.trBi(
+                    "설정 › 테마 및 색상에서 리퀴드 글래스 확장, 유리 톤, 크리스탈 반사, 커버 광택, 앰비언트 배경을 세부 조절하세요.",
+                    "Fine-tune Liquid Glass Extended, Crystal tone, cover luster, Prism Synth, and ambient backdrops in Settings › Theme & Colors.",
+                ),
+                com.prism.music.trBi(
+                    "앱 이름을 기본 Prism 또는 YT Music으로 선택하면 앱 곳곳의 안내 문구와 아이콘 구성을 맞춰 줍니다.",
+                    "Switch the app branding between Prism and YT Music to automatically update labels and icons across the app.",
+                ),
+                com.prism.music.trBi(
+                    "홈 화면 런처 아이콘 2종(Prism · YT Music)과 상태바 알림 아이콘 스타일(기본 · YouTube Music · 숨김)을 고를 수 있습니다.",
+                    "Choose between 2 launcher icons (Prism · YT Music) and 3 notification status-bar icon styles.",
+                ),
             ),
             listOf(PrismIcons.Palette, PrismIcons.Category),
             showMe = Routes.settings(SettingsPageId.THEME_COLORS.key),
             topic = TourTopic.LOOKS,
         ),
         TourStep(
-            V1_8_8_5, PrismIcons.PlayCircle, "비주얼라이저 & 60종 곡 자동 분위기 이펙트",
-            "음악에 반응하는 클래식 비주얼라이저와 가사·감성·AI 기반의 60종 곡 분위기 이펙트로 재생 화면에 몰입감을 더합니다.",
+            V1_8_8_5, PrismIcons.PlayCircle,
+            com.prism.music.trBi("비주얼라이저 & 60종 곡 자동 분위기 이펙트", "Visualizer & 60 Auto Song Mood Effects"),
+            com.prism.music.trBi(
+                "음악에 반응하는 클래식 비주얼라이저와 가사·감성·AI 기반의 60종 곡 분위기 이펙트로 재생 화면에 몰입감을 더합니다.",
+                "Immerse yourself in the player with an audio-reactive visualizer and 60 lyric- and AI-matched atmospheric mood effects.",
+            ),
             listOf(
-                "설정 › 플레이어나 재생 옵션에서 강조 색상에 반응하는 클래식(Auto) 비주얼라이저를 간편하게 켜고 끌 수 있습니다.",
-                "AI와 후렴·감성 가사 분석으로 비·눈·벚꽃·유성우·윤슬·촛불·크리스탈·등나무 등 60종 곡 분위기 이펙트를 자동 매칭해 3단계 심도와 자연스러운 물리 효과로 연출합니다.",
-                "설정 › 플레이어에서 '앱 전역에 분위기 이펙트 표시'를 켜면 홈·보관함·플레이리스트 배경에도 분위기가 이어집니다.",
-                "더 부드러운 고주사율 스크롤은 별도 설정 없이 항상 켜져 있어 모든 목록을 쾌적하게 탐색할 수 있습니다.",
+                com.prism.music.trBi(
+                    "설정 › 플레이어나 재생 옵션에서 강조 색상에 반응하는 클래식(Auto) 비주얼라이저를 간편하게 켜고 끌 수 있습니다.",
+                    "Toggle the accent-adaptive audio visualizer anytime from Settings › Player or the player options sheet.",
+                ),
+                com.prism.music.trBi(
+                    "AI와 후렴·감성 가사 분석으로 비·눈·벚꽃·유성우·윤슬·촛불·크리스탈·등나무 등 60종 곡 분위기 이펙트를 자동 매칭해 3단계 심도와 자연스러운 물리 효과로 연출합니다.",
+                    "Matches 60 layered depth effects—rain, snow, cherry blossoms, meteor showers, candlelight, crystal prism, and more—from lyrics and AI analysis.",
+                ),
+                com.prism.music.trBi(
+                    "설정 › 플레이어에서 '앱 전역에 분위기 이펙트 표시'를 켜면 홈·보관함·플레이리스트 배경에도 분위기가 이어집니다.",
+                    "Enable global mood effects in Settings › Player to carry the atmosphere into Home, Library, and playlists.",
+                ),
+                com.prism.music.trBi(
+                    "더 부드러운 고주사율 스크롤은 별도 설정 없이 항상 켜져 있어 모든 목록을 쾌적하게 탐색할 수 있습니다.",
+                    "High-refresh-rate smooth scrolling is always active for fluid browsing across every list.",
+                ),
             ),
             listOf(PrismIcons.Palette, PrismIcons.PlayCircle),
             showMe = Routes.settings(SettingsPageId.PLAYER.key),
             topic = TourTopic.PLAYING,
         ),
         TourStep(
-            V1_8_8_5, PrismIcons.Equalizer, "서브우퍼 저음 햅틱 & 싱크 미세 조절",
-            "저음 타격과 깊은 베이스 드랍에 맞춰 기기가 묵직하게 울리는 전역 서브우퍼 햅틱을 지원합니다.",
+            V1_8_8_5, PrismIcons.Equalizer,
+            com.prism.music.trBi("서브우퍼 저음 햅틱 & 싱크 미세 조절", "Subwoofer Bass Haptics & Sync Calibration"),
+            com.prism.music.trBi(
+                "저음 타격과 깊은 베이스 드랍에 맞춰 기기가 묵직하게 울리는 전역 서브우퍼 햅틱을 지원합니다.",
+                "Feel every bass hit and deep drop with system-wide audio-reactive subwoofer haptics.",
+            ),
             listOf(
-                "설정 › 플레이어나 재생 옵션에서 서브우퍼 저음 햅틱 강도를 4단계로 조절할 수 있으며, 홈·다른 앱에서도 작동합니다.",
-                "블루투스 이어폰 등 무선 지연이 있을 때는 '햅틱 싱크 미세 조절'로 진동 타이밍(ms)을 정확히 맞추세요.",
+                com.prism.music.trBi(
+                    "설정 › 플레이어나 재생 옵션에서 서브우퍼 저음 햅틱 강도를 4단계로 조절할 수 있으며, 홈·다른 앱에서도 작동합니다.",
+                    "Choose from 4 intensity levels in Settings › Player or player options—works across the app and in the background.",
+                ),
+                com.prism.music.trBi(
+                    "블루투스 이어폰 등 무선 지연이 있을 때는 '햅틱 싱크 미세 조절'로 진동 타이밍(ms)을 정확히 맞추세요.",
+                    "Use Audio/Haptic Sync Calibration (ms) to align lyrics, visuals, and vibrations with Bluetooth headphones.",
+                ),
             ),
             listOf(PrismIcons.Equalizer, PrismIcons.Speed),
             showMe = Routes.settings(SettingsPageId.PLAYER.key),
             topic = TourTopic.SOUND,
         ),
         TourStep(
-            V1_8_8_5, PrismIcons.LibraryFilled, "분위기별 모음 · 인기곡 재생수 · 차트",
-            "보관함과 아티스트 페이지에서 음악을 더 직관적으로 탐색하고 정리할 수 있는 기능들이 강화되었습니다.",
+            V1_8_8_5, PrismIcons.LibraryFilled,
+            com.prism.music.trBi("분위기별 모음 · 인기곡 재생수 · 차트", "Mood Collections, Play Counts & Charts"),
+            com.prism.music.trBi(
+                "보관함과 아티스트 페이지에서 음악을 더 직관적으로 탐색하고 정리할 수 있는 기능들이 강화되었습니다.",
+                "Discover and organize your music more intuitively across Library, Explore, and Artist pages.",
+            ),
             listOf(
-                "보관함의 '분위기별 모음'에서 비·새벽·설렘·드라이브 등 곡 분위기별로 자동 분류된 노래들을 바로 감상하세요.",
-                "아티스트 페이지의 인기곡 목록에서 각 곡의 음원 재생수를 함께 확인할 수 있습니다.",
-                "YouTube Music 공식 차트 탐색과 아티스트 정렬 이름 편집으로 내 보관함을 깔끔하게 관리하세요.",
+                com.prism.music.trBi(
+                    "보관함의 '분위기별 모음'에서 비·새벽·설렘·드라이브 등 곡 분위기별로 자동 분류된 노래들을 바로 감상하세요.",
+                    "Browse auto-grouped Mood Collections in Library—rain, dawn, romance, midnight drive, and more.",
+                ),
+                com.prism.music.trBi(
+                    "아티스트 페이지의 인기곡 목록에서 각 곡의 음원 재생수를 함께 확인할 수 있습니다.",
+                    "View total stream play counts directly alongside top songs on Artist pages.",
+                ),
+                com.prism.music.trBi(
+                    "YouTube Music·Apple Music 차트 탐색과 아티스트 정렬 이름 편집으로 내 보관함을 깔끔하게 관리하세요.",
+                    "Explore YouTube Music and Apple Music charts, and customize sort artist names to keep your library tidy.",
+                ),
             ),
             listOf(PrismIcons.LibraryFilled, PrismIcons.Stats),
             showMe = Routes.LIBRARY,
             topic = TourTopic.LIBRARY,
         ),
         TourStep(
-            V1_8_8_5, PrismIcons.Info, "자동 업데이트 · 재생 진단 · 오픈소스 출처",
-            "원본 Prism(GNU GPL-3.0)을 기반으로 제작된 수정 버전으로, 인앱 업데이트와 재생 환경 진단을 지원합니다.",
+            V1_8_8_5, PrismIcons.Info,
+            com.prism.music.trBi("자동 업데이트 · 재생 진단 · 오픈소스 출처", "Auto Updates, Diagnostics & Open Source"),
+            com.prism.music.trBi(
+                "원본 Prism(GNU GPL-3.0)을 기반으로 제작된 수정 버전으로, 인앱 업데이트와 재생 환경 진단을 지원합니다.",
+                "Built upon upstream Prism (GNU GPL-3.0) with in-app updates and one-tap playback diagnostics.",
+            ),
             listOf(
-                "새 버전이 출시되면 홈 화면 배너와 설정 › 백업 및 정보에서 바로 확인하고 기존 데이터를 유지한 채 덮어쓰기 업데이트할 수 있습니다.",
-                "재생이 원활하지 않을 때는 '재생이 잘 되고 있나요?' 진단으로 네트워크·스트림·배터리·알림 상태를 한 번에 점검하세요.",
-                "원본 Prism 프로젝트 출처(github.com/Yigder/Prism)와 GNU GPL-3.0 라이선스 전문은 '오픈소스 라이선스'에서 언제든 확인할 수 있습니다.",
+                com.prism.music.trBi(
+                    "새 버전이 출시되면 홈 화면 배너와 설정 › 백업 및 정보에서 바로 확인하고 기존 데이터를 유지한 채 덮어쓰기 업데이트할 수 있습니다.",
+                    "Update directly in-app from the Home banner or Settings › Backup & About without losing your data.",
+                ),
+                com.prism.music.trBi(
+                    "재생이 원활하지 않을 때는 '재생이 잘 되고 있나요?' 진단으로 네트워크·스트림·배터리·알림 상태를 한 번에 점검하세요.",
+                    "Run 'Is playback working?' diagnostics anytime to check network, streams, battery, and notifications.",
+                ),
+                com.prism.music.trBi(
+                    "원본 Prism 프로젝트 출처(github.com/Yigder/Prism)와 GNU GPL-3.0 라이선스 전문은 '오픈소스 라이선스'에서 언제든 확인할 수 있습니다.",
+                    "View upstream Prism attribution (github.com/Yigder/Prism) and the full GNU GPL-3.0 license under Open-source licenses.",
+                ),
             ),
             listOf(PrismIcons.Update, PrismIcons.CheckCircle),
             showMe = Routes.settings(SettingsPageId.BACKUP_ABOUT.key),
@@ -1065,7 +1165,7 @@ const val V1_8_8_5 = 70
     )
 
     /** The steps of the releases up to this build: What's new and the Guide draw from these. */
-    val steps: List<TourStep> = allSteps.filter { it.since <= BuildConfig.VERSION_CODE }
+    val steps: List<TourStep> get() = allSteps.filter { it.since <= BuildConfig.VERSION_CODE }
 
     private fun prefs(context: Context) = context.getSharedPreferences("tour", Context.MODE_PRIVATE)
 

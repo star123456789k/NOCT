@@ -423,45 +423,36 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFrostedBackdro
                     blendMode = BlendMode.DstIn,
                 )
                 drawContext.canvas.restore()
-            } else {
-                if (heroBottom > 0f) clipRect(bottom = heroBottom) {
-                    drawImage(img, IntOffset(sx, sy), srcSize, IntOffset(0, imgTop.roundToInt()), IntSize(w.roundToInt(), heroPx.roundToInt()), alpha = shown, colorFilter = filter, filterQuality = FilterQuality.Medium)
-                    // The toned frost below the picture comes in gradually over the picture's lower part (where the picture
-                    // itself fades out), so there's no line where it ends: drawn into its own layer, faded in by a gradient.
-                    val band = heroPx * 0.48f
-                    // On whole pixels, so the layer's edge doesn't show as a line.
-                    val bandTop = kotlin.math.floor(heroBottom - band).coerceAtLeast(0f)
-                    val area = androidx.compose.ui.geometry.Rect(0f, bandTop, kotlin.math.ceil(w), kotlin.math.ceil(heroBottom))
-                    drawContext.canvas.saveLayer(area, androidx.compose.ui.graphics.Paint())
-                    drawImage(
-                        img, IntOffset(sx, sy), srcSize, IntOffset(0, imgTop.roundToInt()), IntSize(w.roundToInt(), heroPx.roundToInt()),
-                        alpha = shown, colorFilter = toned, filterQuality = FilterQuality.Medium,
-                    )
-                    drawRect(
-                        Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = bandTop, endY = area.bottom),
-                        topLeft = Offset(0f, area.top), size = androidx.compose.ui.geometry.Size(w, area.height), blendMode = BlendMode.DstIn,
-                    )
-                    drawContext.canvas.restore()
-                }
-                val from = heroBottom.coerceAtLeast(0f)
-                val below = (size.height - from).roundToInt()
-                if (below > 0) {
-                    // 미러링 접힘선이나 1px 세로 줄무늬 대신 하단 팔레트/정착색으로 부드럽게 녹아듦
-                    val fadeStart = (from - heroPx * 0.22f).coerceAtLeast(0f)
-                    val fadeEnd = (from + heroPx * 0.45f).coerceAtMost(size.height)
-                    val targetTop = field?.firstOrNull() ?: settle
-                    drawRect(
-                        Brush.verticalGradient(
-                            0.0f to targetTop.copy(alpha = 0f),
-                            0.45f to targetTop.copy(alpha = 0.68f),
-                            1.0f to targetTop,
-                            startY = fadeStart,
-                            endY = fadeEnd.coerceAtLeast(fadeStart + 1f),
-                        ),
-                        topLeft = Offset(0f, fadeStart),
-                        size = androidx.compose.ui.geometry.Size(w, (fadeEnd - fadeStart).coerceAtLeast(1f)),
-                    )
-                }
+            } else if (field == null && heroBottom > 0f) {
+                // Single-layer fallback when palette field is unavailable (e.g., pureBlack / bleed off):
+                // smoothly dissolve the blurred artwork completely to transparent before heroBottom with zero seam.
+                val drawH = heroBottom.coerceAtMost(heroPx).coerceAtLeast(1f)
+                val area = androidx.compose.ui.geometry.Rect(0f, 0f, kotlin.math.ceil(w), kotlin.math.ceil(drawH))
+                drawContext.canvas.saveLayer(area, androidx.compose.ui.graphics.Paint())
+                drawImage(
+                    img,
+                    IntOffset(sx, sy),
+                    srcSize,
+                    IntOffset(0, imgTop.roundToInt()),
+                    IntSize(w.roundToInt(), heroPx.roundToInt()),
+                    alpha = shown * 0.55f,
+                    colorFilter = toned,
+                    filterQuality = FilterQuality.Medium,
+                )
+                drawRect(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black,
+                        0.45f to Color.Black.copy(alpha = 0.65f),
+                        0.82f to Color.Black.copy(alpha = 0.14f),
+                        1.0f to Color.Transparent,
+                        startY = 0f,
+                        endY = drawH,
+                    ),
+                    topLeft = Offset.Zero,
+                    size = androidx.compose.ui.geometry.Size(w, drawH),
+                    blendMode = BlendMode.DstIn,
+                )
+                drawContext.canvas.restore()
             }
         }
         // Keeps text readable: darker (or lighter) toward the bottom of the screen. Lighter-handed over the picture's

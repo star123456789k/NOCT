@@ -65,15 +65,15 @@ class FloatingLyricsTileService : TileService() {
         tile.icon = Icon.createWithResource(this, R.drawable.ic_tile_floating_lyrics)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
-                active -> "켜짐"
-                needsPerm -> "권한 필요"
-                else -> "꺼짐"
+                active -> com.prism.music.trBi("켜짐", "On")
+                needsPerm -> com.prism.music.trBi("권한 필요", "Permission needed")
+                else -> com.prism.music.trBi("꺼짐", "Off")
             }
         }
         tile.contentDescription = when {
-            active -> "플로팅 가사 켜짐, 탭하여 끄기"
-            needsPerm -> "플로팅 가사 권한 필요"
-            else -> "플로팅 가사 꺼짐, 탭하여 켜기"
+            active -> com.prism.music.trBi("플로팅 가사 켜짐, 탭하여 끄기", "Floating lyrics on, tap to turn off")
+            needsPerm -> com.prism.music.trBi("플로팅 가사 권한 필요", "Floating lyrics permission needed")
+            else -> com.prism.music.trBi("플로팅 가사 꺼짐, 탭하여 켜기", "Floating lyrics off, tap to turn on")
         }
         tile.updateTile()
     }

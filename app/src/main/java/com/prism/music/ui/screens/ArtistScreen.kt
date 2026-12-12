@@ -602,7 +602,7 @@ private fun Hero(
 private fun HeroFollowPill(following: Boolean, onClick: () -> Unit) {
     val extended = com.prism.music.custom.CustomLiquidGlass.isEnabled()
     val scheme = MaterialTheme.colorScheme
-    val label = if (following) "팔로우 중" else "팔로우"
+    val label = if (following) com.prism.music.trBi("팔로우 중", "Following") else com.prism.music.trBi("팔로우", "Follow")
     val bg = if (following) scheme.primary.copy(alpha = 0.24f) else frostFill(if (extended) 1.65f else 1.5f)
     val fg = if (following) scheme.primary else scheme.onSurface
     Row(

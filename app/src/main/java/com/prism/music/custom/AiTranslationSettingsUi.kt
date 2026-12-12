@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.prism.music.trBi
 import com.prism.music.ui.screens.settings.ChoiceRow
 import com.prism.music.ui.theme.LocalContainer
 import kotlinx.coroutines.launch
@@ -52,11 +53,15 @@ object AiTranslationSettingsUi {
 
         // 1. 번역 엔진 선택 (Google 번역 / AI 번역)
         ChoiceRow(
-            title = "번역 엔진",
+            title = trBi("번역 엔진", "Translation engine"),
             options = TranslationEngine.entries,
             selected = engine,
             label = { it.label },
-            info = if (engine == TranslationEngine.AI) "OpenAI 호환 API 또는 Google Gemini를 통한 고품질 번역" else "기존 Google 웹 번역을 사용합니다",
+            info = if (engine == TranslationEngine.AI) {
+                trBi("OpenAI 호환 API 또는 Google Gemini를 통한 고품질 번역", "High-quality translation via OpenAI-compatible API or Google Gemini")
+            } else {
+                trBi("기존 Google 웹 번역을 사용합니다", "Uses standard Google web translation")
+            },
             onSelect = { AiTranslationConfigStore.setEngine(context, it) }
         )
 
@@ -72,7 +77,7 @@ object AiTranslationSettingsUi {
                     .padding(14.dp)
             ) {
                 Text(
-                    text = "AI 번역 API 설정",
+                    text = trBi("AI 번역 API 설정", "AI translation API settings"),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -81,7 +86,7 @@ object AiTranslationSettingsUi {
 
                 // API 형식 선택
                 ChoiceRow(
-                    title = "API 형식",
+                    title = trBi("API 형식", "API format"),
                     options = AiProvider.entries,
                     selected = config.provider,
                     label = { it.label },
@@ -123,7 +128,7 @@ object AiTranslationSettingsUi {
                         TextButton(onClick = {
                             AiTranslationConfigStore.saveConfig(context, config.copy(endpoint = currentDefaultEndpoint))
                         }) {
-                            Text("기본 URL로 복원", style = MaterialTheme.typography.labelMedium)
+                            Text(trBi("기본 URL로 복원", "Reset to default URL"), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 } else {
@@ -142,7 +147,7 @@ object AiTranslationSettingsUi {
                     trailingIcon = {
                         TextButton(onClick = { keyVisible = !keyVisible }) {
                             Text(
-                                text = if (keyVisible) "숨김" else "보기",
+                                text = if (keyVisible) trBi("숨김", "Hide") else trBi("보기", "Show"),
                                 style = MaterialTheme.typography.labelSmall
                             )
                         }
@@ -157,7 +162,7 @@ object AiTranslationSettingsUi {
                 OutlinedTextField(
                     value = config.model,
                     onValueChange = { AiTranslationConfigStore.saveConfig(context, config.copy(model = it)) },
-                    label = { Text("모델명") },
+                    label = { Text(trBi("모델명", "Model name")) },
                     placeholder = {
                         Text(if (config.provider == AiProvider.OPENAI) AiConfig.DEFAULT_OPENAI_MODEL else AiConfig.DEFAULT_GEMINI_MODEL)
                     },
@@ -175,7 +180,7 @@ object AiTranslationSettingsUi {
                         TextButton(onClick = {
                             AiTranslationConfigStore.saveConfig(context, config.copy(model = currentDefaultModel))
                         }) {
-                            Text("기본 모델로 복원", style = MaterialTheme.typography.labelMedium)
+                            Text(trBi("기본 모델로 복원", "Reset to default model"), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 } else {
@@ -186,7 +191,7 @@ object AiTranslationSettingsUi {
                 OutlinedTextField(
                     value = config.prompt,
                     onValueChange = { AiTranslationConfigStore.saveConfig(context, config.copy(prompt = it)) },
-                    label = { Text("커스텀 프롬프트 ({target_lang} 치환)") },
+                    label = { Text(trBi("커스텀 프롬프트 ({target_lang} 치환)", "Custom prompt ({target_lang} placeholder)")) },
                     minLines = 3,
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth(),
@@ -200,7 +205,7 @@ object AiTranslationSettingsUi {
                     TextButton(onClick = {
                         AiTranslationConfigStore.saveConfig(context, config.copy(prompt = AiConfig.DEFAULT_PROMPT))
                     }) {
-                        Text("기본 프롬프트로 복원", style = MaterialTheme.typography.labelMedium)
+                        Text(trBi("기본 프롬프트로 복원", "Reset to default prompt"), style = MaterialTheme.typography.labelMedium)
                     }
                 }
 
@@ -219,7 +224,7 @@ object AiTranslationSettingsUi {
                     Button(
                         onClick = {
                             if (config.apiKey.isBlank()) {
-                                testResult = "API Key를 먼저 입력해 주세요."
+                                testResult = trBi("API Key를 먼저 입력해 주세요.", "Please enter an API Key first.")
                                 testSuccess = false
                                 return@Button
                             }
@@ -230,10 +235,10 @@ object AiTranslationSettingsUi {
                                 testing = false
                                 if (res.isSuccess) {
                                     testSuccess = true
-                                    testResult = "연결 성공! 응답: ${res.getOrNull()}"
+                                    testResult = trBi("연결 성공! 응답: %s", "Connected! Response: %s", res.getOrNull().orEmpty())
                                 } else {
                                     testSuccess = false
-                                    testResult = "연결 실패: ${res.exceptionOrNull()?.message}"
+                                    testResult = trBi("연결 실패: %s", "Connection failed: %s", res.exceptionOrNull()?.message.orEmpty())
                                 }
                             }
                         },
@@ -247,9 +252,9 @@ object AiTranslationSettingsUi {
                                 strokeWidth = 2.dp
                             )
                             Spacer(Modifier.size(8.dp))
-                            Text("테스트 중...")
+                            Text(trBi("테스트 중...", "Testing..."))
                         } else {
-                            Text("연결 테스트")
+                            Text(trBi("연결 테스트", "Test connection"))
                         }
                     }
                 }

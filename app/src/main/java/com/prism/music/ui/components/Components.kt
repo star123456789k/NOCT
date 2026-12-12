@@ -1139,7 +1139,7 @@ fun SongActionsSheet(song: Song, extra: List<SheetItem> = emptyList(), onDismiss
         if (song.isEpisode || local || song.isLive) null else ActionItem(PrismIcons.Info, tr(R.string.song_credits), keepOpen = true) { credits = true },
         // Its plays and dates (#211). The listener's own uploads aren't public: YouTube has nothing to say about them.
         if (song.isEpisode || local || song.isLive || song.isUpload) null else ActionItem(PrismIcons.Replay, tr(R.string.song_details), keepOpen = true) { details = true },
-        if (song.isEpisode || local) null else ActionItem(com.prism.music.custom.CustomCommentIcons.Comment, "유튜브 댓글", keepOpen = true) { comments = true },
+        if (song.isEpisode || local) null else ActionItem(com.prism.music.custom.CustomCommentIcons.Comment, com.prism.music.trBi("유튜브 댓글", "YouTube comments"), keepOpen = true) { comments = true },
     )
     val more = extra.map { it.toAction() } + listOfNotNull(
         // Your own FLAC / MP3 files (a Local file, or the lossless file played for this song) can keep its lyrics (#16).
@@ -1151,11 +1151,11 @@ fun SongActionsSheet(song: Song, extra: List<SheetItem> = emptyList(), onDismiss
         if (song.isEpisode || song.isLive) null
         else ActionItem(PrismIcons.Photo, tr(R.string.change_cover), active = c.covers.custom(c.covers.songKey(song.id)) != null, keepOpen = true) { cover = true },
         if (song.isEpisode) null
-        else ActionItem(PrismIcons.Person, "정렬 아티스트명 변경", value = customSortArtist, active = customSortArtist != null, keepOpen = true) { editSortArtist = true },
+        else ActionItem(PrismIcons.Person, com.prism.music.trBi("정렬 아티스트명 변경", "Edit sort artist name"), value = customSortArtist, active = customSortArtist != null, keepOpen = true) { editSortArtist = true },
         if (song.isEpisode) null
-        else ActionItem(PrismIcons.Edit, "번역 제목 직접 입력", value = currentTranslatedTitle?.take(18), active = hasManualTranslatedTitle, keepOpen = true) { editTranslatedTitle = true },
+        else ActionItem(PrismIcons.Edit, com.prism.music.trBi("번역 제목 직접 입력", "Edit translated title"), value = currentTranslatedTitle?.take(18), active = hasManualTranslatedTitle, keepOpen = true) { editTranslatedTitle = true },
         if (song.isEpisode) null
-        else ActionItem(PrismIcons.Refresh, "곡명 다시 번역") {
+        else ActionItem(PrismIcons.Refresh, com.prism.music.trBi("곡명 다시 번역", "Retranslate title")) {
             com.prism.music.custom.CustomTitleTranslator.launchSongRetranslate(context, c.http, c.translator, song, translateTarget)
         },
         if (song.isEpisode || local) null else videoDownloadAction(song, videos[song.id]),
@@ -1289,8 +1289,8 @@ fun PlaylistPicker(songs: List<Song>, what: String, onDismiss: () -> Unit) {
                     // #246: says when it's in there already (or how many of several are).
                     val line = when {
                         has == 0 -> com.prism.music.data.model.cleanLibraryPlaylistSubtitle(p.subtitle, omitOwner = true).takeIf { it.isNotBlank() }
-                        !many -> "${tr(R.string.already_has_this_song)} · 누르면 삭제"
-                        has >= ids.distinct().size -> "${tr(R.string.already_has_all_of_these)} · 누르면 삭제"
+                        !many -> "${tr(R.string.already_has_this_song)} · ${com.prism.music.trBi("누르면 삭제", "Tap to remove")}"
+                        has >= ids.distinct().size -> "${tr(R.string.already_has_all_of_these)} · ${com.prism.music.trBi("누르면 삭제", "Tap to remove")}"
                         else -> tr(R.string.already_has_n_of_these, has, ids.distinct().size)
                     }
                     // L5 (#430): one that has them all already gets its ✓, tapping removes them from the playlist.
@@ -1306,7 +1306,10 @@ fun PlaylistPicker(songs: List<Song>, what: String, onDismiss: () -> Unit) {
                             if (full) {
                                 if (com.prism.music.data.PrismLibrary.isPrismList(p.id)) {
                                     c.prismLibrary.removeAll(p.id, ids.toSet())
-                                    toast(if (many) "${p.title}에서 ${ids.distinct().size}곡 삭제했습니다" else "${p.title}에서 삭제했습니다")
+                                    toast(
+                                        if (many) com.prism.music.trBi("%s에서 %d곡 삭제했습니다", "Removed %2\$d songs from %1\$s", p.title, ids.distinct().size)
+                                        else com.prism.music.trBi("%s에서 삭제했습니다", "Removed from %s", p.title),
+                                    )
                                     return@close
                                 }
                                 c.scope.launch(kotlinx.coroutines.Dispatchers.Main) {
@@ -1325,9 +1328,12 @@ fun PlaylistPicker(songs: List<Song>, what: String, onDismiss: () -> Unit) {
                                     if (removedOk) {
                                         com.prism.music.data.PlaylistMembership.noteRemoved(p.id, ids)
                                         c.library.playlistChanged(p.id)
-                                        toast(if (many) "${p.title}에서 ${ids.distinct().size}곡 삭제했습니다" else "${p.title}에서 삭제했습니다")
+                                        toast(
+                                            if (many) com.prism.music.trBi("%s에서 %d곡 삭제했습니다", "Removed %2\$d songs from %1\$s", p.title, ids.distinct().size)
+                                            else com.prism.music.trBi("%s에서 삭제했습니다", "Removed from %s", p.title),
+                                        )
                                     } else {
-                                        toast("${p.title}에서 삭제하지 못했습니다")
+                                        toast(com.prism.music.trBi("%s에서 삭제하지 못했습니다", "Couldn't remove from %s", p.title))
                                     }
                                 }
                                 return@close

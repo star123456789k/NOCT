@@ -43,11 +43,15 @@ object Strings {
                 if (!value.contains("Prism") && !value.contains("PRISM")) value
                 else value
                     .replace("Yigder/Prism", "\u0002YIGDER_PRISM\u0002")
-                    .replace("원본 Prism", "\u0002ORIG_PRISM\u0002")
+                    .replace("원본 Prism", "\u0002ORIG_PRISM_KO\u0002")
+                    .replace("original Prism", "\u0002ORIG_PRISM_EN\u0002")
+                    .replace("Original Prism", "\u0002ORIG_PRISM_CAP\u0002")
                     .replace("Prism", "YT Music")
                     .replace("PRISM", "YT MUSIC")
                     .replace("\u0002YIGDER_PRISM\u0002", "Yigder/Prism")
-                    .replace("\u0002ORIG_PRISM\u0002", "원본 Prism")
+                    .replace("\u0002ORIG_PRISM_KO\u0002", "원본 Prism")
+                    .replace("\u0002ORIG_PRISM_EN\u0002", "original Prism")
+                    .replace("\u0002ORIG_PRISM_CAP\u0002", "Original Prism")
             }
         }
     }
@@ -199,6 +203,27 @@ fun tr(@StringRes id: Int, vararg args: Any?): String = Strings.get(id, args)
  * English), with [args] in its places, or [n] alone when there are none.
  */
 fun trp(@androidx.annotation.PluralsRes id: Int, n: Int, vararg args: Any?): String = Strings.plural(id, n, args)
+
+/** Returns true when the active app/device language is Korean (`ko`). */
+fun isKoreanLocale(): Boolean {
+    val lang = Strings.resources?.configuration?.locales?.let { locales ->
+        if (!locales.isEmpty) locales[0]?.language else null
+    } ?: java.util.Locale.getDefault().language
+    return lang.equals("ko", ignoreCase = true)
+}
+
+/**
+ * Bilingual string helper for custom features: returns [ko] when the active app language is Korean,
+ * and [en] otherwise, while respecting the active in-app brand name.
+ */
+fun trBi(ko: String, en: String): String = Strings.applyBrand(if (isKoreanLocale()) ko else en)
+
+/** Formatted bilingual string helper. */
+fun trBi(ko: String, en: String, vararg args: Any?): String {
+    val pattern = if (isKoreanLocale()) ko else en
+    val formatted = runCatching { String.format(java.util.Locale.getDefault(), pattern, *args) }.getOrDefault(pattern)
+    return Strings.applyBrand(formatted)
+}
 
 /**
  * A date or time format in the listener's language from a [skeleton] of what to show ("MMMd": month and day), in that

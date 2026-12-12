@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import com.prism.music.trBi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -91,10 +92,10 @@ object CustomProxyManager {
         }
 
         fun summaryText(): String = when {
-            !enabled && !isAddressValid() -> "사용 안 함"
-            !enabled -> "꺼짐 · ${protocol.label} $trimmedHost:$port"
-            !isAddressValid() -> "켜짐 · 서버 주소 입력 필요"
-            else -> "${protocol.label} · $trimmedHost:$port (검색·탐색 전용)"
+            !enabled && !isAddressValid() -> trBi("사용 안 함", "Off")
+            !enabled -> trBi("꺼짐 · %s %s:%d", "Off · %s %s:%d", protocol.label, trimmedHost, port)
+            !isAddressValid() -> trBi("켜짐 · 서버 주소 입력 필요", "On · Server address required")
+            else -> trBi("%s · %s:%d (검색·탐색 전용)", "%s · %s:%d (Search & browse only)", protocol.label, trimmedHost, port)
         }
     }
 
@@ -226,7 +227,9 @@ object CustomProxyManager {
      */
     suspend fun testConnection(config: ProxyConfig): ProxyTestResult = withContext(Dispatchers.IO) {
         if (!config.isAddressValid()) {
-            return@withContext ProxyTestResult.Failure("호스트 주소와 포트(1~65535)를 올바르게 입력해 주세요.")
+            return@withContext ProxyTestResult.Failure(
+                trBi("호스트 주소와 포트(1~65535)를 올바르게 입력해 주세요.", "Please enter a valid host address and port (1–65535)."),
+            )
         }
         val proxy = config.toJavaProxy(forceEnable = true)
         val prevSocksAuth = tempSocksTestConfig
@@ -262,28 +265,47 @@ object CustomProxyManager {
                     resp.code in 200..399 -> ProxyTestResult.Success(
                         latencyMs = elapsedMs,
                         statusCode = resp.code,
-                        message = "연결 성공 · ${elapsedMs}ms (HTTP ${resp.code})",
+                        message = trBi("연결 성공 · %dms (HTTP %d)", "Connected · %dms (HTTP %d)", elapsedMs, resp.code),
                     )
                     resp.code == 407 -> ProxyTestResult.Failure(
-                        "프록시 인증 실패 (HTTP 407) — 사용자 이름과 비밀번호를 확인해 주세요.",
+                        trBi(
+                            "프록시 인증 실패 (HTTP 407) — 사용자 이름과 비밀번호를 확인해 주세요.",
+                            "Proxy authentication failed (HTTP 407) — check username and password.",
+                        ),
                     )
                     else -> ProxyTestResult.Failure(
-                        "프록시 응답 오류 (HTTP ${resp.code}) — 서버 설정을 확인해 주세요.",
+                        trBi(
+                            "프록시 응답 오류 (HTTP %d) — 서버 설정을 확인해 주세요.",
+                            "Proxy response error (HTTP %d) — check server settings.",
+                            resp.code,
+                        ),
                     )
                 }
             }
         } catch (e: SocketTimeoutException) {
-            ProxyTestResult.Failure("연결 시간 초과 — 주소·포트 또는 HTTP/SOCKS5 프로토콜을 확인해 주세요.")
+            ProxyTestResult.Failure(
+                trBi(
+                    "연결 시간 초과 — 주소·포트 또는 HTTP/SOCKS5 프로토콜을 확인해 주세요.",
+                    "Connection timed out — check host, port, or HTTP/SOCKS5 protocol.",
+                ),
+            )
         } catch (e: UnknownHostException) {
-            ProxyTestResult.Failure("프록시 서버 주소를 찾을 수 없어요 — 호스트 이름을 확인해 주세요.")
+            ProxyTestResult.Failure(
+                trBi("프록시 서버 주소를 찾을 수 없어요 — 호스트 이름을 확인해 주세요.", "Proxy host not found — please check the hostname."),
+            )
         } catch (e: ConnectException) {
-            ProxyTestResult.Failure("프록시 서버에 연결할 수 없어요 — VPN/프록시 실행 상태와 포트를 확인해 주세요.")
+            ProxyTestResult.Failure(
+                trBi(
+                    "프록시 서버에 연결할 수 없어요 — VPN/프록시 실행 상태와 포트를 확인해 주세요.",
+                    "Could not connect to proxy — check if your VPN/proxy is running and the port is open.",
+                ),
+            )
         } catch (e: IOException) {
             val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
-            ProxyTestResult.Failure("연결 실패: $detail")
+            ProxyTestResult.Failure(trBi("연결 실패: %s", "Connection failed: %s", detail))
         } catch (e: Exception) {
             val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
-            ProxyTestResult.Failure("테스트 오류: $detail")
+            ProxyTestResult.Failure(trBi("테스트 오류: %s", "Test error: %s", detail))
         } finally {
             tempSocksTestConfig = prevSocksAuth
         }

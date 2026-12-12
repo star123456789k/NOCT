@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.prism.music.trBi
 import com.prism.music.ui.components.PrismSheet
 import kotlinx.coroutines.launch
 
@@ -110,12 +111,12 @@ fun CustomProxySheet(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "검색·탐색 전용 프록시",
+                        text = trBi("검색·탐색 전용 프록시", "Search & browse proxy"),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "검색과 홈·탐색만 경유하고 오디오는 직접 연결돼요",
+                        text = trBi("검색과 홈·탐색만 경유하고 오디오는 직접 연결돼요", "Routes only search/home/browse while keeping audio streams direct"),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -129,7 +130,10 @@ fun CustomProxySheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "한국 무료 티어·지역 제한 우회용 기능입니다. Proton VPN 등 사용 중인 프록시 서버의 주소와 포트를 직접 입력해 주세요. 음원 스트리밍과 다운로드에는 프록시가 적용되지 않아 재생 속도가 유지됩니다.",
+                    text = trBi(
+                        "한국 무료 티어·지역 제한 우회용 기능입니다. Proton VPN 등 사용 중인 프록시 서버의 주소와 포트를 직접 입력해 주세요. 음원 스트리밍과 다운로드에는 프록시가 적용되지 않아 재생 속도가 유지됩니다.",
+                        "Helps bypass regional/free-tier search restrictions. Enter your HTTP/SOCKS5 proxy host and port (e.g. Proton VPN local proxy). Audio streaming and downloads stay direct for full playback speed.",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -186,8 +190,8 @@ fun CustomProxySheet(
                 OutlinedTextField(
                     value = host,
                     onValueChange = { host = it; testResult = null },
-                    label = { Text("프록시 호스트") },
-                    placeholder = { Text("예: 127.0.0.1") },
+                    label = { Text(trBi("프록시 호스트", "Proxy host")) },
+                    placeholder = { Text(trBi("예: 127.0.0.1", "e.g. 127.0.0.1")) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
@@ -200,7 +204,7 @@ fun CustomProxySheet(
                         portText = raw.filter { it.isDigit() }.take(5)
                         testResult = null
                     },
-                    label = { Text("포트") },
+                    label = { Text(trBi("포트", "Port")) },
                     placeholder = { Text(protocol.defaultPort.toString()) },
                     singleLine = true,
                     isError = portText.isNotBlank() && !portValid,
@@ -216,7 +220,7 @@ fun CustomProxySheet(
             OutlinedTextField(
                 value = username,
                 onValueChange = { username = it; testResult = null },
-                label = { Text("사용자 이름 (선택)") },
+                label = { Text(trBi("사용자 이름 (선택)", "Username (optional)")) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
@@ -227,13 +231,13 @@ fun CustomProxySheet(
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it; testResult = null },
-                label = { Text("비밀번호 (선택)") },
+                label = { Text(trBi("비밀번호 (선택)", "Password (optional)")) },
                 singleLine = true,
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
                     IconButton(onClick = { showPassword = !showPassword }) {
                         Text(
-                            text = if (showPassword) "숨김" else "보기",
+                            text = if (showPassword) trBi("숨김", "Hide") else trBi("보기", "Show"),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.primary,
                             fontWeight = FontWeight.SemiBold,
@@ -318,7 +322,7 @@ fun CustomProxySheet(
                             strokeWidth = 2.dp,
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("테스트 중…")
+                        Text(trBi("테스트 중…", "Testing…"))
                     } else {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
@@ -326,7 +330,7 @@ fun CustomProxySheet(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("연결 테스트")
+                        Text(trBi("연결 테스트", "Test connection"))
                     }
                 }
 
@@ -346,7 +350,7 @@ fun CustomProxySheet(
                         .height(48.dp)
                         .testTag("proxy_save_button"),
                 ) {
-                    Text(if (enableOnSave || !current.enabled) "저장하고 켜기" else "저장")
+                    Text(if (enableOnSave || !current.enabled) trBi("저장하고 켜기", "Save & enable") else trBi("저장", "Save"))
                 }
             }
         }

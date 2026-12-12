@@ -9,6 +9,8 @@ import com.prism.music.data.db.HourTotal
 import com.prism.music.data.db.SongPlays
 import com.prism.music.data.db.mergeByArtistId
 import com.prism.music.data.meta.Genres
+import com.prism.music.isKoreanLocale
+import com.prism.music.trBi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -133,8 +135,10 @@ object AiReplayReportEngine {
 
     private fun cacheDir(context: Context): File = File(context.filesDir, CACHE_DIR_NAME).apply { mkdirs() }
 
-    private fun cacheKey(periodKey: String, countedScopeKey: String): String =
-        "${CACHE_VERSION}_${md5("$periodKey|$countedScopeKey")}"
+    private fun cacheKey(periodKey: String, countedScopeKey: String): String {
+        val langSuffix = if (isKoreanLocale()) "ko" else "en"
+        return "${CACHE_VERSION}_${md5("$periodKey|$countedScopeKey|$langSuffix")}"
+    }
 
     private fun cacheFile(context: Context, key: String): File = File(cacheDir(context), "$key.json")
 
@@ -539,6 +543,17 @@ object AiReplayReportEngine {
         }
     }
 
+    internal fun formatHourDisplay(hour: Int): String {
+        if (isKoreanLocale()) return formatHourKo(hour)
+        val h = hour.coerceIn(0, 23)
+        return when {
+            h == 0 -> "12 AM"
+            h < 12 -> "$h AM"
+            h == 12 -> "12 PM"
+            else -> "${h - 12} PM"
+        }
+    }
+
     /**
      * 토큰 절약을 위해 집계·압축된 통계 요약본만 간결한 한국어 텍스트로 직렬화합니다.
      * 비어 있는 항목은 프롬프트에서 완전히 생략해 할루시네이션을 방지합니다.
@@ -624,14 +639,24 @@ object AiReplayReportEngine {
         val appCtx = context.applicationContext
         if (!digest.hasEnoughData) {
             return@withContext Result.failure(
-                IllegalStateException("분석할 재생 기록이 아직 충분하지 않습니다.")
+                IllegalStateException(
+                    trBi(
+                        "분석할 재생 기록이 아직 충분하지 않습니다.",
+                        "Not enough listening history yet to generate a report."
+                    )
+                )
             )
         }
 
         val config = AiTranslationConfigStore.getConfig(appCtx)
         if (config.apiKey.isBlank()) {
             return@withContext Result.failure(
-                IllegalStateException("AI API 키가 설정되지 않았습니다.")
+                IllegalStateException(
+                    trBi(
+                        "AI API 키가 설정되지 않았습니다.",
+                        "AI API key is not configured."
+                    )
+                )
             )
         }
 
@@ -654,7 +679,8 @@ object AiReplayReportEngine {
             }
 
             val userPrompt = buildCompactPrompt(digest)
-            val systemPrompt = """당신은 음악 큐레이터이자 개인화 청취 리포트 에디터입니다.
+            val systemPrompt = if (isKoreanLocale()) {
+                """당신은 음악 큐레이터이자 개인화 청취 리포트 에디터입니다.
 아래 제공된 사용자의 실제 청취 통계 요약본만을 바탕으로, 세련되고 따뜻한 한국어 개인화 음악 리포트를 작성해 주세요.
 
 반드시 아래 JSON 객체 형식만 반환하세요 (코드블록이나 설명 문장 없이 순수 JSON):
@@ -678,6 +704,32 @@ object AiReplayReportEngine {
 - 입력에 없는 장르, 무드, BPM, 계절, 상황, 추측성 개인사는 절대 지어내지 마세요.
 - 마크다운 기호(**, ##, - 등)와 이모지 남용은 피하고, 매거진 에디토리얼처럼 담백하고 품격 있는 한국어 존댓말(해요체)로 작성하세요.
 - keywords는 '#' 없이 2~8자 한국어/영문 핵심 태그 3~5개로 작성하세요."""
+            } else {
+                """You are a music curator and personalized listening report editor.
+Based strictly on the user's real listening statistics summary provided below, write a polished, warm personalized music report in natural English.
+
+Return ONLY a pure JSON object in the exact schema below (no markdown code fences or extra text):
+{
+  "personaTitle": "An evocative persona title capturing the user's listening identity for this period (e.g., 1 AM Lyrical Deep-Diver)",
+  "personaBadge": "A short listener type badge (2-4 words, e.g., Late-Night Repeater, Deep Explorer)",
+  "headline": "A 1-2 sentence summary of this period's listening life citing specific artists, tracks, or numbers",
+  "listeningRhythmInsight": "2-3 engaging sentences unpacking actual listening rhythms such as peak hour, weekday/weekend balance, streak days, repeat intensity, or change vs. the previous period",
+  "tasteAndMoodInsight": "2-3 sentences weaving together top artists, songs, and albums with any provided genres, moods, lyric keywords, or user tags",
+  "highlightMoments": [
+    "Memorable highlight 1 grounded in actual stats, songs, or artists (1 sentence)",
+    "Memorable highlight 2 grounded in actual stats, songs, or artists (1 sentence)",
+    "Memorable highlight 3 grounded in actual stats, songs, or artists (1 sentence)"
+  ],
+  "keywords": ["Keyword1", "Keyword2", "Keyword3", "Keyword4"],
+  "closingNote": "A warm one-sentence curator sign-off looking forward to the next playlist"
+}
+
+Strict rules:
+- Cite ONLY numbers, song titles, artist names, hours, genres, moods, and tags actually present in the input summary.
+- Never invent genres, moods, BPM, seasons, scenarios, or personal details not present in the input.
+- Avoid markdown symbols (**, ##, -) and excessive emojis; write in an editorial magazine tone in natural English.
+- Write 3-5 concise keywords without leading '#'."""
+            }
 
             try {
                 val maxTokens = if (config.provider == AiProvider.GEMINI) 2048 else 1400
@@ -699,7 +751,14 @@ object AiReplayReportEngine {
                     modelLabel = "${config.provider.label} · $modelName",
                     periodKey = digest.periodKey,
                     dataFingerprint = digest.dataFingerprint,
-                ) ?: return@withLock Result.failure(IllegalStateException("AI 리포트 응답을 해석하지 못했습니다. 다시 시도해 주세요."))
+                ) ?: return@withLock Result.failure(
+                    IllegalStateException(
+                        trBi(
+                            "AI 리포트 응답을 해석하지 못했습니다. 다시 시도해 주세요.",
+                            "Failed to parse AI report response. Please try again."
+                        )
+                    )
+                )
 
                 saveToCache(appCtx, digest.countedScopeKey, parsed)
                 Result.success(parsed)
@@ -761,8 +820,8 @@ object AiReplayReportEngine {
         }
 
         return AiReplayReport(
-            personaTitle = personaTitle.ifBlank { "나만의 음악 리포트" },
-            personaBadge = personaBadge.ifBlank { "AI 리스너 리포트" },
+            personaTitle = personaTitle.ifBlank { trBi("나만의 음악 리포트", "My Music Report") },
+            personaBadge = personaBadge.ifBlank { trBi("AI 리스너 리포트", "AI Listener Report") },
             headline = headline,
             listeningRhythmInsight = rhythm,
             tasteAndMoodInsight = taste,

@@ -89,6 +89,7 @@ import coil3.compose.AsyncImage
 import com.prism.music.data.lyrics.LyricLine
 import com.prism.music.data.model.Song
 import com.prism.music.data.model.hiRes
+import com.prism.music.trBi
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.PrismIcons
 import kotlinx.coroutines.delay
@@ -229,7 +230,7 @@ fun AiSongAnalysisSheet(
                 if (nextIdx != activeSectionIndex) activeSectionIndex = nextIdx
             }
         } else {
-            Toast.makeText(context, "현재 재생 중인 곡에서만 시점 이동이 가능합니다", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, trBi("현재 재생 중인 곡에서만 시점 이동이 가능합니다", "Seeking is only available for the currently playing song"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -250,7 +251,7 @@ fun AiSongAnalysisSheet(
                 result = it
                 error = null
             }.onFailure { err ->
-                error = err.message ?: "AI 가사 해석에 실패했습니다."
+                error = err.message ?: trBi("AI 가사 해석에 실패했습니다.", "AI lyrics analysis failed.")
             }
             loading = false
         }
@@ -351,7 +352,7 @@ fun AiSongAnalysisSheet(
                             tint = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            text = "AI 가사 해석",
+                            text = trBi("AI 가사 해석", "AI Lyrics Analysis"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -409,7 +410,7 @@ fun AiSongAnalysisSheet(
                                 .background(if (autoFollow) MaterialTheme.colorScheme.primary else followFg.copy(alpha = 0.45f)),
                         )
                         Text(
-                            text = "따라가기",
+                            text = trBi("따라가기", "Follow"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = followFg,
@@ -427,7 +428,7 @@ fun AiSongAnalysisSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = "더보기",
+                                contentDescription = trBi("더보기", "More"),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -437,7 +438,7 @@ fun AiSongAnalysisSheet(
                         ) {
                             if (result != null) {
                                 DropdownMenuItem(
-                                    text = { Text("이미지로 공유") },
+                                    text = { Text(trBi("이미지로 공유", "Share as image")) },
                                     leadingIcon = { Icon(PrismIcons.Share, null, modifier = Modifier.size(18.dp)) },
                                     onClick = {
                                         menuExpanded = false
@@ -445,19 +446,19 @@ fun AiSongAnalysisSheet(
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("텍스트 복사") },
+                                    text = { Text(trBi("텍스트 복사", "Copy text")) },
                                     leadingIcon = { Icon(PrismIcons.Copy, null, modifier = Modifier.size(18.dp)) },
                                     onClick = {
                                         menuExpanded = false
                                         val text = result!!.toShareableText(song.title, song.artistText)
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        cm?.setPrimaryClip(ClipData.newPlainText("AI 가사 해석", text))
-                                        Toast.makeText(context, "해석 내용을 클립보드에 복사했습니다", Toast.LENGTH_SHORT).show()
+                                        cm?.setPrimaryClip(ClipData.newPlainText(trBi("AI 가사 해석", "AI Lyrics Analysis"), text))
+                                        Toast.makeText(context, trBi("해석 내용을 클립보드에 복사했습니다", "Analysis copied to clipboard"), Toast.LENGTH_SHORT).show()
                                     },
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text("다시 분석") },
+                                text = { Text(trBi("다시 분석", "Re-analyze")) },
                                 leadingIcon = { Icon(PrismIcons.Refresh, null, modifier = Modifier.size(18.dp)) },
                                 onClick = {
                                     menuExpanded = false
@@ -477,7 +478,7 @@ fun AiSongAnalysisSheet(
                     },
                     modifier = Modifier.testTag("analysis_close_button"),
                 ) {
-                    Icon(PrismIcons.Close, contentDescription = "닫기", modifier = Modifier.size(21.dp))
+                    Icon(PrismIcons.Close, contentDescription = trBi("닫기", "Close"), modifier = Modifier.size(21.dp))
                 }
             }
 
@@ -500,7 +501,7 @@ fun AiSongAnalysisSheet(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                text = "AI가 전체 가사와 곡의 흐름을 깊이 분석하고 있습니다...",
+                                text = trBi("AI가 전체 가사와 곡의 흐름을 깊이 분석하고 있습니다...", "AI is analyzing the full lyrics and flow of the song..."),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -531,12 +532,12 @@ fun AiSongAnalysisSheet(
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             Text(
-                                text = error ?: "해석 중 오류가 발생했습니다.",
+                                text = error ?: trBi("해석 중 오류가 발생했습니다.", "An error occurred during analysis."),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.error,
                             )
                             Button(onClick = { runAnalysis(forceRefresh = true) }) {
-                                Text("다시 시도")
+                                Text(trBi("다시 시도", "Retry"))
                             }
                         }
                     }
@@ -590,7 +591,7 @@ fun AiSongAnalysisSheet(
 
                         if (!data.rawFallback.isNullOrBlank()) {
                             item(key = "raw") {
-                                AnalysisSectionCard(title = "전체 가사 · 노래 해석") {
+                                AnalysisSectionCard(title = trBi("전체 가사 · 노래 해석", "Full Lyrics & Song Analysis")) {
                                     Text(
                                         text = data.rawFallback,
                                         style = MaterialTheme.typography.bodyMedium,
@@ -615,7 +616,7 @@ fun AiSongAnalysisSheet(
                                             .padding(14.dp),
                                     ) {
                                         Text(
-                                            text = "한 줄 핵심 요약",
+                                            text = trBi("한 줄 핵심 요약", "Key Summary"),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = sumAccent,
@@ -666,12 +667,12 @@ fun AiSongAnalysisSheet(
                             // 3. 화자 · 대상 · 배경 · 제목의 의미
                             data.narrativeFrame?.takeIf { it.isNotEmpty() }?.let { nf ->
                                 item(key = "narrative_frame") {
-                                    AnalysisSectionCard(title = "화자 · 시점 · 제목의 의미") {
+                                    AnalysisSectionCard(title = trBi("화자 · 시점 · 제목의 의미", "Speaker · Perspective · Title Meaning")) {
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            if (nf.speaker.isNotBlank()) NarrativeMetaRow("화자", nf.speaker)
-                                            if (nf.listener.isNotBlank()) NarrativeMetaRow("대상", nf.listener)
-                                            if (nf.setting.isNotBlank()) NarrativeMetaRow("배경", nf.setting)
-                                            if (nf.titleMeaning.isNotBlank()) NarrativeMetaRow("제목 의미", nf.titleMeaning)
+                                            if (nf.speaker.isNotBlank()) NarrativeMetaRow(trBi("화자", "Speaker"), nf.speaker)
+                                            if (nf.listener.isNotBlank()) NarrativeMetaRow(trBi("대상", "Target"), nf.listener)
+                                            if (nf.setting.isNotBlank()) NarrativeMetaRow(trBi("배경", "Setting"), nf.setting)
+                                            if (nf.titleMeaning.isNotBlank()) NarrativeMetaRow(trBi("제목 의미", "Title"), nf.titleMeaning)
                                         }
                                     }
                                 }
@@ -680,7 +681,7 @@ fun AiSongAnalysisSheet(
                             // 4. 노래 배경 및 전반적 해석
                             if (data.backgroundAndTheme.isNotBlank()) {
                                 item(key = "theme") {
-                                    AnalysisSectionCard(title = "노래 배경 및 전반적 해석") {
+                                    AnalysisSectionCard(title = trBi("노래 배경 및 전반적 해석", "Background & Overall Theme")) {
                                         Text(
                                             text = data.backgroundAndTheme,
                                             style = MaterialTheme.typography.bodyMedium,
@@ -703,13 +704,13 @@ fun AiSongAnalysisSheet(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
                                         Text(
-                                            text = "구간별 전체 가사 해석",
+                                            text = trBi("구간별 전체 가사 해석", "Section-by-Section Analysis"),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary,
                                         )
                                         Text(
-                                            text = if (anyExpanded) "모두 접기" else "모두 펼치기",
+                                            text = if (anyExpanded) trBi("모두 접기", "Collapse all") else trBi("모두 펼치기", "Expand all"),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                                             modifier = Modifier
@@ -752,7 +753,7 @@ fun AiSongAnalysisSheet(
                             // 6. 핵심 표현 · 후리가나 · 은유 카드 (시점 듣기 버튼 포함)
                             if (data.expressionCards.isNotEmpty()) {
                                 item(key = "expr_cards") {
-                                    AnalysisSectionCard(title = "핵심 표현 · 후리가나 · 은유 노트") {
+                                    AnalysisSectionCard(title = trBi("핵심 표현 · 후리가나 · 은유 노트", "Key Expressions · Readings · Metaphors")) {
                                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             data.expressionCards.forEachIndexed { idx, card ->
                                                 val matchedTimeMs = tl?.expressionTimesMs?.get(idx)
@@ -767,7 +768,7 @@ fun AiSongAnalysisSheet(
                                 }
                             } else if (data.notableExpressions.isNotEmpty()) {
                                 item(key = "notable") {
-                                    AnalysisSectionCard(title = "인상적인 구절 · 표현 노트") {
+                                    AnalysisSectionCard(title = trBi("인상적인 구절 · 표현 노트", "Notable Lines & Expressions")) {
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             data.notableExpressions.forEach { note ->
                                                 Row(
@@ -797,7 +798,7 @@ fun AiSongAnalysisSheet(
                             // 7. 음악적 · 사운드 감상 포인트
                             if (data.musicalHighlights.isNotEmpty()) {
                                 item(key = "musical") {
-                                    AnalysisSectionCard(title = "음악적 · 사운드 감상 포인트") {
+                                    AnalysisSectionCard(title = trBi("음악적 · 사운드 감상 포인트", "Musical & Sound Highlights")) {
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             data.musicalHighlights.forEach { item ->
                                                 Row(
@@ -835,12 +836,12 @@ fun AiSongAnalysisSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = data.modelLabel.ifBlank { "AI 해석 완료" },
+                                    text = data.modelLabel.ifBlank { trBi("AI 해석 완료", "AI Analysis Complete") },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                                 )
                                 TextButton(onClick = { runAnalysis(forceRefresh = true) }) {
-                                    Text("다시 해석하기", fontSize = 12.sp)
+                                    Text(trBi("다시 해석하기", "Re-analyze"), fontSize = 12.sp)
                                 }
                             }
                         }
@@ -988,12 +989,12 @@ private fun LiveSectionCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "구간으로 이동",
+                            contentDescription = trBi("구간으로 이동", "Jump to section"),
                             tint = primary,
                             modifier = Modifier.size(13.dp),
                         )
                         Text(
-                            text = "점프",
+                            text = trBi("점프", "Jump"),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = primary,
@@ -1123,7 +1124,7 @@ private fun ExpressionCardItem(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "이 표현 시점으로 이동",
+                        contentDescription = trBi("이 표현 시점으로 이동", "Jump to this lyric"),
                         tint = primary,
                         modifier = Modifier.size(12.dp),
                     )
@@ -1149,7 +1150,7 @@ private fun ExpressionCardItem(
         }
         if (card.literalMeaning.isNotBlank()) {
             Text(
-                text = "직역 · ${card.literalMeaning}",
+                text = trBi("직역 · %s", "Literal · %s", card.literalMeaning),
                 fontSize = 11.5.sp,
                 lineHeight = 16.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1225,7 +1226,7 @@ private fun EmotionArcCard(
     val surfaceColor = MaterialTheme.colorScheme.surface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
 
-    AnalysisSectionCard(title = "곡의 감정선 · 기승전결 흐름") {
+    AnalysisSectionCard(title = trBi("곡의 감정선 · 기승전결 흐름", "Emotional Arc & Story Flow")) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // 현재 활성 구간 노드 강조 라벨 (실시간 동기화 시)
             val activeNode = nodes.getOrNull(activeNodeIndex)
@@ -1287,14 +1288,14 @@ private fun EmotionArcCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "감정 고조도",
+                    text = trBi("감정 고조도", "Emotional intensity"),
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Medium,
                     color = onSurfaceVariant.copy(alpha = 0.72f),
                 )
                 if (hasSyncedTimeline) {
                     Text(
-                        text = "단계 탭 · 해당 구간 이동",
+                        text = trBi("단계 탭 · 해당 구간 이동", "Tap stage · Jump to section"),
                         fontSize = 9.5.sp,
                         color = onSurfaceVariant.copy(alpha = 0.65f),
                     )

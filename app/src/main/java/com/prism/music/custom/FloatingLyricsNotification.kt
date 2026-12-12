@@ -28,10 +28,10 @@ object FloatingLyricsNotification {
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "플로팅 가사 빠른 제어",
+            com.prism.music.trBi("플로팅 가사 빠른 제어", "Floating lyrics quick control"),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "알림창에서 다이나믹 아일랜드 플로팅 가사를 바로 켜거나 끕니다"
+            description = com.prism.music.trBi("알림창에서 다이나믹 아일랜드 플로팅 가사를 바로 켜거나 끕니다", "Quickly toggle Dynamic Island floating lyrics from the notification shade")
             setShowBadge(false)
             setSound(null, null)
             enableVibration(false)
@@ -92,19 +92,19 @@ object FloatingLyricsNotification {
 
         val cleanTitle = songTitle?.trim().orEmpty()
         val title = when {
-            active -> "플로팅 가사 켜짐"
-            needsPerm -> "플로팅 가사 · 권한 필요"
-            else -> "플로팅 가사 꺼짐"
+            active -> com.prism.music.trBi("플로팅 가사 켜짐", "Floating lyrics on")
+            needsPerm -> com.prism.music.trBi("플로팅 가사 · 권한 필요", "Floating lyrics · Permission needed")
+            else -> com.prism.music.trBi("플로팅 가사 꺼짐", "Floating lyrics off")
         }
         val subtitle = when {
-            active -> if (cleanTitle.isNotEmpty()) "$cleanTitle · 탭하여 끄기" else "탭하여 플로팅 가사 끄기"
-            needsPerm -> "탭하여 '다른 앱 위에 표시' 권한 허용"
-            else -> if (cleanTitle.isNotEmpty()) "$cleanTitle · 탭하여 켜기" else "탭하여 플로팅 가사 켜기"
+            active -> if (cleanTitle.isNotEmpty()) com.prism.music.trBi("$cleanTitle · 탭하여 끄기", "$cleanTitle · Tap to turn off") else com.prism.music.trBi("탭하여 플로팅 가사 끄기", "Tap to turn off floating lyrics")
+            needsPerm -> com.prism.music.trBi("탭하여 '다른 앱 위에 표시' 권한 허용", "Tap to allow 'Display over other apps'")
+            else -> if (cleanTitle.isNotEmpty()) com.prism.music.trBi("$cleanTitle · 탭하여 켜기", "$cleanTitle · Tap to turn on") else com.prism.music.trBi("탭하여 플로팅 가사 켜기", "Tap to turn on floating lyrics")
         }
         val buttonLabel = when {
-            active -> "끄기"
-            needsPerm -> "권한 설정"
-            else -> "켜기"
+            active -> com.prism.music.trBi("끄기", "Off")
+            needsPerm -> com.prism.music.trBi("권한 설정", "Grant permission")
+            else -> com.prism.music.trBi("켜기", "On")
         }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)

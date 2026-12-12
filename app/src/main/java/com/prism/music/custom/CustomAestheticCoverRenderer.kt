@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.prism.music.R
+import com.prism.music.trBi
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -43,19 +44,27 @@ import kotlin.random.Random
 /**
  * Apple Music 스타일 에스테틱 플레이리스트 커버 그래픽 종류 (12종).
  */
-enum class AestheticCoverStyle(val label: String, val desc: String) {
-    AURA_MESH("오라 메쉬", "부드러운 다중 빛 그라데이션"),
-    LIQUID_RIBBON("리퀴드 실크", "흐르는 3D 광택 리본"),
-    GLASS_SPHERES("3D 스피어", "입체 유리·메탈릭 구체"),
-    AURORA_WAVES("사운드 웨이브", "겹쳐진 어쿠스틱 웨이브"),
-    VINYL_PRISM("바이닐 프리즘", "동심원 빛 반사 디스크"),
-    GLASS_PRISM("리퀴드 글래스", "겹겹이 굴절된 유리 패널"),
-    SILK_BLOOM("실크 블룸", "유기적 빛의 꽃잎"),
-    BAUHAUS_ARCH("바우하우스", "모던 기하학 아치·반원"),
-    COSMIC_ORBIT("코스믹 오빗", "행성 궤도와 별빛"),
-    CHROMA_PILLS("크로마 필", "애플뮤직 에센셜 블록"),
-    SONIC_BARS("소닉 펄스", "빛나는 이퀄라이저 바"),
-    EDITORIAL_MINIMAL("에디토리얼", "미니멀 프리미엄 타이포"),
+enum class AestheticCoverStyle(
+    private val labelKo: String,
+    private val labelEn: String,
+    private val descKo: String,
+    private val descEn: String,
+) {
+    AURA_MESH("오라 메쉬", "Aura Mesh", "부드러운 다중 빛 그라데이션", "Soft multi-orb light gradients"),
+    LIQUID_RIBBON("리퀴드 실크", "Liquid Silk", "흐르는 3D 광택 리본", "Flowing 3D glossy silk ribbons"),
+    GLASS_SPHERES("3D 스피어", "3D Spheres", "입체 유리·메탈릭 구체", "Sculpted glass & metallic spheres"),
+    AURORA_WAVES("사운드 웨이브", "Sound Waves", "겹쳐진 어쿠스틱 웨이브", "Layered translucent acoustic waves"),
+    VINYL_PRISM("바이닐 프리즘", "Vinyl Prism", "동심원 빛 반사 디스크", "Concentric holographic vinyl disc"),
+    GLASS_PRISM("리퀴드 글래스", "Liquid Glass", "겹겹이 굴절된 유리 패널", "Stacked refractive glass panels"),
+    SILK_BLOOM("실크 블룸", "Silk Bloom", "유기적 빛의 꽃잎", "Organic luminous petals"),
+    BAUHAUS_ARCH("바우하우스", "Bauhaus", "모던 기하학 아치·반원", "Modern geometric arches & arcs"),
+    COSMIC_ORBIT("코스믹 오빗", "Cosmic Orbit", "행성 궤도와 별빛", "Planetary orbits and starlight"),
+    CHROMA_PILLS("크로마 필", "Chroma Pills", "애플뮤직 에센셜 블록", "Diagonal essential pill blocks"),
+    SONIC_BARS("소닉 펄스", "Sonic Pulse", "빛나는 이퀄라이저 바", "Glowing equalizer pulse bars"),
+    EDITORIAL_MINIMAL("에디토리얼", "Editorial", "미니멀 프리미엄 타이포", "Minimal editorial gradient");
+
+    val label: String get() = trBi(labelKo, labelEn)
+    val desc: String get() = trBi(descKo, descEn)
 }
 
 /**
@@ -63,22 +72,27 @@ enum class AestheticCoverStyle(val label: String, val desc: String) {
  */
 data class AestheticPalette(
     val id: String,
-    val name: String,
+    private val nameKo: String,
+    private val nameEn: String,
     val bgDeep: Int,
     val primary: Int,
     val secondary: Int,
     val accent: Int,
     val lightMode: Boolean = false,
-)
+) {
+    val name: String get() = trBi(nameKo, nameEn)
+}
 
 /**
  * 표지 제목 배치 옵션.
  */
-enum class CoverTitlePlacement(val label: String) {
-    TOP_LEFT("좌측 상단"),
-    BOTTOM_LEFT("좌측 하단"),
-    CENTER("중앙"),
-    NONE("텍스트 없음"),
+enum class CoverTitlePlacement(private val labelKo: String, private val labelEn: String) {
+    TOP_LEFT("좌측 상단", "Top left"),
+    BOTTOM_LEFT("좌측 하단", "Bottom left"),
+    CENTER("중앙", "Center"),
+    NONE("텍스트 없음", "No text");
+
+    val label: String get() = trBi(labelKo, labelEn)
 }
 
 /**
@@ -113,20 +127,20 @@ data class AestheticCoverConfig(
  * Apple Music 스타일 14종 큐레이션 컬러 팔레트 (다크 무드 + 파스텔 라이트 포함).
  */
 val AESTHETIC_PALETTES: List<AestheticPalette> = listOf(
-    AestheticPalette("apple_rose", "애플 로즈", 0xFF220512.toInt(), 0xFFFF2D55.toInt(), 0xFFFF6B8B.toInt(), 0xFFFFD6E0.toInt()),
-    AestheticPalette("cobalt_ocean", "코발트 오션", 0xFF04142E.toInt(), 0xFF0A84FF.toInt(), 0xFF32ADE6.toInt(), 0xFFB8ECFF.toInt()),
-    AestheticPalette("sunset_coral", "선셋 코랄", 0xFF280B14.toInt(), 0xFFFF5E3A.toInt(), 0xFFFF9500.toInt(), 0xFFFFE59E.toInt()),
-    AestheticPalette("violet_dream", "바이올렛 드림", 0xFF12072B.toInt(), 0xFF7C4DFF.toInt(), 0xFFBF5AF2.toInt(), 0xFFEDD4FF.toInt()),
-    AestheticPalette("emerald_mint", "에메랄드 민트", 0xFF04201A.toInt(), 0xFF10B981.toInt(), 0xFF34D399.toInt(), 0xFFB8F7DD.toInt()),
-    AestheticPalette("golden_hour", "골든 아워", 0xFF1F1206.toInt(), 0xFFD97706.toInt(), 0xFFF59E0B.toInt(), 0xFFFEF0B3.toInt()),
-    AestheticPalette("sakura_blush", "사쿠라 블러쉬", 0xFFFFF1F6.toInt(), 0xFFFF7AA2.toInt(), 0xFFFFB3C6.toInt(), 0xFFC77DFF.toInt(), lightMode = true),
-    AestheticPalette("sky_breeze", "스카이 브리즈", 0xFFEEF6FF.toInt(), 0xFF4F8FF7.toInt(), 0xFF93C5FD.toInt(), 0xFF67E8F9.toInt(), lightMode = true),
-    AestheticPalette("cyber_neon", "사이버 네온", 0xFF09061A.toInt(), 0xFFFF2E93.toInt(), 0xFF00E5FF.toInt(), 0xFFA855F7.toInt()),
-    AestheticPalette("monochrome", "모노크롬", 0xFF0D0E12.toInt(), 0xFF3F434E.toInt(), 0xFF9399A8.toInt(), 0xFFF2F4F8.toInt()),
-    AestheticPalette("crimson_velvet", "크림슨 벨벳", 0xFF1A0308.toInt(), 0xFFC81E45.toInt(), 0xFF881337.toInt(), 0xFFFDA4AF.toInt()),
-    AestheticPalette("citrus_pop", "시트러스 팝", 0xFF062120.toInt(), 0xFF06B6D4.toInt(), 0xFF84CC16.toInt(), 0xFFFEF08A.toInt()),
-    AestheticPalette("warm_mocha", "모카 라떼", 0xFF1E1410.toInt(), 0xFFB4654A.toInt(), 0xFFD4A373.toInt(), 0xFFFAEDCD.toInt()),
-    AestheticPalette("aurora_prism", "오로라 프리즘", 0xFF071124.toInt(), 0xFF00D2B8.toInt(), 0xFF7C5CFF.toInt(), 0xFFFF5CA8.toInt()),
+    AestheticPalette("apple_rose", "애플 로즈", "Apple Rose", 0xFF220512.toInt(), 0xFFFF2D55.toInt(), 0xFFFF6B8B.toInt(), 0xFFFFD6E0.toInt()),
+    AestheticPalette("cobalt_ocean", "코발트 오션", "Cobalt Ocean", 0xFF04142E.toInt(), 0xFF0A84FF.toInt(), 0xFF32ADE6.toInt(), 0xFFB8ECFF.toInt()),
+    AestheticPalette("sunset_coral", "선셋 코랄", "Sunset Coral", 0xFF280B14.toInt(), 0xFFFF5E3A.toInt(), 0xFFFF9500.toInt(), 0xFFFFE59E.toInt()),
+    AestheticPalette("violet_dream", "바이올렛 드림", "Violet Dream", 0xFF12072B.toInt(), 0xFF7C4DFF.toInt(), 0xFFBF5AF2.toInt(), 0xFFEDD4FF.toInt()),
+    AestheticPalette("emerald_mint", "에메랄드 민트", "Emerald Mint", 0xFF04201A.toInt(), 0xFF10B981.toInt(), 0xFF34D399.toInt(), 0xFFB8F7DD.toInt()),
+    AestheticPalette("golden_hour", "골든 아워", "Golden Hour", 0xFF1F1206.toInt(), 0xFFD97706.toInt(), 0xFFF59E0B.toInt(), 0xFFFEF0B3.toInt()),
+    AestheticPalette("sakura_blush", "사쿠라 블러쉬", "Sakura Blush", 0xFFFFF1F6.toInt(), 0xFFFF7AA2.toInt(), 0xFFFFB3C6.toInt(), 0xFFC77DFF.toInt(), lightMode = true),
+    AestheticPalette("sky_breeze", "스카이 브리즈", "Sky Breeze", 0xFFEEF6FF.toInt(), 0xFF4F8FF7.toInt(), 0xFF93C5FD.toInt(), 0xFF67E8F9.toInt(), lightMode = true),
+    AestheticPalette("cyber_neon", "사이버 네온", "Cyber Neon", 0xFF09061A.toInt(), 0xFFFF2E93.toInt(), 0xFF00E5FF.toInt(), 0xFFA855F7.toInt()),
+    AestheticPalette("monochrome", "모노크롬", "Monochrome", 0xFF0D0E12.toInt(), 0xFF3F434E.toInt(), 0xFF9399A8.toInt(), 0xFFF2F4F8.toInt()),
+    AestheticPalette("crimson_velvet", "크림슨 벨벳", "Crimson Velvet", 0xFF1A0308.toInt(), 0xFFC81E45.toInt(), 0xFF881337.toInt(), 0xFFFDA4AF.toInt()),
+    AestheticPalette("citrus_pop", "시트러스 팝", "Citrus Pop", 0xFF062120.toInt(), 0xFF06B6D4.toInt(), 0xFF84CC16.toInt(), 0xFFFEF08A.toInt()),
+    AestheticPalette("warm_mocha", "모카 라떼", "Mocha Latte", 0xFF1E1410.toInt(), 0xFFB4654A.toInt(), 0xFFD4A373.toInt(), 0xFFFAEDCD.toInt()),
+    AestheticPalette("aurora_prism", "오로라 프리즘", "Aurora Prism", 0xFF071124.toInt(), 0xFF00D2B8.toInt(), 0xFF7C5CFF.toInt(), 0xFFFF5CA8.toInt()),
 )
 
 @OptIn(ExperimentalTextApi::class)

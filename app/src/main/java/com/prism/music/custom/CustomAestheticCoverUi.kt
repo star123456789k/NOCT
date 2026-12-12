@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prism.music.custom.CustomLiquidGlass.extendedGlassRim
+import com.prism.music.trBi
 import com.prism.music.ui.components.ColorPickerSheet
 import com.prism.music.ui.components.PrismButton
 import com.prism.music.ui.components.PrismChip
@@ -66,11 +67,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
-private enum class CustomColorSlot(val label: String) {
-    BG("배경"),
-    PRIMARY("메인"),
-    SECONDARY("보조"),
-    ACCENT("포인트"),
+private enum class CustomColorSlot(private val labelKo: String, private val labelEn: String) {
+    BG("배경", "BG"),
+    PRIMARY("메인", "Main"),
+    SECONDARY("보조", "Sub"),
+    ACCENT("포인트", "Accent");
+
+    val label: String get() = trBi(labelKo, labelEn)
 }
 
 private val SUBTITLE_PRESETS = listOf("", "PLAYLIST", "FAVORITES", "CHILL", "DRIVE", "NIGHT", "ESSENTIALS")
@@ -138,7 +141,7 @@ fun AestheticCoverStudioSheet(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "에스테틱 커버 스튜디오",
+                        trBi("에스테틱 커버 스튜디오", "Aesthetic Cover Studio"),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -152,14 +155,14 @@ fun AestheticCoverStudioSheet(
                 }
                 StudioMiniPill(
                     icon = PrismIcons.Refresh,
-                    label = "구도",
+                    label = trBi("구도", "Layout"),
                 ) {
                     config = config.copy(variantSeed = (config.variantSeed + 1) % 99)
                 }
                 Spacer(Modifier.width(6.dp))
                 StudioMiniPill(
                     icon = PrismIcons.Shuffle,
-                    label = "랜덤",
+                    label = trBi("랜덤", "Random"),
                 ) {
                     val styles = AestheticCoverStyle.entries
                     val nextStyle = styles[Random.nextInt(styles.size)]
@@ -196,7 +199,7 @@ fun AestheticCoverStudioSheet(
             }
 
             // 1. 그래픽 스타일 선택 (12종 실시간 썸네일)
-            SectionLabel("그래픽 종류 (12종)")
+            SectionLabel(trBi("그래픽 종류 (12종)", "Artwork styles (12)"))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -243,7 +246,7 @@ fun AestheticCoverStudioSheet(
             }
 
             // 2. 색상 팔레트 선택 (14종 스튜디오 팔레트)
-            SectionLabel("색상 테마 (14종)")
+            SectionLabel(trBi("색상 테마 (14종)", "Color themes (14)"))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -313,13 +316,13 @@ fun AestheticCoverStudioSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    "색상 미세 조정",
+                    trBi("색상 미세 조정", "Fine-tune colors"),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (hasCustomColors) {
                     Text(
-                        "팔레트로 복원",
+                        trBi("팔레트로 복원", "Reset to palette"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
@@ -349,7 +352,7 @@ fun AestheticCoverStudioSheet(
             }
 
             // 4. 제목 배치 & 텍스트
-            SectionLabel("표지 텍스트 배치")
+            SectionLabel(trBi("표지 텍스트 배치", "Cover text layout"))
             FlowRow(
                 Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -372,7 +375,7 @@ fun AestheticCoverStudioSheet(
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 4.dp),
                     singleLine = true,
-                    label = { Text("표지 제목") },
+                    label = { Text(trBi("표지 제목", "Cover title")) },
                 )
                 PrismTextField(
                     value = config.subtitle,
@@ -381,14 +384,14 @@ fun AestheticCoverStudioSheet(
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 4.dp),
                     singleLine = true,
-                    label = { Text("보조 라벨 (선택 · 예: PLAYLIST, 2026)") },
+                    label = { Text(trBi("보조 라벨 (선택 · 예: PLAYLIST, 2026)", "Subtitle (optional · e.g. PLAYLIST, 2026)")) },
                 )
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(SUBTITLE_PRESETS) { preset ->
-                        val label = if (preset.isEmpty()) "없음" else preset
+                        val label = if (preset.isEmpty()) trBi("없음", "None") else preset
                         PrismChip(
                             selected = config.subtitle.equals(preset, ignoreCase = true),
                             onClick = { config = config.copy(subtitle = preset) },
@@ -407,9 +410,9 @@ fun AestheticCoverStudioSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("필름 그레인 질감", style = MaterialTheme.typography.bodyLarge)
+                    Text(trBi("필름 그레인 질감", "Film grain texture"), style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "은은한 무광 질감을 더해 그라데이션을 부드럽게 표현합니다",
+                        trBi("은은한 무광 질감을 더해 그라데이션을 부드럽게 표현합니다", "Adds subtle matte texture for smoother studio gradients"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -430,7 +433,7 @@ fun AestheticCoverStudioSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PrismTextButton(onClick = onDismiss, enabled = !saving) {
-                    Text("취소")
+                    Text(trBi("취소", "Cancel"))
                 }
                 PrismButton(
                     onClick = {
@@ -446,10 +449,10 @@ fun AestheticCoverStudioSheet(
                             }.getOrDefault(false)
                             saving = false
                             if (ok) {
-                                Toast.makeText(context, "에스테틱 커버가 적용되었습니다", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, trBi("에스테틱 커버가 적용되었습니다", "Aesthetic cover applied"), Toast.LENGTH_SHORT).show()
                                 onDismiss()
                             } else {
-                                Toast.makeText(context, "커버 저장에 실패했습니다", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, trBi("커버 저장에 실패했습니다", "Failed to save cover"), Toast.LENGTH_SHORT).show()
                             }
                         }
                     },
@@ -463,7 +466,7 @@ fun AestheticCoverStudioSheet(
                         )
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (saving) "생성 중..." else "이 커버 적용")
+                    Text(if (saving) trBi("생성 중...", "Rendering...") else trBi("이 커버 적용", "Apply cover"))
                 }
             }
         }
@@ -478,7 +481,7 @@ fun AestheticCoverStudioSheet(
             CustomColorSlot.ACCENT -> config.accentColor.toArgb()
         }
         ColorPickerSheet(
-            title = "${slot.label} 색상 선택",
+            title = trBi("%s 색상 선택", "Pick %s color", slot.label),
             initial = initialInt,
             onDismiss = { pickingSlot = null },
         ) { picked ->

@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.prism.music.trBi
 import com.prism.music.ui.screens.settings.PickCardsRow
 
 object CustomAppIconUi {
@@ -96,8 +97,8 @@ object CustomAppIconUi {
         ) {
             // 1. 앱 이름 선택 (Prism 기본 / YT Music)
             SectionHeader(
-                title = "앱 이름",
-                subtitle = "앱 이름과 앱 내 표시 문구를 선택하세요",
+                title = trBi("앱 이름", "App name"),
+                subtitle = trBi("앱 이름과 앱 내 표시 문구를 선택하세요", "Choose the app name and in-app branding"),
                 badge = currentBrand.label,
             )
 
@@ -128,8 +129,8 @@ object CustomAppIconUi {
 
             // 2. 앱 아이콘 선택 (기본 Prism / YT Music 2종)
             SectionHeader(
-                title = "앱 아이콘",
-                subtitle = "홈 화면 런처 아이콘을 선택하세요 (탭하여 즉시 적용)",
+                title = trBi("앱 아이콘", "App icon"),
+                subtitle = trBi("홈 화면 런처 아이콘을 선택하세요 (탭하여 즉시 적용)", "Choose your home screen launcher icon (tap to apply)"),
                 badge = currentPreset.title,
             )
 
@@ -233,7 +234,7 @@ object CustomAppIconUi {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = if (brand == AppBrandName.PRISM) "${brand.label} (기본)" else brand.label,
+                    text = if (brand == AppBrandName.PRISM) trBi("%s (기본)", "%s (Default)", brand.label) else brand.label,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -261,7 +262,7 @@ object CustomAppIconUi {
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = if (isSelected) "적용됨" else "탭하여 변경",
+                text = if (isSelected) trBi("적용됨", "Active") else trBi("탭하여 변경", "Tap to switch"),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 fontSize = 10.sp,
@@ -321,7 +322,7 @@ object CustomAppIconUi {
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = if (preset == CustomAppIconPreset.DEFAULT) "${preset.title} (기본)" else preset.title,
+                text = if (preset == CustomAppIconPreset.DEFAULT) trBi("%s (기본)", "%s (Default)", preset.title) else preset.title,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -331,7 +332,7 @@ object CustomAppIconUi {
             )
 
             Text(
-                text = if (isSelected) "적용됨" else "탭하여 변경",
+                text = if (isSelected) trBi("적용됨", "Active") else trBi("탭하여 변경", "Tap to switch"),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 fontSize = 10.sp,
@@ -353,11 +354,14 @@ object CustomAppIconUi {
         }
 
         PickCardsRow(
-            title = "앱 아이콘 변경",
+            title = trBi("앱 아이콘 변경", "Change app icon"),
             options = CustomAppIconPreset.entries,
             selected = currentPreset,
             label = { it.title },
-            info = "런처 홈 화면에 표시되는 앱 아이콘을 변경합니다. 런처에 따라 변경 반영에 수 초가 걸릴 수 있습니다.",
+            info = trBi(
+                "런처 홈 화면에 표시되는 앱 아이콘을 변경합니다. 런처에 따라 변경 반영에 수 초가 걸릴 수 있습니다.",
+                "Changes the launcher icon shown on your home screen. Depending on your launcher, this may take a few seconds to update.",
+            ),
             columns = 2,
             thumbnail = { AdaptiveIconPreview(it, 30.dp) },
             onPick = { CustomAppIconHelper.setAppIcon(context, it) },

@@ -15,18 +15,23 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class AppBrandName(
     val key: String,
     val label: String,
-    val description: String,
+    private val descriptionKo: String,
+    private val descriptionEn: String,
 ) {
     PRISM(
         key = "prism",
         label = "Prism",
-        description = "기본 앱 이름 · 앱 내 문구를 Prism으로 표시",
+        descriptionKo = "기본 앱 이름 · 앱 내 문구를 Prism으로 표시",
+        descriptionEn = "Default app name · Displays Prism throughout the app",
     ),
     YT_MUSIC(
         key = "yt_music",
         label = "YT Music",
-        description = "앱 이름과 앱 내 문구를 YT Music으로 표시",
+        descriptionKo = "앱 이름과 앱 내 문구를 YT Music으로 표시",
+        descriptionEn = "Displays YT Music as the app name and in-app label",
     );
+
+    val description: String get() = com.prism.music.trBi(descriptionKo, descriptionEn)
 
     companion object {
         fun fromKey(key: String?): AppBrandName =
@@ -41,7 +46,8 @@ enum class CustomAppIconPreset(
     val alias: String,
     @DrawableRes val backgroundRes: Int,
     @DrawableRes val foregroundRes: Int,
-    val description: String,
+    private val descriptionKo: String,
+    private val descriptionEn: String,
 ) {
     DEFAULT(
         key = "default",
@@ -49,7 +55,8 @@ enum class CustomAppIconPreset(
         alias = ".MainActivity",
         backgroundRes = R.drawable.ic_launcher_background,
         foregroundRes = R.drawable.ic_launcher_foreground,
-        description = "기본 Prism 아이콘",
+        descriptionKo = "기본 Prism 아이콘",
+        descriptionEn = "Default Prism icon",
     ),
     YTM(
         key = "ytm",
@@ -57,8 +64,11 @@ enum class CustomAppIconPreset(
         alias = ".IconCustomYtm",
         backgroundRes = R.drawable.ic_custom_bg_ytm,
         foregroundRes = R.drawable.ic_custom_fg_ytm,
-        description = "YT Music 스타일 아이콘",
+        descriptionKo = "YT Music 스타일 아이콘",
+        descriptionEn = "YT Music style icon",
     );
+
+    val description: String get() = com.prism.music.trBi(descriptionKo, descriptionEn)
 
     companion object {
         fun fromKey(key: String?): CustomAppIconPreset =
@@ -186,7 +196,10 @@ object CustomAppIconHelper {
 
         Toast.makeText(
             context,
-            "앱 이름이 ${brand.label}(으)로 변경되었습니다\n(런처 반영에 잠시 시간이 걸릴 수 있습니다)",
+            com.prism.music.trBi(
+                "앱 이름이 ${brand.label}(으)로 변경되었습니다\n(런처 반영에 잠시 시간이 걸릴 수 있습니다)",
+                "App name changed to ${brand.label}\n(Your launcher may take a moment to update)",
+            ),
             Toast.LENGTH_SHORT,
         ).show()
     }
@@ -200,7 +213,10 @@ object CustomAppIconHelper {
 
         Toast.makeText(
             context,
-            "${preset.title} 아이콘으로 변경되었습니다\n(런처 반영에 잠시 시간이 걸릴 수 있습니다)",
+            com.prism.music.trBi(
+                "${preset.title} 아이콘으로 변경되었습니다\n(런처 반영에 잠시 시간이 걸릴 수 있습니다)",
+                "App icon changed to ${preset.title}\n(Your launcher may take a moment to update)",
+            ),
             Toast.LENGTH_SHORT,
         ).show()
     }

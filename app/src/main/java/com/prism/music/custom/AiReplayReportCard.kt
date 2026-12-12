@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prism.music.data.db.ArtistPlays
 import com.prism.music.data.db.SongPlays
+import com.prism.music.isKoreanLocale
+import com.prism.music.trBi
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.LocalIsDark
 import com.prism.music.ui.theme.PrismIcons
@@ -173,7 +175,7 @@ fun AiReplayReportCard(
                 errorMessage = null
                 expanded = true
             }.onFailure { err ->
-                errorMessage = err.message?.takeIf { it.isNotBlank() } ?: "AI 리포트 생성에 실패했습니다."
+                errorMessage = err.message?.takeIf { it.isNotBlank() } ?: trBi("AI 리포트 생성에 실패했습니다.", "Failed to generate AI report.")
             }
             generating = false
         }
@@ -274,7 +276,7 @@ fun AiReplayReportCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = "AI 음악 리포트",
+                            text = trBi("AI 음악 리포트", "AI Music Report"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = scheme.onSurface,
@@ -298,7 +300,11 @@ fun AiReplayReportCard(
                     }
                     if (currentReport != null) {
                         Text(
-                            text = if (hasNewerData) "새 재생 기록이 반영될 수 있어요" else "로컬 캐시된 개인화 요약",
+                            text = if (hasNewerData) {
+                                trBi("새 재생 기록이 반영될 수 있어요", "New listening history available")
+                            } else {
+                                trBi("로컬 캐시된 개인화 요약", "Cached personal summary")
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (hasNewerData) accentPrimary else scheme.onSurfaceVariant.copy(alpha = 0.82f),
                             maxLines = 1,
@@ -311,7 +317,7 @@ fun AiReplayReportCard(
                 if (currentReport != null) {
                     val canRefresh = hasApiKey && currentDigest?.hasEnoughData == true && !generating
                     GlassActionPill(
-                        label = if (generating) "분석 중" else "다시 분석",
+                        label = if (generating) trBi("분석 중", "Analyzing") else trBi("다시 분석", "Re-analyze"),
                         icon = if (generating) null else PrismIcons.Refresh,
                         accent = accentPrimary,
                         dark = dark,
@@ -319,7 +325,7 @@ fun AiReplayReportCard(
                         showAccentDot = hasNewerData && !generating,
                         enabled = !generating,
                         testTag = AiReplayReportTags.REFRESH_BTN,
-                        contentDescription = "AI 음악 리포트 다시 분석",
+                        contentDescription = trBi("AI 음악 리포트 다시 분석", "Re-analyze AI music report"),
                         onClick = {
                             if (canRefresh) {
                                 triggerAnalysis(forceRefresh = true)
@@ -347,7 +353,7 @@ fun AiReplayReportCard(
                             color = accentPrimary,
                         )
                         Text(
-                            text = "청취 데이터를 정리하고 있어요...",
+                            text = trBi("청취 데이터를 정리하고 있어요...", "Summarizing your listening data..."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = scheme.onSurfaceVariant,
                         )
@@ -404,7 +410,7 @@ fun AiReplayReportCard(
                             ) {
                                 Icon(
                                     imageVector = if (expanded) PrismIcons.ChevronUp else PrismIcons.ChevronDown,
-                                    contentDescription = if (expanded) "리포트 접기" else "리포트 펼치기",
+                                    contentDescription = if (expanded) trBi("리포트 접기", "Collapse report") else trBi("리포트 펼치기", "Expand report"),
                                     tint = scheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -448,14 +454,14 @@ fun AiReplayReportCard(
                             // 인사이트 카드 1: 청취 리듬
                             if (currentReport.listeningRhythmInsight.isNotBlank()) {
                                 val rhythmBadges = buildList {
-                                    currentDigest?.peakHour?.let { add("피크 ${AiReplayReportEngine.formatHourKo(it)}") }
-                                    currentDigest?.takeIf { it.longestStreakDays >= 2 }?.let { add("${it.longestStreakDays}일 연속") }
-                                    currentDigest?.takeIf { it.nightSharePct >= 20 }?.let { add("심야 ${it.nightSharePct}%") }
-                                    currentDigest?.takeIf { it.weekendSharePct >= 35 }?.let { add("주말 ${it.weekendSharePct}%") }
+                                    currentDigest?.peakHour?.let { add(trBi("피크 %s", "Peak %s", AiReplayReportEngine.formatHourDisplay(it))) }
+                                    currentDigest?.takeIf { it.longestStreakDays >= 2 }?.let { add(trBi("%d일 연속", "%dd streak", it.longestStreakDays)) }
+                                    currentDigest?.takeIf { it.nightSharePct >= 20 }?.let { add(trBi("심야 %d%%", "Late night %d%%", it.nightSharePct)) }
+                                    currentDigest?.takeIf { it.weekendSharePct >= 35 }?.let { add(trBi("주말 %d%%", "Weekend %d%%", it.weekendSharePct)) }
                                 }.take(3)
                                 RecessedInsightCard(
                                     icon = PrismIcons.Timer,
-                                    title = "청취 리듬",
+                                    title = trBi("청취 리듬", "Listening rhythm"),
                                     body = currentReport.listeningRhythmInsight,
                                     factChips = rhythmBadges,
                                     accent = accentPrimary,
@@ -472,7 +478,7 @@ fun AiReplayReportCard(
                                 }.take(3)
                                 RecessedInsightCard(
                                     icon = PrismIcons.Mood,
-                                    title = "취향 & 분위기",
+                                    title = trBi("취향 & 분위기", "Taste & mood"),
                                     body = currentReport.tasteAndMoodInsight,
                                     factChips = tasteBadges,
                                     accent = accentTertiary,
@@ -496,7 +502,7 @@ fun AiReplayReportCard(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Text(
-                                        text = "눈에 띄는 포인트",
+                                        text = trBi("눈에 띄는 포인트", "Standout highlights"),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         color = scheme.onSurface,
@@ -578,13 +584,19 @@ fun AiReplayReportCard(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = "청취 기록이 조금 더 쌓이면 분석할 수 있어요",
+                            text = trBi("청취 기록이 조금 더 쌓이면 분석할 수 있어요", "Listen a little more to unlock your report"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = scheme.onSurface,
                         )
                         Text(
-                            text = "정확한 개인화 리포트를 위해 최소 ${AiReplayReportEngine.MIN_PLAYS}회 재생, 5분 이상 감상 기록이 필요해요. (현재 ${currentDigest.plays}회 · ${currentDigest.totalMinutes}분)",
+                            text = trBi(
+                                "정확한 개인화 리포트를 위해 최소 %d회 재생, 5분 이상 감상 기록이 필요해요. (현재 %d회 · %d분)",
+                                "At least %d plays and 5 minutes of listening are needed for an accurate report. (Currently %d plays · %d min)",
+                                AiReplayReportEngine.MIN_PLAYS,
+                                currentDigest.plays,
+                                currentDigest.totalMinutes,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             lineHeight = 19.sp,
                             color = scheme.onSurfaceVariant,
@@ -606,20 +618,23 @@ fun AiReplayReportCard(
                 !hasApiKey -> {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "내 청취 패턴을 한눈에 읽는 AI 리포트",
+                            text = trBi("내 청취 패턴을 한눈에 읽는 AI 리포트", "Your listening patterns at a glance"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = scheme.onSurface,
                         )
                         Text(
-                            text = "Gemini 또는 OpenAI API 키를 연결하면 재생 기록, 피크 시간대, 캐시된 무드와 장르를 압축 분석해 나만의 음악 리포트를 만들어 드려요.",
+                            text = trBi(
+                                "Gemini 또는 OpenAI API 키를 연결하면 재생 기록, 피크 시간대, 캐시된 무드와 장르를 압축 분석해 나만의 음악 리포트를 만들어 드려요.",
+                                "Connect a Gemini or OpenAI API key to summarize your listening history, peak hours, moods, and genres into a personal music report.",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             lineHeight = 19.sp,
                             color = scheme.onSurfaceVariant,
                         )
                         currentDigest?.let { QuickLocalSignalRow(it, dark, accentPrimary, accentTertiary) }
                         GlassPrimaryActionBar(
-                            label = "AI 설정 열기",
+                            label = trBi("AI 설정 열기", "Open AI settings"),
                             icon = PrismIcons.Settings,
                             accent = accentPrimary,
                             dark = dark,
@@ -648,13 +663,13 @@ fun AiReplayReportCard(
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "$periodLabel 음악 취향을 분석하고 있어요",
+                                text = trBi("%s 음악 취향을 분석하고 있어요", "Analyzing your %s music taste", periodLabel),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = scheme.onSurface,
                             )
                             Text(
-                                text = "집계된 통계 요약본 1회 요청 후 로컬에 저장됩니다",
+                                text = trBi("집계된 통계 요약본 1회 요청 후 로컬에 저장됩니다", "Generated in a single summary request and cached locally"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = scheme.onSurfaceVariant,
                             )
@@ -678,20 +693,23 @@ fun AiReplayReportCard(
                 currentDigest != null -> {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "$periodLabel 나만의 청취 리포트가 준비됐어요",
+                            text = trBi("%s 나만의 청취 리포트가 준비됐어요", "Your %s listening report is ready", periodLabel),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = scheme.onSurface,
                         )
                         Text(
-                            text = "실제 재생 통계와 로컬 캐시 데이터를 요약해 AI가 1회 분석하며, 완료된 리포트는 기기에 저장되어 다시 열 때 중복 호출되지 않아요.",
+                            text = trBi(
+                                "실제 재생 통계와 로컬 캐시 데이터를 요약해 AI가 1회 분석하며, 완료된 리포트는 기기에 저장되어 다시 열 때 중복 호출되지 않아요.",
+                                "AI analyzes your real stats and cached signals in one request, then saves the report on-device so reopening won't repeat the call.",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             lineHeight = 19.sp,
                             color = scheme.onSurfaceVariant,
                         )
                         QuickLocalSignalRow(currentDigest, dark, accentPrimary, accentTertiary)
                         GlassPrimaryActionBar(
-                            label = "AI 리포트 분석하기",
+                            label = trBi("AI 리포트 분석하기", "Generate AI report"),
                             icon = PrismIcons.StarFilled,
                             accent = accentPrimary,
                             dark = dark,
@@ -716,11 +734,11 @@ private fun QuickLocalSignalRow(
 ) {
     val chips = remember(digest) {
         buildList {
-            digest.peakHour?.let { add("피크 ${AiReplayReportEngine.formatHourKo(it)}") }
-            digest.topArtists.firstOrNull()?.let { add("1위 ${it.artistName}") }
-            digest.topMoods.firstOrNull()?.let { add("무드 ${it.first}") }
-            digest.topGenres.firstOrNull()?.let { add("장르 ${it.first}") }
-            if (digest.longestStreakDays >= 2) add("${digest.longestStreakDays}일 연속")
+            digest.peakHour?.let { add(trBi("피크 %s", "Peak %s", AiReplayReportEngine.formatHourDisplay(it))) }
+            digest.topArtists.firstOrNull()?.let { add(trBi("1위 %s", "#1 %s", it.artistName)) }
+            digest.topMoods.firstOrNull()?.let { add(trBi("무드 %s", "Mood %s", it.first)) }
+            digest.topGenres.firstOrNull()?.let { add(trBi("장르 %s", "Genre %s", it.first)) }
+            if (digest.longestStreakDays >= 2) add(trBi("%d일 연속", "%dd streak", digest.longestStreakDays))
         }.take(4)
     }
     if (chips.isEmpty()) return
@@ -1001,7 +1019,7 @@ private fun ErrorInlineNotice(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             GlassActionPill(
-                label = "다시 시도",
+                label = trBi("다시 시도", "Retry"),
                 icon = PrismIcons.Refresh,
                 accent = accent,
                 dark = dark,
@@ -1009,12 +1027,12 @@ private fun ErrorInlineNotice(
                 showAccentDot = false,
                 enabled = true,
                 testTag = AiReplayReportTags.RETRY_BTN,
-                contentDescription = "AI 음악 리포트 다시 시도",
+                contentDescription = trBi("AI 음악 리포트 다시 시도", "Retry AI music report"),
                 onClick = onRetry,
             )
             if (showSettings) {
                 GlassActionPill(
-                    label = "AI 설정",
+                    label = trBi("AI 설정", "AI settings"),
                     icon = PrismIcons.Settings,
                     accent = scheme.onSurfaceVariant,
                     dark = dark,
@@ -1022,7 +1040,7 @@ private fun ErrorInlineNotice(
                     showAccentDot = false,
                     enabled = true,
                     testTag = AiReplayReportTags.SETTINGS_BTN,
-                    contentDescription = "AI 설정 열기",
+                    contentDescription = trBi("AI 설정 열기", "Open AI settings"),
                     onClick = onOpenSettings,
                 )
             }
@@ -1034,11 +1052,16 @@ private fun formatReportTimestamp(ts: Long): String {
     val diffMs = (System.currentTimeMillis() - ts).coerceAtLeast(0L)
     val diffMin = diffMs / 60_000L
     return when {
-        diffMin < 1L -> "방금 생성됨"
-        diffMin < 60L -> "${diffMin}분 전"
-        diffMin < 24L * 60L -> "${diffMin / 60L}시간 전"
+        diffMin < 1L -> trBi("방금 생성됨", "Just now")
+        diffMin < 60L -> trBi("%d분 전", "%dm ago", diffMin)
+        diffMin < 24L * 60L -> trBi("%d시간 전", "%dh ago", diffMin / 60L)
         else -> runCatching {
-            SimpleDateFormat("M월 d일 HH:mm", Locale.KOREA).format(Date(ts))
+            val fmt = if (isKoreanLocale()) {
+                SimpleDateFormat("M월 d일 HH:mm", Locale.KOREA)
+            } else {
+                SimpleDateFormat("MMM d, HH:mm", Locale.US)
+            }
+            fmt.format(Date(ts))
         }.getOrDefault("")
     }
 }

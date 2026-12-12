@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.prism.music.R
+import com.prism.music.isKoreanLocale
+import com.prism.music.trBi
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.PrismIcons
 import kotlinx.coroutines.async
@@ -298,7 +300,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                     newNextToken
                 }
             }.onFailure { err ->
-                loadMoreError = err.message ?: "추가 댓글을 불러오지 못했습니다."
+                loadMoreError = err.message ?: trBi("추가 댓글을 불러오지 못했습니다.", "Couldn't load more comments.")
             }
         } finally {
             if (sessionVersion == ver) {
@@ -318,7 +320,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
         } else if (!isSummarizing) {
             isSummarizing = true
             summaryError = null
-            summaryStatus = "인기 댓글을 수집하는 중..."
+            summaryStatus = trBi("인기 댓글을 수집하는 중...", "Gathering top comments...")
             val ver = sessionVersion
             scope.launch {
                 try {
@@ -328,7 +330,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                     // 현재 정렬이 인기순(첫 번째 정렬 옵션)이 아니라면 인기 댓글도 우선 확보해 함께 분석
                     val topSortOption = sortOptions.firstOrNull()
                     if (topSortOption != null && !topSortOption.isSelected && topSortOption.token.isNotBlank()) {
-                        summaryStatus = "좋아요 상위 인기 댓글을 불러오는 중..."
+                        summaryStatus = trBi("좋아요 상위 인기 댓글을 불러오는 중...", "Loading top-liked comments...")
                         val topRes = YouTubeCommentsRepository.loadCommentsByToken(innerTube, topSortOption.token)
                         if (sessionVersion != ver) return@launch
                         if (topRes is CommentsState.Success) {
@@ -337,7 +339,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                             var extraTopPages = 0
                             while (pool.size < 90 && !topNext.isNullOrBlank() && extraTopPages < 3) {
                                 extraTopPages++
-                                summaryStatus = "인기 댓글 수집 중... (${pool.size}개 확보)"
+                                summaryStatus = trBi("인기 댓글 수집 중... (%d개 확보)", "Gathering top comments... (%d collected)", pool.size)
                                 val pageRes = YouTubeCommentsRepository.loadNextPage(innerTube, topNext)
                                 if (sessionVersion != ver) return@launch
                                 val (more, nextTok) = pageRes.getOrNull() ?: break
@@ -355,7 +357,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                     var extraPages = 0
                     while (pool.size < 110 && nextToken != null && extraPages < 4) {
                         extraPages++
-                        summaryStatus = "댓글 수집 중... (${pool.size}개 확보)"
+                        summaryStatus = trBi("댓글 수집 중... (%d개 확보)", "Collecting comments... (%d collected)", pool.size)
                         fetchNextPage(ver)
                         if (sessionVersion != ver) return@launch
                         val before = pool.size
@@ -367,7 +369,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                     val snapshot = pool.values.toList()
                     val rankedCount = CustomTranslationManager.rankCommentsForSummary(snapshot, maxCount = 100).size
                     summarizedCount = rankedCount
-                    summaryStatus = "좋아요 상위 댓글 중심으로 ${rankedCount}개 반응을 AI 분석하는 중..."
+                    summaryStatus = trBi(
+                        "좋아요 상위 댓글 중심으로 %d개 반응을 AI 분석하는 중...",
+                        "Analyzing %d top-liked listener comments with AI...",
+                        rankedCount
+                    )
                     val res = CustomTranslationManager.summarizeComments(
                         context = context,
                         http = http,
@@ -382,7 +388,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                             summarizedCount = it.analyzedCount
                             summaryError = null
                         }.onFailure { err ->
-                            summaryError = err.message ?: "댓글 요약에 실패했습니다."
+                            summaryError = err.message ?: trBi("댓글 요약에 실패했습니다.", "Failed to summarize comments.")
                         }
                     }
                 } finally {
@@ -498,7 +504,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                     )
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        text = "댓글을 불러오는 중...",
+                        text = trBi("댓글을 불러오는 중...", "Loading comments..."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -563,7 +569,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                             }
                         }
                     ) {
-                        Text("다시 시도")
+                        Text(trBi("다시 시도", "Retry"))
                     }
                 }
             }
@@ -604,9 +610,13 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                 val playingStreamId = playing?.let { container.versions.streamedOf(it.id) ?: it.id }
                 if (playing != null && (playing.id == videoId || playingStreamId == videoId)) {
                     container.player.seekTo(ms)
-                    android.widget.Toast.makeText(context, "$label 으로 이동", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, trBi("%s 으로 이동", "Jumped to %s", label), android.widget.Toast.LENGTH_SHORT).show()
                 } else {
-                    android.widget.Toast.makeText(context, "현재 재생 중인 곡에서만 타임스탬프 이동이 가능합니다", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(
+                        context,
+                        trBi("현재 재생 중인 곡에서만 타임스탬프 이동이 가능합니다", "Timestamp jump is available only for the currently playing track"),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
 
@@ -720,7 +730,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                                             strokeWidth = 2.dp
                                         )
                                         Text(
-                                            text = "댓글 더 불러오는 중...",
+                                            text = trBi("댓글 더 불러오는 중...", "Loading more comments..."),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -729,18 +739,18 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                                 loadMoreError != null -> {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(
-                                            text = loadMoreError ?: "추가 댓글을 불러오지 못했습니다.",
+                                            text = loadMoreError ?: trBi("추가 댓글을 불러오지 못했습니다.", "Couldn't load more comments."),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.error
                                         )
                                         TextButton(onClick = loadNextPageAction) {
-                                            Text("다시 불러오기")
+                                            Text(trBi("다시 불러오기", "Retry"))
                                         }
                                     }
                                 }
                                 nextToken != null -> {
                                     TextButton(onClick = loadNextPageAction) {
-                                        Text("댓글 더 보기 (${comments.size}개 로드됨)")
+                                        Text(trBi("댓글 더 보기 (%d개 로드됨)", "Load more comments (%d loaded)", comments.size))
                                     }
                                 }
                             }
@@ -790,7 +800,11 @@ private fun CommentsSummaryCard(
                     tint = accent
                 )
                 Text(
-                    text = if (analyzedCount > 0) "AI 댓글 요약 (${analyzedCount}개 · 인기 우선)" else "AI 댓글 요약",
+                    text = if (analyzedCount > 0) {
+                        trBi("AI 댓글 요약 (%d개 · 인기 우선)", "AI Summary (%d · Top first)", analyzedCount)
+                    } else {
+                        trBi("AI 댓글 요약", "AI Comment Summary")
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = accent
@@ -803,14 +817,14 @@ private fun CommentsSummaryCard(
                         onClick = onRefresh,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                     ) {
-                        Text("새로고침", fontSize = 11.5.sp)
+                        Text(trBi("새로고침", "Refresh"), fontSize = 11.5.sp)
                     }
                 }
                 TextButton(
                     onClick = onDismiss,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                 ) {
-                    Text("접기", fontSize = 11.5.sp)
+                    Text(trBi("접기", "Hide"), fontSize = 11.5.sp)
                 }
             }
         }
@@ -830,7 +844,7 @@ private fun CommentsSummaryCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = summaryStatus ?: "인기 댓글 중심으로 반응을 분석하고 있습니다...",
+                        text = summaryStatus ?: trBi("인기 댓글 중심으로 반응을 분석하고 있습니다...", "Analyzing top comments..."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -975,7 +989,7 @@ private fun CommentsHeader(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "댓글",
+                    text = trBi("댓글", "Comments"),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -1020,14 +1034,14 @@ private fun CommentsHeader(
                         } else {
                             Icon(
                                 imageVector = CustomCommentIcons.Sparkle,
-                                contentDescription = "댓글 요약",
+                                contentDescription = trBi("댓글 요약", "AI Summary"),
                                 modifier = Modifier.size(14.dp),
                                 tint = if (summaryExpanded) MaterialTheme.colorScheme.onPrimary
                                 else MaterialTheme.colorScheme.primary
                             )
                         }
                         Text(
-                            text = if (summaryExpanded) "요약 접기" else "댓글 요약",
+                            text = if (summaryExpanded) trBi("요약 접기", "Hide Summary") else trBi("댓글 요약", "AI Summary"),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (summaryExpanded) MaterialTheme.colorScheme.onPrimary
@@ -1039,7 +1053,7 @@ private fun CommentsHeader(
                 IconButton(onClick = onClose) {
                     Icon(
                         imageVector = PrismIcons.Close,
-                        contentDescription = "닫기",
+                        contentDescription = trBi("닫기", "Close"),
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -1113,12 +1127,12 @@ private fun CommentsHeader(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CommentGlassSortChip(
-                    label = "인기순",
+                    label = trBi("인기순", "Top"),
                     selected = localSortByLikes,
                     onClick = { onSelectLocalSort(true) },
                 )
                 CommentGlassSortChip(
-                    label = "최신순",
+                    label = trBi("최신순", "Newest"),
                     selected = !localSortByLikes,
                     onClick = { onSelectLocalSort(false) },
                 )
@@ -1191,7 +1205,7 @@ private fun CommentRow(
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
-                            text = "작성자",
+                            text = trBi("작성자", "Creator"),
                             color = MaterialTheme.colorScheme.primary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
@@ -1201,7 +1215,7 @@ private fun CommentRow(
 
                 if (comment.isPinned) {
                     Text(
-                        text = "📌 고정됨",
+                        text = trBi("📌 고정됨", "📌 Pinned"),
                         color = MaterialTheme.colorScheme.secondary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium
@@ -1221,11 +1235,14 @@ private fun CommentRow(
             val context = LocalContext.current
             val http = LocalContainer.current.http
             val scope = rememberCoroutineScope()
-            var isTranslated by remember(comment.id) { mutableStateOf(false) }
-            var translatedText by remember(comment.id) {
-                mutableStateOf(CustomTranslationManager.getCachedCommentTranslation(comment.id))
+            val koreanUi = isKoreanLocale()
+            val translateTarget = if (koreanUi) "ko" else "en"
+            val commentCacheId = if (koreanUi) comment.id else "${comment.id}__en"
+            var isTranslated by remember(commentCacheId) { mutableStateOf(false) }
+            var translatedText by remember(commentCacheId) {
+                mutableStateOf(CustomTranslationManager.getCachedCommentTranslation(commentCacheId))
             }
-            var isTranslating by remember(comment.id) { mutableStateOf(false) }
+            var isTranslating by remember(commentCacheId) { mutableStateOf(false) }
 
             // 댓글 텍스트 (타임스탬프 2:30 등 자동 감지 및 클릭 시 즉시 이동)
             val displayedText = if (isTranslated && translatedText != null) translatedText!! else comment.text
@@ -1237,7 +1254,11 @@ private fun CommentRow(
                 onTimestampClick = onTimestampClick,
             )
 
-            val showTranslate = !CustomTranslationManager.isKorean(comment.text)
+            val showTranslate = if (koreanUi) {
+                !CustomTranslationManager.isKorean(comment.text)
+            } else {
+                comment.text.any { it.isLetter() && it.code > 127 }
+            }
             if (showTranslate) {
                 Spacer(Modifier.height(3.dp))
                 Row(
@@ -1253,7 +1274,13 @@ private fun CommentRow(
                                 } else {
                                     scope.launch {
                                         isTranslating = true
-                                        val res = CustomTranslationManager.translateComment(context, http, comment.id, comment.text)
+                                        val res = CustomTranslationManager.translateComment(
+                                            context = context,
+                                            http = http,
+                                            commentId = commentCacheId,
+                                            text = comment.text,
+                                            targetLang = translateTarget,
+                                        )
                                         translatedText = res
                                         isTranslated = true
                                         isTranslating = false
@@ -1264,7 +1291,7 @@ private fun CommentRow(
                         .padding(vertical = 2.dp)
                 ) {
                     Text(
-                        text = if (isTranslated) "원문 보기" else "한국어로 번역",
+                        text = if (isTranslated) trBi("원문 보기", "See original") else trBi("한국어로 번역", "Translate to English"),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1294,7 +1321,7 @@ private fun CommentRow(
                     ) {
                         Icon(
                             imageVector = CustomCommentIcons.ThumbUp,
-                            contentDescription = "좋아요",
+                            contentDescription = trBi("좋아요", "Likes"),
                             modifier = Modifier.size(14.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1309,7 +1336,7 @@ private fun CommentRow(
                 if (comment.isHearted) {
                     Icon(
                         imageVector = CustomCommentIcons.Heart,
-                        contentDescription = "크리에이터 하트",
+                        contentDescription = trBi("크리에이터 하트", "Creator heart"),
                         modifier = Modifier.size(14.dp),
                         tint = Color(0xFFE53935)
                     )
@@ -1326,9 +1353,9 @@ private fun CommentRow(
                         .padding(vertical = 4.dp, horizontal = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val replyLabel = comment.replyCountText ?: "답글"
+                    val replyLabel = comment.replyCountText ?: trBi("답글", "Replies")
                     Text(
-                        text = if (comment.isRepliesExpanded) "답글 접기 ▴" else "$replyLabel >",
+                        text = if (comment.isRepliesExpanded) trBi("답글 접기 ▴", "Hide replies ▴") else "$replyLabel >",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -1362,7 +1389,7 @@ private fun CommentRow(
                                 modifier = Modifier.padding(start = 32.dp)
                             ) {
                                 Text(
-                                    text = "답글 더보기...",
+                                    text = trBi("답글 더보기...", "Show more replies..."),
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -1436,7 +1463,7 @@ private fun ReplyRow(
                             .padding(horizontal = 3.dp, vertical = 1.dp)
                     ) {
                         Text(
-                            text = "작성자",
+                            text = trBi("작성자", "Creator"),
                             color = MaterialTheme.colorScheme.primary,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
@@ -1457,13 +1484,16 @@ private fun ReplyRow(
             val context = LocalContext.current
             val http = LocalContainer.current.http
             val scope = rememberCoroutineScope()
-            var isTranslated by remember(reply.id) {
-                mutableStateOf(CustomTranslationManager.getCachedCommentTranslation(reply.id) != null)
+            val koreanUi = isKoreanLocale()
+            val translateTarget = if (koreanUi) "ko" else "en"
+            val replyCacheId = if (koreanUi) reply.id else "${reply.id}__en"
+            var isTranslated by remember(replyCacheId) {
+                mutableStateOf(CustomTranslationManager.getCachedCommentTranslation(replyCacheId) != null)
             }
-            var translatedText by remember(reply.id) {
-                mutableStateOf(CustomTranslationManager.getCachedCommentTranslation(reply.id))
+            var translatedText by remember(replyCacheId) {
+                mutableStateOf(CustomTranslationManager.getCachedCommentTranslation(replyCacheId))
             }
-            var isTranslating by remember(reply.id) { mutableStateOf(false) }
+            var isTranslating by remember(replyCacheId) { mutableStateOf(false) }
 
             TimestampClickableText(
                 text = if (isTranslated && translatedText != null) translatedText!! else reply.text,
@@ -1473,7 +1503,11 @@ private fun ReplyRow(
                 onTimestampClick = onTimestampClick,
             )
 
-            val showTranslate = !CustomTranslationManager.isKorean(reply.text)
+            val showTranslate = if (koreanUi) {
+                !CustomTranslationManager.isKorean(reply.text)
+            } else {
+                reply.text.any { it.isLetter() && it.code > 127 }
+            }
             if (showTranslate) {
                 Spacer(Modifier.height(2.dp))
                 Row(
@@ -1489,7 +1523,13 @@ private fun ReplyRow(
                                 } else {
                                     scope.launch {
                                         isTranslating = true
-                                        val res = CustomTranslationManager.translateComment(context, http, reply.id, reply.text)
+                                        val res = CustomTranslationManager.translateComment(
+                                            context = context,
+                                            http = http,
+                                            commentId = replyCacheId,
+                                            text = reply.text,
+                                            targetLang = translateTarget,
+                                        )
                                         translatedText = res
                                         isTranslated = true
                                         isTranslating = false
@@ -1500,7 +1540,7 @@ private fun ReplyRow(
                         .padding(vertical = 2.dp)
                 ) {
                     Text(
-                        text = if (isTranslated) "원문 보기" else "한국어로 번역",
+                        text = if (isTranslated) trBi("원문 보기", "See original") else trBi("한국어로 번역", "Translate to English"),
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1528,7 +1568,7 @@ private fun ReplyRow(
                     ) {
                         Icon(
                             imageVector = CustomCommentIcons.ThumbUp,
-                            contentDescription = "좋아요",
+                            contentDescription = trBi("좋아요", "Likes"),
                             modifier = Modifier.size(12.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1544,7 +1584,7 @@ private fun ReplyRow(
                 if (reply.isHearted) {
                     Icon(
                         imageVector = CustomCommentIcons.Heart,
-                        contentDescription = "크리에이터 하트",
+                        contentDescription = trBi("크리에이터 하트", "Creator heart"),
                         modifier = Modifier.size(12.dp),
                         tint = Color(0xFFE53935)
                     )

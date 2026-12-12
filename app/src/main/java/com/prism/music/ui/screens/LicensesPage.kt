@@ -89,19 +89,22 @@ fun LicensesPage() {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        Group("원본 출처 및 라이선스 (GNU GPL-3.0)") {
+        Group(com.prism.music.trBi("원본 출처 및 라이선스 (GNU GPL-3.0)", "Upstream Source & License (GNU GPL-3.0)")) {
             Note(
-                "이 앱은 오픈소스 Prism 프로젝트(Yigder/Prism)를 기반으로 제작된 수정 버전이며, 원본과 동일하게 GNU General Public License v3.0 (GPL-3.0 이상) 라이선스를 따릅니다.",
+                com.prism.music.trBi(
+                    "이 앱은 오픈소스 Prism 프로젝트(Yigder/Prism)를 기반으로 제작된 수정 버전이며, 원본과 동일하게 GNU General Public License v3.0 (GPL-3.0 이상) 라이선스를 따릅니다.",
+                    "This app is a modified version based on the open-source original Prism project (Yigder/Prism), licensed under GNU General Public License v3.0 (GPL-3.0-or-later).",
+                ),
             )
             Item(
-                "원본 Prism 프로젝트 (출처)",
+                com.prism.music.trBi("원본 Prism 프로젝트 (출처)", "Original Prism project (upstream)"),
                 SOURCE_URL.removePrefix("https://"),
                 onClick = { runCatching { uri.openUri(SOURCE_URL) } },
             ) {
                 Icon(PrismIcons.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Item(
-                "현재 앱 소스 저장소",
+                com.prism.music.trBi("현재 앱 소스 저장소", "This app's source repository"),
                 FORK_SOURCE_URL.removePrefix("https://"),
                 onClick = { runCatching { uri.openUri(FORK_SOURCE_URL) } },
             ) {
@@ -109,20 +112,20 @@ fun LicensesPage() {
             }
             LicenseRow(
                 tr(R.string.gnu_gpl_3_0),
-                "원본 Prism 및 본 앱의 라이선스 전문 보기",
+                com.prism.music.trBi("원본 Prism 및 본 앱의 라이선스 전문 보기", "Read the full license text for Original Prism and this app"),
                 "gpl-3.0",
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SearchField(
                 query = query,
-                hint = "라이브러리, 제작자 또는 라이선스 검색",
+                hint = com.prism.music.trBi("라이브러리, 제작자 또는 라이선스 검색", "Search libraries, authors, or licenses"),
                 onChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
             )
             Group("${tr(R.string.built_with)} (${filtered.size}/${libraries.size})") {
                 if (filtered.isEmpty()) {
-                    Note("일치하는 오픈소스 라이브러리가 없습니다.")
+                    Note(com.prism.music.trBi("일치하는 오픈소스 라이브러리가 없습니다.", "No matching open-source libraries."))
                 } else {
                     Note(tr(R.string.tap_one_to_read_its_license))
                     filtered.forEach { LicenseRow(it.name, "${it.license} · ${it.by}", it.text, it.url) }

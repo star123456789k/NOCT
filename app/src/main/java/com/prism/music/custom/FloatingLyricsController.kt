@@ -26,6 +26,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import com.prism.music.AppContainer
 import com.prism.music.PrismActivity
+import com.prism.music.trBi
 import com.prism.music.data.lyrics.Lyrics
 import com.prism.music.data.lyrics.LyricsTranslator
 import com.prism.music.data.model.Song
@@ -473,7 +474,7 @@ class FloatingLyricsController(
         }
         val manual = MoodEffectTheme.fromKey(moodEffectOverride)
         if (manual != null) {
-            val res = MoodMatchResult(manual, manual.label, "직접 고정 선택")
+            val res = MoodMatchResult(manual, manual.label, trBi("직접 고정 선택", "Pinned manually"))
             CustomMoodEffects.setNoLyricsAccentMode(false)
             CustomMoodEffects.updateActiveMood(res)
             applyResolvedMood(manual)
@@ -687,7 +688,11 @@ class FloatingLyricsController(
             onTempHide = {
                 tempHiddenSongId = currentSongId
                 updateVisibility()
-                Toast.makeText(context, "플로팅 가사를 잠시 숨겼습니다 (다음 곡에서 다시 표시)", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    trBi("플로팅 가사를 잠시 숨겼습니다 (다음 곡에서 다시 표시)", "Floating lyrics hidden until next track"),
+                    Toast.LENGTH_SHORT,
+                ).show()
             },
             onConfigChanged = {
                 applyLayoutUpdate()

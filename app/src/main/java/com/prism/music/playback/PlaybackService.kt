@@ -2788,7 +2788,10 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                     val on = flCfg.enabled && com.prism.music.custom.FloatingLyricsSettings.canDrawOverlays(this)
                     CommandButton.Builder(if (on) CommandButton.ICON_SUBTITLES else CommandButton.ICON_SUBTITLES_OFF)
                         .setCustomIconResId(if (on) R.drawable.ic_media_floating_lyrics_on else R.drawable.ic_media_floating_lyrics_off)
-                        .setDisplayName(if (on) "플로팅 가사 끄기" else "플로팅 가사 켜기")
+                        .setDisplayName(
+                            if (on) com.prism.music.trBi("플로팅 가사 끄기", "Hide floating lyrics")
+                            else com.prism.music.trBi("플로팅 가사 켜기", "Show floating lyrics")
+                        )
                         .setSessionCommand(floatingLyricsCommand)
                         .setSlots(CommandButton.SLOT_OVERFLOW)
                         .build()
@@ -3126,7 +3129,14 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                         com.prism.music.custom.FloatingLyricsSettings.update(ctx) { it.copy(enabled = true) }
                         if (!hasPerm) {
                             runCatching { com.prism.music.ui.lockscreen.LockScreenGate.openPermissionPage(ctx) }
-                            android.widget.Toast.makeText(ctx, "다른 앱 위에 표시 권한을 허용해 주세요", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(
+                                ctx,
+                                com.prism.music.trBi(
+                                    "다른 앱 위에 표시 권한을 허용해 주세요",
+                                    "Please allow Display over other apps permission",
+                                ),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
                         }
                     } else {
                         com.prism.music.custom.FloatingLyricsSettings.update(ctx) { it.copy(enabled = false) }

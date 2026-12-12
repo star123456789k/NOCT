@@ -6,6 +6,8 @@ import com.prism.music.data.innertube.YouTubeMusic
 import com.prism.music.data.model.AlbumItem
 import com.prism.music.data.model.Song
 import com.prism.music.data.model.SongItem
+import com.prism.music.isKoreanLocale
+import com.prism.music.trBi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -83,7 +85,7 @@ object CustomAppleMusicCharts {
     private val resolvedSongs = ConcurrentHashMap<String, Song>()
     private val resolvedAlbums = ConcurrentHashMap<String, AlbumItem>()
 
-    private fun isKo(): Boolean = Locale.getDefault().language.equals("ko", ignoreCase = true)
+    private fun isKo(): Boolean = isKoreanLocale()
 
     fun countries(): List<ChartCountry> {
         val ko = isKo()
@@ -102,14 +104,16 @@ object CustomAppleMusicCharts {
 
     suspend fun loadCharts(http: OkHttpClient, countryCode: String?): AppleChartsPage = withContext(Dispatchers.IO) {
         val code = normalizeCountry(countryCode)
+        val ko = isKo()
+        val cacheKey = "${code}_${if (ko) "ko" else "en"}"
         val now = System.currentTimeMillis()
-        chartCache[code]?.let { (ts, cached) ->
+        chartCache[cacheKey]?.let { (ts, cached) ->
             if (now - ts < CACHE_TTL_MS && cached.topSongs.isNotEmpty()) return@withContext cached
         }
 
         val list = countries()
         val def = COUNTRY_DEFS.firstOrNull { it.code == code } ?: COUNTRY_DEFS.first()
-        val countryName = if (isKo()) def.ko else def.en
+        val countryName = if (ko) def.ko else def.en
 
         val (songs, albums) = coroutineScope {
             val songsDef = async {
@@ -122,7 +126,7 @@ object CustomAppleMusicCharts {
         }
 
         if (songs.isEmpty() && albums.isEmpty()) {
-            throw IOException("Apple Music 차트를 불러오지 못했습니다 ($countryName)")
+            throw IOException(trBi("Apple Music 차트를 불러오지 못했습니다 (%s)", "Failed to load Apple Music charts (%s)", countryName))
         }
 
         AppleChartsPage(
@@ -131,7 +135,7 @@ object CustomAppleMusicCharts {
             countries = list,
             topSongs = songs,
             topAlbums = albums,
-        ).also { chartCache[code] = now to it }
+        ).also { chartCache[cacheKey] = now to it }
     }
 
     private fun fetchJson(http: OkHttpClient, url: String): JSONObject? {

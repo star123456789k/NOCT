@@ -63,6 +63,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.prism.music.data.model.Song
 import com.prism.music.data.model.hiRes
+import com.prism.music.trBi
 import com.prism.music.ui.components.recordInto
 import com.prism.music.ui.components.shareLayer
 import com.prism.music.ui.theme.PrismIcons
@@ -132,12 +133,12 @@ fun AiAnalysisShareDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "해석 카드 이미지 공유",
+                        text = trBi("해석 카드 이미지 공유", "Share analysis card image"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     TextButton(onClick = onDismiss) {
-                        Text("닫기")
+                        Text(trBi("닫기", "Close"))
                     }
                 }
 
@@ -252,7 +253,7 @@ fun AiAnalysisShareDialog(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = "감정 고조도 흐름",
+                                    text = trBi("감정 고조도 흐름", "Emotional intensity flow"),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = primary.copy(alpha = 0.92f),
@@ -365,7 +366,7 @@ fun AiAnalysisShareDialog(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "AI 가사 해석 카드",
+                                text = trBi("AI 가사 해석 카드", "AI Lyrics Analysis Card"),
                                 fontSize = 10.sp,
                                 color = Color.White.copy(alpha = 0.48f),
                             )
@@ -397,7 +398,11 @@ fun AiAnalysisShareDialog(
                                 busy = false
                                 Toast.makeText(
                                     context,
-                                    if (saved) "해석 카드를 갤러리에 저장했습니다" else "이미지 저장에 실패했습니다",
+                                    if (saved) {
+                                        trBi("해석 카드를 갤러리에 저장했습니다", "Analysis card saved to gallery")
+                                    } else {
+                                        trBi("이미지 저장에 실패했습니다", "Failed to save image")
+                                    },
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             }
@@ -407,7 +412,7 @@ fun AiAnalysisShareDialog(
                             .weight(1f)
                             .testTag("analysis_save_image_button"),
                     ) {
-                        Text("갤러리 저장")
+                        Text(trBi("갤러리 저장", "Save to gallery"))
                     }
                     Button(
                         onClick = {
@@ -420,11 +425,11 @@ fun AiAnalysisShareDialog(
                                     layer = cardLayer,
                                     fileName = "analysis_${song.id}.png",
                                     text = caption,
-                                    chooserTitle = "AI 가사 해석 카드 공유",
+                                    chooserTitle = trBi("AI 가사 해석 카드 공유", "Share AI lyrics analysis card"),
                                 )
                                 busy = false
                                 if (!ok) {
-                                    Toast.makeText(context, "이미지 공유에 실패했습니다", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, trBi("이미지 공유에 실패했습니다", "Failed to share image"), Toast.LENGTH_SHORT).show()
                                 }
                             }
                         },
@@ -433,7 +438,7 @@ fun AiAnalysisShareDialog(
                             .weight(1f)
                             .testTag("analysis_share_image_button"),
                     ) {
-                        Text("이미지 공유")
+                        Text(trBi("이미지 공유", "Share image"))
                     }
                 }
             }

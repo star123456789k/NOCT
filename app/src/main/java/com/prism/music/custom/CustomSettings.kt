@@ -12,12 +12,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * 가사 표시 모드 (가사 화면 및 미니 가사 카드 공통 적용).
  */
 enum class LyricsDisplayMode(
-    val label: String,
-    val subtitle: String,
+    private val labelKo: String,
+    private val labelEn: String,
+    private val subtitleKo: String,
+    private val subtitleEn: String,
 ) {
-    ORIGINAL_ONLY("원문만", "원문 가사만 표시"),
-    TRANSLATION("번역", "원문 + 번역"),
-    PRONUNCIATION_AND_TRANSLATION("발음+번역", "원문 + 한글 독음 + 번역");
+    ORIGINAL_ONLY("원문만", "Original", "원문 가사만 표시", "Show original lyrics only"),
+    TRANSLATION("번역", "Translated", "원문 + 번역", "Original + translation"),
+    PRONUNCIATION_AND_TRANSLATION("발음+번역", "Pronunciation", "원문 + 한글 독음 + 번역", "Original + pronunciation + translation");
+
+    val label: String get() = com.prism.music.trBi(labelKo, labelEn)
+    val subtitle: String get() = com.prism.music.trBi(subtitleKo, subtitleEn)
 
     val showsTranslation: Boolean get() = this != ORIGINAL_ONLY
     val showsPronunciation: Boolean get() = this == PRONUNCIATION_AND_TRANSLATION
@@ -78,8 +83,15 @@ object CustomSettings {
     const val MAX_LYRICS_TRANS_BRIGHTNESS = 1.00f
     const val DEFAULT_LYRICS_TRANS_BRIGHTNESS = 0.80f
 
-    const val DEFAULT_LIQUID_GLASS_TONE = 1 // 0: 은은하게, 1: 균형 (권장), 2: 선명하게
-    val LIQUID_GLASS_TONE_LABELS = listOf("은은하게", "균형 (권장)", "선명하게")
+    const val DEFAULT_LIQUID_GLASS_TONE = 1 // 0: Subtle, 1: Balanced (recommended), 2: Vivid
+    val LIQUID_GLASS_TONE_LABELS: List<String>
+        get() = listOf(
+            com.prism.music.trBi("은은하게", "Subtle"),
+            com.prism.music.trBi("균형 (권장)", "Balanced (recommended)"),
+            com.prism.music.trBi("선명하게", "Vivid"),
+        )
+
+    fun liquidGlassToneLabel(tone: Int): String = LIQUID_GLASS_TONE_LABELS.getOrElse(tone) { LIQUID_GLASS_TONE_LABELS[DEFAULT_LIQUID_GLASS_TONE] }
 
     fun liquidGlassIntensityMultiplier(tone: Int): Float = when (tone) {
         0 -> 0.72f
@@ -87,8 +99,15 @@ object CustomSettings {
         else -> 1.0f
     }
 
-    const val DEFAULT_BASS_STAR_SPEED_LEVEL = 1 // 고정: 느림 (0.65x)
-    val BASS_STAR_SPEED_LABELS = listOf("매우 느림", "느림", "보통", "빠름", "초고속")
+    const val DEFAULT_BASS_STAR_SPEED_LEVEL = 1 // Fixed: slow (0.65x)
+    val BASS_STAR_SPEED_LABELS: List<String>
+        get() = listOf(
+            com.prism.music.trBi("매우 느림", "Very slow"),
+            com.prism.music.trBi("느림", "Slow"),
+            com.prism.music.trBi("보통", "Normal"),
+            com.prism.music.trBi("빠름", "Fast"),
+            com.prism.music.trBi("초고속", "Hyper"),
+        )
     val BASS_STAR_SPEED_MULTIPLIERS = floatArrayOf(0.35f, 0.65f, 1.0f, 1.55f, 2.25f)
 
     fun bassStarSpeedMultiplier(level: Int): Float =
@@ -101,10 +120,21 @@ object CustomSettings {
     const val MELODY_VARIANT_CURRENT = 0
     const val MELODY_VARIANT_BUILD42 = 1
     const val DEFAULT_MELODY_VARIANT = MELODY_VARIANT_BUILD42
-    val MELODY_VARIANT_LABELS = listOf("와이드 오로라", "간결한 클래식")
+    val MELODY_VARIANT_LABELS: List<String>
+        get() = listOf(
+            com.prism.music.trBi("와이드 오로라", "Wide Aurora"),
+            com.prism.music.trBi("간결한 클래식", "Clean Classic"),
+        )
 
-    const val DEFAULT_BASS_HAPTIC_LEVEL = 0 // 0: 끄기, 1: 초미세, 2: 미세, 3: 보통, 4: 강함
-    val BASS_HAPTIC_LABELS = listOf("끄기", "초미세", "미세", "보통", "강함")
+    const val DEFAULT_BASS_HAPTIC_LEVEL = 0 // 0: Off, 1: Ultra light, 2: Light, 3: Medium, 4: Strong
+    val BASS_HAPTIC_LABELS: List<String>
+        get() = listOf(
+            com.prism.music.trBi("끄기", "Off"),
+            com.prism.music.trBi("초미세", "Ultra light"),
+            com.prism.music.trBi("미세", "Light"),
+            com.prism.music.trBi("보통", "Medium"),
+            com.prism.music.trBi("강함", "Strong"),
+        )
 
     const val MIN_BASS_HAPTIC_SYNC_MS = -200
     const val MAX_BASS_HAPTIC_SYNC_MS = 250
@@ -114,8 +144,13 @@ object CustomSettings {
     const val MAX_BASS_HAPTIC_BT_DELAY_MS = 350
     const val DEFAULT_BASS_HAPTIC_BT_DELAY_MS = 180
 
-    const val DEFAULT_MOOD_EFFECT_INTENSITY = 1 // 0: 은은하게, 1: 보통, 2: 화려하게
-    val MOOD_EFFECT_INTENSITY_LABELS = listOf("은은하게", "보통", "화려하게")
+    const val DEFAULT_MOOD_EFFECT_INTENSITY = 1 // 0: Subtle, 1: Balanced, 2: Vivid
+    val MOOD_EFFECT_INTENSITY_LABELS: List<String>
+        get() = listOf(
+            com.prism.music.trBi("은은하게", "Subtle"),
+            com.prism.music.trBi("보통", "Balanced"),
+            com.prism.music.trBi("화려하게", "Vivid"),
+        )
 
     const val DEFAULT_STRIP_SCALE = 1.0f
     const val DEFAULT_STRIP_TRANS_SCALE = 0.85f

@@ -282,7 +282,7 @@ fun CollectionScreen(type: CollectionType, id: String, initialGenre: String?, bo
             val moodCtx = androidx.compose.ui.platform.LocalContext.current
             val theme = com.prism.music.custom.MoodEffectTheme.fromKey(id)
             if (theme == null) {
-                Load.Err("해당 분위기 모음을 찾을 수 없습니다.")
+                Load.Err(com.prism.music.trBi("해당 분위기 모음을 찾을 수 없습니다.", "Couldn't find that mood collection."))
             } else {
                 val moodVer by com.prism.music.custom.CustomMoodEffects.moodCollectionsVersion.collectAsState()
                 val resolvedSongs by androidx.compose.runtime.produceState<List<Song>?>(null, theme, moodVer) {
@@ -311,9 +311,13 @@ fun CollectionScreen(type: CollectionType, id: String, initialGenre: String?, bo
                             CollectionPage(
                                 id = MOOD_PAGE + theme.name,
                                 kind = CollectionKind.PLAYLIST,
-                                title = "${theme.emoji} ${theme.label} 모음",
-                                subtitle = "분위기 자동 판별 · ${com.prism.music.data.model.songCount(songs.size)}",
-                                description = "가사 및 AI 분위기 분석을 통해 '${theme.label}'(으)로 판별된 곡들이 자동으로 모이는 재생목록입니다.",
+                                title = com.prism.music.trBi("%s %s 모음", "%s %s Mix", theme.emoji, theme.label),
+                                subtitle = "${com.prism.music.trBi("분위기 자동 판별", "Auto mood match")} · ${com.prism.music.data.model.songCount(songs.size)}",
+                                description = com.prism.music.trBi(
+                                    "가사 및 AI 분위기 분석을 통해 '%s'(으)로 판별된 곡들이 자동으로 모이는 재생목록입니다.",
+                                    "An automatic collection of songs matched to '%s' through lyrics and AI mood analysis.",
+                                    theme.label,
+                                ),
                                 thumbnail = songs.firstOrNull()?.thumbnail,
                                 songs = songs,
                             ),
@@ -705,9 +709,9 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
         if (type == CollectionType.TAG) return listOf(SheetItem(PrismIcons.PlaylistRemove, tr(R.string.remove_this_tag)) {
             scope.launch { c.tags.remove(page.title, listOf(s.id)) }
         })
-        if (type == CollectionType.MOOD) return listOf(SheetItem(PrismIcons.PlaylistRemove, "이 분위기 모음에서 제외") {
+        if (type == CollectionType.MOOD) return listOf(SheetItem(PrismIcons.PlaylistRemove, com.prism.music.trBi("이 분위기 모음에서 제외", "Remove from this mood mix")) {
             com.prism.music.custom.CustomMoodEffects.removeResolvedMood(context, s.id)
-            Toast.makeText(context, "'${page.title}'에서 제외했습니다.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, com.prism.music.trBi("'%s'에서 제외했습니다.", "Removed from '%s'.", page.title), Toast.LENGTH_SHORT).show()
         })
         if (type == CollectionType.PRISM) return listOf(SheetItem(PrismIcons.PlaylistRemove, tr(R.string.remove_from_this_playlist)) {
             c.prismLibrary.remove(page.id, s.id)
@@ -735,9 +739,9 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
         type == CollectionType.TAG -> com.prism.music.ui.components.SelectionRemover(page.title, asks = false, label = tr(R.string.remove_this_tag)) { picked ->
             scope.launch { c.tags.remove(page.title, picked.map { it.id }) }
         }
-        type == CollectionType.MOOD -> com.prism.music.ui.components.SelectionRemover(page.title, asks = false, label = "분위기 모음에서 제외") { picked ->
+        type == CollectionType.MOOD -> com.prism.music.ui.components.SelectionRemover(page.title, asks = false, label = com.prism.music.trBi("분위기 모음에서 제외", "Remove from mood mix")) { picked ->
             picked.forEach { com.prism.music.custom.CustomMoodEffects.removeResolvedMood(context, it.id) }
-            Toast.makeText(context, "'${page.title}'에서 ${picked.size}곡을 제외했습니다.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, com.prism.music.trBi("'%s'에서 %d곡을 제외했습니다.", "Removed %2\$d songs from '%1\$s'.", page.title, picked.size), Toast.LENGTH_SHORT).show()
         }
         type == CollectionType.PRISM -> com.prism.music.ui.components.SelectionRemover(page.title, asks = false) { picked ->
             picked.forEach { c.prismLibrary.remove(page.id, it.id) }
@@ -1234,22 +1238,22 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
             val aiBatchItems = if (songs.isNotEmpty()) listOf(
                 com.prism.music.ui.components.ActionItem(
                     com.prism.music.custom.CustomCommentIcons.Sparkle,
-                    "전체 곡 AI 사전 처리",
-                    subtitle = "가사 · 분위기 · 인기도 · 해석 일괄 준비",
+                    com.prism.music.trBi("전체 곡 AI 사전 처리", "AI Batch Preprocess All"),
+                    subtitle = com.prism.music.trBi("가사 · 분위기 · 인기도 · 해석 일괄 준비", "Prepare lyrics, moods, stats, and insights in batch"),
                 ) {
                     showPreprocessSheet = true
                 },
                 com.prism.music.ui.components.ActionItem(
                     com.prism.music.custom.CustomCommentIcons.Sparkle,
-                    "전체 곡 가사 번역 개선",
-                    subtitle = "AI 감성 · 문학 번역 일괄 다듬기",
+                    com.prism.music.trBi("전체 곡 가사 번역 개선", "Refine All Lyrics Translations"),
+                    subtitle = com.prism.music.trBi("AI 감성 · 문학 번역 일괄 다듬기", "Polish translations with poetic AI refinement"),
                 ) {
                     showRefineSheet = true
                 },
                 com.prism.music.ui.components.ActionItem(
                     PrismIcons.Translate,
-                    "전체 곡 제목 다시 번역",
-                    subtitle = "다국어 곡명 번역 캐시 일괄 갱신",
+                    com.prism.music.trBi("전체 곡 제목 다시 번역", "Retranslate All Titles"),
+                    subtitle = com.prism.music.trBi("다국어 곡명 번역 캐시 일괄 갱신", "Refresh cached multilingual title translations"),
                 ) {
                     val targetLang = c.settings.current.lyrics.translateTo.ifBlank { com.prism.music.ui.player.defaultTranslateTarget() }
                     com.prism.music.custom.CustomTitleTranslator.launchPlaylistRetranslate(context, c.http, c.translator, songs, targetLang)
@@ -1772,8 +1776,8 @@ internal fun CoverSheet(key: String, title: String, songs: List<Song>, onDismiss
             Spacer(Modifier.height(8.dp))
             // Apple Music 스타일 에스테틱 그래픽 커버 스튜디오 (12종 그래픽 · 14종 팔레트 · 커스텀 색상)
             androidx.compose.material3.ListItem(
-                headlineContent = { Text("에스테틱 그래픽 커버") },
-                supportingContent = { Text("Apple Music 스타일 12종 그래픽 · 14종 색상 테마로 커버 생성") },
+                headlineContent = { Text(com.prism.music.trBi("에스테틱 그래픽 커버", "Aesthetic Graphic Cover")) },
+                supportingContent = { Text(com.prism.music.trBi("Apple Music 스타일 12종 그래픽 · 14종 색상 테마로 커버 생성", "Create artwork with 12 graphic templates & 14 color palettes")) },
                 leadingContent = { Icon(com.prism.music.custom.CustomCommentIcons.Sparkle, null, tint = MaterialTheme.colorScheme.primary) },
                 colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable { aesthetic = true },
@@ -1979,8 +1983,8 @@ const val MOOD_PAGE = "mood:"
 fun moodCollectionItem(theme: com.prism.music.custom.MoodEffectTheme, count: Int, thumbnail: String?) =
     PlaylistItem(
         id = MOOD_PAGE + theme.name,
-        title = "${theme.emoji} ${theme.label} 모음",
-        subtitle = "분위기 판별 · ${com.prism.music.data.model.songCount(count)}",
+        title = com.prism.music.trBi("%s %s 모음", "%s %s Mix", theme.emoji, theme.label),
+        subtitle = "${com.prism.music.trBi("분위기 판별", "Mood mix")} · ${com.prism.music.data.model.songCount(count)}",
         thumbnail = thumbnail,
     )
 

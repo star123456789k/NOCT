@@ -77,16 +77,16 @@ internal fun SelfTestSheet(checks: () -> List<SelfTestCheck>, share: (String) ->
             else -> okTint.copy(alpha = 0.14f)
         }
         val bannerTitle = when {
-            !done -> "재생 환경 진단 중... ($finished/$total)"
-            problemCount == 0 -> "모든 항목이 정상입니다"
-            else -> "문제 ${problemCount}건이 발견되었습니다"
+            !done -> com.prism.music.trBi("재생 환경 진단 중... ($finished/$total)", "Checking playback environment... ($finished/$total)")
+            problemCount == 0 -> com.prism.music.trBi("모든 항목이 정상입니다", "Everything looks good")
+            else -> com.prism.music.trBi("문제 ${problemCount}건이 발견되었습니다", "$problemCount issue(s) found")
         }
         val bannerSubtitle = when {
-            !done -> "네트워크, 스트림, 가사 및 기기 권한을 순서대로 확인하고 있습니다."
+            !done -> com.prism.music.trBi("네트워크, 스트림, 가사 및 기기 권한을 순서대로 확인하고 있습니다.", "Checking network, streams, lyrics, and device permissions...")
             else -> buildString {
-                append("정상 ${okCount}건")
-                if (problemCount > 0) append(" · 문제 ${problemCount}건")
-                if (skippedCount > 0) append(" · 건너뜀 ${skippedCount}건")
+                append(com.prism.music.trBi("정상 ${okCount}건", "$okCount passed"))
+                if (problemCount > 0) append(com.prism.music.trBi(" · 문제 ${problemCount}건", " · $problemCount issues"))
+                if (skippedCount > 0) append(com.prism.music.trBi(" · 건너뜀 ${skippedCount}건", " · $skippedCount skipped"))
             }
         }
         Column(
@@ -189,17 +189,17 @@ internal fun SelfTestSheet(checks: () -> List<SelfTestCheck>, share: (String) ->
                 LinkRow(tr(R.string.selftest_allow_background), external = true) { LiveProbe.openBatteryPage(context) }
             }
             if (row.check.key == SelfTestChecks.NOTIFICATIONS && problem) {
-                LinkRow("앱 알림 설정 열기", external = true) { LiveProbe.openNotificationPage(context) }
+                LinkRow(com.prism.music.trBi("앱 알림 설정 열기", "Open notification settings"), external = true) { LiveProbe.openNotificationPage(context) }
             }
         }
 
         // Actions
-        LinkRow("진단 결과 복사", icon = PrismIcons.Copy, action = true, enabled = done) {
+        LinkRow(com.prism.music.trBi("진단 결과 복사", "Copy diagnostic results"), icon = PrismIcons.Copy, action = true, enabled = done) {
             val report = SelfTestText.report(rows)
             SelfTestText.last = report
             val cm = context.getSystemService(ClipboardManager::class.java)
             cm?.setPrimaryClip(ClipData.newPlainText(tr(R.string.selftest_title), report))
-            Toast.makeText(context, "진단 결과를 클립보드에 복사했습니다", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, com.prism.music.trBi("진단 결과를 클립보드에 복사했습니다", "Diagnostic results copied to clipboard"), Toast.LENGTH_SHORT).show()
         }
         LinkRow(tr(R.string.selftest_share), icon = PrismIcons.Share, action = true, enabled = done) {
             share(SelfTestText.report(rows))

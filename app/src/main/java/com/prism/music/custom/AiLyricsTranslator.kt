@@ -2,6 +2,7 @@ package com.prism.music.custom
 
 import android.content.Context
 import com.prism.music.data.lyrics.LyricsTranslator
+import com.prism.music.trBi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -495,7 +496,14 @@ Return ONLY a JSON array of objects with "id" (number), "t" (string translation 
             // 유효 번역 비율 검증: 과반수가 누락되거나 완전히 실패했다면 깨진 캐시를 저장하지 않고 재시도/폴백 유도
             val validCount = resultMap.count { it.value.isNotBlank() }
             if (validCount == 0 || (translatableLineCount >= 4 && validCount * 2 < translatableLineCount)) {
-                throw IOException("AI 번역 응답 매핑 실패 (번역된 줄: $validCount/$translatableLineCount)")
+                throw IOException(
+                    trBi(
+                        "AI 번역 응답 매핑 실패 (번역된 줄: %d/%d)",
+                        "Failed to map AI translation response (translated lines: %d/%d)",
+                        validCount,
+                        translatableLineCount,
+                    )
+                )
             }
 
             val fullTranslations = lines.indices.map { resultMap[it] }
@@ -686,7 +694,14 @@ Do NOT include explanations, markdown fences, or extra keys."""
 
             val validCount = resultMap.count { it.value.isNotBlank() }
             if (validCount == 0 || (translatableLineCount >= 4 && validCount * 2 < translatableLineCount)) {
-                throw IOException("AI 번역 개선 응답 매핑 실패 (개선된 줄: $validCount/$translatableLineCount)")
+                throw IOException(
+                    trBi(
+                        "AI 번역 개선 응답 매핑 실패 (개선된 줄: %d/%d)",
+                        "Failed to map AI refinement response (refined lines: %d/%d)",
+                        validCount,
+                        translatableLineCount,
+                    )
+                )
             }
 
             val fullTranslations = lines.indices.map { resultMap[it] }
@@ -833,7 +848,15 @@ Do NOT include explanations, markdown fences, or extra keys."""
                             "$apiName returned HTTP $code on attempt ${attempt + 1}/${maxRetries + 1}. Retrying in ${retryDelayMs}ms (Exponential Backoff)..."
                         )
                     } else {
-                        throw IOException("$apiName API 실패 (HTTP $code): ${body.take(240)}")
+                        throw IOException(
+                            trBi(
+                                "%s API 실패 (HTTP %d): %s",
+                                "%s API failed (HTTP %d): %s",
+                                apiName,
+                                code,
+                                body.take(240),
+                            )
+                        )
                     }
                 }
             } catch (e: Exception) {
@@ -861,7 +884,13 @@ Do NOT include explanations, markdown fences, or extra keys."""
                 currentDelay = (currentDelay * 2).coerceAtMost(MAX_RETRY_AFTER_MS)
             }
         }
-        throw lastException ?: IOException("$apiName 요청 실패 (최대 재시도 횟수 초과)")
+        throw lastException ?: IOException(
+            trBi(
+                "%s 요청 실패 (최대 재시도 횟수 초과)",
+                "%s request failed (max retries exceeded)",
+                apiName,
+            )
+        )
     }
 
     private suspend fun callOpenAi(
@@ -939,8 +968,8 @@ Do NOT include explanations, markdown fences, or extra keys."""
 
         val json = JSONObject(body)
         val choices = json.optJSONArray("choices")
-            ?: throw IOException("응답에 choices 필드가 없습니다: ${body.take(150)}")
-        if (choices.length() == 0) throw IOException("응답 choices가 비어 있습니다")
+            ?: throw IOException(trBi("응답에 choices 필드가 없습니다: %s", "Response missing choices field: %s", body.take(150)))
+        if (choices.length() == 0) throw IOException(trBi("응답 choices가 비어 있습니다", "Response choices array is empty"))
         return choices.getJSONObject(0).getJSONObject("message").getString("content")
     }
 
@@ -1079,14 +1108,14 @@ Do NOT include explanations, markdown fences, or extra keys."""
         val candidates = json.optJSONArray("candidates")
         if (candidates == null || candidates.length() == 0) {
             val blockReason = json.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
-            val detail = if (blockReason.isNotBlank()) "차단 사유: $blockReason" else body.take(150)
-            throw IOException("Gemini 응답에 candidates가 없습니다 ($detail)")
+            val detail = if (blockReason.isNotBlank()) trBi("차단 사유: %s", "blockReason: %s", blockReason) else body.take(150)
+            throw IOException(trBi("Gemini 응답에 candidates가 없습니다 (%s)", "Gemini response missing candidates (%s)", detail))
         }
 
         val firstCandidate = candidates.getJSONObject(0)
         val finishReason = firstCandidate.optString("finishReason", "")
         val parts = firstCandidate.optJSONObject("content")?.optJSONArray("parts")
-            ?: throw IOException("Gemini 응답에 content/parts가 없습니다 (finishReason: $finishReason)")
+            ?: throw IOException(trBi("Gemini 응답에 content/parts가 없습니다 (finishReason: %s)", "Gemini response missing content/parts (finishReason: %s)", finishReason))
 
         // Gemini 2.5 / 3.5 모델의 사고(thought) 파트를 건너뛰고 실제 응답 텍스트만 결합
         val resultBuilder = StringBuilder()
@@ -1101,7 +1130,7 @@ Do NOT include explanations, markdown fences, or extra keys."""
 
         val extracted = resultBuilder.toString().trim()
         if (extracted.isEmpty()) {
-            throw IOException("Gemini 응답 텍스트가 비어 있습니다 (finishReason: $finishReason)")
+            throw IOException(trBi("Gemini 응답 텍스트가 비어 있습니다 (finishReason: %s)", "Gemini response text is empty (finishReason: %s)", finishReason))
         }
         return extracted
     }

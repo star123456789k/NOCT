@@ -51,17 +51,17 @@ object CustomSettingsUi {
         val context = LocalContext.current
         val enabled = CustomSettings.rememberTitleTranslationEnabled()
         SwitchRow(
-            title = "곡명 번역 표시",
+            title = com.prism.music.trBi("곡명 번역 표시", "Translate song titles"),
             checked = enabled,
-            info = "플레이어와 목록에서 외국어 곡명 아래에 번역된 곡명을 함께 표시합니다",
+            info = com.prism.music.trBi("플레이어와 목록에서 외국어 곡명 아래에 번역된 곡명을 함께 표시합니다", "Displays translated titles below foreign song names in the player and lists"),
             onChange = { CustomSettings.setTitleTranslationEnabled(context, it) }
         )
         if (enabled) {
             val translateEnglish = CustomSettings.rememberTitleTranslateEnglishEnabled()
             SwitchRow(
-                title = "영어 곡명도 번역",
+                title = com.prism.music.trBi("영어 곡명도 번역", "Also translate English titles"),
                 checked = translateEnglish,
-                info = "꺼두면 일본어·중국어 등 비라틴 곡명만 번역하고 영어 원제는 그대로 유지합니다",
+                info = com.prism.music.trBi("꺼두면 일본어·중국어 등 비라틴 곡명만 번역하고 영어 원제는 그대로 유지합니다", "When off, only non-Latin titles (Japanese, Chinese, etc.) are translated while English titles stay as-is"),
                 onChange = { CustomSettings.setTitleTranslateEnglishEnabled(context, it) }
             )
         }
@@ -74,11 +74,11 @@ object CustomSettingsUi {
         if (enabled) {
             val scale = CustomSettings.rememberTitleTranslationScale()
             SliderRow(
-                title = "곡명 번역 글자 크기",
+                title = com.prism.music.trBi("곡명 번역 글자 크기", "Translated title size"),
                 value = scale,
                 range = 0.65f..1.60f,
                 valueText = { "${(it * 100).roundToInt()}%" },
-                info = "플레이어 곡명 아래 표시되는 번역 곡명의 글자 크기를 조절합니다",
+                info = com.prism.music.trBi("플레이어 곡명 아래 표시되는 번역 곡명의 글자 크기를 조절합니다", "Adjusts the font size of the translated title shown below the song title"),
                 onSave = { CustomSettings.setTitleTranslationScale(context, it) }
             )
         }
@@ -89,9 +89,9 @@ object CustomSettingsUi {
         val context = LocalContext.current
         val enabled = CustomSettings.rememberStripTranslationEnabled()
         SwitchRow(
-            title = "재생바 위 가사 번역 표시",
+            title = com.prism.music.trBi("재생바 위 가사 번역 표시", "Translate mini lyrics above seek bar"),
             checked = enabled,
-            info = "플레이어 재생바 위 가사 바로 아래에 번역어를 함께 표시합니다",
+            info = com.prism.music.trBi("플레이어 재생바 위 가사 바로 아래에 번역어를 함께 표시합니다", "Shows translated lyrics right beneath the mini lyric line above the seek bar"),
             onChange = { CustomSettings.setStripTranslationEnabled(context, it) }
         )
     }
@@ -101,11 +101,11 @@ object CustomSettingsUi {
         val context = LocalContext.current
         val scale = CustomSettings.rememberStripLyricsScale()
         SliderRow(
-            title = "재생바 원문 가사 크기",
+            title = com.prism.music.trBi("재생바 원문 가사 크기", "Mini lyrics original size"),
             value = scale,
             range = 0.65f..1.60f,
             valueText = { "${(it * 100).roundToInt()}%" },
-            info = "번역문과 독립적으로 플레이어 재생바 위 원문 가사 크기만 조절합니다",
+            info = com.prism.music.trBi("번역문과 독립적으로 플레이어 재생바 위 원문 가사 크기만 조절합니다", "Adjusts original mini-lyric font size independently from translations"),
             onSave = { CustomSettings.setStripLyricsScale(context, it) }
         )
     }
@@ -117,11 +117,11 @@ object CustomSettingsUi {
         if (enabled) {
             val scale = CustomSettings.rememberStripTransScale()
             SliderRow(
-                title = "재생바 번역 가사 크기",
+                title = com.prism.music.trBi("재생바 번역 가사 크기", "Mini lyrics translation size"),
                 value = scale,
                 range = 0.55f..1.50f,
                 valueText = { "${(it * 100).roundToInt()}%" },
-                info = "원문과 독립적으로 플레이어 재생바 위 번역 가사 크기만 조절합니다",
+                info = com.prism.music.trBi("원문과 독립적으로 플레이어 재생바 위 번역 가사 크기만 조절합니다", "Adjusts translated mini-lyric font size independently from originals"),
                 onSave = { CustomSettings.setStripTransScale(context, it) }
             )
         }
@@ -133,19 +133,19 @@ object CustomSettingsUi {
         val origScale = CustomSettings.rememberFullscreenVideoOrigScale()
         val transScale = CustomSettings.rememberFullscreenVideoTransScale()
         SliderRow(
-            title = "전체화면 영상 원문 가사 크기",
+            title = com.prism.music.trBi("전체화면 영상 원문 가사 크기", "Fullscreen video original lyrics size"),
             value = origScale,
             range = 0.65f..1.60f,
             valueText = { "${(it * 100).roundToInt()}%" },
-            info = "가로 전체화면 뮤직비디오에 표시되는 원문 가사 크기를 독립 조절합니다",
+            info = com.prism.music.trBi("가로 전체화면 뮤직비디오에 표시되는 원문 가사 크기를 독립 조절합니다", "Independently adjusts original lyrics size in landscape fullscreen music videos"),
             onSave = { CustomSettings.setFullscreenVideoOrigScale(context, it) }
         )
         SliderRow(
-            title = "전체화면 영상 번역 가사 크기",
+            title = com.prism.music.trBi("전체화면 영상 번역 가사 크기", "Fullscreen video translated lyrics size"),
             value = transScale,
             range = 0.55f..1.50f,
             valueText = { "${(it * 100).roundToInt()}%" },
-            info = "가로 전체화면 뮤직비디오에 표시되는 번역 가사 크기를 원문과 독립 조절합니다",
+            info = com.prism.music.trBi("가로 전체화면 뮤직비디오에 표시되는 번역 가사 크기를 원문과 독립 조절합니다", "Independently adjusts translated lyrics size in landscape fullscreen music videos"),
             onSave = { CustomSettings.setFullscreenVideoTransScale(context, it) }
         )
     }
@@ -155,11 +155,11 @@ object CustomSettingsUi {
         val context = LocalContext.current
         val gapDp = CustomSettings.rememberStripTopGap()
         SliderRow(
-            title = "앨범 표지-가사 간격",
+            title = com.prism.music.trBi("앨범 표지-가사 간격", "Cover-to-lyrics spacing"),
             value = gapDp,
             range = 0f..24f,
             valueText = { "${it.roundToInt()}dp" },
-            info = "플레이어에서 앨범 표지(제목)와 아래 가사 사이의 여백을 조절합니다",
+            info = com.prism.music.trBi("플레이어에서 앨범 표지(제목)와 아래 가사 사이의 여백을 조절합니다", "Adjusts the vertical gap between the track title and the mini lyrics below"),
             onSave = { CustomSettings.setStripTopGap(context, it) }
         )
     }
@@ -169,11 +169,11 @@ object CustomSettingsUi {
         val context = LocalContext.current
         val brightness = CustomSettings.rememberLyricsTransBrightness()
         SliderRow(
-            title = "번역 가사 명도",
+            title = com.prism.music.trBi("번역 가사 명도", "Translated lyrics brightness"),
             value = brightness,
             range = CustomSettings.MIN_LYRICS_TRANS_BRIGHTNESS..CustomSettings.MAX_LYRICS_TRANS_BRIGHTNESS,
             valueText = { "${(it * 100).roundToInt()}%" },
-            info = "원문 가사 대비 번역 가사의 밝기(명도)를 조절합니다. 100%로 올리면 원문과 같은 밝기로 표시됩니다",
+            info = com.prism.music.trBi("원문 가사 대비 번역 가사의 밝기(명도)를 조절합니다. 100%로 올리면 원문과 같은 밝기로 표시됩니다", "Controls brightness of translated lyrics relative to original lines. Set to 100% to match original brightness"),
             changed = kotlin.math.abs(brightness - CustomSettings.DEFAULT_LYRICS_TRANS_BRIGHTNESS) > 0.01f,
             onSave = { CustomSettings.setLyricsTransBrightness(context, it) }
         )
@@ -219,12 +219,12 @@ fun LyricsQuickSizeSheet(onDismiss: () -> Unit) {
             ) {
                 Column {
                     Text(
-                        text = "가사 크기 · 번역 명도 조절",
+                        text = com.prism.music.trBi("가사 크기 · 번역 명도 조절", "Lyrics size & translation brightness"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "원문·번역 크기와 번역 가사 밝기를 독립적으로 조절합니다",
+                        text = com.prism.music.trBi("원문·번역 크기와 번역 가사 밝기를 독립적으로 조절합니다", "Independently adjust original/translated sizes and translation brightness"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -237,7 +237,7 @@ fun LyricsQuickSizeSheet(onDismiss: () -> Unit) {
                         CustomSettings.setTitleTranslationScale(context, CustomSettings.DEFAULT_TITLE_TRANS_SCALE)
                     }
                 ) {
-                    Text("기본값")
+                    Text(com.prism.music.trBi("기본값", "Reset"))
                 }
             }
 
@@ -261,7 +261,7 @@ fun LyricsQuickSizeSheet(onDismiss: () -> Unit) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "다이아몬드처럼 환하게 빛나",
+                    text = com.prism.music.trBi("다이아몬드처럼 환하게 빛나", "Shining brightly like a diamond"),
                     color = Color.White.copy(alpha = transBrightness),
                     fontSize = (13.5f * transScale).sp,
                     lineHeight = (17.5f * transScale).sp,
@@ -275,7 +275,7 @@ fun LyricsQuickSizeSheet(onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("원문 가사 크기", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text(com.prism.music.trBi("원문 가사 크기", "Original lyrics size"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     Text("${(origScale * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
                 Slider(
@@ -291,7 +291,7 @@ fun LyricsQuickSizeSheet(onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("번역 가사 크기", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text(com.prism.music.trBi("번역 가사 크기", "Translated lyrics size"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     Text("${(transScale * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
                 Slider(
@@ -307,7 +307,7 @@ fun LyricsQuickSizeSheet(onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("번역 가사 명도", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text(com.prism.music.trBi("번역 가사 명도", "Translated lyrics brightness"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     Text("${(transBrightness * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
                 Slider(
@@ -324,7 +324,7 @@ fun LyricsQuickSizeSheet(onDismiss: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("곡명 번역 크기", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Text(com.prism.music.trBi("곡명 번역 크기", "Translated title size"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                         Text("${(titleTransScale * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
                     Slider(

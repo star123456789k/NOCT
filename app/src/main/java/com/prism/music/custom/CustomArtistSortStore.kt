@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prism.music.data.model.Song
+import com.prism.music.trBi
 import com.prism.music.ui.theme.LocalContainer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -269,7 +270,7 @@ fun SortArtistEditSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "정렬용 아티스트명 변경",
+                text = trBi("정렬용 아티스트명 변경", "Edit Sort Artist Name"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -282,14 +283,17 @@ fun SortArtistEditSheet(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "원본 아티스트: ${rawArtist.ifEmpty { "알 수 없음" }}",
+                    text = trBi("원본 아티스트: %s", "Original artist: %s", rawArtist.ifEmpty { trBi("알 수 없음", "Unknown") }),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "플레이리스트·보관함에서 '아티스트순' 정렬할 때 이 이름을 기준으로 묶여서 정렬됩니다.",
+                    text = trBi(
+                        "플레이리스트·보관함에서 '아티스트순' 정렬할 때 이 이름을 기준으로 묶여서 정렬됩니다.",
+                        "Tracks will be grouped under this name when sorting by Artist in playlists and library."
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -298,8 +302,8 @@ fun SortArtistEditSheet(
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
-                label = { Text("정렬에 적용할 아티스트명") },
-                placeholder = { Text("예: ヨルシカ 또는 Yorushika") },
+                label = { Text(trBi("정렬에 적용할 아티스트명", "Sort Artist Name")) },
+                placeholder = { Text(trBi("예: ヨルシカ 또는 Yorushika", "e.g. Yorushika")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -316,7 +320,7 @@ fun SortArtistEditSheet(
                         onCheckedChange = { applyToSameRawArtist = it }
                     )
                     Text(
-                        text = "원본이 '$rawArtist'인 모든 곡에도 함께 적용",
+                        text = trBi("원본이 '%s'인 모든 곡에도 함께 적용", "Also apply to all tracks by '%s'", rawArtist),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -326,7 +330,7 @@ fun SortArtistEditSheet(
             if (suggestions.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "빠른 선택 (기존 아티스트명)",
+                        text = trBi("빠른 선택 (기존 아티스트명)", "Quick pick (existing artists)"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -362,35 +366,46 @@ fun SortArtistEditSheet(
                     TextButton(
                         onClick = {
                             CustomArtistSortStore.clearForSong(context, song, alsoClearAlias = true)
-                            Toast.makeText(context, "정렬 아티스트명을 원본으로 초기화했습니다", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, trBi("정렬 아티스트명을 원본으로 초기화했습니다", "Reset sort artist to original"), Toast.LENGTH_SHORT).show()
                             onDismiss()
                         }
                     ) {
-                        Text("초기화")
+                        Text(trBi("초기화", "Reset"))
                     }
                 }
                 Spacer(Modifier.weight(1f))
                 OutlinedButton(onClick = onDismiss) {
-                    Text("취소")
+                    Text(trBi("취소", "Cancel"))
                 }
                 Button(
                     onClick = {
                         val value = text.trim()
                         if (value.isEmpty() || (value == rawArtist && !applyToSameRawArtist)) {
                             CustomArtistSortStore.clearForSong(context, song, alsoClearAlias = false)
-                            Toast.makeText(context, "원본 아티스트명으로 적용되었습니다", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, trBi("원본 아티스트명으로 적용되었습니다", "Applied original artist name"), Toast.LENGTH_SHORT).show()
                         } else if (applyToSameRawArtist && rawArtist.isNotEmpty()) {
                             CustomArtistSortStore.setSongSortArtist(context, song.id, "")
                             CustomArtistSortStore.setArtistAlias(context, rawArtist, value)
-                            Toast.makeText(context, "'$rawArtist' 전체 곡의 정렬 아티스트가 '$value'(으)로 통일되었습니다", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                trBi(
+                                    "'$rawArtist' 전체 곡의 정렬 아티스트가 '$value'(으)로 통일되었습니다",
+                                    "Unified sort artist for all '$rawArtist' tracks to '$value'"
+                                ),
+                                Toast.LENGTH_SHORT
+                            ).show()
                         } else {
                             CustomArtistSortStore.setSongSortArtist(context, song.id, value)
-                            Toast.makeText(context, "이 곡의 정렬 아티스트가 '$value'(으)로 적용되었습니다", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                trBi("이 곡의 정렬 아티스트가 '$value'(으)로 적용되었습니다", "Set sort artist for this track to '$value'"),
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                         onDismiss()
                     }
                 ) {
-                    Text("적용")
+                    Text(trBi("적용", "Apply"))
                 }
             }
         }

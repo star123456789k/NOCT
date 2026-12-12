@@ -33,6 +33,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.prism.music.trBi
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -285,14 +286,14 @@ class FloatingLyricsOverlayView(
             }
         }
 
-        val prevBtn = makeControlButton("⏮", "이전 곡") { onPrev() }
-        playPauseBtn = makeControlButton("⏸", "재생/일시정지") { onPlayPause() }
-        val nextBtn = makeControlButton("⏭", "다음 곡") { onNext() }
-        val openBtn = makeControlButton("↗", "앱 열기") {
+        val prevBtn = makeControlButton("⏮", trBi("이전 곡", "Previous track")) { onPrev() }
+        playPauseBtn = makeControlButton("⏸", trBi("재생/일시정지", "Play/Pause")) { onPlayPause() }
+        val nextBtn = makeControlButton("⏭", trBi("다음 곡", "Next track")) { onNext() }
+        val openBtn = makeControlButton("↗", trBi("앱 열기", "Open app")) {
             setExpanded(false)
             onOpenApp()
         }
-        val hideBtn = makeControlButton("✕", "숨기기") {
+        val hideBtn = makeControlButton("✕", trBi("숨기기", "Hide")) {
             setExpanded(false)
             onTempHide()
         }

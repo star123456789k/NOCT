@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import com.prism.music.trBi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -80,12 +81,13 @@ object AudioSyncPresetStore {
     internal const val TYPE_BLE_SPEAKER = 27
     internal const val TYPE_BLE_BROADCAST = 30
 
-    private val defaultSpeaker = AudioOutputDeviceInfo(
-        key = "builtin:speaker",
-        name = "내장 스피커",
-        type = TYPE_BUILTIN_SPEAKER,
-        isWireless = false,
-    )
+    private val defaultSpeaker: AudioOutputDeviceInfo
+        get() = AudioOutputDeviceInfo(
+            key = "builtin:speaker",
+            name = trBi("내장 스피커", "Built-in speaker"),
+            type = TYPE_BUILTIN_SPEAKER,
+            isWireless = false,
+        )
 
     private val started = AtomicBoolean(false)
     private val lock = Any()
@@ -208,9 +210,10 @@ object AudioSyncPresetStore {
             TYPE_BLE_BROADCAST,
             TYPE_HEARING_AID,
             TYPE_BLUETOOTH_SCO -> {
-                val displayName = cleanName.ifBlank { "블루투스 오디오" }
+                val displayName = cleanName.ifBlank { trBi("블루투스 오디오", "Bluetooth audio") }
+                val keyToken = cleanName.ifBlank { "bluetooth_audio" }
                 AudioOutputDeviceInfo(
-                    key = "bt:${normalizeKeyToken(displayName)}",
+                    key = "bt:${normalizeKeyToken(keyToken)}",
                     name = displayName,
                     type = type,
                     isWireless = true,
@@ -220,9 +223,10 @@ object AudioSyncPresetStore {
             TYPE_USB_HEADSET,
             TYPE_USB_DEVICE,
             TYPE_USB_ACCESSORY -> {
-                val displayName = cleanName.ifBlank { "USB 오디오" }
+                val displayName = cleanName.ifBlank { trBi("USB 오디오", "USB audio") }
+                val keyToken = cleanName.ifBlank { "usb_audio" }
                 AudioOutputDeviceInfo(
-                    key = "usb:${normalizeKeyToken(displayName)}",
+                    key = "usb:${normalizeKeyToken(keyToken)}",
                     name = displayName,
                     type = type,
                     isWireless = false,
@@ -234,13 +238,11 @@ object AudioSyncPresetStore {
             TYPE_LINE_ANALOG,
             TYPE_LINE_DIGITAL,
             TYPE_AUX_LINE -> {
-                val displayName = if (cleanName.isNotBlank() && !isGenericDeviceLabel(cleanName)) {
-                    cleanName
-                } else {
-                    "유선 이어폰"
-                }
+                val customLabel = cleanName.takeIf { it.isNotBlank() && !isGenericDeviceLabel(it) }
+                val displayName = customLabel ?: trBi("유선 이어폰", "Wired headphones")
+                val keyToken = customLabel ?: "wired_headphones"
                 AudioOutputDeviceInfo(
-                    key = "wired:${normalizeKeyToken(displayName)}",
+                    key = "wired:${normalizeKeyToken(keyToken)}",
                     name = displayName,
                     type = type,
                     isWireless = false,
@@ -248,9 +250,10 @@ object AudioSyncPresetStore {
             }
 
             TYPE_HDMI -> {
-                val displayName = cleanName.ifBlank { "HDMI 오디오" }
+                val displayName = cleanName.ifBlank { trBi("HDMI 오디오", "HDMI audio") }
+                val keyToken = cleanName.ifBlank { "hdmi_audio" }
                 AudioOutputDeviceInfo(
-                    key = "hdmi:${normalizeKeyToken(displayName)}",
+                    key = "hdmi:${normalizeKeyToken(keyToken)}",
                     name = displayName,
                     type = type,
                     isWireless = false,

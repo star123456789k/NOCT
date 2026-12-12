@@ -870,7 +870,7 @@ fun PlayerScrubber(positionMs: Long, durationMs: Long, centerLabel: @Composable 
                     )
                     Icon(
                         imageVector = PrismIcons.ChevronRight,
-                        contentDescription = "챕터 목록",
+                        contentDescription = com.prism.music.trBi("챕터 목록", "Chapters"),
                         tint = Color.White.copy(alpha = 0.68f),
                         modifier = Modifier.size(13.dp),
                     )
@@ -1737,7 +1737,7 @@ private fun PillSegment(
                     val s = glassScale.coerceIn(0.65f, 1.35f)
                     if (!glassOn) {
                         drawRoundRect(Color.White.copy(alpha = (0.16f + 0.14f * pressProgress) * liquidStrength), cornerRadius = r)
-                    } else if (pressProgress > 0.01f) {
+                    } else if (pressProgress > 0.01f && !prismTokens.isPrismSynth) {
                         drawRoundRect(
                             Brush.radialGradient(
                                 0.0f to Color.White.copy(alpha = (if (crystalAny) 0.18f else 0.34f) * pressProgress * s),
@@ -1828,7 +1828,7 @@ private fun BottomGlyph(icon: ImageVector, description: String, highlighted: Boo
                     val s = glassScale.coerceIn(0.65f, 1.35f)
                     if (!glassOn) {
                         drawRoundRect(Color.White.copy(alpha = (0.16f + 0.14f * pressProgress) * liquidStrength), cornerRadius = r)
-                    } else if (pressProgress > 0.01f) {
+                    } else if (pressProgress > 0.01f && !prismTokens.isPrismSynth) {
                         drawRoundRect(
                             Brush.radialGradient(
                                 0.0f to Color.White.copy(alpha = (if (crystalAny) 0.18f else 0.34f) * pressProgress * s),

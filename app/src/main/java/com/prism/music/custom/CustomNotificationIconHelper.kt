@@ -6,14 +6,20 @@ import com.prism.music.R
 
 enum class NotificationIconStyle(
     val id: String,
-    private val rawTitle: String,
+    private val titleKo: String,
+    private val titleEn: String,
     @DrawableRes val iconRes: Int
 ) {
-    DEFAULT("default", "기본 (Prism)", R.drawable.ic_notification),
-    YTM("ytm", "YouTube Music", R.drawable.ic_custom_notif_ytm),
-    HIDDEN("hidden", "숨김 (완전 투명)", R.drawable.ic_custom_notif_transparent);
+    DEFAULT("default", "기본 (Prism)", "Default (Prism)", R.drawable.ic_notification),
+    YTM("ytm", "YouTube Music", "YouTube Music", R.drawable.ic_custom_notif_ytm),
+    HIDDEN("hidden", "숨김 (완전 투명)", "Hidden (transparent)", R.drawable.ic_custom_notif_transparent);
 
-    val title: String get() = if (this == DEFAULT) "기본 (${com.prism.music.Strings.brand.label})" else rawTitle
+    val title: String
+        get() = if (this == DEFAULT) {
+            com.prism.music.trBi("기본 (${com.prism.music.Strings.brand.label})", "Default (${com.prism.music.Strings.brand.label})")
+        } else {
+            com.prism.music.trBi(titleKo, titleEn)
+        }
 
     companion object {
         fun fromId(id: String?): NotificationIconStyle =

@@ -126,7 +126,7 @@ fun ExploreScreen(bottomPadding: Dp) {
             if (matched != null) {
                 c.player.playSingle(matched)
             } else {
-                Toast.makeText(context, "YouTube Music에서 '${track.title}' 음원을 찾지 못했습니다.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, com.prism.music.trBi("YouTube Music에서 '%s' 음원을 찾지 못했습니다.", "Couldn't find '%s' on YouTube Music.", track.title), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -140,7 +140,7 @@ fun ExploreScreen(bottomPadding: Dp) {
             if (matched != null) {
                 appleMenuSong = matched
             } else {
-                Toast.makeText(context, "YouTube Music에서 '${track.title}' 음원을 찾지 못했습니다.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, com.prism.music.trBi("YouTube Music에서 '%s' 음원을 찾지 못했습니다.", "Couldn't find '%s' on YouTube Music.", track.title), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -154,7 +154,7 @@ fun ExploreScreen(bottomPadding: Dp) {
             if (matched != null) {
                 nav.go(Routes.album(matched.id))
             } else {
-                Toast.makeText(context, "YouTube Music에서 '${album.title}' 앨범을 찾지 못했습니다.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, com.prism.music.trBi("YouTube Music에서 '%s' 앨범을 찾지 못했습니다.", "Couldn't find album '%s' on YouTube Music.", album.title), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -176,7 +176,10 @@ fun ExploreScreen(bottomPadding: Dp) {
                 is Load.Ok -> {
                     val page = s.value
                     item("appleChartsHeader") {
-                        SectionHeader("Apple Music 차트", strapline = "${page.countryName} 실시간 인기 순위 · YT Music 재생")
+                        SectionHeader(
+                            com.prism.music.trBi("Apple Music 차트", "Apple Music Charts"),
+                            strapline = com.prism.music.trBi("%s 실시간 인기 순위 · YT Music 재생", "%s live top charts · Plays via YT Music", page.countryName),
+                        )
                         Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp)) {
                             PrismChip(false, { picking = true }, page.countryName, icon = PrismIcons.ChevronDown)
                         }
@@ -184,7 +187,10 @@ fun ExploreScreen(bottomPadding: Dp) {
 
                     if (page.topSongs.isNotEmpty()) {
                         item("appleSongsTitle") {
-                            SectionHeader("인기곡 Top ${page.topSongs.size}", strapline = "곡을 탭하면 YouTube Music으로 바로 재생됩니다")
+                            SectionHeader(
+                                com.prism.music.trBi("인기곡 Top %d", "Top %d Songs", page.topSongs.size),
+                                strapline = com.prism.music.trBi("곡을 탭하면 YouTube Music으로 바로 재생됩니다", "Tap any song to play directly via YouTube Music"),
+                            )
                         }
                         val shown = page.topSongs.take(appleVisibleCount)
                         items(shown.size, key = { i -> "appleSong:${page.countryCode}:${shown[i].id}:$i" }) { i ->
@@ -203,7 +209,7 @@ fun ExploreScreen(bottomPadding: Dp) {
                                     PrismChip(
                                         selected = false,
                                         onClick = { appleVisibleCount = nextCount },
-                                        label = "${appleVisibleCount + 1}~${nextCount}위 더 보기 (총 ${page.topSongs.size}곡)",
+                                        label = com.prism.music.trBi("%d~%d위 더 보기 (총 %d곡)", "Show #%d–#%d (of %d)", appleVisibleCount + 1, nextCount, page.topSongs.size),
                                         icon = PrismIcons.ChevronDown,
                                     )
                                 }
@@ -213,7 +219,10 @@ fun ExploreScreen(bottomPadding: Dp) {
 
                     if (page.topAlbums.isNotEmpty()) {
                         item("appleAlbumsTitle") {
-                            SectionHeader("Apple Music 인기 앨범", strapline = "${page.countryName} Top ${page.topAlbums.size}")
+                            SectionHeader(
+                                com.prism.music.trBi("Apple Music 인기 앨범", "Apple Music Top Albums"),
+                                strapline = "${page.countryName} Top ${page.topAlbums.size}",
+                            )
                         }
                         item("appleAlbumsRow") {
                             LazyRow(

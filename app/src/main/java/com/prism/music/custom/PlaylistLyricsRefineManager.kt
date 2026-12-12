@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.prism.music.AppContainer
 import com.prism.music.data.SongVersions
 import com.prism.music.data.model.Song
+import com.prism.music.trBi
 import com.prism.music.ui.player.defaultTranslateTarget
 import com.prism.music.ui.theme.LocalContainer
 import kotlinx.coroutines.CancellationException
@@ -92,8 +93,8 @@ object PlaylistLyricsRefineManager {
         activeJob = null
         val cur = _state.value
         if (cur.running) {
-            _state.value = cur.copy(running = false, cancelled = true, currentStep = "사용자 요청으로 중단됨")
-            toast(context, "전체 가사 번역 개선을 중단했습니다.")
+            _state.value = cur.copy(running = false, cancelled = true, currentStep = trBi("사용자 요청으로 중단됨", "Stopped by user"))
+            toast(context, trBi("전체 가사 번역 개선을 중단했습니다.", "Stopped playlist lyrics refinement."))
         }
     }
 
@@ -107,18 +108,24 @@ object PlaylistLyricsRefineManager {
         val appCtx = context.applicationContext
         val config = AiTranslationConfigStore.getConfig(appCtx)
         if (config.apiKey.isBlank()) {
-            toast(appCtx, "AI API 키를 먼저 설정해 주세요 (설정 → 가사 및 노래 → AI 번역 설정)")
+            toast(
+                appCtx,
+                trBi(
+                    "AI API 키를 먼저 설정해 주세요 (설정 → 가사 및 노래 → AI 번역 설정)",
+                    "Set up an AI API key first (Settings → Lyrics & Sing → AI Translation)"
+                )
+            )
             return false
         }
 
         val uniqueSongs = songs.filterNot { it.isEpisode }.distinctBy { it.id }
         if (uniqueSongs.isEmpty()) {
-            toast(appCtx, "가사를 개선할 곡이 없습니다.")
+            toast(appCtx, trBi("가사를 개선할 곡이 없습니다.", "No tracks available to refine."))
             return false
         }
 
         if (_state.value.running) {
-            toast(appCtx, "이미 '${_state.value.playlistTitle}' 번역 개선이 진행 중입니다.")
+            toast(appCtx, trBi("이미 '%s' 번역 개선이 진행 중입니다.", "Refining '%s' is already in progress.", _state.value.playlistTitle))
             return true
         }
 
@@ -141,7 +148,7 @@ object PlaylistLyricsRefineManager {
             skippedCount = 0,
             failedCount = 0,
             currentSongTitle = uniqueSongs.first().title,
-            currentStep = "준비 중...",
+            currentStep = trBi("준비 중...", "Preparing..."),
         )
 
         activeJob = scope.launch {
@@ -163,14 +170,14 @@ object PlaylistLyricsRefineManager {
                             processed = processed,
                             skippedCount = skippedCount,
                             currentSongTitle = shown.title,
-                            currentStep = "이미 개선 완료됨 (건너뜀)",
+                            currentStep = trBi("이미 개선 완료됨 (건너뜀)", "Already refined (skipped)"),
                         )
                         continue
                     }
 
                     _state.value = _state.value.copy(
                         currentSongTitle = shown.title,
-                        currentStep = "가사 불러오는 중...",
+                        currentStep = trBi("가사 불러오는 중...", "Loading lyrics..."),
                     )
                     val lyrics = runCatching {
                         container.lyrics.savedOnly(song) ?: container.lyrics.auto(song)
@@ -191,14 +198,14 @@ object PlaylistLyricsRefineManager {
                             processed = processed,
                             skippedCount = skippedCount,
                             currentSongTitle = shown.title,
-                            currentStep = "가사 없음 (건너뜀)",
+                            currentStep = trBi("가사 없음 (건너뜀)", "No lyrics (skipped)"),
                         )
                         continue
                     }
 
                     _state.value = _state.value.copy(
                         currentSongTitle = shown.title,
-                        currentStep = "음악적·문학적 감성으로 번역 개선 중...",
+                        currentStep = trBi("음악적·문학적 감성으로 번역 개선 중...", "Refining with musical & poetic nuance..."),
                     )
 
                     val ok = runCatching {
@@ -206,7 +213,10 @@ object PlaylistLyricsRefineManager {
                             onRateLimitWait = { attempt, waitMs ->
                                 _state.value = _state.value.copy(
                                     currentSongTitle = shown.title,
-                                    currentStep = "API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                    currentStep = trBi(
+                                        "API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                        "Rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
+                                    ),
                                 )
                             },
                         ) {
@@ -253,9 +263,18 @@ object PlaylistLyricsRefineManager {
                     _state.value = _state.value.copy(
                         running = false,
                         finished = true,
-                        currentStep = "완료되었습니다 (개선 ${refinedCount}곡 · 건너뜀 ${skippedCount}곡 · 실패 ${failedCount}곡)",
+                        currentStep = trBi(
+                            "완료되었습니다 (개선 ${refinedCount}곡 · 건너뜀 ${skippedCount}곡 · 실패 ${failedCount}곡)",
+                            "Completed ($refinedCount refined · $skippedCount skipped · $failedCount failed)"
+                        ),
                     )
-                    toast(appCtx, "'$playlistTitle' 가사 번역 개선 완료! (개선 ${refinedCount}곡)")
+                    toast(
+                        appCtx,
+                        trBi(
+                            "'$playlistTitle' 가사 번역 개선 완료! (개선 ${refinedCount}곡)",
+                            "'$playlistTitle' lyrics refinement complete! ($refinedCount refined)"
+                        )
+                    )
                 }
             } catch (_: CancellationException) {
                 // 사용자 중단
@@ -264,7 +283,10 @@ object PlaylistLyricsRefineManager {
                 _state.value = _state.value.copy(
                     running = false,
                     finished = true,
-                    currentStep = "오류로 중단됨: ${e.message?.take(60) ?: "알 수 없는 오류"}",
+                    currentStep = trBi(
+                        "오류로 중단됨: ${e.message?.take(60) ?: "알 수 없는 오류"}",
+                        "Stopped with error: ${e.message?.take(60) ?: "Unknown error"}"
+                    ),
                 )
             } finally {
                 activeJob = null
@@ -316,13 +338,14 @@ fun PlaylistLyricsRefineSheet(
                 .padding(bottom = 32.dp),
         ) {
             Text(
-                text = "전체 곡 가사 번역 개선",
+                text = trBi("전체 곡 가사 번역 개선", "Refine All Lyrics Translations"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "${(playlistTitle ?: state.playlistTitle).ifBlank { "플레이리스트" }} · 음악적 리듬·운율 & 문학적 감성 다듬기",
+                text = "${(playlistTitle ?: state.playlistTitle).ifBlank { trBi("플레이리스트", "Playlist") }} · " +
+                    trBi("음악적 리듬·운율 & 문학적 감성 다듬기", "Polishing musical rhythm & poetic nuance"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -343,9 +366,15 @@ fun PlaylistLyricsRefineSheet(
                 ) {
                     Text(
                         text = if (remainingCount > 0) {
-                            "대상 ${uniquePending.size}곡 중 미처리 ${remainingCount}곡 · 예상 AI 요청 약 ${remainingCount}회"
+                            trBi(
+                                "대상 ${uniquePending.size}곡 중 미처리 ${remainingCount}곡 · 예상 AI 요청 약 ${remainingCount}회",
+                                "$remainingCount of ${uniquePending.size} tracks remaining · ~$remainingCount AI requests"
+                            )
                         } else {
-                            "전체 ${uniquePending.size}곡 모두 이미 번역 개선이 완료되었습니다."
+                            trBi(
+                                "전체 ${uniquePending.size}곡 모두 이미 번역 개선이 완료되었습니다.",
+                                "All ${uniquePending.size} tracks are already refined."
+                            )
                         },
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
@@ -353,9 +382,15 @@ fun PlaylistLyricsRefineSheet(
                     )
                     Text(
                         text = if (!aiConfigured) {
-                            "AI API 키가 설정되지 않았습니다. 설정 → 가사 및 노래 → AI 번역 설정에서 API 키를 먼저 등록해 주세요."
+                            trBi(
+                                "AI API 키가 설정되지 않았습니다. 설정 → 가사 및 노래 → AI 번역 설정에서 API 키를 먼저 등록해 주세요.",
+                                "AI API key is not set. Add your API key in Settings → Lyrics & Sing → AI Translation."
+                            )
                         } else {
-                            "이미 개선된 ${cachedCount}곡은 자동 건너뛰며, API 한도 초과(429) 시 지수 백오프로 자동 재시도합니다. 진행 중 언제든 중단할 수 있습니다."
+                            trBi(
+                                "이미 개선된 ${cachedCount}곡은 자동 건너뛰며, API 한도 초과(429) 시 지수 백오프로 자동 재시도합니다. 진행 중 언제든 중단할 수 있습니다.",
+                                "$cachedCount already refined tracks will be skipped automatically. Rate limits (429) retry with exponential backoff, and you can stop anytime."
+                            )
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -372,7 +407,7 @@ fun PlaylistLyricsRefineSheet(
                         onClick = onDismiss,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("취소")
+                        Text(trBi("취소", "Cancel"))
                     }
                     Button(
                         onClick = {
@@ -383,7 +418,7 @@ fun PlaylistLyricsRefineSheet(
                         enabled = aiConfigured && remainingCount > 0,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("번역 개선 시작")
+                        Text(trBi("번역 개선 시작", "Start Refining"))
                     }
                 }
             } else {
@@ -401,13 +436,15 @@ fun PlaylistLyricsRefineSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "${state.processed} / ${state.total}곡",
+                        text = trBi("${state.processed} / ${state.total}곡", "${state.processed} / ${state.total} tracks"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "개선 ${state.refinedCount} · 건너뜀 ${state.skippedCount}" +
-                            if (state.failedCount > 0) " · 실패 ${state.failedCount}" else "",
+                        text = trBi(
+                            "개선 ${state.refinedCount} · 건너뜀 ${state.skippedCount}",
+                            "Refined ${state.refinedCount} · Skipped ${state.skippedCount}"
+                        ) + if (state.failedCount > 0) trBi(" · 실패 ${state.failedCount}", " · Failed ${state.failedCount}") else "",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -444,20 +481,20 @@ fun PlaylistLyricsRefineSheet(
                             onClick = { PlaylistLyricsRefineManager.cancel(context) },
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("중단")
+                            Text(trBi("중단", "Stop"))
                         }
                         Button(
                             onClick = onDismiss,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("백그라운드 계속")
+                            Text(trBi("백그라운드 계속", "Keep in Background"))
                         }
                     } else {
                         Button(
                             onClick = onDismiss,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("닫기")
+                            Text(trBi("닫기", "Close"))
                         }
                     }
                 }

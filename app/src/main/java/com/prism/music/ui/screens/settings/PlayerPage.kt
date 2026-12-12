@@ -554,7 +554,10 @@ internal fun PlayerVisualizerRows() {
         tr(R.string.visualizer),
         visualizerOn,
         info = words(
-            "재생 화면의 실시간 오디오 반응형 비주얼라이저 (Auto · 간결한 클래식). 강조 색상을 사용합니다.",
+            com.prism.music.trBi(
+                "재생 화면의 실시간 오디오 반응형 비주얼라이저 (Auto · 간결한 클래식). 강조 색상을 사용합니다.",
+                "Real-time audio-reactive visualizer on the player screen (Auto · Clean Classic), styled with your accent color.",
+            ),
             if (visualizerOn && s.reduceMotion) tr(R.string.reduce_motion_is_on_so_it) else null,
         ),
         changed = ch("visualizer"),
@@ -565,11 +568,14 @@ internal fun PlayerVisualizerRows() {
     val hapticLevel = com.prism.music.custom.CustomSettings.rememberBassHapticLevel()
     val hapticPreview = remember(context) { com.prism.music.ui.player.BassHapticEngine(context.applicationContext) }
     ChoiceRow(
-        "서브우퍼 저음 햅틱 (전역)",
+        com.prism.music.trBi("서브우퍼 저음 햅틱 (전역)", "Subwoofer bass haptics (global)"),
         listOf(0, 1, 2, 3, 4),
         hapticLevel,
         { com.prism.music.custom.CustomSettings.BASS_HAPTIC_LABELS[it] },
-        info = "킥 드럼 타격에 깔끔하고 묵직하게 반응하며, 강한 극저음 드랍 구간에서만 은은한 서브우퍼 진동을 더합니다(홈 화면·타 앱 전역 작동, 오디오 버퍼 자동 동기화).",
+        info = com.prism.music.trBi(
+            "킥 드럼 타격에 깔끔하고 묵직하게 반응하며, 강한 극저음 드랍 구간에서만 은은한 서브우퍼 진동을 더합니다(홈 화면·타 앱 전역 작동, 오디오 버퍼 자동 동기화).",
+            "Delivers crisp kick-drum haptics and subtle sub-bass rumble during heavy drops (works globally across home screen and other apps with automatic audio-buffer sync).",
+        ),
         changed = hapticLevel != com.prism.music.custom.CustomSettings.DEFAULT_BASS_HAPTIC_LEVEL,
     ) { lvl ->
         com.prism.music.custom.CustomSettings.setBassHapticLevel(context, lvl)
@@ -577,23 +583,32 @@ internal fun PlayerVisualizerRows() {
     }
     val vocalLyrics = com.prism.music.custom.CustomSettings.rememberVocalReactiveLyricsEnabled()
     SwitchRow(
-        "보컬 성량 연동 가사 타이포",
+        com.prism.music.trBi("보컬 성량 연동 가사 타이포", "Vocal-reactive lyrics typography"),
         vocalLyrics,
-        info = "보컬이 고조되는 구간에서 재생 화면 및 가사 화면의 현재 줄에 은은한 광채와 미세 호흡을 더합니다.",
+        info = com.prism.music.trBi(
+            "보컬이 고조되는 구간에서 재생 화면 및 가사 화면의 현재 줄에 은은한 광채와 미세 호흡을 더합니다.",
+            "Adds a soft glow and subtle breathing motion to the active lyric line as vocals swell.",
+        ),
         changed = !vocalLyrics,
     ) { com.prism.music.custom.CustomSettings.setVocalReactiveLyricsEnabled(context, it) }
     val moodEffectOn = com.prism.music.custom.CustomSettings.rememberMoodEffectEnabled()
     SwitchRow(
-        "곡 분위기 자동 이펙트 (AI · 가사)",
+        com.prism.music.trBi("곡 분위기 자동 이펙트 (AI · 가사)", "Auto song mood effects (AI · lyrics)"),
         moodEffectOn,
-        info = "AI와 가사·감성 키워드(비, 눈, 벚꽃, 유성우, 눈보라, 윤슬, 촛불, 도시비, 은하수, 크리스탈, 골든아워, 등나무 등 60종)를 분석해 배경과 아일랜드 링에 전용 이펙트를 자동 매칭합니다. 가사가 없는 곡은 앱 강조 색상으로 배경과 아일랜드 링을 연출합니다.",
+        info = com.prism.music.trBi(
+            "AI와 가사·감성 키워드(비, 눈, 벚꽃, 유성우, 눈보라, 윤슬, 촛불, 도시비, 은하수, 크리스탈, 골든아워, 등나무 등 60종)를 분석해 배경과 아일랜드 링에 전용 이펙트를 자동 매칭합니다. 가사가 없는 곡은 앱 강조 색상으로 배경과 아일랜드 링을 연출합니다.",
+            "Analyzes AI insights and lyrics to match 60 ambient effects (rain, snow, cherry blossoms, meteor shower, ocean sparkle, candlelight, galaxy, crystal, golden hour, wisteria, and more) on the backdrop and island ring. Songs without lyrics follow your accent color.",
+        ),
         changed = !moodEffectOn,
     ) { com.prism.music.custom.CustomSettings.setMoodEffectEnabled(context, it) }
     val moodGlobalOn = com.prism.music.custom.CustomSettings.rememberMoodEffectGlobal()
     SwitchRow(
-        "앱 전역에 분위기 이펙트 표시",
+        com.prism.music.trBi("앱 전역에 분위기 이펙트 표시", "Show mood effects app-wide"),
         moodGlobalOn,
-        info = "켜면 홈·플레이리스트·보관함·아티스트 등 앱 전체 배경에도 곡 분위기 이펙트가 나타납니다. 끄면 재생 화면(플레이어)에서만 표시됩니다.",
+        info = com.prism.music.trBi(
+            "켜면 홈·플레이리스트·보관함·아티스트 등 앱 전체 배경에도 곡 분위기 이펙트가 나타납니다. 끄면 재생 화면(플레이어)에서만 표시됩니다.",
+            "When enabled, mood effects also appear across Home, Playlists, Library, and Artist screens. When off, they appear only in the player.",
+        ),
         changed = !moodGlobalOn,
     ) { com.prism.music.custom.CustomSettings.setMoodEffectGlobal(context, it) }
 }
@@ -818,10 +833,10 @@ val playerIndex: List<SettingEntry> by lazy {
             SettingEntry(page, g.onIt, tr(R.string.the_volume_slider_changes), tr(R.string.volume_independent_app_volume_prism_s), needs = volumeShown),
             // Modes
             SettingEntry(page, g.modes, tr(R.string.visualizer), "비주얼라이저 클래식 Auto 오디오 반응형 스펙트럼 강조 색상 visualizer spectrum"),
-            SettingEntry(page, g.modes, "서브우퍼 저음 햅틱 (전역)", "서브우퍼 저음 베이스 진동 햅틱 타격 킥 드럼 전역 bass subwoofer haptic vibration"),
-            SettingEntry(page, g.modes, "보컬 성량 연동 가사 타이포", "보컬 반응 가사 성량 광채 호흡 타이포 vocal reactive lyrics glow"),
-            SettingEntry(page, g.modes, "곡 분위기 자동 이펙트 (AI · 가사)", "곡 분위기 자동 이펙트 60종 비 눈 벚꽃 불꽃 사랑 밤하늘 유성우 윤슬 촛불 크리스탈 파티클 자동 매칭 AI 가사 mood effect particles"),
-            SettingEntry(page, g.modes, "앱 전역에 분위기 이펙트 표시", "곡 분위기 전역 표시 앱 전체 화면 홈 보관함 플레이리스트 배경 분위기 이펙트 global mood effect"),
+            SettingEntry(page, g.modes, com.prism.music.trBi("서브우퍼 저음 햅틱 (전역)", "Subwoofer bass haptics (global)"), "서브우퍼 저음 베이스 진동 햅틱 타격 킥 드럼 전역 bass subwoofer haptic vibration"),
+            SettingEntry(page, g.modes, com.prism.music.trBi("보컬 성량 연동 가사 타이포", "Vocal-reactive lyrics typography"), "보컬 반응 가사 성량 광채 호흡 타이포 vocal reactive lyrics glow"),
+            SettingEntry(page, g.modes, com.prism.music.trBi("곡 분위기 자동 이펙트 (AI · 가사)", "Auto song mood effects (AI · lyrics)"), "곡 분위기 자동 이펙트 60종 비 눈 벚꽃 불꽃 사랑 밤하늘 유성우 윤슬 촛불 크리스탈 파티클 자동 매칭 AI 가사 mood effect particles"),
+            SettingEntry(page, g.modes, com.prism.music.trBi("앱 전역에 분위기 이펙트 표시", "Show mood effects app-wide"), "곡 분위기 전역 표시 앱 전체 화면 홈 보관함 플레이리스트 배경 분위기 이펙트 global mood effect"),
             SettingEntry(
                 page, g.modes, tr(R.string.settings_player_cover_animation),
                 tr(R.string.cover_flies_into_place) + " " + tr(R.string.cover_flies_back_too) + " " + tr(R.string.animation_transition_open_player_cover_mini),

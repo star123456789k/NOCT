@@ -21,9 +21,11 @@ import kotlin.math.min
  * - [PRISM_SYNTH]: Obsidian (`#04060A`) optical synth theme with spectral dispersion rims,
  *   clamped deep fluid aurora backdrops, optical-fiber highlights, and refined Screen-blended particles.
  */
-enum class VisualThemeStyle(val label: String) {
-    LIQUID_GLASS("리퀴드 글래스"),
-    PRISM_SYNTH("✦ 프리즘 신스");
+enum class VisualThemeStyle(private val labelKo: String, private val labelEn: String) {
+    LIQUID_GLASS("리퀴드 글래스", "Liquid Glass"),
+    PRISM_SYNTH("✦ 프리즘 신스", "✦ Prism Synth");
+
+    val label: String get() = com.prism.music.trBi(labelKo, labelEn)
 
     companion object {
         val DEFAULT: VisualThemeStyle = LIQUID_GLASS

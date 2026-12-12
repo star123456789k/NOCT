@@ -1556,18 +1556,18 @@ private fun MoodCollectionsStrip(
                     tint = scheme.primary,
                 )
                 Text(
-                    text = "분위기별 모음",
+                    text = com.prism.music.trBi("분위기별 모음", "Mood Collections"),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "${summaries.size}개 테마",
+                    text = com.prism.music.trBi("%d개 테마", "%d themes", summaries.size),
                     style = MaterialTheme.typography.labelMedium,
                     color = scheme.onSurfaceVariant,
                 )
             }
             Text(
-                text = "전체 보기",
+                text = com.prism.music.trBi("전체 보기", "See all"),
                 style = MaterialTheme.typography.labelLarge,
                 color = scheme.primary,
                 modifier = Modifier
@@ -1662,7 +1662,7 @@ private fun MoodCollectionsStrip(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${theme.label} 모음",
+                            text = com.prism.music.trBi("%s 모음", "%s Mix", theme.label),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,

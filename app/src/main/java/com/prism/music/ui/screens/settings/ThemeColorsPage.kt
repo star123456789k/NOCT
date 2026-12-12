@@ -468,7 +468,10 @@ fun ThemeColorsPage(bottomPadding: Dp, find: String? = null, showBack: Boolean =
                 tr(R.string.glass), GlassChoice.entries, choice, { it.label },
                 info = listOfNotNull(
                     tr(R.string.glass_kinds_what_differs),
-                    "✦ 프리즘 신스(PRISM SYNTH): 옵시디언(#04060A) 기반의 유체 오로라, 프리즘 분광 림, 광섬유 발광 하이라이트 테마로 원탭 전환합니다.",
+                    com.prism.music.trBi(
+                        "✦ 프리즘 신스(PRISM SYNTH): 옵시디언(#04060A) 기반의 유체 오로라, 프리즘 분광 림, 광섬유 발광 하이라이트 테마로 원탭 전환합니다.",
+                        "✦ PRISM SYNTH: One-tap obsidian (#04060A) theme with fluid aurora backdrops, spectral dispersion rims, and optical-fiber glow highlights.",
+                    ),
                     if (blurs) null else tr(R.string.glass_needs_android_12),
                 ).joinToString("\n\n"),
                 changed = choice != LookChoices.glass(d), exampleScale = 1f,
@@ -503,24 +506,33 @@ fun ThemeColorsPage(bottomPadding: Dp, find: String? = null, showBack: Boolean =
                 ShowChipsRow(
                     tr(R.string.tl_glass_also_on),
                     GlassAlso.entries.map { part -> ShowOption(part.label, part in also) { set(part, it) } } +
-                        ShowOption("리퀴드 글래스 확장", extendedLiquidGlass) {
+                        ShowOption(com.prism.music.trBi("리퀴드 글래스 확장", "Extended Liquid Glass"), extendedLiquidGlass) {
                             com.prism.music.custom.CustomSettings.setExtendedLiquidGlassEnabled(glassContext, it)
                         },
                     info = GlassAlso.MORE.label + ": " + tr(R.string.glass_on_more_of_the_screen_detail) + ". " + tr(R.string.glass_on_more_of_the_screen_info) +
                         "\n\n" + GlassAlso.PAGES.label + ": " + tr(R.string.artist_album_and_playlist_pages_sit) +
-                        "\n\n리퀴드 글래스 확장: 재생 화면 알약 버튼·하단 제어·가사 버튼, 표지 유리 광택, 비주얼라이저·아일랜드, 시트와 패널 등 앱 전반에 iOS 26 스타일 리퀴드 글래스 효과를 적용합니다.",
+                        "\n\n" + com.prism.music.trBi(
+                            "리퀴드 글래스 확장: 재생 화면 알약 버튼·하단 제어·가사 버튼, 표지 유리 광택, 비주얼라이저·아일랜드, 시트와 패널 등 앱 전반에 iOS 26 스타일 리퀴드 글래스 효과를 적용합니다.",
+                            "Extended Liquid Glass: Applies iOS 26–inspired Liquid Glass across player pills, bottom controls, lyrics buttons, cover sheen, visualizer, island, sheets, and panels.",
+                        ),
                     changed = look.more != d.view.glass.more || s.frostedPages != d.frostedPages || !extendedLiquidGlass,
                 )
                 if (extendedLiquidGlass || isPrismSynth) {
                     ChoiceRow(
-                        if (isPrismSynth) "강도 (프리즘 신스 연동)" else "리퀴드 글래스 강도",
+                        if (isPrismSynth) com.prism.music.trBi("강도 (프리즘 신스 연동)", "Intensity (Prism Synth)") else com.prism.music.trBi("리퀴드 글래스 강도", "Liquid Glass intensity"),
                         listOf(0, 1, 2),
                         liquidGlassTone,
-                        { com.prism.music.custom.CustomSettings.LIQUID_GLASS_TONE_LABELS[it] },
+                        { com.prism.music.custom.CustomSettings.liquidGlassToneLabel(it) },
                         info = if (isPrismSynth) {
-                            "PRISM SYNTH의 프리즘 분광 강도, 유체 오로라 채도, 가사 발광 헤일로, 오라 광량 배율을 직접 조절합니다. '선명하게'를 선택하면 최대 범위가 풀 개방됩니다."
+                            com.prism.music.trBi(
+                                "PRISM SYNTH의 프리즘 분광 강도, 유체 오로라 채도, 가사 발광 헤일로, 오라 광량 배율을 직접 조절합니다. '선명하게'를 선택하면 최대 범위가 풀 개방됩니다.",
+                                "Directly controls PRISM SYNTH's spectral dispersion, fluid aurora saturation, lyrics glow halo, and aura brightness. Choose 'Vivid' to unlock full intensity.",
+                            )
                         } else {
-                            "iOS 26 스타일 리퀴드 글래스의 반사광·테두리 베벨·광학 질감 강도를 조절합니다."
+                            com.prism.music.trBi(
+                                "iOS 26 스타일 리퀴드 글래스의 반사광·테두리 베벨·광학 질감 강도를 조절합니다.",
+                                "Adjusts the specular reflection, rim bevel, and optical glass texture strength of Liquid Glass.",
+                            )
                         },
                         changed = liquidGlassTone != com.prism.music.custom.CustomSettings.DEFAULT_LIQUID_GLASS_TONE,
                     ) {
@@ -529,17 +541,29 @@ fun ThemeColorsPage(bottomPadding: Dp, find: String? = null, showBack: Boolean =
                 }
                 if (isPrismSynth || extendedLiquidGlass) {
                     SwitchRow(
-                        "크리스탈 톤 확장",
+                        com.prism.music.trBi("크리스탈 톤 확장", "Crystal tone"),
                         crystalTone,
                         value = if (isPrismSynth) {
-                            "고투명 커트 크리스탈 질감 · 45° 사면 반사광 · 주얼리급 프리즘 분광"
+                            com.prism.music.trBi(
+                                "고투명 커트 크리스탈 질감 · 45° 사면 반사광 · 주얼리급 프리즘 분광",
+                                "Ultra-clear cut crystal · 45° facet sheen · jewelry-grade prism dispersion",
+                            )
                         } else {
-                            "선명한 프리즘 색분산 광택과 고투명 커트 크리스탈 질감"
+                            com.prism.music.trBi(
+                                "선명한 프리즘 색분산 광택과 고투명 커트 크리스탈 질감",
+                                "Crisp prismatic dispersion and ultra-clear cut crystal texture",
+                            )
                         },
                         info = if (isPrismSynth) {
-                            "PRISM SYNTH의 깊은 흑요석 유리를 초고투명 맑은 커트 크리스탈 질감으로 전환합니다. 45° 대각선 커트 사면 반사광과 0.5dp 내곽 이중 베젤, 1.8dp 주얼리급 프리즘 분광 림, 채도·명도가 열린 유체 오로라를 적용하며 하단 바와 글자 가독성 방어를 자동으로 유지합니다."
+                            com.prism.music.trBi(
+                                "PRISM SYNTH의 깊은 흑요석 유리를 초고투명 맑은 커트 크리스탈 질감으로 전환합니다. 45° 대각선 커트 사면 반사광과 0.5dp 내곽 이중 베젤, 1.8dp 주얼리급 프리즘 분광 림, 채도·명도가 열린 유체 오로라를 적용하며 하단 바와 글자 가독성 방어를 자동으로 유지합니다.",
+                                "Transforms PRISM SYNTH's obsidian glass into ultra-clear cut crystal with 45° facet reflections, 0.5dp inner double bevel, 1.8dp spectral rims, and lifted fluid aurora while automatically preserving text readability.",
+                            )
                         } else {
-                            "리퀴드 글래스를 선명하고 화려한 크리스탈 톤으로 확장합니다. 유리 테두리에 다이아몬드 프리즘 분산 광택, 대각선 커트 패싯 반사, 고선명 굴절 효과를 적용합니다."
+                            com.prism.music.trBi(
+                                "리퀴드 글래스를 선명하고 화려한 크리스탈 톤으로 확장합니다. 유리 테두리에 다이아몬드 프리즘 분산 광택, 대각선 커트 패싯 반사, 고선명 굴절 효과를 적용합니다.",
+                                "Enhances Liquid Glass into a crisp, clear crystal finish with prismatic edge dispersion, diagonal facet sheen, and high-clarity refraction.",
+                            )
                         },
                         changed = crystalTone,
                     ) {
@@ -548,25 +572,28 @@ fun ThemeColorsPage(bottomPadding: Dp, find: String? = null, showBack: Boolean =
                 }
                 if (extendedLiquidGlass) {
                     ShowChipsRow(
-                        "리퀴드 글래스 세부 효과",
+                        com.prism.music.trBi("리퀴드 글래스 세부 효과", "Liquid Glass details"),
                         listOf(
-                            ShowOption("표지 유리 광택", glassCoverSheen) {
+                            ShowOption(com.prism.music.trBi("표지 유리 광택", "Cover glass sheen"), glassCoverSheen) {
                                 com.prism.music.custom.CustomSettings.setGlassCoverSheenEnabled(glassContext, it)
                             },
-                            ShowOption("비주얼라이저 유리 질감", glassVizOptics) {
+                            ShowOption(com.prism.music.trBi("비주얼라이저 유리 질감", "Visualizer optics"), glassVizOptics) {
                                 com.prism.music.custom.CustomSettings.setGlassVisualizerOpticsEnabled(glassContext, it)
                             },
-                            ShowOption("아일랜드 유리 질감", glassIslandBlur) {
+                            ShowOption(com.prism.music.trBi("아일랜드 유리 질감", "Island glass"), glassIslandBlur) {
                                 com.prism.music.custom.CustomSettings.setGlassIslandBlurEnabled(glassContext, it)
                             },
-                            ShowOption("리퀴드 앰비언트 배경", liquidAmbientBackdrop) {
+                            ShowOption(com.prism.music.trBi("리퀴드 앰비언트 배경", "Liquid ambient backdrop"), liquidAmbientBackdrop) {
                                 com.prism.music.custom.CustomSettings.setLiquidAmbientBackdropEnabled(glassContext, it)
                             },
-                            ShowOption("기울기 빛 반사", glassTiltReflection) {
+                            ShowOption(com.prism.music.trBi("기울기 빛 반사", "Tilt reflection"), glassTiltReflection) {
                                 com.prism.music.custom.CustomSettings.setGlassTiltReflectionEnabled(glassContext, it)
                             },
                         ),
-                        info = "표지 유리 베벨·스와이프 반사광, 비주얼라이저·분위기 광학 커스틱, 다이내믹 아일랜드·엣지 링 유리 광택, 리퀴드 앰비언트 배경, 그리고 기기 기울기에 따라 유리 테두리·광택 각도가 부드럽게 흐르는 기울기 빛 반사를 개별 제어합니다. (센서 미지원 기기나 성능 모드에서는 기본 상단 각도를 유지합니다.)",
+                        info = com.prism.music.trBi(
+                            "표지 유리 베벨·스와이프 반사광, 비주얼라이저·분위기 광학 커스틱, 다이내믹 아일랜드·엣지 링 유리 광택, 리퀴드 앰비언트 배경, 그리고 기기 기울기에 따라 유리 테두리·광택 각도가 부드럽게 흐르는 기울기 빛 반사를 개별 제어합니다. (센서 미지원 기기나 성능 모드에서는 기본 상단 각도를 유지합니다.)",
+                            "Individually toggle cover bevel & swipe sheen, visualizer optical caustics, Dynamic Island & edge ring gloss, liquid ambient backdrop, and tilt-reactive specular reflections. (Defaults to top-down lighting on devices without sensors or in performance mode.)",
+                        ),
                         changed = !glassCoverSheen || !glassVizOptics || !glassIslandBlur || liquidAmbientBackdrop || glassTiltReflection,
                     )
                 }
@@ -739,8 +766,8 @@ val themeColorsIndex: List<SettingEntry> by lazy {
         listOf(
             SettingEntry(page, motion, tr(R.string.theme), tr(R.string.dark_light_system_mode_night) + " " + tr(R.string.pure_black) + " " + tr(R.string.black) + " " + tr(R.string.amoled_oled)),
             SettingEntry(page, motion, tr(R.string.changing_screens), listOf(R.string.motion, R.string.fades_between_screens_keywords, R.string.slide_between_screens_keywords, R.string.fades_between_screens, R.string.slide_between_screens).joinToString(" ") { tr(it) }),
-            SettingEntry(page, motion, "앱 이름", "앱 이름 변경 Prism YT Music 브랜드 문구 app name brand"),
-            SettingEntry(page, motion, "앱 아이콘", "앱 아이콘 변경 런처 아이콘 홈 화면 Prism YT Music app icon launcher"),
+            SettingEntry(page, motion, com.prism.music.trBi("앱 이름", "App name"), "앱 이름 변경 Prism YT Music 브랜드 문구 app name brand"),
+            SettingEntry(page, motion, com.prism.music.trBi("앱 아이콘", "App icon"), "앱 아이콘 변경 런처 아이콘 홈 화면 Prism YT Music app icon launcher"),
             SettingEntry(page, light, tr(R.string.tl_preset), listOf(R.string.spectrum, R.string.split_light_gradient_rainbow_preset_sunset, R.string.white, R.string.white_light_black_monochrome_neutral_grey).joinToString(" ") { tr(it) }),
             SettingEntry(page, light, tr(R.string.tl_your_own_colors), tr(R.string.spectrum) + " " + tr(R.string.your_own),
                 needs = Needs(tr(R.string.tl_pick_your_own_light)) { it.lightStyle != LightStyle.WHITE && it.spectrumPreset == OWN_LIGHT }),
@@ -769,9 +796,9 @@ val themeColorsIndex: List<SettingEntry> by lazy {
             SettingEntry(page, glass, tr(R.string.glass_blur), tr(R.string.glass_blur_info), needs = turnOn(tr(R.string.frosted_glass)) { (it.frostedGlass || it.liquidGlass) && !(it.liquidGlass && it.glassKind == GlassKind.CLEAR) }),
             SettingEntry(page, glass, tr(R.string.glass_frost), tr(R.string.glass_frost_info), needs = turnOn(tr(R.string.frosted_glass)) { it.frostedGlass || it.liquidGlass }),
             SettingEntry(page, glass, tr(R.string.tl_glass_also_on), listOf(R.string.glass_on_more_of_the_screen, R.string.glass_on_more_of_the_screen_detail, R.string.frosted_pages, R.string.blur_artist_album_playlist).joinToString(" ") { tr(it) }),
-            SettingEntry(page, glass, "리퀴드 글래스 확장", "리퀴드 글래스 확장 유리 효과 블러 liquid glass extended"),
-            SettingEntry(page, glass, "리퀴드 글래스 톤 · 크리스탈 톤", "리퀴드 글래스 톤 크리스탈 반사 유리 질감 liquid glass tone crystal"),
-            SettingEntry(page, glass, "커버 광택 · 비주얼라이저 광학 · 아일랜드 블러 · 앰비언트 배경 · 기울기 빛 반사", "앨범 커버 광택 비주얼라이저 광학 아일랜드 블러 앰비언트 배경 기울기 빛 반사 자이로 센서 cover sheen optics island blur ambient backdrop tilt reflection specular"),
+            SettingEntry(page, glass, com.prism.music.trBi("리퀴드 글래스 확장", "Extended Liquid Glass"), "리퀴드 글래스 확장 유리 효과 블러 liquid glass extended"),
+            SettingEntry(page, glass, com.prism.music.trBi("리퀴드 글래스 강도 · 크리스탈 톤", "Liquid Glass intensity & Crystal tone"), "리퀴드 글래스 톤 크리스탈 반사 유리 질감 liquid glass tone crystal"),
+            SettingEntry(page, glass, com.prism.music.trBi("표지 광택 · 비주얼라이저 · 아일랜드 · 앰비언트 · 기울기 반사", "Cover sheen, Visualizer, Island, Ambient & Tilt reflection"), "앨범 커버 광택 비주얼라이저 광학 아일랜드 블러 앰비언트 배경 기울기 빛 반사 자이로 센서 cover sheen optics island blur ambient backdrop tilt reflection specular"),
             SettingEntry(page, tr(R.string.home_screen_widgets), tr(R.string.home_screen_widgets), tr(R.string.widget_background_transparent_see_through_color)),
         )
     }

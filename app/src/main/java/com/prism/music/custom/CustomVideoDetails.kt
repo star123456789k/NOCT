@@ -55,6 +55,7 @@ import com.prism.music.data.innertube.findFirst
 import com.prism.music.data.innertube.obj
 import com.prism.music.data.innertube.str
 import com.prism.music.data.innertube.text
+import com.prism.music.trBi
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.PrismIcons
 import kotlinx.coroutines.CancellationException
@@ -427,7 +428,7 @@ fun VideoChaptersSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "타임스탬프 · 챕터 (${chapters.size})",
+                        text = trBi("타임스탬프 · 챕터 (%d)", "Timestamps · Chapters (%d)", chapters.size),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
@@ -449,7 +450,7 @@ fun VideoChaptersSheet(
                         }
                     }
                 ) {
-                    Icon(PrismIcons.Close, contentDescription = "닫기", modifier = Modifier.size(21.dp))
+                    Icon(PrismIcons.Close, contentDescription = trBi("닫기", "Close"), modifier = Modifier.size(21.dp))
                 }
             }
 

@@ -422,24 +422,24 @@ fun PlayActionsSheet(
             val aiBatchActions = listOf(
                 ActionItem(
                     com.prism.music.custom.CustomCommentIcons.Sparkle,
-                    "전체 곡 AI 사전 처리",
-                    subtitle = "가사 · 분위기 · 인기도 · 해석 일괄 준비",
+                    com.prism.music.trBi("전체 곡 AI 사전 처리", "AI Preprocess All Tracks"),
+                    subtitle = com.prism.music.trBi("가사 · 분위기 · 인기도 · 해석 일괄 준비", "Batch prepare lyrics, moods, stats & analysis"),
                     keepOpen = true,
                 ) {
                     withPlaylistSongs { songs -> preprocessSongs = songs }
                 },
                 ActionItem(
                     com.prism.music.custom.CustomCommentIcons.Sparkle,
-                    "전체 곡 가사 번역 개선",
-                    subtitle = "AI 감성 · 문학 번역 일괄 다듬기",
+                    com.prism.music.trBi("전체 곡 가사 번역 개선", "Refine All Lyrics Translations"),
+                    subtitle = com.prism.music.trBi("AI 감성 · 문학 번역 일괄 다듬기", "Batch polish poetic AI lyrics translations"),
                     keepOpen = true,
                 ) {
                     withPlaylistSongs { songs -> refineSongs = songs }
                 },
                 ActionItem(
                     PrismIcons.Translate,
-                    "전체 곡 제목 다시 번역",
-                    subtitle = "다국어 곡명 번역 캐시 일괄 갱신",
+                    com.prism.music.trBi("전체 곡 제목 다시 번역", "Retranslate All Track Titles"),
+                    subtitle = com.prism.music.trBi("다국어 곡명 번역 캐시 일괄 갱신", "Batch refresh multilingual title translations"),
                 ) {
                     withPlaylistSongs { songs ->
                         val targetLang = c.settings.current.lyrics.translateTo.ifBlank { com.prism.music.ui.player.defaultTranslateTarget() }
@@ -460,7 +460,7 @@ fun PlayActionsSheet(
             }
             ActionGroup(null, addTo + djSet + copy) { runAction(it, close) }
             ActionGroup(extraTitle ?: tr(R.string.this_playlist), corePlaylistActions) { runAction(it, close) }
-            ActionGroup("AI 일괄 처리", aiBatchActions) { runAction(it, close) }
+            ActionGroup(com.prism.music.trBi("AI 일괄 처리", "AI Batch Tools"), aiBatchActions) { runAction(it, close) }
             if (dangerPlaylistActions.isNotEmpty()) {
                 ActionGroup(null, dangerPlaylistActions) { runAction(it, close) }
             }
@@ -493,7 +493,7 @@ fun PlayActionsSheet(
             ActionGroup(extraTitle, nonDangerExtra) { runAction(it, close) }
         } else ActionGroup(null, addTo + djSet + copy + pin + cover + nonDangerExtra + remove) { runAction(it, close) }
         if (aiActions.isNotEmpty()) {
-            ActionGroup("AI 일괄 처리", aiActions) { runAction(it, close) }
+            ActionGroup(com.prism.music.trBi("AI 일괄 처리", "AI Batch Tools"), aiActions) { runAction(it, close) }
         }
         if (dangerExtra.isNotEmpty()) {
             ActionGroup(null, dangerExtra) { runAction(it, close) }

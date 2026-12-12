@@ -8,6 +8,7 @@ import com.prism.music.data.innertube.findFirst
 import com.prism.music.data.innertube.obj
 import com.prism.music.data.innertube.str
 import com.prism.music.data.innertube.text
+import com.prism.music.trBi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -36,13 +37,17 @@ object YouTubeCommentsRepository {
                 }
 
             if (commentSection == null) {
-                return@withContext CommentsState.Disabled("이 곡에는 댓글이 지원되지 않거나 사용 중지되었습니다.")
+                return@withContext CommentsState.Disabled(
+                    trBi("이 곡에는 댓글이 지원되지 않거나 사용 중지되었습니다.", "Comments are turned off or not supported for this track.")
+                )
             }
 
             val initialToken = commentSection.findAll("continuationCommand").firstOrNull()?.str("token")
             if (initialToken.isNullOrBlank()) {
                 val message = commentSection.findAll("messageRenderer").firstOrNull()?.obj("text")?.text()
-                return@withContext CommentsState.Disabled(message ?: "이 곡에는 댓글이 사용 중지되었거나 없습니다.")
+                return@withContext CommentsState.Disabled(
+                    message ?: trBi("이 곡에는 댓글이 사용 중지되었거나 없습니다.", "Comments are turned off or unavailable for this track.")
+                )
             }
 
             // 2단계: 토큰을 사용해 실제 댓글 목록과 헤더 정보 요청
@@ -51,7 +56,12 @@ object YouTubeCommentsRepository {
             throw e
         } catch (e: Exception) {
             android.util.Log.w("PrismComments", "Failed to load initial comments for $videoId: $e")
-            return@withContext CommentsState.Error("댓글을 불러오는 중 오류가 발생했습니다: ${e.message?.take(60) ?: "네트워크 오류"}")
+            return@withContext CommentsState.Error(
+                trBi(
+                    "댓글을 불러오는 중 오류가 발생했습니다: ${e.message?.take(60) ?: "네트워크 오류"}",
+                    "Failed to load comments: ${e.message?.take(60) ?: "Network error"}"
+                )
+            )
         }
     }
 
@@ -67,7 +77,7 @@ object YouTubeCommentsRepository {
             val parsed = parseCommentsPage(res)
 
             if (parsed.comments.isEmpty()) {
-                return@withContext CommentsState.Disabled("등록된 댓글이 없습니다.")
+                return@withContext CommentsState.Disabled(trBi("등록된 댓글이 없습니다.", "No comments yet."))
             }
 
             return@withContext CommentsState.Success(
@@ -80,7 +90,12 @@ object YouTubeCommentsRepository {
             throw e
         } catch (e: Exception) {
             android.util.Log.w("PrismComments", "Failed to load comments by token: $e")
-            return@withContext CommentsState.Error("댓글을 불러오지 못했습니다: ${e.message?.take(60) ?: "오류"}")
+            return@withContext CommentsState.Error(
+                trBi(
+                    "댓글을 불러오지 못했습니다: ${e.message?.take(60) ?: "오류"}",
+                    "Couldn't load comments: ${e.message?.take(60) ?: "Error"}"
+                )
+            )
         }
     }
 
@@ -223,7 +238,7 @@ object YouTubeCommentsRepository {
                 ?: entity?.str("properties", "authorButtonA11y")
                 ?: cr?.obj("authorText")?.text()
                 ?: cr?.str("authorText", "simpleText")
-                ?: "익명"
+                ?: trBi("익명", "Anonymous")
 
             val avatar = entity?.str("author", "avatarThumbnailUrl")
                 ?: cr?.bestThumbnail()
@@ -304,7 +319,7 @@ object YouTubeCommentsRepository {
         fun entityToComment(cid: String, entity: JsonObject): YouTubeComment {
             val author = entity.str("author", "displayName")
                 ?: entity.str("properties", "authorButtonA11y")
-                ?: "익명"
+                ?: trBi("익명", "Anonymous")
             val avatar = entity.str("author", "avatarThumbnailUrl")
             val text = entity.str("properties", "content", "content") ?: ""
             val publishedTime = entity.str("properties", "publishedTime") ?: ""
@@ -350,7 +365,7 @@ object YouTubeCommentsRepository {
             for (cr in commentRenderers) {
                 val cid = cr.str("commentId") ?: continue
                 if (cid.isBlank() || !seenIds.add(cid)) continue
-                val author = cr.obj("authorText")?.text() ?: cr.str("authorText", "simpleText") ?: "익명"
+                val author = cr.obj("authorText")?.text() ?: cr.str("authorText", "simpleText") ?: trBi("익명", "Anonymous")
                 val avatar = cr.bestThumbnail()
                 val text = cr.obj("contentText")?.text().orEmpty()
                 val publishedTime = cr.obj("publishedTimeText")?.text() ?: ""

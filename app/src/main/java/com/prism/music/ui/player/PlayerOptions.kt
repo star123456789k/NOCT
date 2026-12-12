@@ -402,7 +402,7 @@ fun PlayerOptionsSheet(
             if (activeTab == 0) {
                 QuickActions(layout.tiles.mapNotNull { a -> items[a]?.firstOrNull()?.tile(a) }) { runAction(it, close) }
                 layout.groups.forEach { (group, actions) ->
-                    val groupLabel = if (group == MenuGroup.HELP) "정보 및 진단" else group.label
+                    val groupLabel = if (group == MenuGroup.HELP) com.prism.music.trBi("정보 및 진단", "Info & Diagnostics") else group.label
                     ActionGroup(groupLabel, actions.flatMap { items[it].orEmpty() }) { runAction(it, close) }
                 }
                 // Hidden with Edit this menu: folded here, a tap away.
@@ -412,7 +412,7 @@ fun PlayerOptionsSheet(
                 }
                 val sortArtistRow = if (song.isEpisode) null else ActionItem(
                     PrismIcons.Person,
-                    "정렬 아티스트명 변경",
+                    com.prism.music.trBi("정렬 아티스트명 변경", "Edit sort artist name"),
                     value = customSortArtist,
                     active = customSortArtist != null,
                     keepOpen = true,
@@ -426,19 +426,19 @@ fun PlayerOptionsSheet(
                 }
                 val editTranslatedTitleRow = if (song.isEpisode) null else ActionItem(
                     PrismIcons.Edit,
-                    "번역 제목 직접 입력",
+                    com.prism.music.trBi("번역 제목 직접 입력", "Edit translated title"),
                     value = currentTranslatedTitle?.take(18),
                     active = hasManualTranslatedTitle,
                     keepOpen = true,
                 ) { editTranslatedTitle = true }
                 val retranslateTitleRow = if (song.isEpisode) null else ActionItem(
                     PrismIcons.Refresh,
-                    "곡명 다시 번역",
+                    com.prism.music.trBi("곡명 다시 번역", "Retranslate title"),
                 ) {
                     com.prism.music.custom.CustomTitleTranslator.launchSongRetranslate(context, c.http, c.translator, song, titleTargetLang)
                 }
                 val editRow = ActionItem(PrismIcons.Edit, tr(R.string.edit_this_menu), keepOpen = true) { editing = true }
-                ActionGroup("표시 및 번역", listOfNotNull(editTranslatedTitleRow, retranslateTitleRow, sortArtistRow, editRow)) { runAction(it, close) }
+                ActionGroup(com.prism.music.trBi("표시 및 번역", "Display & Translation"), listOfNotNull(editTranslatedTitleRow, retranslateTitleRow, sortArtistRow, editRow)) { runAction(it, close) }
             } else {
                 // 비주얼라이저 · 서브우퍼 햅틱 · 분위기 자동 이펙트 (화면·효과 전용 탭)
                 val storedViz = c.settings.stored.collectAsState().value.visualizer
@@ -473,7 +473,7 @@ fun PlayerOptionsSheet(
                         com.prism.music.custom.CustomSettings.setMoodEffectOverride(context, themeKey)
                     },
                 )
-                ActionGroup("플레이어", listOf(settingsRow)) { runAction(it, close) }
+                ActionGroup(com.prism.music.trBi("플레이어", "Player"), listOf(settingsRow)) { runAction(it, close) }
             }
         }
     }
@@ -492,7 +492,7 @@ private fun PlayerOptionsTabBar(
     val reduceMotion = com.prism.music.ui.theme.LocalAppSettings.current.reduceMotion
     val haptics = com.prism.music.ui.theme.rememberHaptics()
     val containerShape = CircleShape
-    val tabs = remember { listOf(0 to "현재 곡", 1 to "화면 · 효과") }
+    val tabs = listOf(0 to com.prism.music.trBi("현재 곡", "Now Playing"), 1 to com.prism.music.trBi("화면 · 효과", "Visuals & Effects"))
     val capsuleState = rememberLiquidCapsuleState(
         selectedIndex = selectedTab.coerceIn(0, tabs.lastIndex),
         slotCount = tabs.size,
@@ -603,12 +603,10 @@ private fun VisualizerModeQuickCard(
     val pillShape = innerButtonShape
     val speedPillShape = innerButtonShape
 
-    val options = remember {
-        listOf(
-            false to "끄기",
-            true to "켜기",
-        )
-    }
+    val options = listOf(
+        false to com.prism.music.trBi("끄기", "Off"),
+        true to com.prism.music.trBi("켜기", "On"),
+    )
     val hapticLabels = com.prism.music.custom.CustomSettings.BASS_HAPTIC_LABELS
 
     val cardShape = ui.card as? RoundedCornerShape ?: com.prism.music.ui.theme.AppCorners.LargeShape
@@ -645,7 +643,7 @@ private fun VisualizerModeQuickCard(
     }
 
     // 1. 비주얼라이저 그룹 (끄기 / 켜기 통일 라벨)
-    OptionSectionCard("비주얼라이저") {
+    OptionSectionCard(com.prism.music.trBi("비주얼라이저", "Visualizer")) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -702,7 +700,7 @@ private fun VisualizerModeQuickCard(
     }
 
     // 2. 햅틱 그룹
-    OptionSectionCard("햅틱") {
+    OptionSectionCard(com.prism.music.trBi("햅틱", "Haptics")) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -710,13 +708,13 @@ private fun VisualizerModeQuickCard(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "서브우퍼 저음 햅틱",
+                    text = com.prism.music.trBi("서브우퍼 저음 햅틱", "Subwoofer Bass Haptics"),
                     style = MaterialTheme.typography.labelMedium,
                     color = scheme.onSurface,
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    text = "모든 곡에 저음 진동 적용",
+                    text = com.prism.music.trBi("모든 곡에 저음 진동 적용", "Applies low-end bass vibration to all songs"),
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 11.sp,
                     color = scheme.onSurfaceVariant.copy(alpha = 0.80f),
@@ -775,22 +773,22 @@ private fun VisualizerModeQuickCard(
     }
 
     // 3. 분위기 이펙트 그룹
-    OptionSectionCard("분위기 이펙트") {
+    OptionSectionCard(com.prism.music.trBi("분위기 이펙트", "Mood Effects")) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "곡 분위기 자동 이펙트 (AI·가사)",
+                text = com.prism.music.trBi("곡 분위기 자동 이펙트 (AI·가사)", "Auto Song Mood Effects (AI · Lyrics)"),
                 style = MaterialTheme.typography.labelMedium,
                 color = scheme.onSurfaceVariant,
             )
             val statusLabel = when {
-                !moodEffectEnabled -> "꺼짐"
+                !moodEffectEnabled -> com.prism.music.trBi("꺼짐", "Off")
                 activeMood != null -> "${activeMood.theme.emoji} ${activeMood.theme.label}"
-                noLyricsAccent -> "🎨 강조 색상 이펙트"
-                else -> "키워드 탐색 중"
+                noLyricsAccent -> com.prism.music.trBi("🎨 강조 색상 이펙트", "🎨 Accent color effect")
+                else -> com.prism.music.trBi("키워드 탐색 중", "Scanning keywords")
             }
             Text(
                 text = statusLabel,
@@ -804,7 +802,7 @@ private fun VisualizerModeQuickCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf(false to "끄기", true to "켜기").forEach { (enabled, label) ->
+            listOf(false to com.prism.music.trBi("끄기", "Off"), true to com.prism.music.trBi("켜기", "On")).forEach { (enabled, label) ->
                 val active = moodEffectEnabled == enabled
                 Box(
                     modifier = Modifier
@@ -879,7 +877,7 @@ private fun VisualizerModeQuickCard(
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                     ) {
                         Text(
-                            text = "✨ 자동 매칭",
+                            text = com.prism.music.trBi("✨ 자동 매칭", "✨ Auto Match"),
                             fontSize = 11.sp,
                             fontWeight = if (isAuto) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (isAuto) scheme.onSurface else scheme.onSurfaceVariant,

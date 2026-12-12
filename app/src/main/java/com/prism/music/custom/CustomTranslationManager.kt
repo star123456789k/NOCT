@@ -13,6 +13,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.prism.music.data.SongVersions
 import com.prism.music.data.lyrics.LyricsTranslator
 import com.prism.music.data.model.Song
+import com.prism.music.isKoreanLocale
+import com.prism.music.trBi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,13 +35,18 @@ data class CommentSummaryResult(
 )
 
 enum class LyricsTranslationSource(
-    val shortLabel: String,
-    val fullLabel: String,
+    private val shortKo: String,
+    private val shortEn: String,
+    private val fullKo: String,
+    private val fullEn: String,
     val accentColorHex: Long,
 ) {
-    AI("AI", "AI 번역", 0xFFC084FC),
-    AI_REFINED("AI 개선", "AI 개선 번역", 0xFFFBBF24),
-    GOOGLE("Google", "Google 번역", 0xFF60A5FA),
+    AI("AI", "AI", "AI 번역", "AI Translate", 0xFFC084FC),
+    AI_REFINED("AI 개선", "AI Refined", "AI 개선 번역", "AI Refined Translation", 0xFFFBBF24),
+    GOOGLE("Google", "Google", "Google 번역", "Google Translate", 0xFF60A5FA);
+
+    val shortLabel: String get() = trBi(shortKo, shortEn)
+    val fullLabel: String get() = trBi(fullKo, fullEn)
 }
 
 object CustomTranslationManager {
@@ -97,7 +104,7 @@ object CustomTranslationManager {
         AiLyricsTranslator.clearCacheForSong(appCtx, songId)
         setTranslationSource(songId, null)
         _lyricsRetranslateFlow.value += 1
-        Toast.makeText(appCtx, "AI 가사를 다시 번역하는 중...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(appCtx, trBi("AI 가사를 다시 번역하는 중...", "Retranslating lyrics with AI..."), Toast.LENGTH_SHORT).show()
     }
 
     /**
@@ -114,16 +121,23 @@ object CustomTranslationManager {
         val config = AiTranslationConfigStore.getConfig(appCtx)
         if (config.apiKey.isBlank()) {
             mainHandler.post {
-                Toast.makeText(appCtx, "AI API 키를 먼저 설정해 주세요 (설정 → 가사 및 노래 → AI 번역 설정)", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    appCtx,
+                    trBi(
+                        "AI API 키를 먼저 설정해 주세요 (설정 → 가사 및 노래 → AI 번역 설정)",
+                        "Set up an AI API key first (Settings → Lyrics & Sing → AI Translation)"
+                    ),
+                    Toast.LENGTH_LONG
+                ).show()
             }
             return
         }
         if (lines.all { it.isBlank() }) {
-            mainHandler.post { Toast.makeText(appCtx, "개선할 가사가 없습니다.", Toast.LENGTH_SHORT).show() }
+            mainHandler.post { Toast.makeText(appCtx, trBi("개선할 가사가 없습니다.", "No lyrics available to refine."), Toast.LENGTH_SHORT).show() }
             return
         }
         if (song.id in _refiningSongs.value) {
-            mainHandler.post { Toast.makeText(appCtx, "이미 가사 번역을 개선하는 중입니다...", Toast.LENGTH_SHORT).show() }
+            mainHandler.post { Toast.makeText(appCtx, trBi("이미 가사 번역을 개선하는 중입니다...", "Already refining lyrics translation..."), Toast.LENGTH_SHORT).show() }
             return
         }
         if (AiTranslationConfigStore.getEngine(appCtx) != TranslationEngine.AI) {
@@ -132,7 +146,14 @@ object CustomTranslationManager {
 
         _refiningSongs.value = _refiningSongs.value + song.id
         mainHandler.post {
-            Toast.makeText(appCtx, "AI가 음악적·문학적 감성으로 가사 번역을 개선하는 중...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                appCtx,
+                trBi(
+                    "AI가 음악적·문학적 감성으로 가사 번역을 개선하는 중...",
+                    "AI is refining the lyrics with musical & poetic nuance..."
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
         }
 
         val shown = SongVersions.shownOf(song)
@@ -151,14 +172,22 @@ object CustomTranslationManager {
                 setTranslationSource(song.id, LyricsTranslationSource.AI_REFINED)
                 notifyLyricsUpdated()
                 mainHandler.post {
-                    Toast.makeText(appCtx, "가사 번역이 문학·음악적으로 개선되었습니다", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        appCtx,
+                        trBi("가사 번역이 문학·음악적으로 개선되었습니다", "Lyrics translation refined with poetic nuance"),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val msg = e.message?.take(70) ?: "알 수 없는 오류"
+                val msg = e.message?.take(70) ?: trBi("알 수 없는 오류", "Unknown error")
                 mainHandler.post {
-                    Toast.makeText(appCtx, "번역 개선 실패: $msg", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        appCtx,
+                        trBi("번역 개선 실패: %s", "Refinement failed: %s", msg),
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             } finally {
                 _refiningSongs.value = _refiningSongs.value - song.id
@@ -258,7 +287,11 @@ object CustomTranslationManager {
 
     fun getCachedCommentTranslation(commentId: String): String? = commentCache[commentId]
 
-    fun getCachedCommentSummary(cacheKey: String): CommentSummaryResult? = commentSummaryCache[cacheKey]
+    private fun localeScopedSummaryKey(cacheKey: String): String =
+        if (isKoreanLocale()) cacheKey else "${cacheKey}__en"
+
+    fun getCachedCommentSummary(cacheKey: String): CommentSummaryResult? =
+        commentSummaryCache[localeScopedSummaryKey(cacheKey)]
 
     fun isKorean(text: String): Boolean {
         var hangulCount = 0
@@ -468,8 +501,12 @@ Return ONLY the translated comment text with no quotes, prefixes, or explanation
             if (now - lastErrorToastAt >= 30_000L) {
                 lastErrorToastAt = now
                 withContext(Dispatchers.Main) {
-                    val msg = e.message?.take(60) ?: "오류"
-                    Toast.makeText(context, "AI 번역 실패: Google 번역으로 대체합니다 ($msg)", Toast.LENGTH_SHORT).show()
+                    val msg = e.message?.take(60) ?: trBi("오류", "Error")
+                    Toast.makeText(
+                        context,
+                        trBi("AI 번역 실패: Google 번역으로 대체합니다 (%s)", "AI translation failed: falling back to Google Translate (%s)", msg),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
             fallback()
@@ -602,52 +639,62 @@ Return ONLY the translated comment text with no quotes, prefixes, or explanation
         forceRefresh: Boolean = false
     ): Result<CommentSummaryResult> = withContext(Dispatchers.IO) {
         ensureDiskCacheLoaded(context)
+        val scopedKey = localeScopedSummaryKey(cacheKey)
         if (!forceRefresh) {
-            commentSummaryCache[cacheKey]?.let { return@withContext Result.success(it) }
+            commentSummaryCache[scopedKey]?.let { return@withContext Result.success(it) }
         }
 
         val config = AiTranslationConfigStore.getConfig(context)
         if (config.apiKey.isBlank()) {
             return@withContext Result.failure(
-                IllegalStateException("AI API 키가 설정되지 않았습니다.\n설정 → 가사 및 노래 → AI 번역 설정에서 API 키를 입력해 주세요.")
+                IllegalStateException(
+                    trBi(
+                        "AI API 키가 설정되지 않았습니다.\n설정 → 가사 및 노래 → AI 번역 설정에서 API 키를 입력해 주세요.",
+                        "AI API key is not set.\nEnter your API key in Settings → Lyrics & Sing → AI Translation."
+                    )
+                )
             )
         }
 
         if (summaryInFlightLocks.size > 128) {
             summaryInFlightLocks.entries.removeIf { !it.value.isLocked }
         }
-        val mutex = summaryInFlightLocks.computeIfAbsent(cacheKey) { Mutex() }
+        val mutex = summaryInFlightLocks.computeIfAbsent(scopedKey) { Mutex() }
         mutex.withLock {
             if (!forceRefresh) {
-                commentSummaryCache[cacheKey]?.let { return@withLock Result.success(it) }
+                commentSummaryCache[scopedKey]?.let { return@withLock Result.success(it) }
             }
 
             val sample = rankCommentsForSummary(comments, maxCount = 100)
             if (sample.isEmpty()) {
-                return@withLock Result.failure(IllegalStateException("요약할 댓글이 없습니다."))
+                return@withLock Result.failure(IllegalStateException(trBi("요약할 댓글이 없습니다.", "No comments available to summarize.")))
             }
 
+        val koreanUi = isKoreanLocale()
         val highLikeCut = (sample.size * 3 / 5).coerceAtLeast(1)
         val commentsPayload = buildString {
             if (songTitle.isNotBlank()) {
-                appendLine("곡/영상 제목: $songTitle")
+                appendLine(if (koreanUi) "곡/영상 제목: $songTitle" else "Track/Video title: $songTitle")
             }
-            appendLine("분석 대상 댓글 수: ${sample.size}개 (좋아요·공감·작성자/고정 댓글 우선 정렬)")
+            appendLine(
+                if (koreanUi) "분석 대상 댓글 수: ${sample.size}개 (좋아요·공감·작성자/고정 댓글 우선 정렬)"
+                else "Comments analyzed: ${sample.size} (prioritized by likes, engagement, creator/pinned)"
+            )
             appendLine()
-            appendLine("=== 핵심 인기·고공감 댓글 (가중치 최우선) ===")
+            appendLine(if (koreanUi) "=== 핵심 인기·고공감 댓글 (가중치 최우선) ===" else "=== Top Popular & High-Engagement Comments (Highest Priority) ===")
             sample.forEachIndexed { idx, c ->
                 if (idx == highLikeCut && sample.size > highLikeCut) {
                     appendLine()
-                    appendLine("=== 추가 청취자 반응 ===")
+                    appendLine(if (koreanUi) "=== 추가 청취자 반응 ===" else "=== Additional Listener Reactions ===")
                 }
                 val badges = buildList {
-                    if (c.isPinned) add("고정")
-                    if (c.isCreator || c.isArtist) add("아티스트/작성자")
-                    if (c.isHearted) add("하트")
+                    if (c.isPinned) add(if (koreanUi) "고정" else "Pinned")
+                    if (c.isCreator || c.isArtist) add(if (koreanUi) "아티스트/작성자" else "Artist/Creator")
+                    if (c.isHearted) add(if (koreanUi) "하트" else "Hearted")
                     val likes = parseCommentMetricCount(c.likeCount)
-                    if (!c.likeCount.isNullOrBlank() && likes > 0L) add("좋아요 ${c.likeCount}")
+                    if (!c.likeCount.isNullOrBlank() && likes > 0L) add(if (koreanUi) "좋아요 ${c.likeCount}" else "Likes ${c.likeCount}")
                     val replies = parseCommentMetricCount(c.replyCountText)
-                    if (replies > 0L) add("답글 ${replies}개")
+                    if (replies > 0L) add(if (koreanUi) "답글 ${replies}개" else "$replies replies")
                 }.joinToString(", ")
                 val badgeTag = if (badges.isNotEmpty()) " [$badges]" else ""
                 val body = c.text.replace(Regex("\\s+"), " ").trim().take(240)
@@ -655,7 +702,8 @@ Return ONLY the translated comment text with no quotes, prefixes, or explanation
             }
         }
 
-        val systemPrompt = """당신은 유튜브 음악 영상의 댓글 여론을 깊이 있게 분석하는 음악 커뮤니티 애널리스트입니다.
+        val systemPrompt = if (koreanUi) {
+            """당신은 유튜브 음악 영상의 댓글 여론을 깊이 있게 분석하는 음악 커뮤니티 애널리스트입니다.
 주어진 댓글들(좋아요가 많은 인기 댓글과 고정·아티스트 댓글이 상단에 우선 배치됨)을 종합 분석해 한국어로 풍성하고 읽기 쉽게 요약하세요.
 
 출력 형식 (마크다운 특수기호 #, **, ``` 등은 쓰지 말고 깔끔한 텍스트와 • 불릿만 사용):
@@ -679,6 +727,32 @@ Return ONLY the translated comment text with no quotes, prefixes, or explanation
 - 댓글에 없는 정보는 절대 지어내거나 추측하지 마세요.
 - 영어·일본어 등 외국어 댓글도 모두 자연스러운 한국어로 녹여서 반영하세요.
 - 모바일에서 가독성이 좋도록 전체 길이는 550~850자 내외로 알차게 작성하세요."""
+        } else {
+            """You are a music community analyst who synthesizes listener sentiment from YouTube music video comments.
+Analyze the provided comments (popular high-like, pinned, and artist/creator comments are prioritized at the top) and write a rich, easy-to-read summary in English.
+
+Output format (no Markdown syntax like #, **, or ``` — use clean plain text and • bullets only):
+Overall Vibe: (Summarize the dominant listener emotion and reaction in 1-2 vivid sentences)
+
+Most Resonant Reactions:
+• (Key point with the highest agreement among top-liked comments)
+• (Recurring impressions, memories, personal stories, or shared feelings)
+• (Musical praise or critique covering vocals, melody, lyrics, arrangement, or live performance)
+
+Highlights & Trivia:
+• (Frequently mentioned timestamp moments, OST/anime/drama/game appearances, trivia, or pinned/artist comments — include 1-2 items only if actually present in the comments; omit this section if none)
+
+Standout Quotes:
+• "(Paraphrase 1-2 memorable or deeply resonant top comments into natural English)"
+
+Mood Keywords: #Keyword1 #Keyword2 #Keyword3 #Keyword4
+
+Rules:
+- Give the highest weight to comments with high likes/replies as well as pinned, artist, or hearted comments.
+- Never invent or guess facts not present in the comments.
+- Translate and weave in non-English comments naturally in English.
+- Keep the total length crisp and mobile-friendly (around 150-240 words)."""
+        }
 
             try {
                 // Gemini 2.5 / 3.5 모델은 thinkingBudget=0으로 즉시 요약 + 충분한 maxTokens 보장
@@ -694,10 +768,10 @@ Return ONLY the translated comment text with no quotes, prefixes, or explanation
                     thinkingBudget = 0,
                 ).trim()
                 if (summary.isBlank()) {
-                    return@withLock Result.failure(IllegalStateException("AI 요약 결과가 비어 있습니다."))
+                    return@withLock Result.failure(IllegalStateException(trBi("AI 요약 결과가 비어 있습니다.", "AI summary returned empty.")))
                 }
                 val result = CommentSummaryResult(summary = summary, analyzedCount = sample.size)
-                commentSummaryCache[cacheKey] = result
+                commentSummaryCache[scopedKey] = result
                 persistSummaries(context)
                 Result.success(result)
             } catch (e: CancellationException) {

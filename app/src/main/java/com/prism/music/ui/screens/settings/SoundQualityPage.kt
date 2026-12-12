@@ -104,7 +104,7 @@ fun SoundQualityPage(bottomPadding: Dp, find: String? = null, showBack: Boolean 
     val activeAudioSyncOffsetMs = AudioSyncPresetStore.rememberActiveOffsetMs()
     var showAudioSyncSheet by rememberSaveable { mutableStateOf(false) }
     val albumsChanged = reset.add(tr(R.string.albums_as_they_are), s.sound.normalizeAlbums, d.sound.normalizeAlbums, onOff) { prefs.setNormalizeAlbums(it) }
-    val disableDrcChanged = reset.add("DRC 해제", disableDrc, false, onOff) {
+    val disableDrcChanged = reset.add(com.prism.music.trBi("DRC 해제", "Disable DRC"), disableDrc, false, onOff) {
         CustomSettings.setDisableDrcEnabled(ctx, it)
         c.streams.clearCache()
     }
@@ -173,19 +173,25 @@ fun SoundQualityPage(bottomPadding: Dp, find: String? = null, showBack: Boolean 
             ) { LoudnessSample(it) }
             if (s.normalize) SwitchRow(tr(R.string.albums_as_they_are), s.sound.normalizeAlbums, info = tr(R.string.while_an_album_plays_through_every), changed = albumsChanged) { prefs.setNormalizeAlbums(it) }
             SwitchRow(
-                "DRC 해제",
+                com.prism.music.trBi("DRC 해제", "Disable DRC"),
                 disableDrc,
-                value = if (disableDrc) "drc=1 트랙 후순위 · 일반 음원 우선" else null,
-                info = "YouTube가 음량을 압축해 제공하는 drc=1 트랙을 후순위로 두고, 일반 원음 트랙을 우선 재생해요. 일반 트랙이 없는 곡만 예외적으로 drc=1 트랙을 사용해요.",
+                value = if (disableDrc) com.prism.music.trBi("drc=1 트랙 후순위 · 일반 음원 우선", "Deprioritize drc=1 · Prefer original audio") else null,
+                info = com.prism.music.trBi(
+                    "YouTube가 음량을 압축해 제공하는 drc=1 트랙을 후순위로 두고, 일반 원음 트랙을 우선 재생해요. 일반 트랙이 없는 곡만 예외적으로 drc=1 트랙을 사용해요.",
+                    "Deprioritizes YouTube's loudness-compressed drc=1 tracks and prefers standard full-dynamic-range tracks when available.",
+                ),
                 changed = disableDrcChanged,
             ) { on ->
                 CustomSettings.setDisableDrcEnabled(ctx, on)
                 c.streams.clearCache()
             }
             LinkRow(
-                title = "오디오 싱크 맞추기",
+                title = com.prism.music.trBi("오디오 싱크 맞추기", "Calibrate audio sync"),
                 value = AudioSyncPresetStore.formatDeviceSummary(activeAudioDevice, activeAudioSyncOffsetMs),
-                info = "블루투스·외부 DAC 등 출력 기기별 오디오 지연을 120 BPM 클릭음으로 측정하고 기기 전환 시 자동으로 적용해요. 가사·808 햅틱·비주얼라이저에 반영됩니다.",
+                info = com.prism.music.trBi(
+                    "블루투스·외부 DAC 등 출력 기기별 오디오 지연을 120 BPM 클릭음으로 측정하고 기기 전환 시 자동으로 적용해요. 가사·808 햅틱·비주얼라이저에 반영됩니다.",
+                    "Measures latency for Bluetooth or external DAC devices using a 120 BPM click track and applies it automatically on device switch across lyrics, bass haptics, and visualizer.",
+                ),
                 changed = activeAudioSyncOffsetMs > 0,
             ) {
                 showAudioSyncSheet = true
@@ -320,8 +326,8 @@ val soundQualityIndex: List<SettingEntry> by lazy {
             SettingEntry(page, quality, tr(R.string.music_video_quality), tr(R.string.resolution_1080p_720p)),
             SettingEntry(page, sound, tr(R.string.same_loudness_for_every_song), tr(R.string.loudness_lufs_level) + " " + tr(R.string.normalize_volume) + " " + tr(R.string.normalize_loudness_lufs_loud_quiet_broadcast)),
             SettingEntry(page, sound, tr(R.string.albums_as_they_are), tr(R.string.album_mode_normalize_album_gain), needs = turnOn(tr(R.string.normalize_volume)) { it.normalize }),
-            SettingEntry(page, sound, "DRC 해제", "drc drc=1 다이내믹 레인지 압축 해제 원음 트랙 후순위 dynamic range compression"),
-            SettingEntry(page, sound, "오디오 싱크 맞추기", "오디오 싱크 캘리브레이션 블루투스 지연 오프셋 프리셋 가사 햅틱 비주얼라이저 audio sync latency calibration"),
+            SettingEntry(page, sound, com.prism.music.trBi("DRC 해제", "Disable DRC"), "drc drc=1 다이내믹 레인지 압축 해제 원음 트랙 후순위 dynamic range compression"),
+            SettingEntry(page, sound, com.prism.music.trBi("오디오 싱크 맞추기", "Calibrate audio sync"), "오디오 싱크 캘리브레이션 블루투스 지연 오프셋 프리셋 가사 햅틱 비주얼라이저 audio sync latency calibration"),
         )
     }
 }

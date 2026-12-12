@@ -111,10 +111,10 @@ internal fun resolveAudioMimeType(itag: Int, rawMime: String, hasVideoTrack: Boo
     }
 }
 
-/** Formats bandwidth in kbps, switching cleanly to Mbps at >= 1000 kbps (e.g. `46415` -> `"약 46.4 Mbps"`). */
-internal fun formatBandwidthEstimate(kbps: Long): String = when {
-    kbps >= 1_000L -> "약 %.1f Mbps".format(Locale.US, kbps / 1_000.0)
-    kbps > 0L -> "약 %d kbps".format(Locale.US, kbps)
+/** Formats bandwidth in kbps, switching cleanly to Mbps at >= 1000 kbps (e.g. `46415` -> `"약 46.4 Mbps"` / `"~46.4 Mbps"`). */
+internal fun formatBandwidthEstimate(kbps: Long, korean: Boolean = true): String = when {
+    kbps >= 1_000L -> (if (korean) "약 %.1f Mbps" else "~%.1f Mbps").format(Locale.US, kbps / 1_000.0)
+    kbps > 0L -> (if (korean) "약 %d kbps" else "~%d kbps").format(Locale.US, kbps)
     else -> "—"
 }
 
@@ -125,15 +125,15 @@ internal fun formatStatsBitrateLine(kbps: Int, contentLengthBytes: Long): String
 ).joinToString(" · ")
 
 /** Formats loudness + gain with clean spacing around the middle dot (`-7.2 LUFS · 게인 -0.8 dB`). */
-internal fun formatStatsLoudnessLine(loudnessDb: Float, measured: Boolean, gainDb: Float): String {
+internal fun formatStatsLoudnessLine(loudnessDb: Float, measured: Boolean, gainDb: Float, korean: Boolean = true): String {
     val base = if (measured) "%.1f LUFS".format(Locale.US, loudnessDb) else "%.1f dB (YouTube)".format(Locale.US, loudnessDb)
-    val gain = "게인 %.1f dB".format(Locale.US, gainDb)
+    val gain = (if (korean) "게인 %.1f dB" else "Gain %.1f dB").format(Locale.US, gainDb)
     return "$base · $gain"
 }
 
 /** Formats buffer duration and estimated bandwidth (`117.1초 · 약 46.4 Mbps`). */
-internal fun formatStatsBufferLine(bufferMs: Long, bandwidthKbps: Long): String =
-    "%.1f초 · %s".format(Locale.US, bufferMs / 1000f, formatBandwidthEstimate(bandwidthKbps))
+internal fun formatStatsBufferLine(bufferMs: Long, bandwidthKbps: Long, korean: Boolean = true): String =
+    (if (korean) "%.1f초 · %s" else "%.1fs · %s").format(Locale.US, bufferMs / 1000f, formatBandwidthEstimate(bandwidthKbps, korean))
 
 /**
  * Stats for nerds as one of the player's panels: the artwork tucks into the header, as it does for
@@ -220,10 +220,10 @@ fun NerdStatsPanel(modifier: Modifier = Modifier) {
             tr(R.string.device) to stats.outputDevice,
             tr(R.string.spatializer) to stats.spatializer,
             tr(R.string.loudness) to (stats.loudnessDb?.let {
-                formatStatsLoudnessLine(it.toFloat(), stats.loudnessMeasured, stats.normalizationGainDb)
+                formatStatsLoudnessLine(it.toFloat(), stats.loudnessMeasured, stats.normalizationGainDb, korean = com.prism.music.isKoreanLocale())
             } ?: "—"),
             tr(R.string.effects) to stats.effects,
-            tr(R.string.buffer) to formatStatsBufferLine(stats.bufferMs, stats.bandwidthKbps),
+            tr(R.string.buffer) to formatStatsBufferLine(stats.bufferMs, stats.bandwidthKbps, korean = com.prism.music.isKoreanLocale()),
             tr(R.string.session) to tr(R.string.underruns, stats.audioSessionId, stats.underruns),
         ) + if (stats.videoResolution.isNotBlank()) listOf(tr(R.string.video) to tr(R.string.dropped, stats.videoResolution, stats.videoCodec, stats.droppedFrames)) else emptyList()
         rows.forEach { (k, v) ->

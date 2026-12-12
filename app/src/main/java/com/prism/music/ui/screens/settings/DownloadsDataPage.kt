@@ -347,20 +347,23 @@ fun DownloadsDataPage(bottomPadding: Dp, find: String? = null, showBack: Boolean
                 info = usesInfo(shown), changed = usesChanged,
             )
         }
-        group("네트워크 · 프록시") {
+        group(com.prism.music.trBi("네트워크 · 프록시", "Network · Proxy")) {
             val proxyConfig = com.prism.music.custom.CustomProxyManager.rememberProxyConfig()
             val proxyScope = rememberCoroutineScope()
             var showProxySheet by remember { mutableStateOf(false) }
             var enableProxyOnSave by remember { mutableStateOf(false) }
             var quickTesting by remember { mutableStateOf(false) }
             var quickTestValue by remember(proxyConfig.host, proxyConfig.port, proxyConfig.protocol) {
-                mutableStateOf("탭하여 YouTube Music 경로 확인")
+                mutableStateOf(com.prism.music.trBi("탭하여 YouTube Music 경로 확인", "Tap to verify YouTube Music route"))
             }
             SwitchRow(
-                "검색·탐색 프록시",
+                com.prism.music.trBi("검색·탐색 프록시", "Browse & search proxy"),
                 proxyConfig.enabled,
                 value = if (proxyConfig.isActive()) proxyConfig.summaryText() else null,
-                info = "한국 무료 티어·지역 제한 우회를 위해 검색·홈·탐색 요청에만 프록시를 적용합니다. 음원 스트리밍과 다운로드는 직접 연결을 유지해요.",
+                info = com.prism.music.trBi(
+                    "한국 무료 티어·지역 제한 우회를 위해 검색·홈·탐색 요청에만 프록시를 적용합니다. 음원 스트리밍과 다운로드는 직접 연결을 유지해요.",
+                    "Routes only Search, Home, and Explore requests through your proxy to bypass regional limits while keeping audio streaming and downloads direct.",
+                ),
                 changed = proxyConfig.enabled,
             ) { want ->
                 if (want && !proxyConfig.isAddressValid()) {
@@ -371,9 +374,12 @@ fun DownloadsDataPage(bottomPadding: Dp, find: String? = null, showBack: Boolean
                 }
             }
             LinkRow(
-                "프록시 서버 설정",
+                com.prism.music.trBi("프록시 서버 설정", "Proxy server settings"),
                 value = proxyConfig.summaryText(),
-                info = "Proton VPN 등 HTTP/SOCKS5 프록시 서버의 호스트, 포트, 인증 정보를 직접 입력하고 테스트합니다.",
+                info = com.prism.music.trBi(
+                    "Proton VPN 등 HTTP/SOCKS5 프록시 서버의 호스트, 포트, 인증 정보를 직접 입력하고 테스트합니다.",
+                    "Enter and test host, port, and credentials for an HTTP or SOCKS5 proxy server such as Proton VPN.",
+                ),
                 changed = proxyConfig.isAddressValid(),
             ) {
                 enableProxyOnSave = false
@@ -381,9 +387,12 @@ fun DownloadsDataPage(bottomPadding: Dp, find: String? = null, showBack: Boolean
             }
             if (proxyConfig.isAddressValid()) {
                 LinkRow(
-                    "프록시 연결 테스트",
-                    value = if (quickTesting) "연결 확인 중…" else quickTestValue,
-                    info = "입력된 프록시 서버를 통해 YouTube Music 응답과 지연 시간(ms)을 확인합니다.",
+                    com.prism.music.trBi("프록시 연결 테스트", "Test proxy connection"),
+                    value = if (quickTesting) com.prism.music.trBi("연결 확인 중…", "Checking connection…") else quickTestValue,
+                    info = com.prism.music.trBi(
+                        "입력된 프록시 서버를 통해 YouTube Music 응답과 지연 시간(ms)을 확인합니다.",
+                        "Checks YouTube Music reachability and latency (ms) through the configured proxy server.",
+                    ),
                     action = true,
                 ) {
                     if (!quickTesting) {
@@ -569,9 +578,9 @@ val downloadsDataIndex: List<SettingEntry> by lazy {
             SettingEntry(page, data, tr(R.string.load_ahead), tr(R.string.preload_buffer)),
             SettingEntry(page, data, tr(R.string.data_saver), tr(R.string.cellular_low_data)),
             SettingEntry(page, data, tr(R.string.dd_use_mobile_data_for), MobileUse.entries.joinToString(" ") { it.label } + " " + useWords),
-            SettingEntry(page, "네트워크 · 프록시", "검색·탐색 프록시", "프록시 proxy vpn proton 한국 무료 티어 우회 검색 탐색 socks socks5 http 네트워크"),
-            SettingEntry(page, "네트워크 · 프록시", "프록시 서버 설정", "프록시 proxy vpn proton 호스트 포트 아이디 비밀번호 socks5 http 직접 입력"),
-            SettingEntry(page, "네트워크 · 프록시", "프록시 연결 테스트", "프록시 proxy 연결 테스트 핑 지연 시간 속도 확인"),
+            SettingEntry(page, com.prism.music.trBi("네트워크 · 프록시", "Network · Proxy"), com.prism.music.trBi("검색·탐색 프록시", "Browse & search proxy"), "프록시 proxy vpn proton 한국 무료 티어 우회 검색 탐색 socks socks5 http 네트워크"),
+            SettingEntry(page, com.prism.music.trBi("네트워크 · 프록시", "Network · Proxy"), com.prism.music.trBi("프록시 서버 설정", "Proxy server settings"), "프록시 proxy vpn proton 호스트 포트 아이디 비밀번호 socks5 http 직접 입력"),
+            SettingEntry(page, com.prism.music.trBi("네트워크 · 프록시", "Network · Proxy"), com.prism.music.trBi("프록시 연결 테스트", "Test proxy connection"), "프록시 proxy 연결 테스트 핑 지연 시간 속도 확인"),
         )
     }
 }

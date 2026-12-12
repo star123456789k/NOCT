@@ -136,14 +136,17 @@ object FirstSteps {
             // 1. 환영 & 첫걸음 소개
             CoachStep(
                 anchor = null,
-                category = "시작하기",
+                category = com.prism.music.trBi("시작하기", "Get Started"),
                 icon = PrismIcons.Spatial,
-                title = "${appName}에 오신 것을 환영해요",
-                caption = "처음 오신 분도 모든 핵심 기능을 편하게 익힐 수 있도록 주요 조작과 커스텀 기능을 차근차근 안내해 드릴게요.",
+                title = com.prism.music.trBi("%s에 오신 것을 환영해요", "Welcome to %s", appName),
+                caption = com.prism.music.trBi(
+                    "처음 오신 분도 모든 핵심 기능을 편하게 익힐 수 있도록 주요 조작과 커스텀 기능을 차근차근 안내해 드릴게요.",
+                    "Let's walk through the essentials and custom features step by step so you feel right at home.",
+                ),
                 tips = listOf(
-                    "로그인하지 않아도 검색·스트리밍·가사·AI 기능을 바로 사용할 수 있어요.",
-                    "강조된 버튼을 직접 눌러보거나 '다음'을 눌러 편하게 읽어 내려가세요.",
-                    "언제든 우측 상단 '건너뛰기'로 닫고 설정 → 백업 및 정보 → 가이드에서 다시 볼 수 있어요.",
+                    com.prism.music.trBi("로그인하지 않아도 검색·스트리밍·가사·AI 기능을 바로 사용할 수 있어요.", "Stream, search, view lyrics, and use AI features right away—no sign-in required."),
+                    com.prism.music.trBi("강조된 버튼을 직접 눌러보거나 '다음'을 눌러 편하게 읽어 내려가세요.", "Tap highlighted controls to try them live, or tap Next to read through at your own pace."),
+                    com.prism.music.trBi("언제든 우측 상단 '건너뛰기'로 닫고 설정 → 백업 및 정보 → 가이드에서 다시 볼 수 있어요.", "Tap Skip anytime, and revisit this tour under Settings → Backup & About → Guide."),
                 ),
                 done = { false },
                 prep = { s ->
@@ -151,20 +154,20 @@ object FirstSteps {
                     if (s.route != Routes.HOME) tab(Routes.HOME)
                 },
                 allowNextImmediately = true,
-                nextLabel = "안내 시작",
+                nextLabel = com.prism.music.trBi("안내 시작", "Start Tour"),
             ),
 
             // 2. 홈에서 노래 바로 재생하기 (인터랙티브)
             CoachStep(
                 anchor = TourAnchor.QUICK_PICK,
-                category = "기본 재생",
+                category = com.prism.music.trBi("기본 재생", "Playback"),
                 icon = PrismIcons.Play,
-                title = "홈에서 첫 노래 재생하기",
+                title = com.prism.music.trBi("홈에서 첫 노래 재생하기", "Play Your First Song"),
                 caption = tr(R.string.first_steps_play),
-                detail = "홈에는 지금 들을 만한 빠른 선곡, 인기 추천, 데일리 믹스가 자동으로 채워져요.",
+                detail = com.prism.music.trBi("홈에는 지금 들을 만한 빠른 선곡, 인기 추천, 데일리 믹스가 자동으로 채워져요.", "Home fills automatically with Quick Picks, trending recommendations, and Daily Mixes."),
                 tips = listOf(
-                    "강조된 노래를 직접 눌러 재생하거나 '다음'을 눌러 계속할 수 있어요.",
-                    "홈의 추천 카드를 좌우로 넘겨 다양한 선곡을 빠르게 탐색해 보세요.",
+                    com.prism.music.trBi("강조된 노래를 직접 눌러 재생하거나 '다음'을 눌러 계속할 수 있어요.", "Tap the highlighted track to start playing, or tap Next to continue."),
+                    com.prism.music.trBi("홈의 추천 카드를 좌우로 넘겨 다양한 선곡을 빠르게 탐색해 보세요.", "Swipe horizontally across recommendation rows to browse more picks."),
                 ),
                 done = { s ->
                     if (!s.playing) startPlaying = false
@@ -181,15 +184,15 @@ object FirstSteps {
             // 3. 미니플레이어 & 전체 플레이어 (인터랙티브)
             CoachStep(
                 anchor = TourAnchor.MINI_PLAYER,
-                category = "플레이어",
+                category = com.prism.music.trBi("플레이어", "Player"),
                 icon = PrismIcons.PlayCircle,
-                title = "미니플레이어로 전체 화면 열기",
+                title = com.prism.music.trBi("미니플레이어로 전체 화면 열기", "Open the Full Player"),
                 caption = tr(R.string.first_steps_player),
-                detail = "화면 아래 떠 있는 미니플레이어는 어떤 탭에서도 음악을 제어하고 전체 화면으로 바로 열어줘요.",
+                detail = com.prism.music.trBi("화면 아래 떠 있는 미니플레이어는 어떤 탭에서도 음악을 제어하고 전체 화면으로 바로 열어줘요.", "The floating mini player lets you control playback from any tab and expands into the full player."),
                 tips = listOf(
-                    "전체 플레이어에서 앨범 커버를 좌우로 스와이프하면 이전·다음 곡으로 넘어가요.",
-                    "커버 양옆을 두 번 탭하면 10초 앞뒤로 빠르게 이동할 수 있어요.",
-                    "제목은 좌상단, 아티스트는 우하단에 깔끔하게 배치되어 한눈에 들어와요.",
+                    com.prism.music.trBi("전체 플레이어에서 앨범 커버를 좌우로 스와이프하면 이전·다음 곡으로 넘어가요.", "Swipe left or right on the album cover to skip to the previous or next track."),
+                    com.prism.music.trBi("커버 양옆을 두 번 탭하면 10초 앞뒤로 빠르게 이동할 수 있어요.", "Double-tap the left or right side of the artwork to jump 10 seconds backward or forward."),
+                    com.prism.music.trBi("제목은 좌상단, 아티스트는 우하단에 깔끔하게 배치되어 한눈에 들어와요.", "Titles align cleanly top-left with artists bottom-right for instant readability."),
                 ),
                 done = { it.playerOpen },
                 prep = { s -> setPlayerOpen(false); if (s.song == null) loadPick(s) },
@@ -199,15 +202,15 @@ object FirstSteps {
             // 4. 실시간 가사 · 동영상 자막 싱크 & 보컬 반응 (인터랙티브)
             CoachStep(
                 anchor = TourAnchor.PLAYER_LYRICS,
-                category = "실시간 가사",
+                category = com.prism.music.trBi("실시간 가사", "Live Lyrics"),
                 icon = PrismIcons.Lyrics,
-                title = "노래를 따라가는 가사 & 동영상 자막",
+                title = com.prism.music.trBi("노래를 따라가는 가사 & 동영상 자막", "Synced Lyrics & Video Captions"),
                 caption = tr(R.string.first_steps_lyrics),
-                detail = "싱크 가사가 노래 진행에 맞춰 부드럽게 강조되며, 동영상 내부에 공식 자막이 들어있다면 타임스탬프를 가져와 노래방 가사처럼 보여줘요.",
+                detail = com.prism.music.trBi("싱크 가사가 노래 진행에 맞춰 부드럽게 강조되며, 동영상 내부에 공식 자막이 들어있다면 타임스탬프를 가져와 노래방 가사처럼 보여줘요.", "Synced lyrics follow along smoothly, and official video captions are pulled in automatically with timestamps."),
                 tips = listOf(
-                    "원하는 가사 줄을 탭하면 그 구간으로 즉시 점프해요.",
-                    "동영상 자막 가사도 일반 가사처럼 실시간 AI 번역과 보컬 성량 반응이 그대로 적용돼요.",
-                    "가사 설정에서 보컬 성량 연동 반응과 가로 모드 가사를 취향대로 켤 수 있어요.",
+                    com.prism.music.trBi("원하는 가사 줄을 탭하면 그 구간으로 즉시 점프해요.", "Tap any lyric line to jump straight to that moment in the song."),
+                    com.prism.music.trBi("동영상 자막 가사도 일반 가사처럼 실시간 AI 번역과 보컬 성량 반응이 그대로 적용돼요.", "Video captions support real-time AI translation and vocal-reactive glow just like standard lyrics."),
+                    com.prism.music.trBi("가사 설정에서 보컬 성량 연동 반응과 가로 모드 가사를 취향대로 켤 수 있어요.", "Customize vocal-reactive typography and landscape lyrics in Lyrics settings."),
                 ),
                 done = { it.lyricsOpen },
                 passOver = { it.songHasLyrics == false },
@@ -218,14 +221,14 @@ object FirstSteps {
             // 5. AI 가사·곡명 번역 & AI 곡 종합 해석
             CoachStep(
                 anchor = null,
-                category = "AI 기능",
+                category = com.prism.music.trBi("AI 기능", "AI Features"),
                 icon = PrismIcons.Translate,
-                title = "AI 가사·곡명 번역 & 곡 종합 해석",
-                caption = "영어·일본어 등 외국어 곡명과 가사를 문맥에 맞는 자연스러운 한국어로 자동 번역해 드려요.",
+                title = com.prism.music.trBi("AI 가사·곡명 번역 & 곡 종합 해석", "AI Lyrics, Title Translation & Song Insights"),
+                caption = com.prism.music.trBi("영어·일본어 등 외국어 곡명과 가사를 문맥에 맞는 자연스러운 한국어로 자동 번역해 드려요.", "Automatically translate foreign lyrics and song titles naturally in context."),
                 tips = listOf(
-                    "플레이어 상단·옵션에서 'AI 곡 해석'을 열면 곡의 배경, 감정선, 가사 핵심 의미를 요약해 줘요.",
-                    "플레이리스트 화면에서 AI 일괄 사전분석을 돌리면 여러 곡의 번역·분위기·해석을 미리 준비해 둘 수 있어요.",
-                    "가사·곡명 번역, AI 곡 해석, 60종 분위기 정밀 분류가 하나의 AI API 설정으로 연결돼요.",
+                    com.prism.music.trBi("플레이어 상단·옵션에서 'AI 곡 해석'을 열면 곡의 배경, 감정선, 가사 핵심 의미를 요약해 줘요.", "Open AI Song Analysis from the player for background, emotional arc, and key lyric interpretations."),
+                    com.prism.music.trBi("플레이리스트 화면에서 AI 일괄 사전분석을 돌리면 여러 곡의 번역·분위기·해석을 미리 준비해 둘 수 있어요.", "Run AI Batch Preprocess on any playlist to pre-cache translations, moods, and insights."),
+                    com.prism.music.trBi("가사·곡명 번역, AI 곡 해석, 60종 분위기 정밀 분류가 하나의 AI API 설정으로 연결돼요.", "Lyrics/title translation, song insights, and 60-theme mood matching all share one AI API setup."),
                 ),
                 done = { false },
                 prep = { s -> if (s.song == null) loadPick(s); setPlayerOpen(true) },
@@ -235,15 +238,15 @@ object FirstSteps {
             // 6. AI API 키 연동 가이드
             CoachStep(
                 anchor = null,
-                category = "AI API 설정",
+                category = com.prism.music.trBi("AI API 설정", "AI API Setup"),
                 icon = PrismIcons.Settings,
-                title = "AI API 키 연동으로 AI 기능 열기",
-                caption = "Google Gemini 또는 OpenAI 호환 API 키를 한 번만 입력해 두면, 고품질 AI 번역·곡 종합 해석·정밀 분위기 분석이 모두 활성화돼요.",
+                title = com.prism.music.trBi("AI API 키 연동으로 AI 기능 열기", "Unlock AI Features with Your API Key"),
+                caption = com.prism.music.trBi("Google Gemini 또는 OpenAI 호환 API 키를 한 번만 입력해 두면, 고품질 AI 번역·곡 종합 해석·정밀 분위기 분석이 모두 활성화돼요.", "Enter a Google Gemini or OpenAI-compatible API key once to enable poetic AI translation, song analysis, and mood matching."),
                 tips = listOf(
-                    "설정 경로: 설정 → 가사 및 노래 → 번역 엔진에서 'AI 번역'을 선택하세요.",
-                    "Google Gemini(AIzaSy...)와 OpenAI 호환 API(sk-... · Base URL·모델·커스텀 프롬프트)를 모두 지원해요.",
-                    "API 키를 입력한 뒤 '연결 테스트' 버튼으로 정상 동작 여부를 바로 확인할 수 있어요.",
-                    "API 키를 넣지 않아도 기본 Google 웹 번역과 로컬 가사 분석으로 바로 감상할 수 있어요.",
+                    com.prism.music.trBi("설정 경로: 설정 → 가사 및 노래 → 번역 엔진에서 'AI 번역'을 선택하세요.", "Go to Settings → Lyrics & Sing → Translation Engine and select AI Translation."),
+                    com.prism.music.trBi("Google Gemini(AIzaSy...)와 OpenAI 호환 API(sk-... · Base URL·모델·커스텀 프롬프트)를 모두 지원해요.", "Supports both Google Gemini and OpenAI-compatible endpoints with custom base URLs, models, and prompts."),
+                    com.prism.music.trBi("API 키를 입력한 뒤 '연결 테스트' 버튼으로 정상 동작 여부를 바로 확인할 수 있어요.", "Tap Test Connection after entering your key to verify it works immediately."),
+                    com.prism.music.trBi("API 키를 넣지 않아도 기본 Google 웹 번역과 로컬 가사 분석으로 바로 감상할 수 있어요.", "Without an API key, built-in Google Translate and local mood detection still work out of the box."),
                 ),
                 done = { false },
                 prep = { s -> if (s.song == null) loadPick(s); setPlayerOpen(true) },
@@ -253,14 +256,14 @@ object FirstSteps {
             // 6. 60종 곡 자동 분위기 이펙트
             CoachStep(
                 anchor = null,
-                category = "분위기 이펙트",
+                category = com.prism.music.trBi("분위기 이펙트", "Mood Effects"),
                 icon = PrismIcons.Spatial,
-                title = "60종 곡 자동 분위기 이펙트",
-                caption = "AI와 가사·감성 엔진이 곡의 분위기를 읽어 비·눈·벚꽃·유성우·윤슬·촛불·도시비·크리스탈 등 60종 이펙트를 자동 매칭해요.",
+                title = com.prism.music.trBi("60종 곡 자동 분위기 이펙트", "60 Auto Song Mood Effects"),
+                caption = com.prism.music.trBi("AI와 가사·감성 엔진이 곡의 분위기를 읽어 비·눈·벚꽃·유성우·윤슬·촛불·도시비·크리스탈 등 60종 이펙트를 자동 매칭해요.", "AI and lyric analysis automatically match each track to 60 atmospheric effects—rain, snow, cherry blossoms, meteor showers, candlelight, and more."),
                 tips = listOf(
-                    "플레이어 옵션에서 곡 자동 분위기 이펙트를 간편하게 켜고 끌 수 있어요.",
-                    "가사가 없는 연주곡은 앱의 강조 색상에 맞춘 전용 이펙트로 자연스럽게 채워져요.",
-                    "설정 → 재생 화면에서 '전역 표시'를 켜면 홈·보관함·검색 배경까지 은은하게 이어져요.",
+                    com.prism.music.trBi("플레이어 옵션에서 곡 자동 분위기 이펙트를 간편하게 켜고 끌 수 있어요.", "Toggle Auto Mood Effects or pick a specific theme anytime in the player options sheet."),
+                    com.prism.music.trBi("가사가 없는 연주곡은 앱의 강조 색상에 맞춘 전용 이펙트로 자연스럽게 채워져요.", "Instrumental tracks without lyrics smoothly display an accent-colored ambient effect."),
+                    com.prism.music.trBi("설정 → 재생 화면에서 '전역 표시'를 켜면 홈·보관함·검색 배경까지 은은하게 이어져요.", "Enable Global Mood Effects in Settings → Player to extend the atmosphere across Home, Library, and Search."),
                 ),
                 done = { false },
                 prep = { s -> if (s.song == null) loadPick(s); setPlayerOpen(true) },
@@ -270,14 +273,14 @@ object FirstSteps {
             // 7. 클래식 비주얼라이저 & 서브우퍼 저음 햅틱
             CoachStep(
                 anchor = null,
-                category = "사운드 · 감각",
+                category = com.prism.music.trBi("사운드 · 감각", "Sound & Feel"),
                 icon = PrismIcons.Equalizer,
-                title = "클래식 비주얼라이저 & 서브우퍼 저음 햅틱",
-                caption = "눈과 손끝으로 음악의 리듬을 함께 느껴보세요.",
+                title = com.prism.music.trBi("클래식 비주얼라이저 & 서브우퍼 저음 햅틱", "Visualizer & Subwoofer Bass Haptics"),
+                caption = com.prism.music.trBi("눈과 손끝으로 음악의 리듬을 함께 느껴보세요.", "See and feel the rhythm of every track in real time."),
                 tips = listOf(
-                    "비주얼라이저는 강조 색상으로 통일된 간결한 클래식(Auto) 스타일로 깔끔하게 반응해요.",
-                    "서브우퍼 저음 햅틱을 켜면 베이스·드럼 비트에 맞춰 기기가 섬세하게 진동해요.",
-                    "블루투스 이어폰을 쓸 때는 햅틱 싱크 미세 조절로 소리와 진동 타이밍을 딱 맞출 수 있어요.",
+                    com.prism.music.trBi("비주얼라이저는 강조 색상으로 통일된 간결한 클래식(Auto) 스타일로 깔끔하게 반응해요.", "The audio-reactive visualizer dynamically adapts to your active accent and artwork colors."),
+                    com.prism.music.trBi("서브우퍼 저음 햅틱을 켜면 베이스·드럼 비트에 맞춰 기기가 섬세하게 진동해요.", "Turn on Subwoofer Bass Haptics to feel crisp low-end vibrations synced with kick drums and bass drops."),
+                    com.prism.music.trBi("블루투스 이어폰을 쓸 때는 햅틱 싱크 미세 조절로 소리와 진동 타이밍을 딱 맞출 수 있어요.", "Calibrate audio/haptic sync (ms) to keep lyrics and vibrations aligned over Bluetooth."),
                 ),
                 done = { false },
                 prep = { s -> if (s.song == null) loadPick(s); setPlayerOpen(true) },
@@ -287,13 +290,13 @@ object FirstSteps {
             // 8. 좋아요 저장 (인터랙티브)
             CoachStep(
                 anchor = TourAnchor.PLAYER_LIKE,
-                category = "내 음악 저장",
+                category = com.prism.music.trBi("내 음악 저장", "Favorites"),
                 icon = PrismIcons.Heart,
-                title = "마음에 드는 곡은 하트로 저장",
+                title = com.prism.music.trBi("마음에 드는 곡은 하트로 저장", "Save Songs You Love"),
                 caption = tr(R.string.first_steps_like),
-                detail = "좋아요를 누른 곡은 보관함의 '좋아요 표시한 음악'에 차곡차곡 모이고 추천 품질도 더 정교해져요.",
+                detail = com.prism.music.trBi("좋아요를 누른 곡은 보관함의 '좋아요 표시한 음악'에 차곡차곡 모이고 추천 품질도 더 정교해져요.", "Liked tracks collect in your Library's Liked Songs and sharpen your personal recommendations."),
                 tips = listOf(
-                    "강조된 하트 버튼을 직접 눌러보거나 '다음'으로 넘어갈 수 있어요.",
+                    com.prism.music.trBi("강조된 하트 버튼을 직접 눌러보거나 '다음'으로 넘어갈 수 있어요.", "Tap the highlighted heart button or tap Next to move on."),
                 ),
                 done = { s ->
                     if (!s.songLiked) likedBefore = false
@@ -310,13 +313,13 @@ object FirstSteps {
             // 9. 보관함 & 분위기별 모음 (인터랙티브)
             CoachStep(
                 anchor = TourAnchor.LIBRARY_TAB,
-                category = "내 보관함",
+                category = com.prism.music.trBi("내 보관함", "Library"),
                 icon = PrismIcons.Library,
-                title = "보관함 & 60종 분위기별 모음",
-                caption = "보관함 탭에서 좋아요, 재생목록, 다운로드 곡과 '분위기별 모음'을 한눈에 관리해요.",
+                title = com.prism.music.trBi("보관함 & 60종 분위기별 모음", "Library & Mood Collections"),
+                caption = com.prism.music.trBi("보관함 탭에서 좋아요, 재생목록, 다운로드 곡과 '분위기별 모음'을 한눈에 관리해요.", "Manage likes, playlists, downloads, and auto-grouped Mood Collections all in one place."),
                 tips = listOf(
-                    "들은 곡들이 비·밤하늘·벚꽃·윤슬·촛불 등 분위기별로 자동 분류되어 기분에 맞는 곡만 골라 들을 수 있어요.",
-                    "재생목록 안에서는 아티스트명·곡명·최근 추가 순으로 편하게 정렬할 수 있어요.",
+                    com.prism.music.trBi("들은 곡들이 비·밤하늘·벚꽃·윤슬·촛불 등 분위기별로 자동 분류되어 기분에 맞는 곡만 골라 들을 수 있어요.", "Played tracks are automatically sorted into mood playlists so you can match any vibe in one tap."),
+                    com.prism.music.trBi("재생목록 안에서는 아티스트명·곡명·최근 추가 순으로 편하게 정렬할 수 있어요.", "Sort playlists easily by artist, title, or recently added."),
                 ),
                 done = { it.route == Routes.LIBRARY },
                 prep = { setPlayerOpen(false) },
@@ -326,14 +329,14 @@ object FirstSteps {
             // 10. 다이나믹 아일랜드 플로팅 가사 & 화면 가장자리 링
             CoachStep(
                 anchor = null,
-                category = "오버레이",
+                category = com.prism.music.trBi("오버레이", "Overlays"),
                 icon = PrismIcons.Lyrics,
-                title = "플로팅 가사 & 화면 가장자리 링",
-                caption = "앱을 내려놓고 다른 작업을 할 때도 실시간 가사와 분위기 연출을 계속 즐길 수 있어요.",
+                title = com.prism.music.trBi("플로팅 가사 & 화면 가장자리 링", "Floating Lyrics & Edge Mood Ring"),
+                caption = com.prism.music.trBi("앱을 내려놓고 다른 작업을 할 때도 실시간 가사와 분위기 연출을 계속 즐길 수 있어요.", "Keep live lyrics and ambient edge lighting active even while multitasking in other apps."),
                 tips = listOf(
-                    "다이나믹 아일랜드 플로팅 가사: 상단 캡슐에 실시간 가사·번역·분위기 입자가 떠 있어요.",
-                    "전역 가장자리 링: 화면 테두리를 따라 음악과 분위기에 반응하는 은은한 빛의 링이 흐릅니다.",
-                    "설정 → 가사 및 번역 / 재생 화면에서 권한 허용 후 바로 켤 수 있어요.",
+                    com.prism.music.trBi("다이나믹 아일랜드 플로팅 가사: 상단 캡슐에 실시간 가사·번역·분위기 입자가 떠 있어요.", "Dynamic Island Floating Lyrics displays live lyrics, translations, and particles in a floating capsule."),
+                    com.prism.music.trBi("전역 가장자리 링: 화면 테두리를 따라 음악과 분위기에 반응하는 은은한 빛의 링이 흐릅니다.", "Global Edge Mood Ring traces a soft audio-reactive glow along your screen borders."),
+                    com.prism.music.trBi("설정 → 가사 및 번역 / 재생 화면에서 권한 허용 후 바로 켤 수 있어요.", "Enable either overlay under Settings → Lyrics & Sing or Player after granting overlay permission."),
                 ),
                 done = { false },
                 prep = { setPlayerOpen(false) },
@@ -343,13 +346,13 @@ object FirstSteps {
             // 11. 검색 · 아티스트 인기곡 재생수 · 음악 인식
             CoachStep(
                 anchor = null,
-                category = "탐색 · 발견",
+                category = com.prism.music.trBi("탐색 · 발견", "Explore & Discover"),
                 icon = PrismIcons.Search,
-                title = "검색 · 아티스트 재생수 · 음악 인식",
-                caption = "원하는 음악을 빠르게 찾고, 아티스트의 대표곡 인기까지 바로 확인해 보세요.",
+                title = com.prism.music.trBi("검색 · 아티스트 재생수 · 음악 인식", "Search, Play Counts & Song Recognition"),
+                caption = com.prism.music.trBi("원하는 음악을 빠르게 찾고, 아티스트의 대표곡 인기까지 바로 확인해 보세요.", "Find tracks fast and check artist popularity right on their page."),
                 tips = listOf(
-                    "아티스트 페이지의 인기곡 목록에서는 각 곡의 누적 음원 재생수가 함께 표시돼요.",
-                    "주변에서 흘러나오는 노래가 궁금할 때는 검색의 음악 인식 버튼으로 바로 찾아보세요.",
+                    com.prism.music.trBi("아티스트 페이지의 인기곡 목록에서는 각 곡의 누적 음원 재생수가 함께 표시돼요.", "Top songs on Artist pages show each track's total stream count."),
+                    com.prism.music.trBi("주변에서 흘러나오는 노래가 궁금할 때는 검색의 음악 인식 버튼으로 바로 찾아보세요.", "Use the song recognition button in Search to identify music playing around you."),
                 ),
                 done = { false },
                 prep = { setPlayerOpen(false) },
@@ -359,14 +362,14 @@ object FirstSteps {
             // 12. 리퀴드 글래스 · 앱 이름 & 아이콘 커스텀
             CoachStep(
                 anchor = null,
-                category = "디자인 커스텀",
+                category = com.prism.music.trBi("디자인 커스텀", "Personalization"),
                 icon = PrismIcons.Palette,
-                title = "리퀴드 글래스 · 앱 이름 & 아이콘 선택",
-                caption = "앱의 질감부터 이름과 아이콘까지 내 취향에 꼭 맞게 꾸며 보세요.",
+                title = com.prism.music.trBi("리퀴드 글래스 · 앱 이름 & 아이콘 선택", "Liquid Glass, Branding & App Icons"),
+                caption = com.prism.music.trBi("앱의 질감부터 이름과 아이콘까지 내 취향에 꼭 맞게 꾸며 보세요.", "Tailor everything from optical glass finishes to the app's name and icon."),
                 tips = listOf(
-                    "리퀴드 글래스: 카드·바텀시트·미니플레이어에 투명하고 입체적인 유리 질감을 적용해요.",
-                    "앱 이름 & 아이콘: Prism 또는 YT Music 중 원하는 이름(전체 문구 자동 반영)과 아이콘 2종을 고를 수 있어요.",
-                    "알림 바 아이콘도 깔끔한 공식 스타일 디자인으로 통일되어 있어요.",
+                    com.prism.music.trBi("리퀴드 글래스: 카드·바텀시트·미니플레이어에 투명하고 입체적인 유리 질감을 적용해요.", "Liquid Glass brings translucent depth to cards, bottom sheets, and the mini player."),
+                    com.prism.music.trBi("앱 이름 & 아이콘: Prism 또는 YT Music 중 원하는 이름(전체 문구 자동 반영)과 아이콘 2종을 고를 수 있어요.", "Switch between Prism and YT Music branding and choose from 2 launcher icons."),
+                    com.prism.music.trBi("알림 바 아이콘도 깔끔한 공식 스타일 디자인으로 통일되어 있어요.", "Choose a matching notification status-bar icon style under Theme & Colors."),
                 ),
                 done = { false },
                 prep = { setPlayerOpen(false) },
@@ -376,13 +379,13 @@ object FirstSteps {
             // 13. 설정 & 통합 검색 (인터랙티브)
             CoachStep(
                 anchor = TourAnchor.SETTINGS_TAB,
-                category = "설정 · 검색",
+                category = com.prism.music.trBi("설정 · 검색", "Settings & Search"),
                 icon = PrismIcons.Settings,
-                title = "설정 열기 & 모든 기능 통합 검색",
+                title = com.prism.music.trBi("설정 열기 & 모든 기능 통합 검색", "Settings & Unified Search"),
                 caption = tr(R.string.first_steps_looks),
-                detail = "설정에 들어가면 하단 미니플레이어가 자동으로 숨겨져 더 넓고 쾌적하게 옵션을 탐색할 수 있어요.",
+                detail = com.prism.music.trBi("설정에 들어가면 하단 미니플레이어가 자동으로 숨겨져 더 넓고 쾌적하게 옵션을 탐색할 수 있어요.", "The mini player tucks away automatically inside Settings for more breathing room."),
                 tips = listOf(
-                    "설정 상단 검색창에 '분위기', '햅틱', '플로팅', '리퀴드', '번역' 등을 입력하면 커스텀 기능도 바로 찾아요.",
+                    com.prism.music.trBi("설정 상단 검색창에 '분위기', '햅틱', '플로팅', '리퀴드', '번역' 등을 입력하면 커스텀 기능도 바로 찾아요.", "Search 'mood', 'haptic', 'floating', 'glass', or 'translate' in Settings to jump straight to any feature."),
                 ),
                 done = { it.route == looksRoute || it.route == Routes.SETTINGS },
                 prep = { s -> setPlayerOpen(false); if (!settingsTabShown(s) && s.route != Routes.HOME) tab(Routes.HOME) },
@@ -392,19 +395,19 @@ object FirstSteps {
             // 14. 백업·복원 · 자동 업데이트 & 재생 진단
             CoachStep(
                 anchor = null,
-                category = "백업 · 업데이트",
+                category = com.prism.music.trBi("백업 · 업데이트", "Backup & Updates"),
                 icon = PrismIcons.Refresh,
-                title = "원클릭 백업 · 자동 업데이트 · 재생 진단",
-                caption = "기기를 바꾸거나 새 버전이 나와도 안심하고 음악을 계속 즐길 수 있어요.",
+                title = com.prism.music.trBi("원클릭 백업 · 자동 업데이트 · 재생 진단", "One-Tap Backup, Auto Updates & Diagnostics"),
+                caption = com.prism.music.trBi("기기를 바꾸거나 새 버전이 나와도 안심하고 음악을 계속 즐길 수 있어요.", "Keep your setup safe across devices and stay up to date effortlessly."),
                 tips = listOf(
-                    "백업 및 복원: 모든 커스텀 설정과 번역·분위기·AI 해석 캐시까지 파일 하나로 보관해요.",
-                    "자동 업데이트 알림: 새 버전이 출시되면 홈 화면에 알림 배너가 뜨고 앱 안에서 바로 업데이트할 수 있어요.",
-                    "재생이 잘 되고 있나요?: 스트리밍이나 네트워크 문제가 생기면 설정 → 백업 및 정보에서 즉시 진단해 보세요.",
+                    com.prism.music.trBi("백업 및 복원: 모든 커스텀 설정과 번역·분위기·AI 해석 캐시까지 파일 하나로 보관해요.", "Backup & Restore packs all custom settings plus translation, mood, and AI caches into one file."),
+                    com.prism.music.trBi("자동 업데이트 알림: 새 버전이 출시되면 홈 화면에 알림 배너가 뜨고 앱 안에서 바로 업데이트할 수 있어요.", "Automatic update banners appear on Home so you can update right inside the app."),
+                    com.prism.music.trBi("재생이 잘 되고 있나요?: 스트리밍이나 네트워크 문제가 생기면 설정 → 백업 및 정보에서 즉시 진단해 보세요.", "If playback ever acts up, run diagnostics under Settings → Backup & About."),
                 ),
                 done = { false },
                 prep = { setPlayerOpen(false) },
                 allowNextImmediately = true,
-                nextLabel = "첫걸음 마침",
+                nextLabel = com.prism.music.trBi("첫걸음 마침", "Finish Tour"),
             ),
         )
     }
@@ -458,7 +461,7 @@ fun FirstStepsClosing(onGuide: () -> Unit, onDone: () -> Unit) {
                 Icon(PrismIcons.Spatial, null, tint = scheme.primary, modifier = Modifier.size(30.dp))
             }
             Text(
-                "준비 완료!",
+                com.prism.music.trBi("준비 완료!", "You're All Set!"),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = scheme.onSurface,
@@ -478,16 +481,16 @@ fun FirstStepsClosing(onGuide: () -> Unit, onDone: () -> Unit) {
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                ClosingTipRow(PrismIcons.Spatial, "60종 자동 분위기 이펙트 · 리퀴드 글래스")
-                ClosingTipRow(PrismIcons.Translate, "AI 가사·곡명 번역 · AI 곡 종합 해석")
-                ClosingTipRow(PrismIcons.Lyrics, "플로팅 가사 · 가장자리 링 · 서브우퍼 햅틱")
+                ClosingTipRow(PrismIcons.Spatial, com.prism.music.trBi("60종 자동 분위기 이펙트 · 리퀴드 글래스", "60 Auto Mood Effects · Liquid Glass"))
+                ClosingTipRow(PrismIcons.Translate, com.prism.music.trBi("AI 가사·곡명 번역 · AI 곡 종합 해석", "AI Lyrics & Title Translation · Song Insights"))
+                ClosingTipRow(PrismIcons.Lyrics, com.prism.music.trBi("플로팅 가사 · 가장자리 링 · 서브우퍼 햅틱", "Floating Lyrics · Edge Ring · Bass Haptics"))
             }
             Spacer(Modifier.height(2.dp))
             PrismButton(
                 onClick = onDone,
                 modifier = Modifier.fillMaxWidth().testTag(FIRST_STEPS_DONE_TAG),
                 shape = AppCorners.MediumShape,
-            ) { Text("음악 들으러 가기") }
+            ) { Text(com.prism.music.trBi("음악 들으러 가기", "Start Listening")) }
             PrismTextButton(
                 onClick = onGuide,
                 modifier = Modifier.fillMaxWidth().testTag(FIRST_STEPS_GUIDE_TAG),

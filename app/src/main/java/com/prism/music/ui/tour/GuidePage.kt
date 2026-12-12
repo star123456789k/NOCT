@@ -196,13 +196,13 @@ fun GuideContent(
             }
         } else {
             if (topics.isNotEmpty()) {
-                group(if (query.isNotBlank()) "일치하는 주제" else null, key = "guide:topics") {
+                group(if (query.isNotBlank()) com.prism.music.trBi("일치하는 주제", "Matching topics") else null, key = "guide:topics") {
                     for (t in topics) {
                         val count = t.cards.size
                         LinkRow(
                             t.title,
                             Modifier.testTag(GuideTags.TOPIC),
-                            value = "${t.line} · ${count}개 안내",
+                            value = "${t.line} · ${com.prism.music.trBi("%d개 안내", "%d guides", count)}",
                             icon = t.icon,
                         ) { onTopic(t) }
                     }
@@ -211,7 +211,7 @@ fun GuideContent(
             if (matchingCards.isNotEmpty()) {
                 item("guide:matches:header") {
                     Text(
-                        "검색된 안내 카드 (${matchingCards.size})",
+                        com.prism.music.trBi("검색된 안내 카드 (%d)", "Matching guides (%d)", matchingCards.size),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 8.dp),

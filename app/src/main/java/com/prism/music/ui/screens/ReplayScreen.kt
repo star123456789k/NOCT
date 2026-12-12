@@ -477,7 +477,7 @@ internal fun ReplayContent(
                         Icon(PrismIcons.Play, null, tint = glassAccent, modifier = Modifier.size(19.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            "최애곡 재생",
+                            com.prism.music.trBi("최애곡 재생", "Play top songs"),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -488,12 +488,12 @@ internal fun ReplayContent(
                 } else {
                     PrismButton(onClick = { c.player.playQueue(songs, 0, replaySource) }, Modifier.weight(1f).height(48.dp)) {
                         Icon(PrismIcons.Play, null); Spacer(Modifier.width(6.dp))
-                        Text("최애곡 재생", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(com.prism.music.trBi("최애곡 재생", "Play top songs"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 PrismFilledTonalButton(onClick = { c.player.playQueue(songs, 0, replaySource, shuffle = true) }, Modifier.weight(1f).height(48.dp)) {
                     Icon(PrismIcons.Shuffle, null); Spacer(Modifier.width(6.dp))
-                    Text("최애곡 셔플", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(com.prism.music.trBi("최애곡 셔플", "Shuffle top songs"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (c.settings.current.isLoggedIn) androidx.compose.material3.FilledTonalIconButton(
                     onClick = {
