@@ -9,6 +9,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.border
 import com.prism.music.ui.components.PrismTextButton
 import com.prism.music.custom.CustomLiquidGlass
+import com.prism.music.custom.chromaticPrismOverlay
+import com.prism.music.custom.crystalReadabilityIconShadow
 import com.prism.music.ui.theme.PrismIcons
 import com.prism.music.data.friendlyMessage
 import com.prism.music.data.albumFromPhone
@@ -896,8 +898,10 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
     }
     val density = LocalDensity.current
     var pageHeight by remember { mutableStateOf(0.dp) }
-    // Search and chips go see-through on the frost (and keep the theme's color without it).
-    val frosted = if (settings.frostedPages) frostFill(1.4f) else Color.Unspecified
+    // Search and chips go see-through on the frost (and stay solid when Glass is Off, or obsidian in Prism Synth).
+    val prismSynthOn = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
+    val frosted = if (!glassOff && !prismSynthOn && settings.frostedPages) frostFill(1.4f) else Color.Unspecified
     // Liked songs: pull down to bring in likes made elsewhere (#306), signed in (without an account they're all here).
     val likedRefresh = type == CollectionType.LIKED && settings.isLoggedIn
     val likesSyncing = c.library.syncState.collectAsState().value == com.prism.music.data.SyncState.SYNCING
@@ -989,7 +993,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                                         tint = if (sort != SortMode.DEFAULT || groupByGenre) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                DropdownMenu(sortMenu, { sortMenu = false }) {
+                                com.prism.music.ui.components.PrismDropdownMenu(sortMenu, { sortMenu = false }) {
                                     SortMode.entries.filter { (it != SortMode.OLDEST || type in REVERSIBLE) && (it != SortMode.GENRE || showGenres) }.forEach { m ->
                                         DropdownMenuItem({ Text(sortLabel(m, type, page.owned)) }, { pickSort(m); sortMenu = false }, trailingIcon = { if (m == sort) Icon(PrismIcons.Check, null) })
                                     }
@@ -1393,33 +1397,67 @@ private fun PlayShufflePills(enabled: Boolean, onPlay: () -> Unit, onShuffle: ()
 @Composable
 private fun Pill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, primary: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val settings = LocalAppSettings.current
+    val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
+    val prismSynthOn = prismTokens.isPrismSynth
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
     // Play: a solid pill in the text color, glowing in the spectrum's colors (or, picked in Icons & shapes, just its
-    // outline); Shuffle: a pill of glass. Both in the buttons' shape.
-    val outlined = primary && LocalAppSettings.current.shapes.playOutlined
+    // outline); Shuffle: obsidian glass in Prism Synth, solid opaque when Glass Off, or frosted glass otherwise.
+    val outlined = primary && settings.shapes.playOutlined
     val filled = primary && !outlined
-    val bg = if (filled) scheme.onSurface else if (outlined) Color.Transparent else frostFill(1.6f)
-    val fg = if (filled) scheme.surface else scheme.onSurface
+    val bg = when {
+        filled -> scheme.onSurface
+        outlined -> Color.Transparent
+        prismSynthOn -> Color.Transparent
+        glassOff -> scheme.surfaceContainerHigh
+        else -> frostFill(1.6f)
+    }
+    val fg = when {
+        filled -> scheme.surface
+        prismSynthOn && !primary -> Color.White
+        else -> scheme.onSurface
+    }
     val pill = com.prism.music.ui.theme.LocalUi.current.button
     val extendedGlass = com.prism.music.custom.CustomLiquidGlass.isEnabled()
+    val clickMod = if (prismSynthOn && !primary) {
+        val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        Modifier.clickable(
+            interactionSource = interaction,
+            indication = com.prism.music.custom.rememberRefractiveRipple(bounded = true),
+            enabled = enabled,
+            onClick = onClick,
+        )
+    } else {
+        Modifier.clickable(enabled = enabled, onClick = onClick)
+    }
     Row(
         modifier.height(48.dp)
             .then(if (filled && enabled) Modifier.shadow(14.dp, pill, ambientColor = Color(0xFFFF4D5E).lit(), spotColor = Color(0xFF7C5CFF).lit()) else Modifier)
-            .clip(pill).background(bg)
+            .clip(pill)
             .then(
                 when {
-                    outlined -> Modifier.border(1.5.dp, scheme.onSurface, pill)
-                    !primary && extendedGlass -> Modifier.extendedGlassRim(pill)
-                    !primary -> Modifier.border(1.dp, com.prism.music.ui.components.glassEdge(), pill)
-                    else -> Modifier
+                    !primary && prismSynthOn -> Modifier.chromaticPrismOverlay(shape = pill, active = false)
+                    outlined -> Modifier.background(bg).border(1.5.dp, scheme.onSurface, pill)
+                    !primary && glassOff -> Modifier.background(bg).border(0.8.dp, scheme.outlineVariant.copy(alpha = 0.4f), pill)
+                    !primary && extendedGlass -> Modifier.background(bg).extendedGlassRim(pill)
+                    !primary -> Modifier.background(bg).border(1.dp, com.prism.music.ui.components.glassEdge(), pill)
+                    else -> Modifier.background(bg)
                 },
             )
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
-            .clickable(enabled = enabled, onClick = onClick),
+            .then(clickMod),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(22.dp), tint = fg)
+        val crystalAny = prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+        Icon(icon, null, Modifier.size(22.dp).then(if (!primary) Modifier.crystalReadabilityIconShadow() else Modifier), tint = fg)
         Spacer(Modifier.width(6.dp))
-        Text(label, style = MaterialTheme.typography.titleSmall, color = fg)
+        Text(
+            label,
+            style = MaterialTheme.typography.titleSmall.copy(
+                shadow = if (crystalAny && !primary) com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW else null,
+            ),
+            color = fg,
+        )
     }
 }
 
@@ -1548,16 +1586,55 @@ private fun HeaderDetails(page: CollectionPage, centred: Boolean, privacy: Strin
             )
         }
         if (saved != null) {
+            val settings = LocalAppSettings.current
+            val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
+            val prismSynthOn = prismTokens.isPrismSynth
+            val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
+            val pillShape = RoundedCornerShape(50)
+            val clickMod = if (prismSynthOn) {
+                val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                Modifier.clickable(
+                    interactionSource = interaction,
+                    indication = com.prism.music.custom.rememberRefractiveRipple(bounded = true),
+                    onClick = onSaved,
+                )
+            } else {
+                Modifier.clickable(onClick = onSaved)
+            }
             Row(
-                Modifier.padding(top = 10.dp).clip(RoundedCornerShape(50)).background(frostFill(1.4f))
-                    .extendedGlassRim(RoundedCornerShape(50), active = saved)
-                    .clickable(onClick = onSaved)
+                Modifier.padding(top = 10.dp).clip(pillShape)
+                    .then(
+                        when {
+                            prismSynthOn -> Modifier.chromaticPrismOverlay(
+                                shape = pillShape,
+                                active = saved,
+                                accentColor = if (saved) scheme.primary else Color.Unspecified,
+                            )
+                            glassOff -> Modifier.background(if (saved) scheme.primaryContainer else scheme.surfaceContainerHigh)
+                                .border(0.8.dp, scheme.outlineVariant.copy(alpha = 0.4f), pillShape)
+                            else -> Modifier.background(frostFill(1.4f)).extendedGlassRim(pillShape, active = saved)
+                        },
+                    )
+                    .then(clickMod)
                     .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(if (saved) PrismIcons.LibraryAdded else PrismIcons.LibraryAdd, null, Modifier.size(18.dp), tint = scheme.primary)
+                Icon(
+                    if (saved) PrismIcons.LibraryAdded else PrismIcons.LibraryAdd,
+                    null,
+                    Modifier.size(18.dp),
+                    tint = if (glassOff && saved) scheme.onPrimaryContainer else scheme.primary,
+                )
                 Spacer(Modifier.width(6.dp))
-                Text(if (saved) tr(R.string.in_your_library) else tr(R.string.add_to_library), style = MaterialTheme.typography.labelLarge, color = scheme.onSurface)
+                Text(
+                    if (saved) tr(R.string.in_your_library) else tr(R.string.add_to_library),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = when {
+                        prismSynthOn -> Color.White
+                        glassOff && saved -> scheme.onPrimaryContainer
+                        else -> scheme.onSurface
+                    },
+                )
             }
         }
     }

@@ -522,7 +522,7 @@ internal fun PlayerCredits(song: Song, onMore: () -> Unit, onCollapse: () -> Uni
                     }
                 }
                 if (settings.shows(PlayerPart.ARTIST)) {
-                    DropdownMenu(pickArtist, { pickArtist = false }) {
+                    com.prism.music.ui.components.PrismDropdownMenu(pickArtist, { pickArtist = false }, onMedia = true) {
                         linked.forEach { a ->
                             DropdownMenuItem({ Text(a.name) }, { pickArtist = false; onCollapse(); nav.go(Routes.artist(a)) }, leadingIcon = { Icon(PrismIcons.Person, null) })
                         }

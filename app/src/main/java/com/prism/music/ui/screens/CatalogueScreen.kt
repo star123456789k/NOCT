@@ -448,7 +448,7 @@ private fun SectionRow(
         com.prism.music.ui.components.DragGrip(grip, tr(R.string.drag, cfg.titled()))
         IconButton(onClick = { menu = true }) {
             Icon(PrismIcons.MoreVertical, tr(R.string.options_for, cfg.title), tint = scheme.onSurfaceVariant)
-            DropdownMenu(menu, { menu = false }) {
+            com.prism.music.ui.components.PrismDropdownMenu(menu, { menu = false }) {
                 SectionStyle.entries.forEach { st ->
                     DropdownMenuItem(
                         { Text(st.label) }, { onChange(cfg.copy(style = st, visible = true, tile = false)); menu = false },

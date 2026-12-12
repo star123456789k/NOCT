@@ -273,6 +273,7 @@ uniform float uTime;
 uniform float2 uTilt;
 uniform float uSaturation;
 uniform float uWarpLayers;
+uniform float uCrystal;
 uniform float3 uBase;
 uniform float3 uColor0;
 uniform float3 uColor1;
@@ -345,9 +346,28 @@ half4 main(float2 fragCoord) {
     float3 crestTint = mix(uColor0, uColor2, 0.5) * 1.45 + float3(0.04, 0.05, 0.07);
     aurora += crestTint * (filament * 0.18 * satGain);
 
+    // Prism Crystal mode (uCrystal > 0.5): luminous diagonal refraction shafts & chromatic caustic nodes
+    float crystalAmt = clamp(uCrystal, 0.0, 1.0);
+    if (crystalAmt > 0.02) {
+        float2 cp = p + r * 0.16;
+        float shaftMain = exp(-pow((cp.x * 0.72 - cp.y * 0.69) + sin(t * 0.72) * 0.15 - 0.04, 2.0) * 7.8);
+        float shaftR    = exp(-pow((cp.x * 0.72 - cp.y * 0.69) + sin(t * 0.72) * 0.15 - 0.08, 2.0) * 10.5);
+        float shaftB    = exp(-pow((cp.x * 0.72 - cp.y * 0.69) + sin(t * 0.72) * 0.15 + 0.00, 2.0) * 10.5);
+        float shaftX    = exp(-pow((cp.x * 0.56 + cp.y * 0.83) - cos(t * 0.64) * 0.14 + 0.08, 2.0) * 9.0);
+        float caustic   = pow(clamp(0.5 + 0.5 * sin(cp.x * 3.1 - cp.y * 2.4 + t * 0.85), 0.0, 1.0), 3.4);
+        float nodeFlare = shaftMain * shaftX;
+
+        float3 cIce    = float3(0.76, 0.94, 1.00);
+        float3 cPrism  = uColor0 * (shaftB * 0.34 + caustic * 0.12)
+                       + uColor1 * (shaftX * 0.30 + shaftMain * 0.16)
+                       + uColor2 * (shaftR * 0.28 + nodeFlare * 0.36)
+                       + cIce    * (shaftMain * 0.14 + nodeFlare * 0.30 + caustic * 0.08);
+        aurora += cPrism * (0.62 * crystalAmt * satGain);
+    }
+
     // Soft obsidian depth vignette keeping edges serene & OLED-deep
     float dist = length((uv - float2(0.5, 0.44)) * float2(1.05, 1.12));
-    float vig = 1.0 - smoothstep(0.42, 1.08, dist) * 0.42;
+    float vig = 1.0 - smoothstep(0.42, 1.08, dist) * mix(0.42, 0.30, crystalAmt);
     float3 col = mix(uBase, aurora, vig);
 
     // Micro triangular-like dither to prevent 8-bit OLED banding
@@ -503,6 +523,7 @@ fun FluidAuroraBackground(
 
     val saturationScale = tokens.auroraSaturationScale
     val warpLayers = budget.warpLayers
+    val crystalWeight = if (tokens.isCrystalCut) 1f else 0f
 
     Box(
         modifier
@@ -547,6 +568,7 @@ fun FluidAuroraBackground(
                             tilt = tilt,
                             saturation = saturationScale,
                             warpLayers = warpLayers,
+                            crystal = crystalWeight,
                             base = base,
                             c0 = c0,
                             c1 = c1,
@@ -561,6 +583,7 @@ fun FluidAuroraBackground(
                             time = time,
                             tilt = tilt,
                             saturation = saturationScale,
+                            crystal = crystalWeight,
                         )
                     }
                 }
@@ -590,6 +613,7 @@ private fun DrawScope.drawFluidAuroraAgsl(
     tilt: Offset,
     saturation: Float,
     warpLayers: Int,
+    crystal: Float,
     base: Color,
     c0: Color,
     c1: Color,
@@ -600,6 +624,7 @@ private fun DrawScope.drawFluidAuroraAgsl(
     shader.setFloatUniform("uTilt", tilt.x, tilt.y)
     shader.setFloatUniform("uSaturation", saturation)
     shader.setFloatUniform("uWarpLayers", warpLayers.toFloat())
+    shader.setFloatUniform("uCrystal", crystal)
     shader.setFloatUniform("uBase", base.red, base.green, base.blue)
     shader.setFloatUniform("uColor0", c0.red, c0.green, c0.blue)
     shader.setFloatUniform("uColor1", c1.red, c1.green, c1.blue)
@@ -618,6 +643,7 @@ private fun DrawScope.drawFluidAuroraFallback(
     time: Float,
     tilt: Offset,
     saturation: Float,
+    crystal: Float = 0f,
 ) {
     drawRect(base)
     val w = size.width
@@ -648,19 +674,34 @@ private fun DrawScope.drawFluidAuroraFallback(
     ribbon(c1, w * (0.78f + 0.05f * cos(t * 1.1f)) - px * 0.7f, h * (0.46f + 0.05f * sin(t * 0.9f)) + py, maxD * 0.64f, 0.66f)
     ribbon(c2, w * (0.42f + 0.06f * cos(t * 0.7f)) + px * 0.5f, h * (0.80f + 0.04f * sin(t * 1.2f)) - py * 0.6f, maxD * 0.60f, 0.60f)
 
-    // Subtle silk sheen band
+    // Subtle silk sheen band (amplified into diagonal prism shafts in Crystal mode)
     val sheenOffset = (sin(t * 0.45f) * 0.08f) * w
+    val crystalBoost = 1f + crystal.coerceIn(0f, 1f) * 0.85f
     drawRect(
         brush = Brush.linearGradient(
             0.0f to Color.Transparent,
-            0.46f to c0.copy(alpha = (0.14f * gain).coerceAtMost(0.22f)),
-            0.54f to c2.copy(alpha = (0.12f * gain).coerceAtMost(0.20f)),
+            0.44f to c0.copy(alpha = (0.14f * gain * crystalBoost).coerceAtMost(0.32f)),
+            0.50f to Color(0xFFC8F6FF).copy(alpha = (0.18f * crystal * gain).coerceAtMost(0.26f)),
+            0.56f to c2.copy(alpha = (0.12f * gain * crystalBoost).coerceAtMost(0.28f)),
             1.0f to Color.Transparent,
             start = Offset(sheenOffset, 0f),
             end = Offset(w + sheenOffset, h),
         ),
         blendMode = BlendMode.Screen,
     )
+    if (crystal > 0.05f) {
+        drawRect(
+            brush = Brush.linearGradient(
+                0.0f to Color.Transparent,
+                0.47f to c1.copy(alpha = (0.16f * crystal * gain).coerceAtMost(0.24f)),
+                0.53f to Color.White.copy(alpha = (0.10f * crystal * gain).coerceAtMost(0.16f)),
+                1.0f to Color.Transparent,
+                start = Offset(w - sheenOffset, 0f),
+                end = Offset(-sheenOffset, h),
+            ),
+            blendMode = BlendMode.Screen,
+        )
+    }
 }
 
 // =================================================================================================
@@ -786,31 +827,73 @@ fun Modifier.chromaticPrismOverlay(
             val ty = rawTilt.y.coerceIn(-1f, 1f)
             val tilt = Offset(tx, ty)
 
-            // 1. Interior fill + Cut Crystal facet sheen BEHIND child icons/text so foreground stays razor-sharp
+            // 1. Interior fill + Cut Crystal high-gloss liquid meniscus & facet sheen BEHIND child icons/text
             if (isCrystalCut) {
                 // High-transparency clear crystal transmission (Black 12~18% [24~28% scrim floor] + White 8~14%)
                 drawOutline(outline = outline, color = crystalDarkFill)
                 drawOutline(outline = outline, color = crystalWhiteFill)
                 clipPath(clipShapePath) {
                     val diag = kotlin.math.hypot(w, h).coerceAtLeast(1f)
-                    val facetStrength = (0.78f + 0.18f * dispersionIntensity).coerceIn(0.65f, 1.10f)
+                    val facetStrength = (0.82f + 0.20f * dispersionIntensity).coerceIn(0.68f, 1.16f)
                     val normX = (tx * 0.92f + ty * 0.34f).coerceIn(-1.20f, 1.20f)
                     val normY = (ty * 0.78f + tx * 0.24f).coerceIn(-1.15f, 1.15f)
+                    val activeGlossBoost = when {
+                        pressed -> 1.22f
+                        active -> 1.12f
+                        else -> 1.0f
+                    }
+
+                    // 1a. High-gloss curved top Liquid Crystal dome meniscus (signature clear specular arch)
+                    val domeH = (h * 0.46f).coerceAtLeast(1f)
+                    val domeAlpha = (0.24f * facetStrength * activeGlossBoost).coerceAtMost(0.32f)
+                    val topDomeBrush = Brush.verticalGradient(
+                        0.00f to Color.White.copy(alpha = domeAlpha),
+                        0.26f to Color(0xFFD8FAFF).copy(alpha = domeAlpha * 0.48f),
+                        0.62f to Color.White.copy(alpha = domeAlpha * 0.14f),
+                        1.00f to Color.Transparent,
+                        startY = 0f,
+                        endY = domeH,
+                    )
+                    drawRect(
+                        brush = topDomeBrush,
+                        topLeft = Offset.Zero,
+                        size = androidx.compose.ui.geometry.Size(w, domeH),
+                        blendMode = BlendMode.Screen,
+                    )
+
+                    // 1b. Soft radial zenith specular hotspot gliding smoothly with tilt
+                    val hotX = w * (0.28f + normX * 0.26f).coerceIn(0.10f, 0.90f)
+                    val hotY = h * (0.12f + normY * 0.10f).coerceIn(0.02f, 0.32f)
+                    val hotR = max(w * 0.44f, h * 0.76f).coerceAtLeast(1f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.00f to Color.White.copy(alpha = (0.22f * activeGlossBoost).coerceAtMost(0.30f)),
+                            0.42f to Color(0xFFBDF7FF).copy(alpha = (0.10f * activeGlossBoost).coerceAtMost(0.15f)),
+                            1.00f to Color.Transparent,
+                            center = Offset(hotX, hotY),
+                            radius = hotR,
+                        ),
+                        radius = hotR,
+                        center = Offset(hotX, hotY),
+                        blendMode = BlendMode.Screen,
+                    )
+
+                    // 1c. 45° Cut Crystal prismatic diagonal facet reflection
                     val centerX = w * (0.50f + normX * 0.68f)
                     val centerY = h * (0.50f + normY * 0.58f)
                     val bandHalf = max(diag * 0.64f, kotlin.math.min(w, h) * 0.92f)
                     val proj = bandHalf * 0.7071f
                     val facetStart = Offset(centerX - proj, centerY - proj)
                     val facetEnd = Offset(centerX + proj, centerY + proj)
-                    val peak = (0.16f * facetStrength).coerceAtMost(0.20f)
+                    val peak = (0.18f * facetStrength).coerceAtMost(0.24f)
                     val cyanTint = Color(0xFF94F6FF)
                     val cutFacetBrush = Brush.linearGradient(
                         0.00f to Color.Transparent,
                         0.12f to Color.White.copy(alpha = peak * 0.08f),
-                        0.26f to Color.White.copy(alpha = peak * 0.28f),
-                        0.39f to cyanTint.copy(alpha = peak * 0.58f),
+                        0.26f to Color.White.copy(alpha = peak * 0.30f),
+                        0.39f to cyanTint.copy(alpha = peak * 0.62f),
                         0.50f to Color.White.copy(alpha = peak),
-                        0.61f to resolvedAccent.copy(alpha = peak * 0.44f),
+                        0.61f to resolvedAccent.copy(alpha = peak * 0.48f),
                         0.74f to Color.White.copy(alpha = peak * 0.24f),
                         0.88f to Color.White.copy(alpha = peak * 0.06f),
                         1.00f to Color.Transparent,
@@ -821,6 +904,24 @@ fun Modifier.chromaticPrismOverlay(
                         brush = cutFacetBrush,
                         topLeft = Offset.Zero,
                         size = size,
+                        blendMode = BlendMode.Screen,
+                    )
+
+                    // 1d. Luminous bottom internal caustic bounce crescent (light refracted through thick crystal)
+                    val bounceTop = h * 0.64f
+                    val bounceAlpha = (0.18f * facetStrength * activeGlossBoost).coerceAtMost(0.25f)
+                    val bottomBounceBrush = Brush.verticalGradient(
+                        0.00f to Color.Transparent,
+                        0.50f to resolvedAccent.copy(alpha = bounceAlpha * 0.38f),
+                        0.82f to Color(0xFFA8F5FF).copy(alpha = bounceAlpha * 0.72f),
+                        1.00f to Color.White.copy(alpha = bounceAlpha),
+                        startY = bounceTop,
+                        endY = h,
+                    )
+                    drawRect(
+                        brush = bottomBounceBrush,
+                        topLeft = Offset(0f, bounceTop),
+                        size = androidx.compose.ui.geometry.Size(w, (h - bounceTop).coerceAtLeast(1f)),
                         blendMode = BlendMode.Screen,
                     )
                 }
@@ -835,6 +936,22 @@ fun Modifier.chromaticPrismOverlay(
             // 3. Perimeter inner bevel (Cut Crystal) or subtle top gloss (Obsidian)
             clipPath(clipShapePath) {
                 if (isCrystalCut) {
+                    // Crisp top-edge specular lip catch across the upper perimeter curve
+                    val lipStrokePx = 1.05.dp.toPx().coerceAtLeast(1.2f)
+                    val lipBrush = Brush.verticalGradient(
+                        0.00f to Color.White.copy(alpha = (0.76f * dispersionIntensity.coerceIn(0.80f, 1.20f)).coerceAtMost(0.88f)),
+                        0.20f to Color(0xFFC2F8FF).copy(alpha = 0.28f),
+                        0.42f to Color.Transparent,
+                        0.82f to Color.Transparent,
+                        1.00f to Color.White.copy(alpha = 0.34f),
+                        startY = 0f,
+                        endY = h,
+                    )
+                    drawOutline(
+                        outline = outline,
+                        brush = lipBrush,
+                        style = Stroke(width = lipStrokePx),
+                    )
                     // Crisp 0.5.dp inner double bevel inset inside the outer 1.8.dp prism rim (glides with tilt)
                     if (w > innerBevelInsetPx * 2.6f && h > innerBevelInsetPx * 2.6f) {
                         val sx = ((w - innerBevelInsetPx * 2f) / w).coerceIn(0.62f, 0.99f)
@@ -844,11 +961,11 @@ fun Modifier.chromaticPrismOverlay(
                         } else {
                             val (bStart, bEnd) = GlassTiltReflection.computeSpecularGradientEndpoints(w, h, tilt)
                             Brush.linearGradient(
-                                0.00f to Color.White.copy(alpha = (0.62f * dispersionIntensity.coerceIn(0.75f, 1.25f)).coerceAtMost(0.78f)),
-                                0.28f to Color(0xFF9BF2FF).copy(alpha = 0.36f),
-                                0.55f to Color.White.copy(alpha = 0.10f),
-                                0.84f to resolvedAccent.copy(alpha = 0.28f),
-                                1.00f to Color.White.copy(alpha = 0.48f),
+                                0.00f to Color.White.copy(alpha = (0.68f * dispersionIntensity.coerceIn(0.75f, 1.25f)).coerceAtMost(0.84f)),
+                                0.28f to Color(0xFF9BF2FF).copy(alpha = 0.42f),
+                                0.55f to Color.White.copy(alpha = 0.12f),
+                                0.84f to resolvedAccent.copy(alpha = 0.32f),
+                                1.00f to Color.White.copy(alpha = 0.54f),
                                 start = bStart,
                                 end = bEnd,
                             )

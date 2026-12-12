@@ -103,11 +103,13 @@ fun ActionSheet(
     val dark = LocalIsDark.current
     val prismTokens = LocalPrismDesignTokens.current
     val prismSynthOn = prismTokens.isPrismSynth
-    val frosted = settings.frostedPages
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
+    val frosted = !glassOff && settings.frostedPages
     val palette = rememberArtPalette(art)
     val frost = rememberFrost(art)
     val scheme = MaterialTheme.colorScheme
     val sheetContainer = when {
+        glassOff -> scheme.surfaceContainerLow
         prismSynthOn && prismTokens.isCrystalCut -> prismTokens.obsidianBaseColor.copy(alpha = 0.42f)
         prismSynthOn -> prismTokens.obsidianBaseColor.copy(alpha = 0.88f)
         frosted -> palette?.settle(dark) ?: scheme.surfaceContainerLow
@@ -121,7 +123,7 @@ fun ActionSheet(
             dragHandle = null,
         ) { close ->
             val sheetHaze = remember { HazeState() }
-            val sheetGlassOn = !prismSynthOn && frosted && com.prism.music.custom.CustomLiquidGlass.shouldSampleBackdrop()
+            val sheetGlassOn = !glassOff && !prismSynthOn && frosted && com.prism.music.custom.CustomLiquidGlass.shouldSampleBackdrop()
             Box {
                 if (prismSynthOn && !prismTokens.isCrystalCut) {
                     val sheetAccent = palette?.accent(true) ?: scheme.primary
@@ -136,7 +138,7 @@ fun ActionSheet(
                             .matchParentSize()
                             .background(prismTokens.obsidianBaseColor.copy(alpha = 0.46f)),
                     )
-                } else if (!prismSynthOn && frosted) {
+                } else if (!glassOff && !prismSynthOn && frosted) {
                     Box(Modifier.matchParentSize().then(if (sheetGlassOn) Modifier.hazeSource(sheetHaze) else Modifier)) {
                         FrostedBackdrop(
                             frost, palette, 200.dp, { 0f },
@@ -158,7 +160,7 @@ fun ActionSheet(
                     }
                 }
                 CompositionLocalProvider(
-                    LocalFrosted provides (frosted || prismSynthOn),
+                    LocalFrosted provides (!glassOff && (frosted || prismSynthOn)),
                     LocalExtendedHazeState provides (if (sheetGlassOn) sheetHaze else null),
                 ) {
                     // Never the whole screen tall: a menu that reached the top (the player's, with an animated cover's two
@@ -226,7 +228,9 @@ fun ActionHeader(
 @Composable
 fun SheetIconButton(icon: ImageVector, description: String, active: Boolean = false, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val settings = LocalAppSettings.current
     val prismTokens = LocalPrismDesignTokens.current
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismTokens.isPrismSynth
     if (prismTokens.isPrismSynth) {
         val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         Box(
@@ -247,6 +251,13 @@ fun SheetIconButton(icon: ImageVector, description: String, active: Boolean = fa
                 tint = if (active) Color.White else Color.White.copy(alpha = 0.80f),
             )
         }
+    } else if (glassOff) {
+        Box(
+            Modifier.padding(start = 6.dp).size(42.dp).clip(CircleShape)
+                .background(if (active) scheme.primaryContainer else scheme.surfaceContainerHighest)
+                .clickable(onClickLabel = description, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, description, Modifier.size(21.dp), tint = if (active) scheme.onPrimaryContainer else scheme.onSurfaceVariant) }
     } else if (com.prism.music.custom.CustomLiquidGlass.isHazeReady()) {
         com.prism.music.custom.CustomLiquidGlass.SurfaceGlassBox(
             modifier = Modifier.padding(start = 6.dp).size(42.dp).clip(CircleShape).clickable(onClickLabel = description, onClick = onClick),
@@ -273,23 +284,26 @@ fun SheetIconButton(icon: ImageVector, description: String, active: Boolean = fa
 fun QuickActions(items: List<ActionItem>, unifiedTone: Boolean = false, onPick: (ActionItem) -> Unit) {
     if (items.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
+    val settings = LocalAppSettings.current
     val dark = com.prism.music.ui.theme.LocalIsDark.current
     val prismTokens = LocalPrismDesignTokens.current
     val prismSynthOn = prismTokens.isPrismSynth
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
     val step = if (items.size <= 4) 2 else 1
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
         items.forEachIndexed { i, a ->
             val hue = if (unifiedTone) scheme.primary else com.prism.music.ui.theme.PrismTokens.hue(i * step)
-            val circleBg = if (unifiedTone) {
-                if (i == 0 || a.active) hue.copy(alpha = if (dark) 0.30f else 0.22f)
+            val circleBg = when {
+                glassOff -> if (a.active || (unifiedTone && i == 0)) scheme.primaryContainer else scheme.surfaceContainerHighest
+                unifiedTone -> if (i == 0 || a.active) hue.copy(alpha = if (dark) 0.30f else 0.22f)
                 else scheme.onSurface.copy(alpha = if (dark) 0.10f else 0.07f)
-            } else {
-                hue.copy(alpha = if (a.active) 0.42f else 0.22f)
+                else -> hue.copy(alpha = if (a.active) 0.42f else 0.22f)
             }
-            val iconTint = if (unifiedTone) {
-                if (i == 0 || a.active) hue else scheme.onSurface.copy(alpha = 0.88f)
-            } else {
-                if (dark || prismSynthOn) hue else hue.copy(red = hue.red * 0.75f, green = hue.green * 0.75f, blue = hue.blue * 0.75f)
+            val iconTint = when {
+                glassOff && (a.active || (unifiedTone && i == 0)) -> scheme.onPrimaryContainer
+                glassOff && unifiedTone -> scheme.onSurface
+                unifiedTone -> if (i == 0 || a.active) hue else scheme.onSurface.copy(alpha = 0.88f)
+                else -> if (dark || prismSynthOn) hue else hue.copy(red = hue.red * 0.75f, green = hue.green * 0.75f, blue = hue.blue * 0.75f)
             }
             val tileMod = if (prismSynthOn && a.toggle == null) {
                 val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -350,8 +364,10 @@ fun ActionGroup(title: String?, items: List<ActionItem>, onPick: (ActionItem) ->
     val ui = LocalUi.current
     val dark = com.prism.music.ui.theme.LocalIsDark.current
     val scheme = MaterialTheme.colorScheme
+    val settings = LocalAppSettings.current
     val prismTokens = LocalPrismDesignTokens.current
     val prismSynthOn = prismTokens.isPrismSynth
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
     val cardShape = ui.card as? androidx.compose.foundation.shape.RoundedCornerShape
         ?: com.prism.music.ui.theme.AppCorners.LargeShape
     val recessedTint = com.prism.music.custom.CustomLiquidGlass.recessedGlassFill(
@@ -369,7 +385,19 @@ fun ActionGroup(title: String?, items: List<ActionItem>, onPick: (ActionItem) ->
                     .chromaticPrismOverlay(shape = cardShape, active = false),
             ) {
                 items.forEachIndexed { i, a ->
-                    if (i > 0) OpticalFiberDivider(Modifier.padding(start = 54.dp, end = 14.dp))
+                    if (i > 0) OpticalFiberDivider(horizontalPadding = 16.dp)
+                    ActionRow(a) { onPick(a) }
+                }
+            }
+        } else if (glassOff) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(scheme.surfaceContainerHigh),
+            ) {
+                items.forEachIndexed { i, a ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(start = 54.dp), color = scheme.onSurface.copy(alpha = 0.08f))
                     ActionRow(a) { onPick(a) }
                 }
             }

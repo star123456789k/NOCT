@@ -118,6 +118,8 @@ enum class Backdrop(
     COLOR(tr(R.string.solid_color), BackdropKind.SPECIAL, BackdropGroup.YOURS),
 
     /** Liquid Glass optical backdrops: clean dark/light glass lighting, refraction caustics, and album prism. */
+    PRISM_CRYSTAL(com.prism.music.trBi("프리즘 크리스탈", "Prism Crystal"), BackdropKind.LIQUID_GLASS, BackdropGroup.GLASS,
+        listOf(0xFF040710, 0xFF38E8FF, 0xFFA87BFF, 0xFFFF6EC7), listOf(0xFFF3F8FF, 0xFF7CEEFF, 0xFFC5A8FF, 0xFFFFA8DE)),
     LIQUID_SILK(com.prism.music.trBi("리퀴드 실크", "Liquid Silk"), BackdropKind.LIQUID_GLASS, BackdropGroup.GLASS,
         listOf(0xFF070910, 0xFF38BDF8, 0xFF818CF8, 0xFFC084FC), listOf(0xFFF5F8FC, 0xFF7DD3FC, 0xFFA5B4FC, 0xFFD8B4FE)),
     CRYSTAL_PRISM(com.prism.music.trBi("크리스탈 프리즘", "Crystal Prism"), BackdropKind.LIQUID_GLASS, BackdropGroup.GLASS,

@@ -1530,9 +1530,9 @@ internal fun navFill(fill: com.prism.music.data.prefs.NavBarFill): Color {
     val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
     val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismTokens.isPrismSynth
     val isCrystalClear = prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    if (glassOff) return scheme.surfaceContainerHigh
     return when (fill) {
         com.prism.music.data.prefs.NavBarFill.GLASS -> when {
-            glassOff -> scheme.surfaceContainerHigh
             isCrystalClear -> Color.Transparent
             else -> if (dark) Color(0xFF0C0E14).copy(alpha = 0.58f) else Color(0xFFF6F7FB).copy(alpha = 0.72f)
         }
@@ -1599,6 +1599,9 @@ internal fun TabItem(
             )
         }
     }
+    val tabCrystalShadow = if (com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut || CustomLiquidGlass.isCrystalTone()) {
+        com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW
+    } else null
     when (labels) {
         NavLabels.ALWAYS -> Column(
             modifier.clip(RoundedCornerShape(26.dp)).background(indicator).then(spectrumLine).then(click),
@@ -1609,7 +1612,7 @@ internal fun TabItem(
             // #237: a long name ("Liked songs") gets smaller rather than cut off, kept clear of the rounded corners, and
             // its line keeps its full height with big text; the bar slimming down only hides it.
             if (compact < 0.98f) {
-                val style = MaterialTheme.typography.labelSmall
+                val style = MaterialTheme.typography.labelSmall.copy(shadow = tabCrystalShadow)
                 val lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) { style.lineHeight.toDp() }.coerceAtLeast(16.dp)
                 Box(Modifier.padding(top = 2.dp).height(lerp(lineHeight, 0.dp, compact)).clipToBounds().graphicsLayer { alpha = (1f - compact * 1.6f).coerceIn(0f, 1f) }) {
                     Text(
@@ -1634,7 +1637,7 @@ internal fun TabItem(
             }
             AnimatedVisibility(selected && compact < 0.5f, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Text(
-                    tab.label, color = fg, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    tab.label, color = fg, style = MaterialTheme.typography.labelSmall.copy(shadow = tabCrystalShadow), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     autoSize = com.prism.music.ui.components.FitAutoSize(minFontSize = androidx.compose.ui.unit.TextUnit(8f, androidx.compose.ui.unit.TextUnitType.Sp), maxFontSize = MaterialTheme.typography.labelSmall.fontSize),
                     modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp),
@@ -1652,7 +1655,7 @@ internal fun TabItem(
             Box(Modifier.height(40.dp).clip(CircleShape).background(indicator).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
                 Text(
                     tab.label, color = fg, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    style = MaterialTheme.typography.labelLarge.copy(shadow = tabCrystalShadow), fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     autoSize = com.prism.music.ui.components.FitAutoSize(minFontSize = androidx.compose.ui.unit.TextUnit(9f, androidx.compose.ui.unit.TextUnitType.Sp), maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
                     // I12 (1.8.8.5, Reddit): with no icon, the name takes "The tab you're on" (it stayed ink).
                     modifier = if (selected) Modifier.tabTint(tabTint) else Modifier,

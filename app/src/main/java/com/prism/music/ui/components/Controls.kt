@@ -77,8 +77,13 @@ internal fun glassFill(strength: Float = 1f): Color = frostFill(strength)
 @Composable
 internal fun glassEdge(): Brush {
     val dark = LocalIsDark.current
+    val s = com.prism.music.ui.theme.LocalAppSettings.current
+    val prismSynth = LocalPrismDesignTokens.current.isPrismSynth
+    if (!s.liquidGlass && !s.frostedGlass && !prismSynth) {
+        return androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f))
+    }
     // #326, "Glass on more of the screen": a brighter lit edge, on chips, round buttons and cards.
-    if (com.prism.music.ui.theme.LocalAppSettings.current.glassEverywhere) {
+    if (s.glassEverywhere) {
         return Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.42f else 1f), Color.White.copy(alpha = if (dark) 0.08f else 0.45f)))
     }
     return Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.22f else 0.85f), Color.White.copy(alpha = if (dark) 0.05f else 0.3f)))
@@ -184,7 +189,21 @@ fun PrismOutlinedButton(
         ),
         interactionSource = interactionSource,
         contentPadding = contentPadding,
-        content = content,
+        content = {
+            val crystalAny = prismTokens.isCrystalCut || CustomLiquidGlass.isCrystalTone()
+            if (crystalAny) {
+                val baseStyle = androidx.compose.material3.LocalTextStyle.current
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalTextStyle provides baseStyle.copy(
+                        shadow = PrismDesignTokens.CRYSTAL_READABILITY_SHADOW,
+                    ),
+                ) {
+                    content()
+                }
+            } else {
+                content()
+            }
+        },
     )
 }
 
@@ -236,7 +255,21 @@ fun PrismFilledTonalButton(
         elevation = null,
         interactionSource = interactionSource,
         contentPadding = contentPadding,
-        content = content,
+        content = {
+            val crystalAny = prismTokens.isCrystalCut || CustomLiquidGlass.isCrystalTone()
+            if (crystalAny) {
+                val baseStyle = androidx.compose.material3.LocalTextStyle.current
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalTextStyle provides baseStyle.copy(
+                        shadow = PrismDesignTokens.CRYSTAL_READABILITY_SHADOW,
+                    ),
+                ) {
+                    content()
+                }
+            } else {
+                content()
+            }
+        },
     )
 }
 

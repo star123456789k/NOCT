@@ -612,7 +612,7 @@ private fun QueueWhy(text: String) {
                 modifier = Modifier.size(17.dp),
             )
         }
-        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        com.prism.music.ui.components.PrismDropdownMenu(expanded = open, onDismissRequest = { open = false }, onMedia = true) {
             Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).width(240.dp))
         }
     }
@@ -715,8 +715,16 @@ private fun Heading(title: String, modifier: Modifier = Modifier) {
     val prismSynthOn = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
     val headingMod = modifier
         .fillMaxWidth()
-        .then(if (prismSynthOn) Modifier.opticalFiberBottomDivider() else Modifier)
-        .then(if (prismSynthOn) Modifier.padding(bottom = 4.dp) else Modifier)
+        .then(
+            if (prismSynthOn) {
+                Modifier
+                    .padding(bottom = 8.dp)
+                    .opticalFiberBottomDivider(horizontalInset = 2.dp)
+                    .padding(bottom = 6.dp)
+            } else {
+                Modifier
+            },
+        )
     Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = headingMod)
 }
 
@@ -848,13 +856,16 @@ internal fun QueueRow(
             // #328: as the version picked to play in its place, if any.
             val shown = com.prism.music.data.SongVersions.shownOf(song)
             val translatedTitle = com.prism.music.custom.CustomTitleTranslator.rememberListTranslatedTitle(shown)
-            Text(shown.title, style = MaterialTheme.typography.titleMedium, color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.92f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val qCrystalShadow = if (isCurrent && (prismTokens.isCrystalCut || CustomLiquidGlass.isCrystalTone())) {
+                com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW
+            } else null
+            Text(shown.title, style = MaterialTheme.typography.titleMedium.copy(shadow = qCrystalShadow), color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.92f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.fillMaxWidth().padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                 val hasTrans = !translatedTitle.isNullOrBlank()
                 if (shown.artistText.isNotBlank()) {
                     Text(
                         shown.artistText,
-                        style = if (hasTrans) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                        style = (if (hasTrans) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium).copy(shadow = qCrystalShadow),
                         color = Color.White.copy(alpha = 0.56f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -863,7 +874,7 @@ internal fun QueueRow(
                     if (hasTrans) {
                         Text(
                             " · ",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(shadow = qCrystalShadow),
                             color = Color.White.copy(alpha = 0.45f),
                             maxLines = 1,
                         )
@@ -872,7 +883,7 @@ internal fun QueueRow(
                 if (hasTrans) {
                     Text(
                         translatedTitle!!,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium, shadow = qCrystalShadow),
                         color = Color.White.copy(alpha = 0.90f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -883,13 +894,17 @@ internal fun QueueRow(
         }
         if (showLength && song.durationSec > 0) {
             Spacer(Modifier.width(8.dp))
+            val qLenShadow = if (isCurrent && (prismTokens.isCrystalCut || CustomLiquidGlass.isCrystalTone())) {
+                com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW
+            } else null
             val lenStyle = if (prismSynthOn) {
                 prismTokens.numericStyle.telemetryTextStyle.copy(
                     fontSize = MaterialTheme.typography.labelMedium.fontSize,
                     lineHeight = MaterialTheme.typography.labelMedium.lineHeight,
+                    shadow = qLenShadow,
                 )
             } else {
-                MaterialTheme.typography.labelMedium
+                MaterialTheme.typography.labelMedium.copy(shadow = qLenShadow)
             }
             Text(
                 com.prism.music.data.model.formatDuration(song.durationSec), style = lenStyle,

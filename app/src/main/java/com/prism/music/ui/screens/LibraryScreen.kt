@@ -573,7 +573,7 @@ fun LibraryScreen(bottomPadding: Dp) {
                 com.prism.music.ui.components.RoundAction(PrismIcons.More, tr(R.string.more)) {
                     headerMenuOpen = true
                 }
-                androidx.compose.material3.DropdownMenu(
+                com.prism.music.ui.components.PrismDropdownMenu(
                     expanded = headerMenuOpen,
                     onDismissRequest = { headerMenuOpen = false },
                 ) {

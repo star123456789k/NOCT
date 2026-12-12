@@ -47,6 +47,13 @@ object LookChoices {
             context?.let {
                 CustomSettings.setVisualThemeStyle(it, VisualThemeStyle.PRISM_SYNTH)
                 CustomSettings.setExtendedLiquidGlassEnabled(it, true)
+                if (CustomSettings.isLiquidGlassCrystalEnabled(it)) {
+                    val updated = prefs.current.backdrops.toMutableMap()
+                    com.prism.music.ui.theme.BackdropScreen.entries.forEach { screen ->
+                        updated[screen.name] = com.prism.music.ui.theme.Backdrop.PRISM_CRYSTAL.name
+                    }
+                    prefs.setBackdrops(updated)
+                }
             }
         } else {
             context?.let {

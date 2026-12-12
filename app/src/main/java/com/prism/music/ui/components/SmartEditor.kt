@@ -239,7 +239,7 @@ fun SmartEditorSheet(listId: String?, onDismiss: () -> Unit) {
                 Text(tr(R.string.sort_by), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                 Box {
                     PrismChip(true, { sortMenu = true }, smartSortLabel(rules.sort), icon = PrismIcons.Sort)
-                    DropdownMenu(sortMenu, { sortMenu = false }) {
+                    PrismDropdownMenu(sortMenu, { sortMenu = false }) {
                         SmartSort.entries.forEach { s ->
                             DropdownMenuItem({ Text(smartSortLabel(s)) }, { rules = rules.copy(sort = s); sortMenu = false }, trailingIcon = { if (s == rules.sort) Icon(PrismIcons.Check, null) })
                         }
@@ -283,7 +283,7 @@ private fun AddRuleButton(onAdd: (SmartField) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         PrismChip(false, { open = true }, tr(R.string.add_a_rule), Modifier.testTag("addRule"), icon = PrismIcons.Add)
-        DropdownMenu(open, { open = false }) {
+        PrismDropdownMenu(open, { open = false }) {
             val groups = listOf(
                 tr(R.string.sound) to SmartField.entries.filter { it.sound },
                 tr(R.string.library) to listOf(SmartField.LIKED, SmartField.DOWNLOADED, SmartField.ON_PHONE, SmartField.TAG, SmartField.GENRE, SmartField.ARTIST, SmartField.ALBUM),
@@ -304,7 +304,7 @@ private fun AddRuleButton(onAdd: (SmartField) -> Unit) {
 private fun RuleCard(r: SmartRule, index: Int, onChange: (SmartRule) -> Unit, onRemove: () -> Unit) {
     val c = LocalContainer.current
     Column(
-        Modifier.fillMaxWidth().background(glassFill(1.2f), RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 10.dp)
+        Modifier.fillMaxWidth().pane(RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 10.dp)
             .testTag("rule:$index"),
     ) {
         RuleHeader(r.field, onRemove)
@@ -325,7 +325,7 @@ private fun RuleCard(r: SmartRule, index: Int, onChange: (SmartRule) -> Unit, on
                     var open by remember { mutableStateOf(false) }
                     Box {
                         PrismChip(true, { open = true }, CAMELOT.firstOrNull { it.first == r.text }?.let { "${it.first} · ${it.second}" } ?: r.text.orEmpty(), icon = PrismIcons.ChevronDown)
-                        DropdownMenu(open, { open = false }) {
+                        PrismDropdownMenu(open, { open = false }) {
                             CAMELOT.forEach { (code, keyName) -> DropdownMenuItem({ Text("$code · $keyName") }, { onChange(r.copy(text = code)); open = false }) }
                         }
                     }

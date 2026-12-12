@@ -5,6 +5,7 @@ import com.prism.music.custom.CustomLiquidGlass.coverGlassOverlay
 import com.prism.music.custom.CustomLiquidGlass.coverHolographicTilt
 import com.prism.music.custom.CustomLiquidGlass.extendedGlassRim
 import com.prism.music.custom.CustomLiquidGlass.liquidGlassPress
+import com.prism.music.custom.chromaticPrismOverlay
 import com.prism.music.custom.crystalTileBezel
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -1767,7 +1768,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                         }
                                     }
                                     if (inHeader(PlayerPart.ARTIST)) {
-                                        DropdownMenu(pickArtist, { pickArtist = false }) {
+                                        com.prism.music.ui.components.PrismDropdownMenu(pickArtist, { pickArtist = false }, onMedia = true) {
                                             linked.forEach { a ->
                                                 DropdownMenuItem(
                                                     { Text(a.name) }, { pickArtist = false; onCollapse(); nav.go(Routes.artist(a)) },
@@ -2375,6 +2376,9 @@ private fun FullscreenVideo(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val fsSettings = com.prism.music.ui.theme.LocalAppSettings.current
+                        val fsPrismSynth = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
+                        val fsGlassOff = !fsSettings.liquidGlass && !fsSettings.frostedGlass && !fsPrismSynth
                         val hasSyncedLyrics = lyricsState.lines.any { it.timeMs >= 0 }
                         if (!song.isEpisode && (hasSyncedLyrics || lyricsState.loading)) {
                             // 3단 자막 토글: 원문+번역 -> 번역만 -> 끄기
@@ -2387,8 +2391,17 @@ private fun FullscreenVideo(
                             Row(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(if (showVideoLyrics) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.45f))
-                                    .extendedGlassRim(CircleShape, dark = true, active = showVideoLyrics)
+                                    .then(
+                                        when {
+                                            fsPrismSynth -> Modifier.chromaticPrismOverlay(shape = CircleShape, active = showVideoLyrics)
+                                            fsGlassOff -> Modifier
+                                                .background(if (showVideoLyrics) Color(0xFF2C3340) else Color(0xFF181C24))
+                                                .border(0.75.dp, Color.White.copy(alpha = if (showVideoLyrics) 0.24f else 0.12f), CircleShape)
+                                            else -> Modifier
+                                                .background(if (showVideoLyrics) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.45f))
+                                                .extendedGlassRim(CircleShape, dark = true, active = showVideoLyrics)
+                                        },
+                                    )
                                     .clickable {
                                         controlsTick++
                                         when {
@@ -2425,16 +2438,31 @@ private fun FullscreenVideo(
                             }
                         }
                         Box(
-                            Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
-                                .extendedGlassRim(CircleShape, dark = true)
+                            Modifier.size(44.dp).clip(CircleShape)
+                                .then(
+                                    when {
+                                        fsPrismSynth -> Modifier.chromaticPrismOverlay(shape = CircleShape, active = false)
+                                        fsGlassOff -> Modifier.background(Color(0xFF181C24)).border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                        else -> Modifier.background(Color.Black.copy(alpha = 0.45f)).extendedGlassRim(CircleShape, dark = true)
+                                    },
+                                )
                                 .clickable(onClick = onExit),
                             contentAlignment = Alignment.Center,
                         ) { Icon(PrismIcons.FullscreenExit, tr(R.string.exit_full_screen), tint = Color.White) }
                     }
                 }
+                val centerSettings = com.prism.music.ui.theme.LocalAppSettings.current
+                val centerPrismSynth = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
+                val centerGlassOff = !centerSettings.liquidGlass && !centerSettings.frostedGlass && !centerPrismSynth
                 Box(
-                    Modifier.align(Alignment.Center).size(72.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f))
-                        .extendedGlassRim(CircleShape, dark = true)
+                    Modifier.align(Alignment.Center).size(72.dp).clip(CircleShape)
+                        .then(
+                            when {
+                                centerPrismSynth -> Modifier.chromaticPrismOverlay(shape = CircleShape, active = isPlaying)
+                                centerGlassOff -> Modifier.background(Color(0xFF181C24)).border(0.9.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                                else -> Modifier.background(Color.Black.copy(alpha = 0.4f)).extendedGlassRim(CircleShape, dark = true)
+                            },
+                        )
                         .clickable(remember { MutableInteractionSource() }, indication = null) { controlsTick++; pc.togglePlay() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(if (isPlaying) PrismIcons.Pause else PrismIcons.Play, tr(R.string.play_pause), tint = Color.White, modifier = Modifier.size(44.dp)) }

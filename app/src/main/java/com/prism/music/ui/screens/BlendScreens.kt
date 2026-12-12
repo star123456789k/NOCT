@@ -400,7 +400,7 @@ fun BlendScreen(who: String, bottomPadding: Dp) {
         actions = {
             Box {
                 RoundAction(PrismIcons.More, tr(R.string.more), glass = true) { menu = true }
-                DropdownMenu(menu, { menu = false }) {
+                com.prism.music.ui.components.PrismDropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text(tr(R.string.share_as_a_picture)) }, { menu = false; card = true }, leadingIcon = { Icon(PrismIcons.Share, null) })
                     DropdownMenuItem({ Text(if (hasOwnCover) tr(R.string.change_the_cover) else tr(R.string.pick_a_cover)) }, {
                         menu = false

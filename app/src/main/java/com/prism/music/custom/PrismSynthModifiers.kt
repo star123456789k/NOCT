@@ -115,9 +115,9 @@ internal fun opticalFiberDividerBrush(
     startX: Float = 0f,
 ): Brush = Brush.horizontalGradient(
     0.00f to Color.Transparent,
-    0.24f to accent.copy(alpha = 0.40f),
-    0.50f to Color.White.copy(alpha = 0.65f),
-    0.76f to accent.copy(alpha = 0.40f),
+    0.18f to accent.copy(alpha = 0.34f),
+    0.50f to Color.White.copy(alpha = 0.56f),
+    0.82f to accent.copy(alpha = 0.34f),
     1.00f to Color.Transparent,
     startX = startX,
     endX = startX + width.coerceAtLeast(1f),
@@ -320,24 +320,26 @@ private class RefractiveRippleNode(
     override fun ContentDrawScope.draw() {
         val currentScale = pressScaleAnim.value
         val tintAlpha = pressTintAnim.value
+        val drawContentAndTint: ContentDrawScope.() -> Unit = {
+            drawContent()
+            if (tintAlpha > 0.005f && size.width > 0f && size.height > 0f) {
+                val drawSubtleTint: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
+                    drawRect(color = Color.White.copy(alpha = 0.07f * tintAlpha))
+                }
+                if (bounded) {
+                    clipRect { drawSubtleTint() }
+                } else {
+                    drawSubtleTint()
+                }
+            }
+        }
 
         if (currentScale != 1f) {
             scale(scaleX = currentScale, scaleY = currentScale, pivot = center) {
-                this@draw.drawContent()
+                this@draw.drawContentAndTint()
             }
         } else {
-            drawContent()
-        }
-
-        if (tintAlpha > 0.005f && size.width > 0f && size.height > 0f) {
-            val drawSubtleTint: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
-                drawRect(color = Color.White.copy(alpha = 0.07f * tintAlpha))
-            }
-            if (bounded) {
-                clipRect { drawSubtleTint() }
-            } else {
-                drawSubtleTint()
-            }
+            drawContentAndTint()
         }
     }
 }
@@ -439,11 +441,11 @@ fun Modifier.crystalReadabilityIconShadow(): Modifier = composed {
     val isCrystal = LocalPrismDesignTokens.current.isCrystalCut || CustomLiquidGlass.isCrystalTone()
     if (!isCrystal) return@composed this
     this.drawWithCache {
-        val radius = (max(size.width, size.height) * 0.72f).coerceAtLeast(1f)
-        val shadowCenter = Offset(size.width * 0.5f, size.height * 0.5f + 1.dp.toPx())
+        val radius = (max(size.width, size.height) * 0.78f).coerceAtLeast(1f)
+        val shadowCenter = Offset(size.width * 0.5f, size.height * 0.5f + 1.2.dp.toPx())
         val shadowBrush = Brush.radialGradient(
-            0.00f to Color.Black.copy(alpha = 0.50f),
-            0.54f to Color.Black.copy(alpha = 0.24f),
+            0.00f to Color.Black.copy(alpha = 0.58f),
+            0.56f to Color.Black.copy(alpha = 0.28f),
             1.00f to Color.Transparent,
             center = shadowCenter,
             radius = radius,

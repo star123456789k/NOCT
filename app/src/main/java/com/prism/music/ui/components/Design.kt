@@ -130,18 +130,32 @@ fun ScreenHeader(
 @Composable
 fun FloatingDisc(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.(ink: Color) -> Unit) {
     val dark = LocalIsDark.current
+    val scheme = MaterialTheme.colorScheme
+    val settings = com.prism.music.ui.theme.LocalAppSettings.current
     val prismTokens = LocalPrismDesignTokens.current
     val prismSynthOn = prismTokens.isPrismSynth
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
     // A disc of glass that reads over any photo: dark glass with white ink, or milky white with near-black ink.
-    val fill = if (dark) Color(0xFF140E16).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.78f)
-    val ink = if (prismSynthOn || dark) Color.White else Color(0xFF1C1418)
+    val fill = when {
+        glassOff -> scheme.surfaceContainerHigh
+        dark -> Color(0xFF140E16).copy(alpha = 0.55f)
+        else -> Color.White.copy(alpha = 0.78f)
+    }
+    val ink = when {
+        glassOff -> scheme.onSurface
+        prismSynthOn || dark -> Color.White
+        else -> Color(0xFF1C1418)
+    }
     Box(
         modifier.size(42.dp)
-            .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+            .shadow(if (glassOff) 4.dp else 8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
             .clip(CircleShape)
             .then(
-                if (prismSynthOn) Modifier.chromaticPrismOverlay(shape = CircleShape, active = false, scrimFloor = true)
-                else Modifier.background(fill).border(1.dp, glassEdge(), CircleShape),
+                when {
+                    prismSynthOn -> Modifier.chromaticPrismOverlay(shape = CircleShape, active = false, scrimFloor = true)
+                    glassOff -> Modifier.background(fill).border(0.8.dp, scheme.outlineVariant.copy(alpha = 0.45f), CircleShape)
+                    else -> Modifier.background(fill).border(1.dp, glassEdge(), CircleShape)
+                },
             ),
         contentAlignment = Alignment.Center,
     ) { content(ink) }
@@ -284,16 +298,24 @@ fun PrismChip(
 ) {
     val scheme = MaterialTheme.colorScheme
     val dark = LocalIsDark.current
+    val settings = com.prism.music.ui.theme.LocalAppSettings.current
     val prismTokens = LocalPrismDesignTokens.current
     val prismSynthOn = prismTokens.isPrismSynth
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
     val quiet = glassFill(1.2f)
     val lifted = glassFill(2.6f)
-    val bg by animateColorAsState(if (selected) lifted else if (idle != Color.Unspecified) idle else quiet, tween(180), label = "chipBg")
+    val targetBg = when {
+        glassOff -> if (selected) scheme.primaryContainer else if (idle != Color.Unspecified && idle.alpha >= 0.99f) idle else scheme.surfaceContainerHigh
+        selected -> lifted
+        idle != Color.Unspecified -> idle
+        else -> quiet
+    }
+    val bg by animateColorAsState(targetBg, tween(180), label = "chipBg")
     val fg by animateColorAsState(
-        if (prismSynthOn) {
-            if (selected) Color.White else Color.White.copy(alpha = 0.78f)
-        } else {
-            if (selected) scheme.onSurface else scheme.onSurfaceVariant
+        when {
+            prismSynthOn -> if (selected) Color.White else Color.White.copy(alpha = 0.78f)
+            glassOff -> if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant
+            else -> if (selected) scheme.onSurface else scheme.onSurfaceVariant
         },
         tween(180),
         label = "chipFg",
@@ -307,14 +329,20 @@ fun PrismChip(
     Row(
         chipMod.height(36.dp).clip(CircleShape)
             .then(
-                if (prismSynthOn) {
-                    Modifier.chromaticPrismOverlay(
+                when {
+                    prismSynthOn -> Modifier.chromaticPrismOverlay(
                         shape = CircleShape,
                         active = selected,
                         pressed = pressed,
                     )
-                } else {
-                    Modifier.background(bg)
+                    glassOff -> Modifier
+                        .background(bg)
+                        .border(
+                            width = if (selected) 1.dp else 0.75.dp,
+                            color = if (selected) scheme.primary.copy(alpha = 0.45f) else scheme.outlineVariant.copy(alpha = 0.45f),
+                            shape = CircleShape,
+                        )
+                    else -> Modifier.background(bg)
                         .then(
                             if (extended) Modifier.background(CustomLiquidGlass.topMeniscusBrush(dark = dark, active = selected, pressed = pressed, intensity = scale * 0.72f))
                             else Modifier,
@@ -375,14 +403,16 @@ fun <T> ChipRow(
 fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
     if (options.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
+    val settings = com.prism.music.ui.theme.LocalAppSettings.current
     val prismTokens = LocalPrismDesignTokens.current
     val prismSynthOn = prismTokens.isPrismSynth
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
     val lifted = glassFill(3f)
     val extended = CustomLiquidGlass.isEnabled()
     val scale = CustomLiquidGlass.intensityScale()
     val crystal = CustomLiquidGlass.isCrystalTone()
     val dark = LocalIsDark.current
-    val reduceMotion = com.prism.music.ui.theme.LocalAppSettings.current.reduceMotion
+    val reduceMotion = settings.reduceMotion
     val selectedIdx = options.indexOf(selected).coerceAtLeast(0)
     val capsuleState = rememberLiquidCapsuleState(
         selectedIndex = selectedIdx,
@@ -396,10 +426,12 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
             .height(44.dp)
             .clip(CircleShape)
             .then(
-                if (prismSynthOn) {
-                    Modifier.chromaticPrismOverlay(shape = CircleShape, active = false)
-                } else {
-                    Modifier
+                when {
+                    prismSynthOn -> Modifier.chromaticPrismOverlay(shape = CircleShape, active = false)
+                    glassOff -> Modifier
+                        .background(scheme.surfaceContainerHigh)
+                        .border(0.8.dp, scheme.outlineVariant.copy(alpha = 0.45f), CircleShape)
+                    else -> Modifier
                         .background(glassFill(1.2f))
                         .then(
                             if (extended) Modifier.extendedGlassRim(CircleShape, dark = dark)
@@ -427,6 +459,7 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
                                 shape = CircleShape,
                                 reduceMotion = reduceMotion,
                             )
+                        glassOff -> m.background(scheme.primaryContainer)
                         extended -> m.background(lifted).let { inner ->
                             with(CustomLiquidGlass) {
                                 inner.liquidGlassChrome(
@@ -447,10 +480,10 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
             options.forEachIndexed { idx, o ->
                 val on = o == selected
                 val fg by animateColorAsState(
-                    if (prismSynthOn) {
-                        if (on) Color.White else Color.White.copy(alpha = 0.72f)
-                    } else {
-                        if (on) scheme.onSurface else scheme.onSurfaceVariant
+                    when {
+                        prismSynthOn -> if (on) Color.White else Color.White.copy(alpha = 0.72f)
+                        glassOff -> if (on) scheme.onPrimaryContainer else scheme.onSurfaceVariant
+                        else -> if (on) scheme.onSurface else scheme.onSurfaceVariant
                     },
                     tween(180),
                     label = "segInk",

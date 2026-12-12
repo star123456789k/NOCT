@@ -432,7 +432,7 @@ fun AiSongAnalysisSheet(
                                 modifier = Modifier.size(20.dp),
                             )
                         }
-                        DropdownMenu(
+                        com.prism.music.ui.components.PrismDropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
                         ) {
@@ -873,11 +873,18 @@ private fun LiveSectionCard(
     onJump: () -> Unit,
 ) {
     val dark = com.prism.music.ui.theme.LocalIsDark.current
-    val primary = CustomLiquidGlass.harmonizeAccentForGlass(MaterialTheme.colorScheme.primary, dark)
-    val secondary = CustomLiquidGlass.harmonizeAccentForGlass(MaterialTheme.colorScheme.secondary, dark)
+    val scheme = MaterialTheme.colorScheme
+    val settings = com.prism.music.ui.theme.LocalAppSettings.current
+    val prismSynthOn = LocalPrismDesignTokens.current.isPrismSynth
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
+    val primary = CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark || prismSynthOn)
+    val secondary = CustomLiquidGlass.harmonizeAccentForGlass(scheme.secondary, dark || prismSynthOn)
     val bgColor by animateColorAsState(
-        targetValue = if (isActive) primary.copy(alpha = if (dark) 0.13f else 0.09f)
-        else CustomLiquidGlass.recessedGlassFill(dark, MaterialTheme.colorScheme.surfaceContainerHigh, alpha = if (dark) 0.36f else 0.62f),
+        targetValue = when {
+            glassOff -> if (isActive) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh
+            isActive -> primary.copy(alpha = if (dark) 0.13f else 0.09f)
+            else -> CustomLiquidGlass.recessedGlassFill(dark, scheme.surfaceContainerHigh, alpha = if (dark) 0.36f else 0.62f)
+        },
         animationSpec = tween(260),
         label = "secBg",
     )
@@ -888,16 +895,33 @@ private fun LiveSectionCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(bgColor)
             .then(
-                with(CustomLiquidGlass) {
-                    Modifier.specularGlassBorder(
+                when {
+                    prismSynthOn -> Modifier.chromaticPrismOverlay(
                         shape = shape,
-                        dark = dark,
-                        width = if (isActive) 1.25.dp else 1.dp,
-                        accentTint = if (isActive) primary else Color.Unspecified,
+                        active = isActive,
+                        accentColor = if (isActive) primary else Color.Unspecified,
                     )
-                }
+                    glassOff -> Modifier
+                        .background(bgColor)
+                        .border(
+                            if (isActive) 1.dp else 0.75.dp,
+                            if (isActive) primary.copy(alpha = 0.55f) else scheme.outlineVariant.copy(alpha = 0.35f),
+                            shape,
+                        )
+                    else -> Modifier
+                        .background(bgColor)
+                        .then(
+                            with(CustomLiquidGlass) {
+                                Modifier.specularGlassBorder(
+                                    shape = shape,
+                                    dark = dark,
+                                    width = if (isActive) 1.25.dp else 1.dp,
+                                    accentTint = if (isActive) primary else Color.Unspecified,
+                                )
+                            },
+                        )
+                },
             )
             .clickable { onToggleCollapse() },
     ) {
@@ -1012,8 +1036,15 @@ private fun LiveSectionCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(quoteShape)
-                                .background(CustomLiquidGlass.recessedGlassFill(dark, MaterialTheme.colorScheme.surface, alpha = if (dark) 0.52f else 0.72f))
-                                .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(quoteShape, dark = dark, width = 0.75.dp) })
+                                .then(
+                                    when {
+                                        prismSynthOn -> Modifier.chromaticPrismOverlay(shape = quoteShape, active = false, obsidianAlpha = 0.36f)
+                                        glassOff -> Modifier.background(scheme.surfaceContainerLowest).border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.3f), quoteShape)
+                                        else -> Modifier
+                                            .background(CustomLiquidGlass.recessedGlassFill(dark, scheme.surface, alpha = if (dark) 0.52f else 0.72f))
+                                            .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(quoteShape, dark = dark, width = 0.75.dp) })
+                                    },
+                                )
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -1088,14 +1119,25 @@ private fun ExpressionCardItem(
     onJump: (Long) -> Unit,
 ) {
     val dark = com.prism.music.ui.theme.LocalIsDark.current
-    val primary = CustomLiquidGlass.harmonizeAccentForGlass(MaterialTheme.colorScheme.primary, dark)
+    val scheme = MaterialTheme.colorScheme
+    val settings = com.prism.music.ui.theme.LocalAppSettings.current
+    val prismSynthOn = LocalPrismDesignTokens.current.isPrismSynth
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
+    val primary = CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark || prismSynthOn)
     val exprShape = RoundedCornerShape(CustomLiquidGlass.concentricRadius(20.dp, 8.dp))
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(exprShape)
-            .background(CustomLiquidGlass.recessedGlassFill(dark, MaterialTheme.colorScheme.surface, alpha = if (dark) 0.44f else 0.68f))
-            .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(exprShape, dark = dark, width = 0.85.dp) })
+            .then(
+                when {
+                    prismSynthOn -> Modifier.chromaticPrismOverlay(shape = exprShape, active = false, obsidianAlpha = 0.36f)
+                    glassOff -> Modifier.background(scheme.surfaceContainerHighest).border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.3f), exprShape)
+                    else -> Modifier
+                        .background(CustomLiquidGlass.recessedGlassFill(dark, scheme.surface, alpha = if (dark) 0.44f else 0.68f))
+                        .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(exprShape, dark = dark, width = 0.85.dp) })
+                },
+            )
             .padding(11.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -1603,25 +1645,46 @@ private fun EmotionArcCard(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 val nodeChipShape = RoundedCornerShape(CustomLiquidGlass.concentricRadius(20.dp, 14.dp, min = 10.dp))
+                val settings = com.prism.music.ui.theme.LocalAppSettings.current
+                val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
+                val scheme = MaterialTheme.colorScheme
                 nodes.forEachIndexed { idx, node ->
                     val isCurrent = idx == activeNodeIndex
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .clip(nodeChipShape)
-                            .background(
-                                if (isCurrent) primary.copy(alpha = 0.16f)
-                                else CustomLiquidGlass.recessedGlassFill(dark, surfaceColor, alpha = if (dark) 0.42f else 0.62f),
-                            )
                             .then(
-                                with(CustomLiquidGlass) {
-                                    Modifier.specularGlassBorder(
+                                when {
+                                    prismSynthOn -> Modifier.chromaticPrismOverlay(
                                         shape = nodeChipShape,
-                                        dark = dark,
-                                        width = if (isCurrent) 1.dp else 0.75.dp,
-                                        accentTint = if (isCurrent) primary else Color.Unspecified,
+                                        active = isCurrent,
+                                        accentColor = if (isCurrent) primary else Color.Unspecified,
+                                        obsidianAlpha = if (isCurrent) null else 0.34f,
                                     )
-                                }
+                                    glassOff -> Modifier
+                                        .background(if (isCurrent) scheme.primaryContainer else scheme.surfaceContainerHighest)
+                                        .border(
+                                            if (isCurrent) 1.dp else 0.75.dp,
+                                            if (isCurrent) primary.copy(alpha = 0.5f) else scheme.outlineVariant.copy(alpha = 0.3f),
+                                            nodeChipShape,
+                                        )
+                                    else -> Modifier
+                                        .background(
+                                            if (isCurrent) primary.copy(alpha = 0.16f)
+                                            else CustomLiquidGlass.recessedGlassFill(dark, surfaceColor, alpha = if (dark) 0.42f else 0.62f),
+                                        )
+                                        .then(
+                                            with(CustomLiquidGlass) {
+                                                Modifier.specularGlassBorder(
+                                                    shape = nodeChipShape,
+                                                    dark = dark,
+                                                    width = if (isCurrent) 1.dp else 0.75.dp,
+                                                    accentTint = if (isCurrent) primary else Color.Unspecified,
+                                                )
+                                            },
+                                        )
+                                },
                             )
                             .clickable(enabled = hasSyncedTimeline || node.sectionIndex != null) { onNodeClick(node) }
                             .padding(horizontal = 4.dp, vertical = 5.dp),
@@ -1681,14 +1744,25 @@ private fun AnalysisSectionCard(
     content: @Composable () -> Unit,
 ) {
     val dark = com.prism.music.ui.theme.LocalIsDark.current
-    val primary = CustomLiquidGlass.harmonizeAccentForGlass(MaterialTheme.colorScheme.primary, dark)
+    val scheme = MaterialTheme.colorScheme
+    val settings = com.prism.music.ui.theme.LocalAppSettings.current
+    val prismSynthOn = LocalPrismDesignTokens.current.isPrismSynth
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
+    val primary = CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark || prismSynthOn)
     val cardShape = RoundedCornerShape(20.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(CustomLiquidGlass.recessedGlassFill(dark, MaterialTheme.colorScheme.surfaceContainerHigh, alpha = if (dark) 0.36f else 0.62f))
-            .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(cardShape, dark = dark, width = 1.dp) })
+            .then(
+                when {
+                    prismSynthOn -> Modifier.chromaticPrismOverlay(shape = cardShape, active = false)
+                    glassOff -> Modifier.background(scheme.surfaceContainerHigh).border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.35f), cardShape)
+                    else -> Modifier
+                        .background(CustomLiquidGlass.recessedGlassFill(dark, scheme.surfaceContainerHigh, alpha = if (dark) 0.36f else 0.62f))
+                        .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(cardShape, dark = dark, width = 1.dp) })
+                },
+            )
             .padding(14.dp),
     ) {
         Text(

@@ -272,17 +272,16 @@ fun GlassSurface(
                     whitePoint(v.whitePoint)
                     chromaMultiplier(v.chroma)
                 }
-                if (extended) {
-                    if (crystal) {
-                        val boost = scale.coerceAtLeast(0.85f)
-                        specularIntensity((baseVals.specular * (1.35f * boost)).coerceIn(0.35f, 0.96f))
-                        ambientResponse((baseVals.ambient * 1.24f).coerceIn(0.08f, 0.58f))
-                        chromaMultiplier((baseVals.chroma * 1.26f).coerceIn(1.0f, 1.85f))
-                        contrast((baseVals.contrast + 0.04f).coerceIn(0f, 0.24f))
-                    } else {
-                        specularIntensity((baseVals.specular * (1f + 0.14f * scale)).coerceIn(0.30f, 0.80f))
-                        chromaMultiplier((baseVals.chroma * 1.08f).coerceIn(1.0f, 1.65f))
-                    }
+                if (crystalAny) {
+                    val boost = scale.coerceAtLeast(0.95f)
+                    specularIntensity((baseVals.specular * (1.65f * boost)).coerceIn(0.62f, 0.98f))
+                    ambientResponse((baseVals.ambient * 1.48f).coerceIn(0.24f, 0.64f))
+                    chromaMultiplier((baseVals.chroma * 1.38f).coerceIn(1.18f, 1.88f))
+                    contrast((baseVals.contrast + 0.06f).coerceIn(0f, 0.26f))
+                    whitePoint(if (dark || onMedia) -0.05f else 0.14f)
+                } else if (extended) {
+                    specularIntensity((baseVals.specular * (1f + 0.14f * scale)).coerceIn(0.30f, 0.80f))
+                    chromaMultiplier((baseVals.chroma * 1.08f).coerceIn(1.0f, 1.65f))
                 }
                 if (crystalAny) {
                     // Crystal Tone keeps Haze pure ultra-clear glass (matching MiniPlayer & bottom nav bar).
@@ -376,7 +375,7 @@ fun GlassSurface(
         // Glass asked for where there's no blur (Android 11 or older): a see-through tint thick enough to read over.
         val noBlur = android.os.Build.VERSION.SDK_INT < BLUR_SDK && (settings.liquidGlass || settings.frostedGlass)
         val fill = if (onMedia) {
-            if (glassOff) Color.Black.copy(alpha = 0.38f) else Color.Black.copy(alpha = if (noBlur) 0.55f else 0.35f)
+            if (glassOff) Color(0xFF1A1D24) else Color.Black.copy(alpha = if (noBlur) 0.55f else 0.35f)
         } else {
             scheme.surfaceContainerHigh
         }
@@ -386,6 +385,7 @@ fun GlassSurface(
                 .clip(shape)
                 .background(
                     when {
+                        glassOff -> if (tint.isSpecified && tint.alpha > 0.01f) tint.copy(alpha = 1f) else fill
                         crystalCutOn && (!tint.isSpecified || tint.alpha <= 0.01f) -> Color.Transparent
                         tint.isSpecified -> if (noBlur) tint.copy(alpha = tint.alpha.coerceAtLeast(0.88f)) else tint
                         else -> fill
@@ -393,7 +393,7 @@ fun GlassSurface(
                 )
                 .then(
                     when {
-                        glassOff -> Modifier
+                        glassOff -> Modifier.border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.35f), shape)
                         chromeOverlay != null -> chromeOverlay
                         prismSynthOn && enhancedOverlay && refract ->
                             Modifier.chromaticPrismOverlay(shape = shape, active = false, rimWidth = 1.4.dp, obsidianAlpha = 0.56f, scrimFloor = scrimFloor)

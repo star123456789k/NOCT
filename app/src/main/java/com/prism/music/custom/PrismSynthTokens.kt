@@ -132,9 +132,9 @@ data class PrismDesignTokens(
          * surfaces (`isCrystalCut == true`) to guarantee crisp legibility over scrolling artwork.
          */
         val CRYSTAL_READABILITY_SHADOW: Shadow = Shadow(
-            color = Color.Black.copy(alpha = 0.48f),
+            color = Color.Black.copy(alpha = 0.51f),
             offset = Offset(0f, 1.5f),
-            blurRadius = 6f,
+            blurRadius = 7.5f,
         )
 
         fun resolve(

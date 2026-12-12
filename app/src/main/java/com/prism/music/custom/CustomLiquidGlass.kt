@@ -228,6 +228,10 @@ object CustomLiquidGlass {
         accentTint: Color = Color.Unspecified,
         elevated: Boolean = false,
     ): Modifier {
+        val settings = LocalAppSettings.current
+        if (!settings.liquidGlass && !settings.frostedGlass && !LocalPrismDesignTokens.current.isPrismSynth) {
+            return this
+        }
         val tiltState = LocalGlassTiltState.current
         val stops = remember(dark, accentTint, elevated) {
             specularGlassBorderStops(dark = dark, accentTint = accentTint, elevated = elevated)
@@ -566,7 +570,10 @@ object CustomLiquidGlass {
                 )
             }
         } else {
+            val settings = LocalAppSettings.current
+            val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismTokens.isPrismSynth
             val bgResolved = when {
+                glassOff -> if (effectiveActive) Color(0xFF282D38) else Color(0xFF181C24)
                 !enabled -> Color.Black.copy(alpha = if (effectiveActive) 0.42f else 0.24f)
                 crystal -> Color.Black.copy(alpha = if (effectiveActive) 0.28f else 0.24f)
                 else -> fallbackBg
@@ -576,8 +583,9 @@ object CustomLiquidGlass {
                     .clip(shape)
                     .background(bgResolved)
                     .then(
-                        if (enabled) {
-                            Modifier.liquidGlassChrome(
+                        when {
+                            glassOff -> Modifier.border(0.75.dp, Color.White.copy(alpha = if (effectiveActive) 0.20f else 0.10f), shape)
+                            enabled -> Modifier.liquidGlassChrome(
                                 shape = shape,
                                 dark = true,
                                 active = active,
@@ -586,8 +594,7 @@ object CustomLiquidGlass {
                                 intensity = scale,
                                 crystal = crystal,
                             )
-                        } else {
-                            Modifier
+                            else -> Modifier
                         },
                     ),
                 contentAlignment = contentAlignment,

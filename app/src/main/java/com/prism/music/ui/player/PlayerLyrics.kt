@@ -1204,7 +1204,8 @@ private fun StripRow(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .liquidGlassPress(interaction, scaleDown = 0.985f)
+            .then(if (prismTokens.isPrismSynth) Modifier else Modifier.liquidGlassPress(interaction, scaleDown = 0.985f))
+            .clip(shape)
             .clickable(interaction, indication = stripIndication, onClickLabel = tr(R.string.open_lyrics)) {
                 haptics.click()
                 onClick()

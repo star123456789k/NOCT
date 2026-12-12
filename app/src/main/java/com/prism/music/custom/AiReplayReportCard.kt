@@ -182,12 +182,14 @@ fun AiReplayReportCard(
     }
 
     val outerShape = RoundedCornerShape(24.dp)
-    val glassFill = remember(dark, accentPrimary) {
-        if (dark) {
-            CustomLiquidGlass.recessedGlassFill(dark = true, surfaceHint = accentPrimary, alpha = 0.56f)
-        } else {
-            CustomLiquidGlass.recessedGlassFill(dark = false, surfaceHint = accentPrimary, alpha = 0.80f)
-        }
+    val settings = com.prism.music.ui.theme.LocalAppSettings.current
+    val prismSynthOn = LocalPrismDesignTokens.current.isPrismSynth
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
+    val glassFill = when {
+        glassOff -> scheme.surfaceContainerHigh
+        prismSynthOn -> Color.Transparent
+        dark -> CustomLiquidGlass.recessedGlassFill(dark = true, surfaceHint = accentPrimary, alpha = 0.56f)
+        else -> CustomLiquidGlass.recessedGlassFill(dark = false, surfaceHint = accentPrimary, alpha = 0.80f)
     }
 
     CustomLiquidGlass.SurfaceGlassBox(
@@ -488,15 +490,19 @@ fun AiReplayReportCard(
 
                             // 하이라이트 순간
                             if (currentReport.highlightMoments.isNotEmpty()) {
+                                val hlShape = RoundedCornerShape(16.dp)
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(CustomLiquidGlass.recessedGlassFill(dark, accentPrimary, if (dark) 0.34f else 0.56f))
+                                        .clip(hlShape)
                                         .then(
-                                            with(CustomLiquidGlass) {
-                                                Modifier.specularGlassBorder(RoundedCornerShape(16.dp), dark = dark, width = 0.8.dp)
-                                            }
+                                            when {
+                                                prismSynthOn -> Modifier.chromaticPrismOverlay(shape = hlShape, active = false, obsidianAlpha = 0.36f)
+                                                glassOff -> Modifier.background(scheme.surfaceContainerHighest)
+                                                else -> Modifier
+                                                    .background(CustomLiquidGlass.recessedGlassFill(dark, accentPrimary, if (dark) 0.34f else 0.56f))
+                                                    .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(hlShape, dark = dark, width = 0.8.dp) })
+                                            },
                                         )
                                         .padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -570,15 +576,19 @@ fun AiReplayReportCard(
                     val playProgress = (currentDigest.plays.toFloat() / AiReplayReportEngine.MIN_PLAYS).coerceIn(0f, 1f)
                     val minProgress = (currentDigest.totalMs.toFloat() / AiReplayReportEngine.MIN_TOTAL_MS).coerceIn(0f, 1f)
                     val overallProgress = minOf(playProgress, minProgress)
+                    val emptyShape = RoundedCornerShape(16.dp)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(CustomLiquidGlass.recessedGlassFill(dark, accentPrimary, if (dark) 0.36f else 0.60f))
+                            .clip(emptyShape)
                             .then(
-                                with(CustomLiquidGlass) {
-                                    Modifier.specularGlassBorder(RoundedCornerShape(16.dp), dark = dark, width = 0.8.dp)
-                                }
+                                when {
+                                    prismSynthOn -> Modifier.chromaticPrismOverlay(shape = emptyShape, active = false, obsidianAlpha = 0.36f)
+                                    glassOff -> Modifier.background(scheme.surfaceContainerHighest)
+                                    else -> Modifier
+                                        .background(CustomLiquidGlass.recessedGlassFill(dark, accentPrimary, if (dark) 0.36f else 0.60f))
+                                        .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(emptyShape, dark = dark, width = 0.8.dp) })
+                                },
                             )
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -647,11 +657,18 @@ fun AiReplayReportCard(
 
                 // 최초 생성 중
                 generating -> {
+                    val genShape = RoundedCornerShape(16.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(CustomLiquidGlass.recessedGlassFill(dark, accentPrimary, if (dark) 0.36f else 0.60f))
+                            .clip(genShape)
+                            .then(
+                                when {
+                                    prismSynthOn -> Modifier.chromaticPrismOverlay(shape = genShape, active = false, obsidianAlpha = 0.36f)
+                                    glassOff -> Modifier.background(scheme.surfaceContainerHighest)
+                                    else -> Modifier.background(CustomLiquidGlass.recessedGlassFill(dark, accentPrimary, if (dark) 0.36f else 0.60f))
+                                },
+                            )
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -767,16 +784,22 @@ private fun RecessedInsightCard(
     dark: Boolean,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val settings = com.prism.music.ui.theme.LocalAppSettings.current
+    val prismSynthOn = LocalPrismDesignTokens.current.isPrismSynth
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
     val innerShape = RoundedCornerShape(16.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(innerShape)
-            .background(CustomLiquidGlass.recessedGlassFill(dark, accent, if (dark) 0.36f else 0.58f))
             .then(
-                with(CustomLiquidGlass) {
-                    Modifier.specularGlassBorder(innerShape, dark = dark, width = 0.8.dp, accentTint = accent)
-                }
+                when {
+                    prismSynthOn -> Modifier.chromaticPrismOverlay(shape = innerShape, active = false, accentColor = accent, obsidianAlpha = 0.36f)
+                    glassOff -> Modifier.background(scheme.surfaceContainerHighest)
+                    else -> Modifier
+                        .background(CustomLiquidGlass.recessedGlassFill(dark, accent, if (dark) 0.36f else 0.58f))
+                        .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(innerShape, dark = dark, width = 0.8.dp, accentTint = accent) })
+                },
             )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -995,15 +1018,22 @@ private fun ErrorInlineNotice(
     onOpenSettings: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val settings = com.prism.music.ui.theme.LocalAppSettings.current
+    val prismSynthOn = LocalPrismDesignTokens.current.isPrismSynth
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
+    val errShape = RoundedCornerShape(16.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(CustomLiquidGlass.recessedGlassFill(dark, scheme.error, if (dark) 0.38f else 0.62f))
+            .clip(errShape)
             .then(
-                with(CustomLiquidGlass) {
-                    Modifier.specularGlassBorder(RoundedCornerShape(16.dp), dark = dark, width = 0.8.dp, accentTint = scheme.error)
-                }
+                when {
+                    prismSynthOn -> Modifier.chromaticPrismOverlay(shape = errShape, active = false, accentColor = scheme.error, obsidianAlpha = 0.38f)
+                    glassOff -> Modifier.background(scheme.surfaceContainerHighest)
+                    else -> Modifier
+                        .background(CustomLiquidGlass.recessedGlassFill(dark, scheme.error, if (dark) 0.38f else 0.62f))
+                        .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(errShape, dark = dark, width = 0.8.dp, accentTint = scheme.error) })
+                },
             )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),

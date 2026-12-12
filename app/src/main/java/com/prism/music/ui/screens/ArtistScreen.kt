@@ -4,6 +4,9 @@ import com.prism.music.R
 import com.prism.music.tr
 import com.prism.music.trp
 import com.prism.music.custom.CustomLiquidGlass
+import com.prism.music.custom.chromaticPrismOverlay
+import com.prism.music.custom.crystalReadabilityIconShadow
+import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.PrismIcons
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -600,22 +603,54 @@ private fun Hero(
 /** Clear '팔로우' / '팔로우 중' pill replacing the ambiguous star button. */
 @Composable
 private fun HeroFollowPill(following: Boolean, onClick: () -> Unit) {
+    val settings = LocalAppSettings.current
+    val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
+    val prismSynthOn = prismTokens.isPrismSynth
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
     val extended = com.prism.music.custom.CustomLiquidGlass.isEnabled()
     val scheme = MaterialTheme.colorScheme
     val label = if (following) com.prism.music.trBi("팔로우 중", "Following") else com.prism.music.trBi("팔로우", "Follow")
-    val bg = if (following) scheme.primary.copy(alpha = 0.24f) else frostFill(if (extended) 1.65f else 1.5f)
-    val fg = if (following) scheme.primary else scheme.onSurface
+    val bg = when {
+        prismSynthOn -> Color.Transparent
+        glassOff -> if (following) scheme.primaryContainer else scheme.surfaceContainerHigh
+        following -> scheme.primary.copy(alpha = 0.24f)
+        else -> frostFill(if (extended) 1.65f else 1.5f)
+    }
+    val fg = when {
+        prismSynthOn -> if (following) scheme.primary else Color.White
+        glassOff -> if (following) scheme.onPrimaryContainer else scheme.onSurface
+        following -> scheme.primary
+        else -> scheme.onSurface
+    }
+    val clickMod = if (prismSynthOn) {
+        val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        Modifier.clickable(
+            interactionSource = interaction,
+            indication = com.prism.music.custom.rememberRefractiveRipple(bounded = true),
+            onClickLabel = label,
+            onClick = onClick,
+        )
+    } else {
+        Modifier.clickable(onClickLabel = label, onClick = onClick)
+    }
     Row(
         modifier = Modifier
             .height(50.dp)
             .clip(CircleShape)
-            .background(bg)
             .then(
-                if (following) Modifier.border(1.dp, scheme.primary.copy(alpha = 0.55f), CircleShape)
-                else if (extended) Modifier.extendedGlassRim(CircleShape)
-                else Modifier.border(0.7.dp, Color.White.copy(alpha = if (LocalIsDark.current) 0.14f else 0.6f), CircleShape),
+                when {
+                    prismSynthOn -> Modifier.chromaticPrismOverlay(
+                        shape = CircleShape,
+                        active = following,
+                        accentColor = if (following) scheme.primary else Color.Unspecified,
+                    )
+                    glassOff -> Modifier.background(bg).border(0.8.dp, scheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
+                    following -> Modifier.background(bg).border(1.dp, scheme.primary.copy(alpha = 0.55f), CircleShape)
+                    extended -> Modifier.background(bg).extendedGlassRim(CircleShape)
+                    else -> Modifier.background(bg).border(0.7.dp, Color.White.copy(alpha = if (LocalIsDark.current) 0.14f else 0.6f), CircleShape)
+                },
             )
-            .clickable(onClickLabel = label, onClick = onClick)
+            .then(clickMod)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -623,12 +658,15 @@ private fun HeroFollowPill(following: Boolean, onClick: () -> Unit) {
         Icon(
             if (following) PrismIcons.Check else PrismIcons.Add,
             contentDescription = null,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(18.dp).crystalReadabilityIconShadow(),
             tint = fg,
         )
+        val crystalAny = prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.copy(
+                shadow = if (crystalAny) com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW else null,
+            ),
             fontWeight = FontWeight.SemiBold,
             color = fg,
             maxLines = 1,
@@ -639,16 +677,37 @@ private fun HeroFollowPill(following: Boolean, onClick: () -> Unit) {
 /** Round frosted button for the hero row. */
 @Composable
 private fun HeroButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) {
+    val settings = LocalAppSettings.current
+    val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
+    val prismSynthOn = prismTokens.isPrismSynth
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
     val extended = com.prism.music.custom.CustomLiquidGlass.isEnabled()
+    val scheme = MaterialTheme.colorScheme
+    val resolvedTint = if (prismSynthOn) Color.White else tint
+    val clickMod = if (prismSynthOn) {
+        val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        Modifier.clickable(
+            interactionSource = interaction,
+            indication = com.prism.music.custom.rememberRefractiveRipple(bounded = true),
+            onClickLabel = description,
+            onClick = onClick,
+        )
+    } else {
+        Modifier.clickable(onClickLabel = description, onClick = onClick)
+    }
     Box(
-        Modifier.size(48.dp).clip(CircleShape).background(frostFill(if (extended) 1.65f else 1.5f))
+        Modifier.size(48.dp).clip(CircleShape)
             .then(
-                if (extended) Modifier.extendedGlassRim(CircleShape)
-                else Modifier.border(0.7.dp, Color.White.copy(alpha = if (LocalIsDark.current) 0.14f else 0.6f), CircleShape),
+                when {
+                    prismSynthOn -> Modifier.chromaticPrismOverlay(shape = CircleShape, active = false)
+                    glassOff -> Modifier.background(scheme.surfaceContainerHigh).border(0.8.dp, scheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
+                    extended -> Modifier.background(frostFill(1.65f)).extendedGlassRim(CircleShape)
+                    else -> Modifier.background(frostFill(1.5f)).border(0.7.dp, Color.White.copy(alpha = if (LocalIsDark.current) 0.14f else 0.6f), CircleShape)
+                },
             )
-            .clickable(onClickLabel = description, onClick = onClick),
+            .then(clickMod),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, description, Modifier.size(22.dp), tint = tint) }
+    ) { Icon(icon, description, Modifier.size(22.dp).crystalReadabilityIconShadow(), tint = resolvedTint) }
 }
 
 /** The big Play: white on dark pages, ink on light ones, like Apple's. */
@@ -706,7 +765,7 @@ internal fun ArtistTopBar(
                 if (hasMix) com.prism.music.ui.components.RoundAction(PrismIcons.Radio, tr(R.string.start_mix, page.name), glass = true, onClick = onMix)
                 Box {
                     com.prism.music.ui.components.RoundAction(PrismIcons.More, tr(R.string.more), glass = true) { menu = true }
-                    DropdownMenu(menu, { menu = false }) {
+                    com.prism.music.ui.components.PrismDropdownMenu(menu, { menu = false }) {
                         if (shareable) DropdownMenuItem({ Text(tr(R.string.share_artist)) }, { menu = false; onShare() }, leadingIcon = { Icon(PrismIcons.Share, null) })
                         DropdownMenuItem(
                             { Text(if (favorite) tr(R.string.remove_from_favorites) else tr(R.string.add_to_favorites)) }, { menu = false; onFavorite() },

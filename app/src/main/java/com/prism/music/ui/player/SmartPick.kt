@@ -48,7 +48,7 @@ fun SmartPickButton(song: Song) {
     val playlist = source.originId?.takeIf { source.kind == QueueKind.PLAYLIST && c.settings.current.isLoggedIn && it.startsWith("PL") }
     Box {
         CircleGlyph(PrismIcons.SmartShuffle, tr(R.string.smart_shuffle_pick), active = true) { open = true }
-        DropdownMenu(open, { open = false }) {
+        com.prism.music.ui.components.PrismDropdownMenu(open, { open = false }, onMedia = true) {
             Text(
                 tr(R.string.picked_for_this_queue_by_smart), style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

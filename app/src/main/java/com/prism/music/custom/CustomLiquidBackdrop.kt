@@ -146,11 +146,24 @@ private class LiquidBackdropShader {
                 // 부드러운 실크 커튼 명암 (격자 없이 완만한 단일 흐름)
                 float silkFold = smoothstep(0.05, 0.95, sin(q.x * 1.9 + q.y * 1.4 + a) * 0.5 + 0.5);
 
-                // 모드별 광학 특징 (0:Silk, 1:CrystalPrism, 2:Caustics, 3:Aurora, 4:PearlNoir, 5:AlbumPrism)
+                // 모드별 광학 특징 (0:Silk, 1:CrystalPrism, 2:Caustics, 3:Aurora, 4:PearlNoir, 5:AlbumPrism, 6:PrismCrystal)
                 float sheen = 0.0;
                 float3 prismTint = float3(0.0);
 
-                if (uMode > 0.5 && uMode < 1.5) {
+                if (uMode > 5.5) {
+                    // 6: Prism Crystal — 프리즘 신스 크리스탈 전용: 선명한 다이아몬드 프리즘 광축 · 색분산 리본 · 투명 커스틱 베일
+                    float beamMain = exp(-pow((q.x * 0.72 - q.y * 0.69) + sin(a) * 0.14 - 0.05, 2.0) * 8.2);
+                    float beamR = exp(-pow((q.x * 0.72 - q.y * 0.69) + sin(a) * 0.14 - 0.085, 2.0) * 11.0);
+                    float beamB = exp(-pow((q.x * 0.72 - q.y * 0.69) + sin(a) * 0.14 - 0.015, 2.0) * 11.0);
+                    float beamCross = exp(-pow((q.x * 0.56 + q.y * 0.83) - cos(a) * 0.13 + 0.08, 2.0) * 9.5);
+                    float arcWave = exp(-pow(sin(q.x * 2.1 - q.y * 1.65 + a) * 0.65 + cos(q.y * 2.0 + a) * 0.35, 2.0) * 6.0);
+                    float nodeFlare = beamMain * beamCross;
+                    sheen = beamMain * 0.52 + beamCross * 0.38 + arcWave * 0.20 + nodeFlare * 0.45;
+                    prismTint = uC0 * (beamB * 0.36 + arcWave * 0.16)
+                              + uC1 * (beamCross * 0.34 + beamMain * 0.18)
+                              + uC2 * (beamR * 0.32 + nodeFlare * 0.42)
+                              + float3(0.76, 0.94, 1.0) * (nodeFlare * 0.22);
+                } else if (uMode > 0.5 && uMode < 1.5) {
                     // 1: Crystal Prism — 부드러운 대각선 프리즘 스펙트럼 빔
                     float diagA = exp(-pow((q.x * 0.80 - q.y * 0.60) + sin(a) * 0.12, 2.0) * 6.5);
                     float diagB = exp(-pow((q.x * 0.52 + q.y * 0.85) - cos(a) * 0.12, 2.0) * 7.5);
@@ -198,12 +211,14 @@ private class LiquidBackdropShader {
                 float3 outCol;
 
                 if (uDark > 0.5) {
-                    float glowGain = (0.30 + 0.08 * uCrystal) * uStrength * readFade;
-                    float3 sheenAdd = mix(uC1, float3(0.90, 0.96, 1.0), 0.42) * sheen * (0.14 + 0.08 * uCrystal) * uStrength * readFade;
+                    float isPrismCrystal = step(5.5, uMode);
+                    float glowGain = (0.30 + 0.08 * uCrystal + 0.08 * isPrismCrystal) * uStrength * readFade;
+                    float3 sheenAdd = mix(uC1, float3(0.92, 0.97, 1.0), 0.48 + 0.16 * isPrismCrystal) * sheen * (0.14 + 0.08 * uCrystal + 0.08 * isPrismCrystal) * uStrength * readFade;
                     outCol = uBase + fieldCol * glowGain + sheenAdd;
                     // 채널별 절단(색상 왜곡) 대신 휘도 보존 소프트 톤매핑으로 색 순도와 4.5:1 대비 동시 보장
                     float lum = dot(outCol, float3(0.2126, 0.7152, 0.0722));
-                    float softLum = min(lum / (1.0 + lum * 1.35), 0.29);
+                    float maxLum = mix(0.29, 0.34, isPrismCrystal);
+                    float softLum = min(lum / (1.0 + lum * 1.28), maxLum);
                     outCol = (lum > 0.0001) ? outCol * (softLum / lum) : outCol;
                 } else {
                     float tintGain = (0.26 + 0.06 * uCrystal) * uStrength * readFade;
@@ -344,6 +359,37 @@ fun LiquidGlassBackdrop(
     dim: Float,
     modifier: Modifier = Modifier,
 ) {
+    if (style == Backdrop.PRISM_CRYSTAL) {
+        val c = LocalContainer.current
+        val current by c.player.currentSong.collectAsState()
+        val recent by c.library.recent.collectAsState()
+        val url = current?.thumbnail ?: recent.firstOrNull()?.thumbnail
+        val album = rememberAlbumThreeColors(url, MaterialTheme.colorScheme.primary)
+        val crystalCyan = if (dark) Color(0xFF38E8FF) else Color(0xFF7CEEFF)
+        val crystalViolet = if (dark) Color(0xFFA87BFF) else Color(0xFFC5A8FF)
+        val targetBase = if (pureBlack) Color.Black else if (dark) lerp(Color(0xFF040710), album.c0, 0.055f) else lerp(Color(0xFFF3F8FF), album.c0, 0.045f)
+        val targetC0 = tuneFieldColor(lerp(album.c0, crystalCyan, 0.34f), dark)
+        val targetC1 = tuneFieldColor(lerp(album.c1, crystalViolet, 0.32f), dark)
+        val targetC2 = tuneFieldColor(album.c2, dark)
+        val animBase by animateColorAsState(targetBase, tween(900, easing = FastOutSlowInEasing), label = "prismCrystBase")
+        val animC0 by animateColorAsState(targetC0, tween(900, easing = FastOutSlowInEasing), label = "prismCryst0")
+        val animC1 by animateColorAsState(targetC1, tween(900, easing = FastOutSlowInEasing), label = "prismCryst1")
+        val animC2 by animateColorAsState(targetC2, tween(900, easing = FastOutSlowInEasing), label = "prismCryst2")
+        LiquidOpticsSurface(
+            mode = 6,
+            base = animBase,
+            c0 = animC0,
+            c1 = animC1,
+            c2 = animC2,
+            dark = dark,
+            pureBlack = pureBlack,
+            motion = motion,
+            dim = dim,
+            modifier = modifier,
+        )
+        return
+    }
+
     if (style == Backdrop.ALBUM_PRISM) {
         val c = LocalContainer.current
         val current by c.player.currentSong.collectAsState()

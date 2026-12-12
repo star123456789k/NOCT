@@ -285,12 +285,18 @@ fun MiniPlayer(
                 // #328: as the version picked to play in its place, if any.
                 val song = com.prism.music.data.SongVersions.shownOf(playing)
                 val miniTranslated = com.prism.music.custom.CustomTitleTranslator.rememberListTranslatedTitle(song)
+                val miniCrystalShadow = if (com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut || CustomLiquidGlass.isCrystalTone()) {
+                    com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW
+                } else null
                 Column(Modifier.fillMaxWidth()) {
                     Text(
                         song.title,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = com.prism.music.custom.CustomScriptLocale.applyScriptLocale(MaterialTheme.typography.titleSmall, song.title),
+                        style = com.prism.music.custom.CustomScriptLocale.applyScriptLocale(
+                            MaterialTheme.typography.titleSmall.copy(shadow = miniCrystalShadow),
+                            song.title,
+                        ),
                     )
                     if (style != MiniPlayerStyle.SLIM || song.artistText.isNotBlank() || !miniTranslated.isNullOrBlank()) {
                         val hasMiniTrans = !miniTranslated.isNullOrBlank()
@@ -304,7 +310,7 @@ fun MiniPlayer(
                                         text = song.artistText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.bodySmall.copy(shadow = miniCrystalShadow),
                                         color = if (hasMiniTrans) scheme.onSurfaceVariant.copy(alpha = 0.72f) else scheme.onSurfaceVariant,
                                         modifier = if (hasMiniTrans) Modifier.widthIn(max = 112.dp) else Modifier.weight(1f),
                                     )
@@ -312,7 +318,7 @@ fun MiniPlayer(
                                         Text(
                                             text = " · ",
                                             maxLines = 1,
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = MaterialTheme.typography.bodySmall.copy(shadow = miniCrystalShadow),
                                             color = scheme.onSurfaceVariant.copy(alpha = 0.55f),
                                         )
                                     }
@@ -322,7 +328,10 @@ fun MiniPlayer(
                                         text = miniTranslated!!,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontWeight = FontWeight.Medium,
+                                            shadow = miniCrystalShadow,
+                                        ),
                                         color = scheme.onSurface.copy(alpha = 0.92f),
                                         modifier = Modifier.weight(1f),
                                     )

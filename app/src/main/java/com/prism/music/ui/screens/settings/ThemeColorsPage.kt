@@ -568,6 +568,13 @@ fun ThemeColorsPage(bottomPadding: Dp, find: String? = null, showBack: Boolean =
                         changed = crystalTone,
                     ) {
                         com.prism.music.custom.CustomSettings.setLiquidGlassCrystalEnabled(glassContext, it)
+                        if (it && isPrismSynth) {
+                            val updated = s.backdrops.toMutableMap()
+                            com.prism.music.ui.theme.BackdropScreen.entries.forEach { screen ->
+                                updated[screen.name] = com.prism.music.ui.theme.Backdrop.PRISM_CRYSTAL.name
+                            }
+                            prefs.setBackdrops(updated)
+                        }
                     }
                 }
                 if (extendedLiquidGlass) {

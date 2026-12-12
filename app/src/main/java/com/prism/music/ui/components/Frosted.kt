@@ -516,7 +516,7 @@ fun Modifier.pane(shape: Shape, fallback: Color = Color.Unspecified): Modifier {
     val s = com.prism.music.ui.theme.LocalAppSettings.current
     val glassOff = !s.liquidGlass && !s.frostedGlass
     if (glassOff) {
-        val solidFill = if (fallback != Color.Unspecified) fallback else MaterialTheme.colorScheme.surfaceContainerHigh
+        val solidFill = if (fallback != Color.Unspecified && fallback.alpha >= 0.99f) fallback else MaterialTheme.colorScheme.surfaceContainerHigh
         return clip(shape).background(solidFill)
     }
     val extended = com.prism.music.custom.CustomLiquidGlass.isEnabled()
@@ -580,7 +580,11 @@ fun quietFill(fallback: Color = MaterialTheme.colorScheme.onSurface.copy(alpha =
     val s = com.prism.music.ui.theme.LocalAppSettings.current
     val prismSynth = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
     val glassOff = !s.liquidGlass && !s.frostedGlass && !prismSynth
-    return if (!glassOff && LocalFrosted.current) frostFill(1.4f) else fallback
+    return when {
+        glassOff -> if (fallback.alpha < 0.99f) MaterialTheme.colorScheme.surfaceContainerHigh else fallback
+        LocalFrosted.current -> frostFill(1.4f)
+        else -> fallback
+    }
 }
 
 /**
@@ -608,6 +612,11 @@ fun frostFill(strength: Float = 1f): Color {
     // #326: with "Glass on more of the screen" on, the Frost slider reaches the page's glass too; where the slider can't
     // be reached (Glass off, below Android 12) a value set earlier doesn't quietly thin the panels.
     val s = com.prism.music.ui.theme.LocalAppSettings.current
+    val prismSynth = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
+    if (!s.liquidGlass && !s.frostedGlass && !prismSynth) {
+        val scheme = MaterialTheme.colorScheme
+        return if (strength > 1.8f) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh
+    }
     val sliderHere = s.glassEverywhere && (s.liquidGlass || s.frostedGlass) && android.os.Build.VERSION.SDK_INT >= 31
     val k = strength * (if (sliderHere) s.view.glass.frost else 1f)
     return if (LocalIsDark.current) Color.White.copy(alpha = 0.10f * k) else Color.White.copy(alpha = 0.55f * k)
@@ -666,7 +675,21 @@ fun FrostedPanel(
                 }
             }
             .then(clickMod),
-        content = content,
+        content = {
+            val crystalAny = prismTokens.isCrystalCut || (extended && crystal)
+            if (crystalAny) {
+                val baseStyle = androidx.compose.material3.LocalTextStyle.current
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalTextStyle provides baseStyle.copy(
+                        shadow = com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW,
+                    ),
+                ) {
+                    content()
+                }
+            } else {
+                content()
+            }
+        },
     )
 }
 
