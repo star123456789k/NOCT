@@ -131,16 +131,16 @@ enum class ButtonShape(val label: String) { PILL(tr(R.string.button_shape_fully_
 data class LyricsLookPrefs(
     val style: LyricsStyle = LyricsStyle.PRISM,
     /** Focus blur's strength (0 off … 2 strong; 1 as before). It replaces the old on/off `lyricsBlur`, which it starts from. */
-    val blurAmount: Float = 1f,
+    val blurAmount: Float = 0f,
     /** Room between lines (0.6 tight … 1.8 airy; 1 as before). */
-    val spacing: Float = 1f,
+    val spacing: Float = 0.9989734f,
     /** How bright the lines not being sung are (0.2 … 1; 0.55 as before). */
     val othersAlpha: Float = 0.55f,
     val sungColor: LyricsColor = LyricsColor.WHITE,
     val sungCustom: Int = 0xFFFFD166.toInt(),
     val otherColor: LyricsColor = LyricsColor.WHITE,
     val otherCustom: Int = 0xFFB8C4FF.toInt(),
-    val weight: LyricsWeight = LyricsWeight.LIGHT,
+    val weight: LyricsWeight = LyricsWeight.BOLD,
     /** Background vocals' size against their line (0.4 … 0.9; 0.6 as before). */
     val backingSize: Float = 0.6f,
     /** A soft shadow under the words, for photo and animated backgrounds. */
@@ -149,7 +149,7 @@ data class LyricsLookPrefs(
     val ahead: LyricsAhead = LyricsAhead.ALL,
     val position: LyricsPosition = LyricsPosition.TOP,
     /** Translations and romanized lines: size (0.7 … 1.4 of before), color, italics and where they go. */
-    val extraSize: Float = 1f,
+    val extraSize: Float = 1.2214758f,
     val extraColor: LyricsColor = LyricsColor.WHITE,
     val extraItalic: Boolean = false,
     val extraPlace: LyricsExtraPlace = LyricsExtraPlace.BELOW,
@@ -271,7 +271,7 @@ data class ShapeLook(
     /** Album and playlist pages' Play: outlined rather than filled. */
     val playOutlined: Boolean = false,
     /** The current tab's icon: in ink as before, the accent, or the light. */
-    val tabTint: TabTint = TabTint.INK,
+    val tabTint: TabTint = TabTint.ACCENT,
     /** u/BigCat211221 (1.8.8.5): the short line of light on the tab you're on (docked: along its top) left off. */
     val tabLineHidden: Boolean = false,
     /** Prism 1.6's switches, sliders and buttons (1.7.8, #155): Material's, in the accent. */
@@ -302,7 +302,7 @@ data class BehaviorPrefs(
     /** Turning the phone's media volume all the way down pauses, turning it up again plays on (#157). */
     val pauseOnMute: Boolean = false,
     /** When a video goes picture-in-picture (#167). */
-    val pip: PipMode = PipMode.AUTO,
+    val pip: PipMode = PipMode.MENU,
     /** Swipe up on the player's lower half for the queue (or lyrics), down to close them (#200, #197). */
     val panelSwipes: Boolean = false,
     /** Home's Recently played: every song, or the albums and playlists they were played from (#196). */
@@ -315,7 +315,7 @@ data class BehaviorPrefs(
      */
     val scrollShowsControls: Boolean = true,
     /** Playlists' genre chips, each song's genre and Group by genre (1.7.9, Reddit); off, a playlist is just its songs in order. */
-    val playlistGenres: Boolean = true,
+    val playlistGenres: Boolean = false,
     /** Artist pages (1.8.2): a short Wikipedia bio. Off, nothing is ever asked of Wikipedia. */
     val artistBio: Boolean = false,
     /** Artist pages (1.8.2): "You and this artist", from the plays on this phone. */
@@ -362,7 +362,7 @@ data class BehaviorPrefs(
     /** No title, artist, cover or lyrics while locked: someone picking the phone up only sees that music is playing. */
     val lockScreenHideSong: Boolean = false,
     /** #349 (1.8.2): Home's Quick picks as Prism makes them around your artists (as before), or YouTube Music's own. */
-    val quickPicksSource: QuickPicksSource = QuickPicksSource.PRISM,
+    val quickPicksSource: QuickPicksSource = QuickPicksSource.YOUTUBE,
     /** #372: Speed dial's tiles from your own plays first, which change as you listen; off, YouTube's own come first, as before. */
     val speedDialYoursFirst: Boolean = false,
     /** When this sign-in's cookies were saved (0: before 1.8.2.1), for the diagnostics: Prism never renews them. */
@@ -403,11 +403,11 @@ data class BehaviorPrefs(
      */
     val lyricsOffsetMs: Int = 0,
     /** #416 (1.8.4): with the last queue shuffled, the next list a song is tapped in plays shuffled too. */
-    val keepShuffle: Boolean = false,
+    val keepShuffle: Boolean = true,
     /** D57 (1.8.4): what the Shuffle button steps through. */
-    val shuffleButton: ShuffleButton = ShuffleButton.SHUFFLE_AND_SMART,
+    val shuffleButton: ShuffleButton = ShuffleButton.SHUFFLE_ONLY,
     /** Q1 (1.8.8.5): where Add to queue puts songs (at the end, as before, or next, in the order added). */
-    val addToQueue: AddToQueue = AddToQueue.AT_THE_END,
+    val addToQueue: AddToQueue = AddToQueue.NEXT_IN_ORDER,
     /** Q2 (1.8.8.5, #453): a song tapped in a list plays the list from it (as before), or plays now and keeps the queue. */
     val tapSong: TapSong = TapSong.PLAYS_THE_LIST,
     /** PR #400 (1.8.4): a lyric line too long for the car's title. */
@@ -486,11 +486,11 @@ data class CanvasPrefs(
     /** A song without an animated cover may show a short silent loop cut from its music video. */
     val useVideos: Boolean = false,
     /** When a song has both: false, the animated cover first (as before); true, the music video's loop first. */
-    val videoFirst: Boolean = false,
+    val videoFirst: Boolean = true,
     /** Full screen only: the controls stay up (by default they fade after a few seconds and come back on a tap). */
-    val keepControls: Boolean = false,
+    val keepControls: Boolean = true,
     /** 1.8.7, Full screen only: the line being sung stays over the picture while the controls are away. */
-    val lyrics: Boolean = false,
+    val lyrics: Boolean = true,
     /** Loops from videos at 480p, in place of 1080p full screen and 720p on the cover. */
     val lighter: Boolean = false,
     /** Loops from videos may be fetched over mobile data ("Use mobile data for" → "Canvas from videos"). */
@@ -498,12 +498,12 @@ data class CanvasPrefs(
     /** Animated cover art (motion artwork / video covers) over the sleeve; Canvas's Off / On the cover / Full screen are this and [fillsBackground]. */
     val enabled: Boolean = true,
     /** An animated cover fills the whole player behind everything, not only the cover. */
-    val fillsBackground: Boolean = false,
+    val fillsBackground: Boolean = true,
     val onCellular: Boolean = true,
     /** Downloaded songs save their animated cover too. */
     val withDownloads: Boolean = true,
     /** ...on mobile data as well (off: they're saved once on Wi-Fi). */
-    val withDownloadsCellular: Boolean = false,
+    val withDownloadsCellular: Boolean = true,
     /**
      * 1.8.7.6, "Spotify's canvas first": signed in to Spotify with the web-player session, a song's canvas is asked of
      * Spotify before Prism's animated covers ([com.prism.music.data.canvas.SpotifyCanvasSource]). Off by default, not
@@ -539,7 +539,7 @@ data class MixPrefs(
     /** Crossfade: songs fade into each other when one runs into the next (after Spotify's), instead of stopping and starting. */
     val on: Boolean = false,
     /** How long a crossfade lasts, in seconds, when it isn't [auto]. */
-    val seconds: Int = 6,
+    val seconds: Int = 2,
     /** Crossfade works out the best length for each pair of songs, from how one ends and the next begins. */
     val auto: Boolean = true,
     /** DJ-style: lines up the songs' beats and plays the incoming song at the outgoing one's tempo during the crossfade. */
@@ -548,9 +548,9 @@ data class MixPrefs(
      * An album's songs never cross into each other, wherever they sit side by side (#247; an album playing through
      * already didn't). Off as before: a playlist or shuffle putting two of an album's songs together blends them.
      */
-    val keepAlbums: Boolean = false,
+    val keepAlbums: Boolean = true,
     /** Tempo analysis (a 1–4 MB download per song) may use mobile data, not only Wi-Fi. */
-    val tempoOnCellular: Boolean = false,
+    val tempoOnCellular: Boolean = true,
     /**
      * 1.8.8 (plan-mix §3.2): "Automix", the fourth Crossfade choice. With [on], Prism picks a DJ-style move for each pair
      * of songs (bass swap, filter out, echo out, cut on the beat, or a blend); it implies [auto] and beat matching. Off by
@@ -562,31 +562,31 @@ data class MixPrefs(
 /** Home: its sections, header, greeting tiles and buttons (1.8.7: moved out of [AppSettings] into a group of their own). */
 data class HomePrefs(
     val layout: List<HomeSectionConfig> = HomeSections.initial,
-    val header: HomeHeader = HomeHeader.GREETING,
+    val header: HomeHeader = HomeHeader.NONE,
     val headerHeight: HomeHeaderHeight = HomeHeaderHeight.MEDIUM,
     /** The picture behind a PICTURE header: a background design's name, or "PHOTO|<file>" (as backgrounds keep theirs). */
     val headerPicture: String = "AURORA",
     /** Kinds of YouTube Music's sections left off Home ([HomeSections.KIND_VIDEOS], [HomeSections.KIND_PODCASTS]; 1.7.6). */
-    val hideKinds: Set<String> = emptySet(),
-    val shortcuts: List<HomeShortcut> = listOf(HomeShortcut.LIKED, HomeShortcut.DOWNLOADS, HomeShortcut.REPLAY),
+    val hideKinds: Set<String> = setOf(HomeSections.KIND_PODCASTS),
+    val shortcuts: List<HomeShortcut> = emptyList(),
     /** Recently played albums added after the shortcuts. */
-    val recentTiles: Int = 3,
+    val recentTiles: Int = 0,
     /** Playlists shown as tiles after the shortcuts. */
     val playlists: List<PinnedPlaylist> = emptyList(),
     val customizeButton: Boolean = true,
     /** Settings, Home screen, Continue line: the Continue line under Home's greeting. */
     val continueLine: Boolean = true,
     /** The round Customize button at the top of Home (beside Podcasts); separate from the one at the bottom. */
-    val customizeTopButton: Boolean = true,
+    val customizeTopButton: Boolean = false,
     /** The Podcasts button at the top of Home. Off, Podcasts opens from a Library tile instead (#28). */
-    val podcastsButton: Boolean = true,
+    val podcastsButton: Boolean = false,
 )
 
 /** Library's views, columns, tabs and tiles (1.8.7: moved out of [AppSettings] into a group of their own). */
 data class LibraryPrefs(
     val view: LibraryView = LibraryView.LIST,
     /** Library tabs shown their own way (1.7.6: "PLAYLISTS", "ALBUMS", "ARTISTS"); the rest as [view]. */
-    val views: Map<String, LibraryView> = emptyMap(),
+    val views: Map<String, LibraryView> = mapOf("PLAYLISTS" to LibraryView.LIST),
     /** How many covers across Library's grid (1.7.6). */
     val columns: LibraryColumns = LibraryColumns.AUTO,
     /** Song counts, owners and years under Library's playlists, albums and artists (1.7.6). */
@@ -595,7 +595,7 @@ data class LibraryPrefs(
     /** Library's tiles that show, in order (the rest are hidden). */
     val tiles: List<LibraryTile> = LibraryTile.initial,
     /** Library → Playlists shows your playlists above the tiles (Liked songs, Downloads…) instead of below them. */
-    val playlistsFirst: Boolean = false,
+    val playlistsFirst: Boolean = true,
 )
 
 /**
@@ -608,16 +608,16 @@ data class LyricsPrefs(
     /** Lyric sources the listener turned off: never asked (#51). */
     val off: Set<LyricsSource> = emptySet(),
     /** A translation under each lyric line (machine translation, asked of Google Translate), when the song isn't in it. */
-    val translate: Boolean = false,
+    val translate: Boolean = true,
     /** Language code to translate lyrics into; blank means the phone's language. */
     val translateTo: String = "",
     /** Lyrics saved into music files keep each word's timing, as enhanced LRC (Reddit, 1.7.9.2; off: lines, as before). */
     val fileWords: Boolean = false,
     /** Lyrics saved into music files carry the translation under each line (Reddit, 1.7.9.2). */
     val fileTranslation: Boolean = false,
-    val blur: Boolean = true,
+    val blur: Boolean = false,
     /** The thin line of split light under the line being sung (lyrics page and immersive). */
-    val progressLine: Boolean = true,
+    val progressLine: Boolean = false,
     /** A glass button beside Sing under the open lyrics: where they come from; a tap picks another source (1.7.9). */
     val sourceButton: Boolean = false,
     /**
@@ -625,40 +625,40 @@ data class LyricsPrefs(
      * there today. Sing itself stays in the player's menu and buttons.
      */
     val singButton: Boolean = true,
-    val scale: Float = 1f,
+    val scale: Float = 1.0036397f,
     /** Lyrics are looked up on mobile data as each song starts; off, only once the lyrics are opened (#95). */
     val onMobileData: Boolean = true,
     val align: LyricsAlign = LyricsAlign.START,
     /** The current-lyric line on the player (#121): where it sits, and whether a long line may take two lines. */
     val stripAlign: LyricsAlign = LyricsAlign.START,
-    val stripTwoLines: Boolean = false,
+    val stripTwoLines: Boolean = true,
     /** The lyrics' font: "" = the app's, else a [FontChoice] name (CUSTOM = its own imported file, [fontName]). */
-    val font: String = "",
+    val font: String = FontChoice.SYSTEM.name,
     val fontName: String = "",
 )
 
 /** The player's layout, background, title, times, buttons and handle (1.8.7: moved out of [AppSettings] into a group of their own). */
 data class PlayerPrefs(
     /** Shuffle and repeat buttons either side of the player's transport, always (not only with the queue up). */
-    val shuffleRepeat: Boolean = true,
-    val background: PlayerBackground = PlayerBackground.MESH,
+    val shuffleRepeat: Boolean = false,
+    val background: PlayerBackground = PlayerBackground.APPEARANCE,
     /**
      * 0..1: how much of the player's background shows through its darkening (blurred cover and your background); below
      * 0, down to [com.prism.music.ui.player.BACKDROP_SHOW_MIN], it darkens on to black (#309, 1.8.1).
      */
-    val backdropShow: Float = 0.35f,
-    val artCorners: Int = 20,
+    val backdropShow: Float = 1f,
+    val artCorners: Int = 16,
     val layout: PlayerLayout = PlayerLayout.STANDARD,
     /** The parts under the title, in this order (what's switched off elsewhere still hides). */
     val deck: List<DeckPart> = DeckPart.entries,
     val buttons: List<PlayerButton> = PlayerButton.DEFAULT,
     val titleAlign: PlayerTitleAlign = PlayerTitleAlign.START,
-    val titleSize: PlayerTitleSize = PlayerTitleSize.MEDIUM,
+    val titleSize: PlayerTitleSize = PlayerTitleSize.SMALL,
     /** A title too long for the line scrolls across (off: it's cut short with "…"). */
     val titleScroll: Boolean = true,
     val times: PlayerTimes = PlayerTimes.BOTH,
     /** How soft the blurred cover is (0.5 … 1.5; 1 as before). */
-    val blur: Float = 1f,
+    val blur: Float = 1.2690579f,
     /** The grey handle at the player's top (Reddit, 1.7.9.1); a swipe down closes the player with or without it. */
     val handle: Boolean = true,
     /** The dark band behind three-button navigation on the player (#250, 1.7.9.1); off, the player shows through it. */
@@ -675,8 +675,8 @@ enum class TonearmStyle(val label: String) { CLASSIC(tr(R.string.tonearm_classic
  * and the data classes' defaults stay as they are.
  */
 object NewInstall {
-    /** Canvas full screen, fade on pause and play, "You and this artist", Replay's "Finish the lyric", the album pages' full-width picture, and (1.8.7, owner 2026-11-14) Canvas's "Keep lyrics showing". */
-    val on: List<String> = listOf("canvas_fills_background", "pause_fade", "artist_you", "finish_lyric", "album_hero_cover", "canvas_lyrics")
+    /** Canvas full screen, fade on pause and play, and Canvas's "Keep lyrics showing". */
+    val on: List<String> = listOf("canvas_fills_background", "pause_fade", "canvas_lyrics")
 
     /**
      * Motion kept apart: the mini player's cover flying into the player and back, and the player's background fading into
@@ -688,13 +688,13 @@ object NewInstall {
     internal val comes: AppSettings by lazy { AppSettings() }
 
     /**
-     * How Prism comes on a phone whose first run wrote these (1.8.7.6): the five that are in a Look on (`NewInstallLookTest`
+     * How Prism comes on a phone whose first run wrote these (1.8.7.6): those in a Look on (`NewInstallLookTest`
      * checks this against what the store reads as with only the marker).
      */
     internal val lookComes: AppSettings by lazy {
         val d = AppSettings()
         d.copy(
-            view = d.view.copy(coverFlight = true, coverFlightBack = true, backdropFade = true, albumHeroCover = true),
+            view = d.view.copy(coverFlight = true, coverFlightBack = true, backdropFade = true),
             behavior = d.behavior.copy(canvas = d.behavior.canvas.copy(fillsBackground = true), newInstallLook = true),
         )
     }
@@ -840,13 +840,13 @@ data class ViewLook(
     /** The queue's "Played" and "Up next" headings (#197). */
     val queueHeadings: Boolean = true,
     /** #275 (1.8.1.1): the DJ button in the queue's header (off: more room there; DJ can be one of the player's buttons). */
-    val queueDjChip: Boolean = true,
+    val queueDjChip: Boolean = false,
     /** The cast mark after the output's name under the player (#149, R13). */
     val castMark: Boolean = true,
     /** Full-bleed artwork: the cover cropped to fill the screen, or shown whole with a blurred fill around it (#175). */
     val bleedFit: BleedFit = BleedFit.FILL,
     /** Opening the player, the mini player's cover flies into place (#199); off, the player slides up as before. */
-    val coverFlight: Boolean = false,
+    val coverFlight: Boolean = true,
     /** Over a playing video, the controls hide after a few seconds; a tap brings them back (#166). */
     val videoControlsHide: Boolean = false,
     /** A mark on the progress bar where the crossfade into the next song starts (A6). */
@@ -854,15 +854,15 @@ data class ViewLook(
     /** While a crossfade plays, the cover dissolves into the next song's over the blend (A6). */
     val blendCovers: Boolean = false,
     /** The player's bottom row in one glass capsule (1.7), or as separate buttons as in 1.6 (#155). */
-    val buttonsPill: Boolean = true,
+    val buttonsPill: Boolean = false,
     /** #231 (1.7.9.2): the mini player's progress in the split light (as before), your accent, ink or the cover's color. */
     val miniProgressColor: ScrubberColor = ScrubberColor.SPECTRUM,
     /** #231: how strongly Fill tints the card (0.22 = Prism's, up to nearly solid). */
-    val miniFillStrength: Float = 0.22f,
+    val miniFillStrength: Float = 0.5704791f,
     /** #601 (1.8.8.5): the whole mini player tinted in the cover's color at [miniFillStrength], whatever its progress shows. */
     val miniCoverColor: Boolean = false,
     /** #231: the split-light ring around the player's play button. */
-    val playRing: Boolean = true,
+    val playRing: Boolean = false,
     /** Reddit (1.8.1): play / pause on the mini player; off, a tap on it opens the player and its swipes still skip. */
     val miniPlayButton: Boolean = true,
     /** Reddit (1.7.9.2): on album, playlist and artist pages, the playing song's bars and title in the page's picture color. */
@@ -879,13 +879,13 @@ data class ViewLook(
     /** #289 (1.8.1): with more than one artist, each name under the player's title opens its own page (off: a menu asks which). */
     val artistLinks: Boolean = false,
     /** #283 (1.8.1): the "Now playing" background fades into the next song's cover (at "Between songs"' pace) instead of cutting. */
-    val backdropFade: Boolean = false,
+    val backdropFade: Boolean = true,
     /** #286 (1.8.1): what the Replay card's bars show: this year's months (as before), the last weeks or the last days. */
-    val replayGraph: ReplayGraph = ReplayGraph.MONTHS,
+    val replayGraph: ReplayGraph = ReplayGraph.DAYS,
     /** #287 (1.8.1): Replay and Rewind stories in your app font, instead of Prism's poster type. */
     val replayStoryFont: Boolean = false,
     /** #223 (1.8.2): with [coverFlight], closing the player the cover flies back into the mini player. */
-    val coverFlightBack: Boolean = false,
+    val coverFlightBack: Boolean = true,
     /** #293 (1.8.2): the buttons on a music video (fit, full-bleed, picture-in-picture, full screen) wait for a tap on it. */
     val videoButtonsHide: Boolean = false,
     /** #293 (1.8.2): over a full-bleed cover or video, smaller controls, the picture reaching further down and fading later. */
@@ -899,7 +899,7 @@ data class ViewLook(
     /** #252, #326 (1.8.2): how the glass looks, and where else it goes. */
     val glass: GlassLook = GlassLook(),
     /** #338 (1.8.2): how dark [PlayerBackground.GRADIENT] gets toward the bottom (0 nearly the same color all the way, 1 black). */
-    val gradientDepth: Float = 0.7f,
+    val gradientDepth: Float = 0.400393f,
     /** D53 (1.8.4): Prism's lock screen takes the player's background, progress bar and accent. */
     val lockScreenPlayerLook: Boolean = false,
     /** D55 (1.8.4): album pages have their picture across the whole width too ([AppSettings.fullWidthPictures]). */
@@ -921,7 +921,7 @@ data class GlassLook(
     /** How much of the glass's own milky or dark veil is laid over what's behind it (0 none). */
     val frost: Float = 1f,
     /** #326: the look on cards, chips, round buttons and the Undo bars too. */
-    val more: Boolean = false,
+    val more: Boolean = true,
 ) {
     companion object {
         val BLUR_RANGE = 0.3f..2f
@@ -1000,21 +1000,29 @@ enum class MenuAction(val group: MenuGroup, val fromPlayer: Boolean = false, val
     STATS(MenuGroup.HELP);
 
     companion object {
-        /** The tiles as the menu always had them. */
-        val DEFAULT_TILES = listOf(RADIO, DOWNLOAD, ADD_TO_PLAYLIST, SLEEP)
+        /** The stock quick tiles on a fresh install. */
+        val DEFAULT_TILES: List<MenuAction> = emptyList()
+        /** The stock menu actions folded under "More" on a fresh install. */
+        val DEFAULT_HIDDEN: Set<MenuAction> = setOf(
+            TAGS, RADIO, SLEEP, SPEED_PITCH, OUTPUT, LISTEN_TOGETHER, BEST_PART,
+            CANVAS_PART, CANVAS_VIDEO, CANVAS_NOT_THIS_VIDEO, SAVE_ANIMATED_COVER,
+            LYRICS_TIMING, LYRICS_INTO_FILE, NOT_FOR_ME, LYRICS_SOURCE, LYRICS_AGAIN,
+            SING, CREDITS, VIDEO_DOWNLOAD, CANVAS, SPOTIFY_CANVAS, CANVAS_USE,
+            ROMANIZE, TRANSLATE, ARTIST, ALBUM, DOWNLOAD, COVER,
+        )
         const val MAX_TILES = 4
     }
 }
 
 /**
  * What's on the player and in its ⋯ menu (1.8.0), in one value (AppSettings is at its slot limit). Every default is the
- * player and the menu as 1.7.9 had them. The menu's choices aren't part of a Look.
+ * player and the menu as Prism ships. The menu's choices aren't part of a Look.
  */
 data class PlayerParts(
     /** Hidden parts of [PlayerPart.NEW] (the others keep their own switches). */
     val hidden: Set<PlayerPart> = emptySet(),
     /** Menu actions folded under "More". */
-    val menuHidden: Set<MenuAction> = emptySet(),
+    val menuHidden: Set<MenuAction> = MenuAction.DEFAULT_HIDDEN,
     /** The quick tiles, in order (up to [MenuAction.MAX_TILES]). */
     val menuTiles: List<MenuAction> = MenuAction.DEFAULT_TILES,
 )
@@ -1123,7 +1131,7 @@ data class SoundPrefs(
     /** How the two songs' volumes cross in a crossfade (A1). */
     val crossfadeCurve: CrossfadeCurve = CrossfadeCurve.EQUAL_POWER,
     /** Normalize volume's level, in LUFS (A2). */
-    val normalizeTarget: Int = -14,
+    val normalizeTarget: Int = -8,
     /** An album playing through keeps its own song-to-song levels: one level for the whole album (A2). */
     val normalizeAlbums: Boolean = false,
     /** Songs' speed each time Prism starts (A4, R12): 0.5–2. */
@@ -1135,7 +1143,7 @@ data class SoundPrefs(
     /** The sleep timer fades the music out over this many seconds before it pauses (A5); 0 stops at once. */
     val sleepFadeSeconds: Int = 0,
     /** Pausing and playing fade the sound out and in over a moment instead of cutting (A5). */
-    val pauseFade: Boolean = false,
+    val pauseFade: Boolean = true,
     /**
      * #314 (1.8.1): your own MP3/AAC/Ogg files on the phone that match songs play in place of the stream and show in
      * Downloads ("Use your own song files"). Off by default; doesn't need lossless playback.
@@ -1314,8 +1322,8 @@ enum class SessionButton(val label: String) {
     DISLIKE(tr(R.string.not_for_me)), BACK_10(tr(R.string.back_10_s)), AHEAD_30(tr(R.string.ahead_30_s)), FLOATING_LYRICS(com.prism.music.trBi("플로팅 가사", "Floating lyrics"));
 
     companion object {
-        /** Floating lyrics ON/OFF on the left and shuffle on the right beside play on the phone media card. */
-        val DEFAULT = listOf(FLOATING_LYRICS, SHUFFLE, LIKE, REPEAT, CAR_LYRICS, RADIO, DISLIKE)
+        /** Stock media-session buttons beside play on the notification, lock screen and Android Auto. */
+        val DEFAULT = listOf(LIKE, SHUFFLE, REPEAT, DISLIKE, CAR_LYRICS)
     }
 }
 
@@ -1446,8 +1454,8 @@ enum class LibraryTile(val label: String) {
     ARTISTS(tr(R.string.your_artists));
 
     companion object {
-        /** A new install's tiles: all but those added later, so nobody's Library changes on its own. */
-        val initial = entries - HISTORY - UPLOADS - SAVED - ARTISTS
+        /** A new install's tiles: Liked songs and New playlist. */
+        val initial = listOf(LIKED, NEW_PLAYLIST)
 
         /** What the tile editor offers: Uploads only to an account that has some. */
         fun offered(hasUploads: Boolean) = if (hasUploads) entries else entries - UPLOADS
@@ -1598,14 +1606,14 @@ object HomeSections {
 
     /** What a fresh install's Home shows (and what Reset goes back to). */
     val initial = listOf(
-        HomeSectionConfig(REPLAY, "Replay teaser", style = SectionStyle.HERO),
-        HomeSectionConfig(GREETING, TILES_TITLE, style = SectionStyle.HERO),
-        HomeSectionConfig(QUICK_PICKS, "Quick picks", style = SectionStyle.LIST),
-        HomeSectionConfig(SEASONAL, "Holiday music"),
-        HomeSectionConfig(MADE_FOR_YOU, "Made for you"),
-        HomeSectionConfig(NEW_RELEASES, NEW_RELEASES_TITLE),
-        HomeSectionConfig(ON_REPEAT, "On repeat"),
-        HomeSectionConfig("${YT_PREFIX}mixed for you", "Mixed for you"),
+        HomeSectionConfig(REPLAY, "Replay teaser", visible = false, style = SectionStyle.HERO),
+        HomeSectionConfig(GREETING, TILES_TITLE, visible = false, style = SectionStyle.HERO),
+        HomeSectionConfig(QUICK_PICKS, "Quick picks", visible = true, style = SectionStyle.LIST),
+        HomeSectionConfig("${YT_PREFIX}mixed for you", "Mixed for you", visible = true, style = SectionStyle.CAROUSEL),
+        HomeSectionConfig(NEW_RELEASES, NEW_RELEASES_TITLE, visible = true, style = SectionStyle.CAROUSEL),
+        HomeSectionConfig(MADE_FOR_YOU, "Made for you", visible = true, style = SectionStyle.CAROUSEL),
+        HomeSectionConfig(ON_REPEAT, "On repeat", visible = true, style = SectionStyle.CAROUSEL),
+        HomeSectionConfig(SEASONAL, "Holiday music", visible = false, style = SectionStyle.CAROUSEL),
     )
 
     /**
@@ -1660,9 +1668,9 @@ object HomeSections {
 
 /** The order lyric sources are tried in on a fresh install. */
 val defaultLyricsOrder = listOf(
-    LyricsSource.KUGOU, LyricsSource.QQ, LyricsSource.APPLE, LyricsSource.LYRICSPLUS, LyricsSource.BINI,
-    LyricsSource.YOUTUBE_CAPTIONS, LyricsSource.YTMUSIC,
-    LyricsSource.NETEASE, LyricsSource.LRCLIB, LyricsSource.UNISON, LyricsSource.GENIUS, LyricsSource.EMBEDDED,
+    LyricsSource.APPLE, LyricsSource.LYRICSPLUS, LyricsSource.YTMUSIC, LyricsSource.BINI,
+    LyricsSource.KUGOU, LyricsSource.NETEASE, LyricsSource.YOUTUBE_CAPTIONS,
+    LyricsSource.LRCLIB, LyricsSource.GENIUS, LyricsSource.UNISON, LyricsSource.QQ, LyricsSource.EMBEDDED,
 )
 
 /** "Room for sung songs" at its last step: no limit (#238). */
@@ -1682,9 +1690,9 @@ data class AppSettings(
     val accountEmail: String = "",
     val accountAvatar: String = "",
     // Appearance
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeMode: ThemeMode = ThemeMode.DARK,
     val pureBlack: Boolean = false,
-    val colorSource: ColorSource = ColorSource.CUSTOM,
+    val colorSource: ColorSource = ColorSource.ARTWORK,
     val accent: Int = 0xFF3A86FF.toInt(),
     val lightStyle: LightStyle = LightStyle.SPECTRUM,
     /** The accent as picked (true), or tuned by Prism for dark and light pages (false, as before 1.7.2). */
@@ -1692,7 +1700,7 @@ data class AppSettings(
     /** A different accent on light pages; 0 = the same as [accent]. */
     val accentLight: Int = 0,
     /** The split light's colors: a [com.prism.music.ui.theme.SpectrumPresets] key, or "CUSTOM" for [spectrumStops]. */
-    val spectrumPreset: String = "PRISM",
+    val spectrumPreset: String = "COVER",
     val spectrumStops: List<Int> = emptyList(),
     /** The split light in hard bands (as the logo's bars) instead of a blend. */
     val spectrumBands: Boolean = false,
@@ -1700,21 +1708,20 @@ data class AppSettings(
     /** 0 none … 1 Prism's usual hint … 3 strong. */
     val surfaceTintStrength: Float = 1f,
     val surfaceColor: Int = 0xFF3A86FF.toInt(),
-    val contrast: ContrastLevel = ContrastLevel.STANDARD,
-    val artworkSwatch: ArtworkSwatch = ArtworkSwatch.VIBRANT,
+    val contrast: ContrastLevel = ContrastLevel.MEDIUM,
+    val artworkSwatch: ArtworkSwatch = ArtworkSwatch.MUTED,
     /** Keep the cover's color lively (a floor on its saturation). */
     val artworkVivid: Boolean = false,
-    val artworkChange: ArtworkChange = ArtworkChange.FADE,
+    val artworkChange: ArtworkChange = ArtworkChange.SLOW,
     /**
      * Artist, album and playlist pages (and menus) take their accent from their picture instead of the listener's.
      * Off by default (owner, 2026-10-22): the accent picked on the Color page shows on every page.
      */
     val pageColors: Boolean = false,
-    val liquidGlass: Boolean = false,
+    val liquidGlass: Boolean = true,
     val glassKind: GlassKind = GlassKind.REGULAR,
     /** Blurred, non-refractive glass. Mutually exclusive with Liquid Glass. */
-    // Aura × Spectrum (1.7): floating glass (tab bar, mini player) blurs what's behind it.
-    val frostedGlass: Boolean = true,
+    val frostedGlass: Boolean = false,
     /** Taps and swipes on player controls give a little buzz. */
     val haptics: Boolean = true,
     /** Artwork runs edge to edge at the top of the player, dissolving into the backdrop. */
@@ -1723,29 +1730,35 @@ data class AppSettings(
     /** A music video fills the top of the player edge to edge, as YouTube Music's does (#120), instead of a box. */
     val videoFullBleed: Boolean = false,
     /** How much of what's queued is loaded ahead while a song plays ([Preload]). */
-    val preload: Preload = Preload.START,
+    val preload: Preload = Preload.NEXT,
     /** Songs are loaded ahead ([preload]: a start or whole songs) on mobile data too (else only on Wi-Fi). */
-    val preloadCellular: Boolean = false,
+    val preloadCellular: Boolean = true,
     val hideVolumeBar: Boolean = true,
     /** "Playing from …" above the artwork in the player. */
     val showPlayingFrom: Boolean = true,
     /** Each screen's background (screen name -> "STYLE", "PHOTO|path" or "COLOR|#RRGGBB"); missing means the default. */
-    val backdrops: Map<String, String> = emptyMap(),
+    val backdrops: Map<String, String> = mapOf(
+        "HOME" to "PRISM_CRYSTAL",
+        "SEARCH" to "PRISM_CRYSTAL",
+        "LIBRARY" to "PRISM_CRYSTAL",
+        "REPLAY" to "PRISM_CRYSTAL",
+        "SETTINGS" to "PRISM_CRYSTAL",
+    ),
     /** How much the theme color washes over custom backgrounds (0 = none). */
-    val backdropDim: Float = 0.35f,
+    val backdropDim: Float = 0.61330885f,
     val backdropMotion: Boolean = true,
     // Lyrics
     val preferSynced: Boolean = true,
     /** Pass over sources whose lyrics star out swear words when another has them in full. */
     val skipCensored: Boolean = true,
     /** Romanized lyrics (Lyrics → Display). */
-    val romanize: RomanizeMode = RomanizeMode.UNDER,
+    val romanize: RomanizeMode = RomanizeMode.OFF,
     /** Also scripts of the phone's own language (off: a Korean phone isn't shown Korean in Latin letters). */
     val romanizeAll: Boolean = false,
     /** Sing gets songs ready (downloads them whole) on mobile data too. */
     val singOnCellular: Boolean = false,
     /** Settings → Lyrics → Sing: the playing and next songs are got ready even while Sing is off, so it starts at once. */
-    val singAlwaysReady: Boolean = false,
+    val singAlwaysReady: Boolean = true,
     /** How much room Sing's separated vocals may take, in MB; [SING_ROOM_UNLIMITED] for no limit (#238). */
     val singCacheMb: Int = 1024,
     /** DJ mode's energy curve (picked in the queue, where DJ mode is switched on for the queue playing). */
@@ -1787,8 +1800,8 @@ data class AppSettings(
     val audioQuality: AudioQuality = AudioQuality.HIGH,
     val cellularQuality: AudioQuality = AudioQuality.HIGH,
     /** Ask for songs as the signed-in account so Music Premium's 256 kbps streams come (StreamResolver.premiumFormats). */
-    val premiumStream: Boolean = false,
-    val autoplay: Boolean = true,
+    val premiumStream: Boolean = true,
+    val autoplay: Boolean = false,
     /** Where Autoplay's songs come from: your own music, YouTube Music's radio, or both (offline it's always yours). */
     val autoplaySource: AutoplaySource = AutoplaySource.MIXED,
     /** Home's Replay card look ([com.prism.music.ui.screens.ReplayCardStyle] name). */
@@ -1801,9 +1814,9 @@ data class AppSettings(
      */
     val songsEverywhere: Boolean = false,
     /** The player's right-hand time shows the song's length instead of the time left (#82; tapping it switches). */
-    val showTrackLength: Boolean = false,
+    val showTrackLength: Boolean = true,
     /** Playback diagnostics (Settings → About): a log of what the audio did, for chasing stutters ([AudioDiagnostics]). */
-    val audioDiagnostics: Boolean = false,
+    val audioDiagnostics: Boolean = true,
     /** Search opens with the keyboard up (#71). */
     val searchKeyboard: Boolean = false,
     /** Double-tapping the left or right of the player's cover seeks back / ahead this many seconds (#79); 0 = off. */
@@ -1818,7 +1831,7 @@ data class AppSettings(
     /** With a music video showing, the next song plays as its video too (until switched back to the song). */
     val videoContinues: Boolean = true,
     /** Lossless playback: always the best stream, hi-res output, and the lossless add-on when it's on. */
-    val lossless: Boolean = true,
+    val lossless: Boolean = false,
     /** The lossless add-on: play matching FLAC/WAV/AIFF files on the phone instead of the stream. */
     val losslessLocal: Boolean = false,
     val normalize: Boolean = true,
@@ -1831,8 +1844,8 @@ data class AppSettings(
     val contentCountry: String = "",
     // Storage & downloads
     val cacheSizeMb: Int = 4096,
-    val downloadWifiOnly: Boolean = true,
-    val downloadLikes: Boolean = true,
+    val downloadWifiOnly: Boolean = false,
+    val downloadLikes: Boolean = false,
     /**
      * Smart Downloads' picks: the songs you're most likely to play are downloaded ahead. Off on a new install (#339,
      * 1.8.1.1: Home offers it once); listeners who had it on before keep it ([addNewHomeSections]).
@@ -1848,27 +1861,35 @@ data class AppSettings(
     /** Smart Downloads may download its picks on mobile data too. */
     val smartDownloadsCellular: Boolean = false,
     // Audio effects
-    val eq: EqSettings = EqSettings(bassBoost = 32, virtualizer = 6, loudnessGainMb = 39),
+    val eq: EqSettings = EqSettings(
+        enabled = false,
+        preset = "사용자 지정",
+        bands = listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, -3f, 0f, 0f),
+        bassBoost = 32,
+        virtualizer = 6,
+        loudnessGainMb = 39,
+        preampDb = 0f,
+    ),
     /** Prism Spatial, the software spatializer. */
     val spatial: Boolean = false,
     val spatialAmount: Float = 0.75f,
     // Home
     val autoAddSections: Boolean = true,
     /** Search's page before you type (1.7.6): its sections, in order. */
-    val searchSections: List<SearchSection> = SearchSection.entries.toList(),
+    val searchSections: List<SearchSection> = listOf(SearchSection.EXPLORE, SearchSection.RECENT, SearchSection.MOODS),
     /** Search's chips in the listener's order (#224, 1.7.9.2): SearchFilter names and "PHONE"; the first is where Search opens. Empty: Prism's order. */
     val searchChips: List<String> = emptyList(),
     /** Replay shows listening time as hours and minutes (20h 4m) instead of minutes (1,204 min). */
     val replayHours: Boolean = true,
     /** Home's headline; blank means good morning / afternoon / evening. */
     val greetingText: String = "",
-    val greetingShowName: Boolean = true,
+    val greetingShowName: Boolean = false,
     /** Tapping a song in Quick picks starts a radio from it (as on YouTube Music), instead of playing Quick picks in order (#38). */
-    val quickPicksRadio: Boolean = true,
+    val quickPicksRadio: Boolean = false,
     /** Home's Speed dial shows only YouTube's own tiles, without the albums and songs Prism adds from your plays (#131). */
     val speedDialYouTubeOnly: Boolean = false,
     // Interface
-    val fontChoice: FontChoice = FontChoice.PRISM,
+    val fontChoice: FontChoice = FontChoice.SYSTEM,
     /** The imported app font's name, and when it (or the lyrics font) was last imported, so the UI picks it up. */
     val appFontName: String = "",
     val fontStamp: Long = 0,
@@ -1907,8 +1928,8 @@ data class AppSettings(
     // Aura × Spectrum: a floating glass capsule.
     val navStyle: NavBarStyle = NavBarStyle.FLOATING,
     val navLabels: NavLabels = NavLabels.ALWAYS,
-    val navHideOnScroll: Boolean = true,
-    val navTabs: List<NavTab> = listOf(NavTab.HOME, NavTab.LIBRARY, NavTab.SEARCH, NavTab.REPLAY),
+    val navHideOnScroll: Boolean = false,
+    val navTabs: List<NavTab> = listOf(NavTab.HOME, NavTab.REPLAY, NavTab.LIBRARY, NavTab.SEARCH),
     /** Tabs given their own names (1.7.6); the rest keep theirs. */
     val tabNames: Map<NavTab, String> = emptyMap(),
     val navBarSize: NavBarSize = NavBarSize.STANDARD,
@@ -1918,7 +1939,7 @@ data class AppSettings(
     /** The mini player and the floating tab bar as one piece of glass (1.7.6). */
     val miniPlayerJoined: Boolean = false,
     /** Local files' sections, shown in this order. */
-    val localSections: List<LocalSection> = LocalSection.entries.toList(),
+    val localSections: List<LocalSection> = listOf(LocalSection.SONGS),
     /** Local files → Songs' order (a name from the page's sort list). */
     val localSort: String = "TITLE",
     val startTab: NavTab = NavTab.HOME,
@@ -1929,11 +1950,10 @@ data class AppSettings(
     val miniProgress: MiniProgress = MiniProgress.LINE,
     // Player look
     val coverSize: CoverSize = CoverSize.STANDARD,
-    // Aura × Spectrum (1.7): a solid play button, ringed in split light.
-    val transportStyle: TransportStyle = TransportStyle.BUTTON,
-    val scrubberStyle: ScrubberStyle = ScrubberStyle.HAIRLINE,
+    val transportStyle: TransportStyle = TransportStyle.GLYPHS,
+    val scrubberStyle: ScrubberStyle = ScrubberStyle.BOLD,
     val artShrinkOnPause: Boolean = true,
-    val showOutputDevice: Boolean = true,
+    val showOutputDevice: Boolean = false,
     /** Lyrics, your way (1.7.5), in one value since 1.7.7 ([LyricsLookPrefs]); read as `lyricsStyle` etc. below. */
     val lyricsLook: LyricsLookPrefs = LyricsLookPrefs(),
     // GitHub requests picked for 1.7.5.
@@ -1954,11 +1974,11 @@ data class AppSettings(
      * The color mesh behind the player: how fast it drifts (0 still, as before, … 1) and how strong its colors are
      * (0.4 soft … 1.6 rich; 1 as before).
      */
-    val meshSpeed: Float = 0f,
-    val meshIntensity: Float = 1f,
+    val meshSpeed: Float = 1f,
+    val meshIntensity: Float = 1.5f,
     /** The progress bar's thickness (0.6 thin … 2 thick; 1 as the style draws it) and the knob at the playhead. */
     val scrubberThickness: Float = 1f,
-    val scrubberThumb: ScrubberThumb = ScrubberThumb.AUTO,
+    val scrubberThumb: ScrubberThumb = ScrubberThumb.NONE,
     /** The volume bar takes the progress bar's style and thickness (Reddit, 1.7.9.1); off, its own height as before. */
     val volumeMatchesProgress: Boolean = false,
     /** The status bar hidden only while the player is open, with its lyrics and queue (Reddit, 1.7.9.1). */
@@ -1975,7 +1995,7 @@ data class AppSettings(
     /** Artist, album and playlist pages sit on frosted glass made from their picture (Apple Music's look). */
     // Aura × Spectrum (1.7): ambient color from what's playing behind every page.
     val frostedPages: Boolean = true,
-    val replayThemeColors: Boolean = false,
+    val replayThemeColors: Boolean = true,
     /**
      * Performance mode (1.7.6): Prism drawn as lightly as 1.6 was, for slower phones ([effective]). Every feature stays;
      * only the effects that cost the phone the most each frame are paused, and the listener's own choices come back
@@ -3361,8 +3381,8 @@ class SettingsRepository(
         it[K.onboarded] = v
         if (!firstRun) return@edit
         val lookBefore = lookOf(it)
-        if (it[K.canvasUseVideos] == null) it[K.canvasUseVideos] = true
-        // The rest of a new install's own defaults (owner, 2026-11-13), each only where nothing was ever stored.
+        if (it[K.canvasUseVideos] == null) it[K.canvasUseVideos] = false
+        // The rest of a new install's own defaults, each only where nothing was ever stored.
         for (name in NewInstall.on + NewInstall.motion) booleanPreferencesKey(name).let { k -> if (it[k] == null) it[k] = true }
         it[K.newInstallLook] = true
         val lookAfter = lookOf(it)
@@ -3932,8 +3952,8 @@ class SettingsRepository(
         val d = PlayerParts()
         return PlayerParts(
             hidden = namesOf<PlayerPart>(p[K.playerHiddenParts]).filter { it in PlayerPart.NEW }.toSet(),
-            menuHidden = namesOf<MenuAction>(p[K.playerMenuHidden]).filter { it.foldable }.toSet(),
-            // Set (even to none): as picked; never set: the menu's own four.
+            menuHidden = p[K.playerMenuHidden]?.let { v -> namesOf<MenuAction>(v).filter { it.foldable }.toSet() } ?: d.menuHidden,
+            // Set (even to none): as picked; never set: stock default tiles.
             menuTiles = p[K.playerMenuTiles]?.let { v -> namesOf<MenuAction>(v).filter { !it.fromPlayer }.take(MenuAction.MAX_TILES) } ?: d.menuTiles,
         )
     }
@@ -3963,8 +3983,9 @@ class SettingsRepository(
 
     /** Shows [action] in the ⋯ menu's groups, or folds it under "More" ("Edit this menu"). */
     fun setMenuShown(action: MenuAction, on: Boolean) = edit {
-        val hidden = namesOf<MenuAction>(it[K.playerMenuHidden]).toSet().let { h -> if (on) h - action else h + action }
-        if (hidden.isEmpty()) it.remove(K.playerMenuHidden) else it[K.playerMenuHidden] = hidden.joinToString(",") { h -> h.name }
+        val current = it[K.playerMenuHidden]?.let { v -> namesOf<MenuAction>(v).toSet() } ?: MenuAction.DEFAULT_HIDDEN
+        val hidden = if (on) current - action else current + action
+        if (hidden == MenuAction.DEFAULT_HIDDEN) it.remove(K.playerMenuHidden) else it[K.playerMenuHidden] = hidden.joinToString(",") { h -> h.name }
     }
 
     /** The ⋯ menu's quick tiles, in order (up to four); the menu's own four when they're those again. */

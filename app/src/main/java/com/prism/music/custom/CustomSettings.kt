@@ -81,7 +81,7 @@ object CustomSettings {
 
     const val MIN_LYRICS_TRANS_BRIGHTNESS = 0.45f
     const val MAX_LYRICS_TRANS_BRIGHTNESS = 1.00f
-    const val DEFAULT_LYRICS_TRANS_BRIGHTNESS = 0.80f
+    const val DEFAULT_LYRICS_TRANS_BRIGHTNESS = 0.91927946f
 
     const val DEFAULT_LIQUID_GLASS_TONE = 1 // 0: Subtle, 1: Balanced (recommended), 2: Vivid
     val LIQUID_GLASS_TONE_LABELS: List<String>
@@ -152,9 +152,9 @@ object CustomSettings {
             com.prism.music.trBi("화려하게", "Vivid"),
         )
 
-    const val DEFAULT_STRIP_SCALE = 1.0f
-    const val DEFAULT_STRIP_TRANS_SCALE = 0.85f
-    const val DEFAULT_STRIP_TOP_GAP = 4.0f
+    const val DEFAULT_STRIP_SCALE = 0.9494966f
+    const val DEFAULT_STRIP_TRANS_SCALE = 1.2181402f
+    const val DEFAULT_STRIP_TOP_GAP = 23.87476f
     const val DEFAULT_FS_VIDEO_ORIG_SCALE = 1.0f
     const val DEFAULT_FS_VIDEO_TRANS_SCALE = 0.85f
     const val DEFAULT_TITLE_TRANS_SCALE = 1.0f
@@ -718,7 +718,7 @@ object CustomSettings {
 
     fun isLiquidAmbientBackdropEnabled(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getBoolean(KEY_LIQUID_AMBIENT_BACKDROP, false)
+        return prefs.getBoolean(KEY_LIQUID_AMBIENT_BACKDROP, true)
     }
 
     fun setLiquidAmbientBackdropEnabled(context: Context, enabled: Boolean) {
@@ -858,7 +858,7 @@ object CustomSettings {
 
     fun isVocalReactiveLyricsEnabled(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getBoolean(KEY_VOCAL_REACTIVE_LYRICS, true)
+        return prefs.getBoolean(KEY_VOCAL_REACTIVE_LYRICS, false)
     }
 
     fun setVocalReactiveLyricsEnabled(context: Context, enabled: Boolean) {
@@ -900,7 +900,7 @@ object CustomSettings {
     /** 켜져 있으면 곡 분위기 이펙트가 홈·플레이리스트 등 앱 전역 배경에도, 꺼져 있으면 재생 화면에만 나타납니다. */
     fun isMoodEffectGlobal(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getBoolean(KEY_MOOD_EFFECT_GLOBAL, true)
+        return prefs.getBoolean(KEY_MOOD_EFFECT_GLOBAL, false)
     }
 
     fun setMoodEffectGlobal(context: Context, enabled: Boolean) {

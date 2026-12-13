@@ -707,9 +707,16 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 if (settings.hideStatusBarPlayer) bars.apply(rootView, bars.hidden(c.settings.current))
             }
             val modalOverlayOpen by com.prism.music.custom.CustomMoodEffects.overlayPausedFlow.collectAsState()
-            val modalBackdropBlurEnabled = modalOverlayOpen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && com.prism.music.custom.CustomLiquidGlass.isEnabled()
+            val mainPrismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
+            val modalBackdropBlurEnabled = modalOverlayOpen &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                (com.prism.music.custom.CustomLiquidGlass.isEnabled() || mainPrismTokens.isPrismSynth)
             val modalBackdropBlur by androidx.compose.animation.core.animateDpAsState(
-                targetValue = if (modalBackdropBlurEnabled) com.prism.music.custom.CustomLiquidGlass.MODAL_BACKDROP_BLUR_DP.dp else 0.dp,
+                targetValue = when {
+                    !modalBackdropBlurEnabled -> 0.dp
+                    mainPrismTokens.isCrystalCut -> com.prism.music.custom.CustomLiquidGlass.CRYSTAL_MODAL_BACKDROP_BLUR_DP.dp
+                    else -> com.prism.music.custom.CustomLiquidGlass.MODAL_BACKDROP_BLUR_DP.dp
+                },
                 animationSpec = tween(220),
                 label = "modalBackdropBlur",
             )
@@ -1558,7 +1565,15 @@ internal fun TabItem(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val fg by animateColorAsState(if (selected) scheme.onSurface else scheme.ink3, label = "tabInk")
+    val crystalCutOn = com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut
+    val fg by animateColorAsState(
+        when {
+            crystalCutOn -> if (selected) Color.White else Color.White.copy(alpha = 0.84f)
+            selected -> scheme.onSurface
+            else -> scheme.ink3
+        },
+        label = "tabInk",
+    )
     // Aura × Spectrum: the current tab is lifted on the glass, with a short line of split light under it.
     val lifted = com.prism.music.ui.components.frostFill(2.6f)
     val indicator by animateColorAsState(if (selected && !line && showOwnIndicator) lifted else Color.Transparent, label = "tab")
@@ -1723,8 +1738,14 @@ internal fun MinimalTab(
     ) {
         Icon(
             if (selected) tab.selectedIcon else tab.icon, tab.label,
-            tint = if (!selected) scheme.onSurfaceVariant else if (prismSynthOn) Color.White else if (accent) scheme.onPrimary else scheme.surface,
-            modifier = Modifier.size(23.dp).crystalReadabilityIconShadow().then(if (selected && tint == com.prism.music.data.prefs.TabTint.LIGHT) Modifier.tabTint(tint) else Modifier),
+            tint = when {
+                com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut -> if (selected) Color.White else Color.White.copy(alpha = 0.84f)
+                !selected -> scheme.onSurfaceVariant
+                prismSynthOn -> Color.White
+                accent -> scheme.onPrimary
+                else -> scheme.surface
+            },
+            modifier = Modifier.size(23.dp).then(if (selected && tint == com.prism.music.data.prefs.TabTint.LIGHT) Modifier.tabTint(tint) else Modifier),
         )
     }
 }

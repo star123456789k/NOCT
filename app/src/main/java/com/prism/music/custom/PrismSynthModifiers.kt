@@ -378,8 +378,8 @@ fun Modifier.prismListRowPressCapsule(
                 val diag = max(size.width, size.height).coerceAtLeast(1f)
                 Brush.linearGradient(
                     0.00f to Color.Transparent,
-                    0.38f to Color.White.copy(alpha = 0.22f),
-                    0.42f to Color.White.copy(alpha = 0.04f),
+                    0.38f to Color.White.copy(alpha = 0.05f),
+                    0.42f to Color.White.copy(alpha = 0.02f),
                     0.48f to Color.Transparent,
                     1.00f to Color.Transparent,
                     start = Offset.Zero,
@@ -412,7 +412,7 @@ fun Modifier.prismListRowPressCapsule(
             onDrawWithContent {
                 clipPath(clipShapePath) {
                     if (isCrystalCut) {
-                        drawRect(color = Color.Black.copy(alpha = PrismShaderGuardrail.crystalClearDarkAlpha(active = true, pressed = true)))
+                        drawRect(color = tokens.obsidianBaseColor.copy(alpha = PrismShaderGuardrail.crystalClearDarkAlpha(active = true, pressed = true)))
                         drawRect(color = Color.White.copy(alpha = PrismShaderGuardrail.crystalClearWhiteWashAlpha(active = true, pressed = true)))
                     } else {
                         drawRect(color = tokens.obsidianBaseColor.copy(alpha = 0.44f))
@@ -434,31 +434,10 @@ fun Modifier.prismListRowPressCapsule(
 }
 
 /**
- * Zero-allocation draw-phase dark drop shadow behind white icons when `PRISM_SYNTH` Cut Crystal
- * mode (`isCrystalCut == true`) is active, keeping icons razor-sharp over bright scrolling media.
+ * Retained as a source-compatible no-op: Cut Crystal keeps icons completely clean without any
+ * circular dark radial smudge behind them; only text uses [PrismDesignTokens.CRYSTAL_READABILITY_SHADOW].
  */
-fun Modifier.crystalReadabilityIconShadow(): Modifier = composed {
-    val isCrystal = LocalPrismDesignTokens.current.isCrystalCut || CustomLiquidGlass.isCrystalTone()
-    if (!isCrystal) return@composed this
-    this.drawWithCache {
-        val radius = (max(size.width, size.height) * 0.78f).coerceAtLeast(1f)
-        val shadowCenter = Offset(size.width * 0.5f, size.height * 0.5f + 1.2.dp.toPx())
-        val shadowBrush = Brush.radialGradient(
-            0.00f to Color.Black.copy(alpha = 0.58f),
-            0.56f to Color.Black.copy(alpha = 0.28f),
-            1.00f to Color.Transparent,
-            center = shadowCenter,
-            radius = radius,
-        )
-        onDrawBehind {
-            drawCircle(
-                brush = shadowBrush,
-                radius = radius,
-                center = shadowCenter,
-            )
-        }
-    }
-}
+fun Modifier.crystalReadabilityIconShadow(): Modifier = this
 
 /**
  * Spotlight treatment reserved EXCLUSIVELY for the single currently playing row in a list/queue:

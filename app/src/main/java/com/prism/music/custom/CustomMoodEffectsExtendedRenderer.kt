@@ -202,12 +202,14 @@ internal fun DrawScope.drawExtendedMoodAmbientTheme(
                 0.48f, 0xCBD5E1, (0.06f * capped).coerceAtMost(0.10f),
                 0x94A3B8, (0.16f * capped).coerceAtMost(0.24f),
             )
-            // 4겹 천천히 흐르는 볼류메트릭 물안개 띠
+            // 4겹 천천히 흐르는 볼류메트릭 물안개 띠 (어두운 배경 보존을 위해 면 채움 감쇠)
+            val fogAtten = cache.ambientFillAttenuation()
             for (band in 0 until 4) {
                 val baseY = h * (0.24f + band * 0.20f)
                 val drift = t * (0.22f + band * 0.08f)
                 val bandH = (48f + band * 14f) * d
-                val a = ((0.065f + (band % 2) * 0.025f + rms * 0.02f) * capped).coerceIn(0f, 0.14f)
+                val a = ((0.065f + (band % 2) * 0.025f + rms * 0.02f) * capped * fogAtten).coerceIn(0f, 0.14f)
+                if (a <= 0.005f) continue
                 path.rewind()
                 path.moveTo(0f, baseY + bandH)
                 var x = 0f
@@ -246,7 +248,7 @@ internal fun DrawScope.drawExtendedMoodAmbientTheme(
                 val fSway = sin(t * (5.4f + c * 1.3f) + c * 2.1f) * 4.5f
                 val fScale = ((13f + (c % 2) * 4f) * d * (0.92f + 0.12f * flicker)) / 100f
                 val fa = (0.24f * capped).coerceIn(0f, 0.36f)
-                drawNativeSoftOrb(nc, cx, cy - 6f * d, (44f + bassBounce * 14f) * d, 0xF59E0B, fa * 0.85f, fillP)
+                drawNativeSoftOrb(nc, cx, cy - 6f * d, (44f + bassBounce * 14f) * d, 0xF59E0B, fa * 0.85f * cache.ambientFillAttenuation(), fillP)
                 drawNativeFillShape(nc, MoodExtendedShapeCache.candleFlamePath, cx, cy, fScale, fScale * 1.35f, fSway, argb(0xF59E0B, fa * 1.15f), fillP)
                 drawNativeFillShape(nc, MoodExtendedShapeCache.candleFlamePath, cx, cy + 3f * d, fScale * 0.55f, fScale * 0.78f, fSway * 0.6f, argb(0xFEF9C3, fa * 1.45f), fillP)
             }
@@ -295,12 +297,13 @@ internal fun DrawScope.drawExtendedMoodAmbientTheme(
             )
             // 비 젖은 도심의 네온 빛 번짐 보케 기둥 (시안·마젠타·앰버)
             val bokehColors = intArrayOf(0x22D3EE, 0xF472B6, 0xF59E0B, 0x818CF8)
+            val cityBokehAtten = (0.35f + 0.65f * cache.ambientFillAttenuation())
             for (b in 0 until 8) {
                 val bx = w * (0.08f + b * 0.12f + sin(t * 0.25f + b) * 0.02f)
                 val by = h * (0.20f + (b % 3) * 0.22f)
                 val pulse = 0.72f + 0.28f * sin(t * 1.8f + b * 1.4f) + bassBounce * 0.18f
                 val col = bokehColors[b % bokehColors.size]
-                val ba = (0.11f * pulse * capped).coerceIn(0f, 0.20f)
+                val ba = (0.11f * pulse * capped * cityBokehAtten).coerceIn(0f, 0.20f)
                 drawNativeSoftOrb(nc, bx, by, (24f + (b % 3) * 14f) * d, col, ba, fillP)
             }
             // 네온빛이 반사되는 빗줄기 (PRISM SYNTH에서는 부드러운 원형 프리즘 더스트 + 짧은 광입자로 정제)
@@ -316,13 +319,14 @@ internal fun DrawScope.drawExtendedMoodAmbientTheme(
                 }
                 if (cityPrismTone) {
                     val readSafe = centralReadabilityAttenuation(p.x, p.y)
-                    val a = ((0.18f + 0.28f * p.depth) * capped * 0.50f * readSafe).coerceIn(0f, 0.22f)
+                    val darkLift = 0.50f + 0.34f * cache.darkBackdropStrength.coerceIn(0f, 1f)
+                    val a = ((0.18f + 0.28f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.36f)
                     if (i % 3 != 0) {
                         drawNativeSoftOrb(nc, x1, y1, (3.0f + p.size * 2.5f) * d, col, a * 0.92f, fillP)
                     } else {
                         val shortStreak = (7f + 10f * p.depth) * d
                         val dx = -shortStreak * 0.14f
-                        drawNativeTaperedStreak(nc, x1, y1, x1 + dx, y1 + shortStreak, col, a * 0.72f, (0.65f + 0.40f * p.depth) * d, strokeP)
+                        drawNativeTaperedStreak(nc, x1, y1, x1 + dx, y1 + shortStreak, col, a * 0.78f, (0.65f + 0.40f * p.depth) * d, strokeP)
                     }
                 } else {
                     val streak = (18f + 28f * p.depth) * d
@@ -537,14 +541,15 @@ internal fun DrawScope.drawExtendedMoodAmbientTheme(
                 0x1E293B, (0.14f * capped).coerceAtMost(0.22f),
             )
             // 상단 먹구름 실루엣 + 구름 속 번개 발광
+            val cloudAtten = cache.ambientFillAttenuation()
             for (c in 0 until 5) {
                 val cx = ((w * (c * 0.26f) + t * (10f + c * 3f) * d) % (w * 1.3f)) - w * 0.15f
                 val cy = h * (0.10f + (c % 2) * 0.08f)
                 val rad = (62f + (c % 3) * 24f) * d
-                fillP.color = argb(0x64748B, (0.11f * capped).coerceAtMost(0.17f))
+                fillP.color = argb(0x64748B, (0.11f * capped * cloudAtten).coerceAtMost(0.17f))
                 nc.drawCircle(cx, cy, rad, fillP)
                 if (cloudFlash > 0.18f && c % 2 == ((t * 1.2f).toInt() % 2)) {
-                    drawNativeSoftOrb(nc, cx, cy + 8f * d, rad * 0.75f, 0xA5B4FC, (cloudFlash * 0.36f * capped).coerceAtMost(0.38f), fillP)
+                    drawNativeSoftOrb(nc, cx, cy + 8f * d, rad * 0.75f, 0xA5B4FC, (cloudFlash * 0.36f * capped * cloudAtten).coerceAtMost(0.38f), fillP)
                 }
             }
             // 소나기 예고 빗방울
@@ -555,7 +560,8 @@ internal fun DrawScope.drawExtendedMoodAmbientTheme(
                 val y1 = p.y * h
                 if (thunderPrismTone) {
                     val readSafe = centralReadabilityAttenuation(p.x, p.y)
-                    val a = ((0.14f + 0.22f * p.depth) * capped * 0.52f * readSafe).coerceIn(0f, 0.18f)
+                    val darkLift = 0.52f + 0.34f * cache.darkBackdropStrength.coerceIn(0f, 1f)
+                    val a = ((0.14f + 0.22f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.30f)
                     drawNativeSoftOrb(nc, x1, y1, (2.4f + 2.0f * p.depth) * d, 0xCBD5E1, a, fillP)
                 } else {
                     val streak = (12f + 18f * p.depth) * d
@@ -682,12 +688,13 @@ internal fun DrawScope.drawExtendedMoodAmbientTheme(
                 0x93C5FD, (0.14f * capped).coerceAtMost(0.20f),
             )
             // 몽실몽실 떠다니는 파스텔 솜사탕 구름 덩어리
+            val pastelAtten = cache.ambientFillAttenuation()
             for (c in 0 until 5) {
                 val cx = ((w * (c * 0.25f) + t * (9f + c * 2.5f) * d) % (w * 1.28f)) - w * 0.14f
                 val cy = h * (0.18f + (c % 3) * 0.24f) + sin(t * 0.8f + c) * 6f * d
                 val r = (38f + (c % 3) * 14f) * d
                 val col = if (c % 2 == 0) 0xFBCFE8 else 0xBFDBFE
-                val ca = (0.11f * capped).coerceIn(0f, 0.17f)
+                val ca = (0.11f * capped * pastelAtten).coerceIn(0f, 0.17f)
                 fillP.color = argb(col, ca)
                 nc.drawCircle(cx - r * 0.52f, cy + r * 0.12f, r * 0.72f, fillP)
                 nc.drawCircle(cx, cy - r * 0.10f, r * 0.92f, fillP)
@@ -710,9 +717,10 @@ internal fun DrawScope.drawExtendedMoodAmbientTheme(
                 0x1D4ED8, (0.18f * capped).coerceAtMost(0.25f),
             )
             // 앨범 커버 아래 우측 오픈 공간에 은빛 보름달 + 수면 위 달빛 반사 기둥 배치
+            val midnightAtten = cache.ambientFillAttenuation()
             val moonX = w * 0.85f
             val moonY = h * 0.61f + sin(t * 0.55f) * 2.5f * d
-            drawNativeSoftOrb(nc, moonX, moonY, 54f * d, 0xE2E8F0, (0.24f * capped).coerceAtMost(0.32f), fillP)
+            drawNativeSoftOrb(nc, moonX, moonY, 54f * d, 0xE2E8F0, (0.24f * capped * (0.45f + 0.55f * midnightAtten)).coerceAtMost(0.32f), fillP)
             fillP.color = argb(0xF8FAFC, (0.58f * capped).coerceAtMost(0.66f))
             nc.drawCircle(moonX, moonY, 19f * d, fillP)
             strokeP.strokeWidth = 1.5f * d
@@ -740,7 +748,7 @@ internal fun DrawScope.drawExtendedMoodAmbientTheme(
                     x += step
                 }
                 path.lineTo(w, h); path.close()
-                fillP.color = argb(if (layer == 2) 0x3B82F6 else 0x1E3A8A, ((0.09f + layer * 0.03f) * capped).coerceAtMost(0.18f))
+                fillP.color = argb(if (layer == 2) 0x3B82F6 else 0x1E3A8A, ((0.09f + layer * 0.03f) * capped * midnightAtten).coerceAtMost(0.18f))
                 nc.drawPath(path, fillP)
                 strokeP.color = argb(0xCBD5E1, ((0.14f + layer * 0.04f) * capped).coerceAtMost(0.24f))
                 nc.drawPath(auxPath, strokeP)

@@ -209,6 +209,29 @@ object CustomMoodEffects {
         resolvedOverride = overrideKey
     }
 
+    /**
+     * 플레이어 배경 설정과 밝기(배경 보이기) 슬라이더에 따라 어두운 배경 보존 강도(0f..1f)를 계산합니다.
+     * - 순수 검정(BLACK) 및 어둡게 내린 BLUR/APPEARANCE 배경에서는 0.70..1.0f를 반환해
+     *   분위기 이펙트가 배경을 밝히지 않고 파티클·광점만 선명하게 떠오르도록 보정합니다.
+     */
+    fun computePlayerDarkBackdropStrength(
+        background: com.prism.music.data.prefs.PlayerBackground,
+        backdropShow: Float,
+        isDarkTheme: Boolean,
+    ): Float = when (background) {
+        com.prism.music.data.prefs.PlayerBackground.BLACK -> 1.0f
+        com.prism.music.data.prefs.PlayerBackground.BLUR,
+        com.prism.music.data.prefs.PlayerBackground.APPEARANCE -> {
+            val blackout = com.prism.music.ui.player.backdropBlackout(backdropShow)
+            val dimFromShow = (1f - backdropShow.coerceIn(0f, 1f)) * 0.78f
+            maxOf(blackout, dimFromShow).coerceIn(0f, 1f)
+        }
+        com.prism.music.data.prefs.PlayerBackground.THEME,
+        com.prism.music.data.prefs.PlayerBackground.GRADIENT -> if (isDarkTheme) 0.55f else 0f
+        com.prism.music.data.prefs.PlayerBackground.MESH -> 0.28f
+        com.prism.music.data.prefs.PlayerBackground.WHITE -> 0f
+    }
+
     fun clearActiveMood() {
         resolvedSongId = null
         resolvedOverride = ""
@@ -1548,6 +1571,7 @@ fun MoodEffectOverlayLayer(
     rmsProvider: () -> Float = { 0f },
     midHighProvider: () -> Float = { 0f },
     emotionTracker: EmotionIntensityTracker? = null,
+    darkBackdropStrength: Float = 0f,
 ) {
     val context = LocalContext.current
     val c = LocalContainer.current
@@ -1772,11 +1796,21 @@ fun MoodEffectOverlayLayer(
         val eDensity = emotionTracker?.densityMultiplier() ?: 1f
         val eAmp = emotionTracker?.auraAmplitudeMultiplier() ?: 1f
         val pEase = anim.presence * anim.presence * (3f - 2f * anim.presence)
-        val vis = (visibility().coerceIn(0f, 1f) * pEase * intensityMul * eGlow * prismTokens.moodParticleAlphaMultiplier).coerceIn(0f, 1.50f)
+        val darkBg = darkBackdropStrength.coerceIn(0f, 1f)
+        renderCache.darkBackdropStrength = darkBg
+        // 어두운 플레이어 배경에서는 PRISM SYNTH 파티클 감쇠(0.55)를 완화해 어두운 배경 위에서도 입자·별빛이 또렷하고 예쁘게 보이도록 보정
+        val effectiveParticleMul = renderCache.effectivePrismParticleMul(
+            baseMul = prismTokens.moodParticleAlphaMultiplier,
+            prismSynth = prismTokens.isPrismSynth,
+        )
+        val vis = (visibility().coerceIn(0f, 1f) * pEase * intensityMul * eGlow * effectiveParticleMul).coerceIn(0f, 1.50f)
         if (vis <= 0.006f) return@Canvas
 
-        renderCache.setSurfaceBlendMode(light = false, prismSynthScreen = prismTokens.moodParticleScreenBlend)
-        // 플레이어 배경 본연의 색감을 덮어쓰지 않도록 분위기 이펙트의 전체 화면 배경 색상 워시는 끄고 파티클·광원 요소만 표시
+        // 어두운 배경에서는 PLUS 가산 발광으로 미세 입자만 영롱하게 빛내고, 전체 배경 워시는 0으로 유지해 배경 명도를 절대 띄우지 않음
+        renderCache.setSurfaceBlendMode(
+            light = false,
+            prismSynthScreen = prismTokens.moodParticleScreenBlend && darkBg < 0.45f,
+        )
         renderCache.backgroundWashScale = 0f
 
         val t = anim.timeSec

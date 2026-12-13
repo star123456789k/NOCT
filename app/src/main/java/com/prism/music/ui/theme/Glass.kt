@@ -203,7 +203,20 @@ fun GlassSurface(
     val crystalCutOn = prismTokens.isCrystalCut
     val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
     val crystalAny = crystalCutOn || (extended && crystal)
-    val effectiveContent: @Composable BoxScope.() -> Unit = if (crystalAny) {
+    val effectiveContent: @Composable BoxScope.() -> Unit = if (crystalCutOn) {
+        {
+            val baseStyle = androidx.compose.material3.LocalTextStyle.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides Color.White,
+                androidx.compose.material3.LocalTextStyle provides baseStyle.copy(
+                    color = Color.White,
+                    shadow = com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW,
+                ),
+            ) {
+                content()
+            }
+        }
+    } else if (crystalAny) {
         {
             val baseStyle = androidx.compose.material3.LocalTextStyle.current
             androidx.compose.runtime.CompositionLocalProvider(
@@ -272,7 +285,15 @@ fun GlassSurface(
                     whitePoint(v.whitePoint)
                     chromaMultiplier(v.chroma)
                 }
-                if (crystalAny) {
+                if (crystalCutOn) {
+                    // Cut Crystal: keep Haze glass crisp & clear with zero milky gray fog
+                    val boost = scale.coerceAtLeast(0.95f)
+                    specularIntensity((baseVals.specular * (1.20f * boost)).coerceIn(0.42f, 0.72f))
+                    ambientResponse((baseVals.ambient * 0.65f).coerceIn(0.10f, 0.24f))
+                    chromaMultiplier((baseVals.chroma * 1.24f).coerceIn(1.12f, 1.65f))
+                    contrast((baseVals.contrast + 0.08f).coerceIn(0f, 0.28f))
+                    whitePoint(-0.08f)
+                } else if (crystalAny) {
                     val boost = scale.coerceAtLeast(0.95f)
                     specularIntensity((baseVals.specular * (1.65f * boost)).coerceIn(0.62f, 0.98f))
                     ambientResponse((baseVals.ambient * 1.48f).coerceIn(0.24f, 0.64f))

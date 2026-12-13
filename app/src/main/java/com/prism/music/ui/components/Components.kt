@@ -972,34 +972,39 @@ fun PrismSheet(
             scope.launch { try { state.hide() } finally { finish() } }
         }
     }
+    com.prism.music.custom.PauseBackgroundEffectsWhileOpen()
     val settings = com.prism.music.ui.theme.LocalAppSettings.current
     val glassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
     val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
     val prismSynthOn = prismTokens.isPrismSynth
+    val crystalCutOn = prismTokens.isCrystalCut
     val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
+    val scheme = MaterialTheme.colorScheme
+    val isDefaultSurface = containerColor == androidx.compose.material3.BottomSheetDefaults.ContainerColor ||
+        containerColor == scheme.surfaceContainerLow ||
+        containerColor == scheme.surface
     val resolvedContainer = when {
         glassOff -> if (containerColor == androidx.compose.material3.BottomSheetDefaults.ContainerColor) {
-            MaterialTheme.colorScheme.surfaceContainerLow
+            scheme.surfaceContainerLow
         } else {
             containerColor.copy(alpha = 1f)
         }
-        prismSynthOn && prismTokens.isCrystalCut && containerColor == androidx.compose.material3.BottomSheetDefaults.ContainerColor ->
-            prismTokens.obsidianBaseColor.copy(alpha = 0.44f)
-        prismSynthOn && containerColor == androidx.compose.material3.BottomSheetDefaults.ContainerColor ->
-            prismTokens.obsidianBaseColor.copy(alpha = 0.88f)
-        glassOn && containerColor == androidx.compose.material3.BottomSheetDefaults.ContainerColor ->
-            com.prism.music.custom.CustomLiquidGlass.glassSheetContainerColor(containerColor)
+        prismSynthOn && isDefaultSurface ->
+            com.prism.music.custom.CustomLiquidGlass.glassReadingSheetContainerColor(scheme.surface)
+        glassOn && isDefaultSurface ->
+            com.prism.music.custom.CustomLiquidGlass.glassReadingSheetContainerColor(scheme.surface)
         else -> containerColor
     }
+    val resolvedContentColor = if (crystalCutOn) Color.White else contentColor
     val sheetShape = com.prism.music.ui.theme.LocalUi.current.sheetTop
     ModalBottomSheet(
         onDismissRequest = finish,
         sheetState = state,
         shape = sheetShape,
         containerColor = resolvedContainer,
-        contentColor = contentColor,
+        contentColor = resolvedContentColor,
         tonalElevation = 0.dp,
-        scrimColor = Color.Black.copy(alpha = if (prismSynthOn) 0.64f else 0.56f),
+        scrimColor = com.prism.music.custom.CustomLiquidGlass.readingSheetScrimColor(),
         dragHandle = null,
     ) {
         val keep = remember { KeepFlingsOffSheet() }
@@ -1011,7 +1016,7 @@ fun PrismSheet(
                     Modifier.chromaticPrismOverlay(
                         shape = sheetShape,
                         active = false,
-                        rimWidth = if (prismTokens.isCrystalCut) 1.8.dp else 1.5.dp,
+                        rimWidth = if (crystalCutOn) 1.8.dp else 1.5.dp,
                         obsidianAlpha = 0f,
                     )
                 } else Modifier
@@ -1026,7 +1031,20 @@ fun PrismSheet(
                     dragHandle()
                 }
             }
-            content(close)
+            if (crystalCutOn) {
+                val baseTextStyle = androidx.compose.material3.LocalTextStyle.current
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides Color.White,
+                    androidx.compose.material3.LocalTextStyle provides baseTextStyle.copy(
+                        color = Color.White,
+                        shadow = com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW,
+                    ),
+                ) {
+                    content(close)
+                }
+            } else {
+                content(close)
+            }
         }
     }
 }

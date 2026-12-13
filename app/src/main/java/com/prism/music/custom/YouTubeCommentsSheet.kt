@@ -87,17 +87,19 @@ fun YouTubeCommentsSheet(
     songTitle: String = "",
     onDismiss: () -> Unit
 ) {
+    PauseBackgroundEffectsWhileOpen()
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val prismTokens = LocalPrismDesignTokens.current
     val prismSynthOn = prismTokens.isPrismSynth
+    val crystalCutOn = prismTokens.isCrystalCut
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = CustomLiquidGlass.glassReadingSheetContainerColor(MaterialTheme.colorScheme.surface),
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = if (crystalCutOn) Color.White else MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
         shape = sheetShape,
@@ -112,7 +114,7 @@ fun YouTubeCommentsSheet(
                         Modifier.chromaticPrismOverlay(
                             shape = sheetShape,
                             active = false,
-                            rimWidth = 1.5.dp,
+                            rimWidth = if (crystalCutOn) 1.8.dp else 1.5.dp,
                             obsidianAlpha = 0f,
                         )
                     } else Modifier
@@ -126,17 +128,40 @@ fun YouTubeCommentsSheet(
             ) {
                 CustomLiquidGlass.GlassDragHandle()
             }
-            YouTubeCommentsBody(
-                videoId = videoId,
-                songTitle = songTitle,
-                fillHeight = false,
-                onClose = {
-                    scope.launch {
-                        sheetState.hide()
-                        onDismiss()
-                    }
-                },
-            )
+            if (crystalCutOn) {
+                val baseTextStyle = androidx.compose.material3.LocalTextStyle.current
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides Color.White,
+                    androidx.compose.material3.LocalTextStyle provides baseTextStyle.copy(
+                        color = Color.White,
+                        shadow = PrismDesignTokens.CRYSTAL_READABILITY_SHADOW,
+                    ),
+                ) {
+                    YouTubeCommentsBody(
+                        videoId = videoId,
+                        songTitle = songTitle,
+                        fillHeight = false,
+                        onClose = {
+                            scope.launch {
+                                sheetState.hide()
+                                onDismiss()
+                            }
+                        },
+                    )
+                }
+            } else {
+                YouTubeCommentsBody(
+                    videoId = videoId,
+                    songTitle = songTitle,
+                    fillHeight = false,
+                    onClose = {
+                        scope.launch {
+                            sheetState.hide()
+                            onDismiss()
+                        }
+                    },
+                )
+            }
         }
     }
 }

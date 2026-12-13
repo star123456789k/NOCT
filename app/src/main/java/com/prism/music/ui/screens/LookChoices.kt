@@ -24,7 +24,7 @@ enum class ScreenChange(val label: String) { FADE(tr(R.string.fade)), SLIDE(tr(R
  * screenFades + pageSlide), so nothing is migrated; LookChoices are read the same way glassPath reads them.
  */
 object LookChoices {
-    fun glass(s: AppSettings, style: VisualThemeStyle = VisualThemeStyle.LIQUID_GLASS): GlassChoice = when {
+    fun glass(s: AppSettings, style: VisualThemeStyle = VisualThemeStyle.DEFAULT): GlassChoice = when {
         style == VisualThemeStyle.PRISM_SYNTH -> GlassChoice.PRISM_SYNTH
         s.liquidGlass -> GlassChoice.LIQUID_CLEAR
         s.frostedGlass -> GlassChoice.FROSTED

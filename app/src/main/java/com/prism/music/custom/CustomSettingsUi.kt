@@ -197,11 +197,15 @@ fun LyricsQuickSizeSheet(onDismiss: () -> Unit) {
     val transBrightness = CustomSettings.rememberLyricsTransBrightness()
         .coerceIn(CustomSettings.MIN_LYRICS_TRANS_BRIGHTNESS, CustomSettings.MAX_LYRICS_TRANS_BRIGHTNESS)
 
+    PauseBackgroundEffectsWhileOpen()
+    val prismTokens = LocalPrismDesignTokens.current
+    val crystalCutOn = prismTokens.isCrystalCut
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = CustomLiquidGlass.glassSheetContainerColor(MaterialTheme.colorScheme.surface),
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = if (crystalCutOn) Color.White else MaterialTheme.colorScheme.onSurface,
+        scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { CustomLiquidGlass.GlassDragHandle() },
     ) {

@@ -28,7 +28,7 @@ enum class VisualThemeStyle(private val labelKo: String, private val labelEn: St
     val label: String get() = com.prism.music.trBi(labelKo, labelEn)
 
     companion object {
-        val DEFAULT: VisualThemeStyle = LIQUID_GLASS
+        val DEFAULT: VisualThemeStyle = PRISM_SYNTH
 
         fun fromStored(raw: String?): VisualThemeStyle =
             entries.firstOrNull { it.name == raw } ?: DEFAULT
@@ -128,13 +128,13 @@ data class PrismDesignTokens(
         const val PRISM_SYNTH_MOOD_ALPHA_MULTIPLIER: Float = 0.55f
 
         /**
-         * Subtle dark drop shadow applied automatically to text on high-transparency Cut Crystal
-         * surfaces (`isCrystalCut == true`) to guarantee crisp legibility over scrolling artwork.
+         * Ultra-tight crisp dark drop shadow applied strictly to text on Cut Crystal surfaces
+         * (`isCrystalCut == true`) without any heavy halo or smudge.
          */
         val CRYSTAL_READABILITY_SHADOW: Shadow = Shadow(
-            color = Color.Black.copy(alpha = 0.51f),
-            offset = Offset(0f, 1.5f),
-            blurRadius = 7.5f,
+            color = Color.Black.copy(alpha = 0.68f),
+            offset = Offset(0f, 1f),
+            blurRadius = 2.5f,
         )
 
         fun resolve(

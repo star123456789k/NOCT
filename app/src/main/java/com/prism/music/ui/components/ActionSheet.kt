@@ -100,84 +100,38 @@ fun ActionSheet(
     content: @Composable ColumnScope.(close: (then: () -> Unit) -> Unit) -> Unit,
 ) {
     val settings = LocalAppSettings.current
-    val dark = LocalIsDark.current
     val prismTokens = LocalPrismDesignTokens.current
     val prismSynthOn = prismTokens.isPrismSynth
+    val crystalCutOn = prismTokens.isCrystalCut
     val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
-    val frosted = !glassOff && settings.frostedPages
-    val palette = rememberArtPalette(art)
-    val frost = rememberFrost(art)
     val scheme = MaterialTheme.colorScheme
     val sheetContainer = when {
         glassOff -> scheme.surfaceContainerLow
-        prismSynthOn && prismTokens.isCrystalCut -> prismTokens.obsidianBaseColor.copy(alpha = 0.42f)
-        prismSynthOn -> prismTokens.obsidianBaseColor.copy(alpha = 0.88f)
-        frosted -> palette?.settle(dark) ?: scheme.surfaceContainerLow
-        else -> com.prism.music.custom.CustomLiquidGlass.glassSheetContainerColor(scheme.surfaceContainerLow)
+        else -> com.prism.music.custom.CustomLiquidGlass.glassReadingSheetContainerColor(scheme.surface)
     }
-    ArtworkAccent(palette) {
-        PrismSheet(
-            onDismiss,
-            containerColor = sheetContainer,
-            contentColor = scheme.onSurface,
-            dragHandle = null,
-        ) { close ->
-            val sheetHaze = remember { HazeState() }
-            val sheetGlassOn = !glassOff && !prismSynthOn && frosted && com.prism.music.custom.CustomLiquidGlass.shouldSampleBackdrop()
-            Box {
-                if (prismSynthOn && !prismTokens.isCrystalCut) {
-                    val sheetAccent = palette?.accent(true) ?: scheme.primary
-                    FluidAuroraBackground(
-                        primary = sheetAccent,
-                        secondary = palette?.settle(true) ?: scheme.secondary,
-                        tertiary = scheme.tertiary,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                    Box(
-                        Modifier
-                            .matchParentSize()
-                            .background(prismTokens.obsidianBaseColor.copy(alpha = 0.46f)),
-                    )
-                } else if (!glassOff && !prismSynthOn && frosted) {
-                    Box(Modifier.matchParentSize().then(if (sheetGlassOn) Modifier.hazeSource(sheetHaze) else Modifier)) {
-                        FrostedBackdrop(
-                            frost, palette, 200.dp, { 0f },
-                            Modifier.matchParentSize(),
-                            parallax = 0f,
-                        )
-                        Box(
-                            Modifier
-                                .matchParentSize()
-                                .background(
-                                    if (dark) com.prism.music.custom.CustomLiquidGlass.recessedGlassFill(
-                                        dark = true,
-                                        surfaceHint = scheme.surfaceContainerHigh,
-                                        alpha = 0.52f,
-                                    )
-                                    else scheme.surface.copy(alpha = 0.44f),
-                                ),
-                        )
+    PrismSheet(
+        onDismiss,
+        containerColor = sheetContainer,
+        contentColor = if (crystalCutOn) Color.White else scheme.onSurface,
+        dragHandle = null,
+    ) { close ->
+        CompositionLocalProvider(
+            LocalFrosted provides false,
+            LocalExtendedHazeState provides null,
+        ) {
+            // Never the whole screen tall: a menu that reached the top (the player's, with an animated cover's two
+            // extra rows) didn't follow the finger when pulled down, and stuck. Longer menus scroll inside.
+            val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.86f
+            Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).nestedScroll(KeepUpwardScroll).verticalScroll(rememberScrollState())) {
+                if (com.prism.music.custom.CustomLiquidGlass.isEnabled() || prismSynthOn) {
+                    com.prism.music.custom.CustomLiquidGlass.GlassDragHandle()
+                } else {
+                    Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(36.dp, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)))
                     }
                 }
-                CompositionLocalProvider(
-                    LocalFrosted provides (!glassOff && (frosted || prismSynthOn)),
-                    LocalExtendedHazeState provides (if (sheetGlassOn) sheetHaze else null),
-                ) {
-                    // Never the whole screen tall: a menu that reached the top (the player's, with an animated cover's two
-                    // extra rows) didn't follow the finger when pulled down, and stuck. Longer menus scroll inside.
-                    val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.86f
-                    Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).nestedScroll(KeepUpwardScroll).verticalScroll(rememberScrollState())) {
-                        if (com.prism.music.custom.CustomLiquidGlass.isEnabled()) {
-                            com.prism.music.custom.CustomLiquidGlass.GlassDragHandle()
-                        } else {
-                            Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp), contentAlignment = Alignment.Center) {
-                                Box(Modifier.size(36.dp, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)))
-                            }
-                        }
-                        content(close)
-                        Spacer(Modifier.height(22.dp))
-                    }
-                }
+                content(close)
+                Spacer(Modifier.height(22.dp))
             }
         }
     }
@@ -209,14 +163,25 @@ fun ActionHeader(
     placeholderIcon: ImageVector = PrismIcons.Song,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val crystalCutOn = LocalPrismDesignTokens.current.isCrystalCut
+    val crystalShadow = if (crystalCutOn) PrismDesignTokens.CRYSTAL_READABILITY_SHADOW else null
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Artwork(art, Modifier.size(56.dp), shape, size = 544, placeholderIcon = placeholderIcon)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium.copy(shadow = crystalShadow),
+                color = if (crystalCutOn) Color.White else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (!subtitle.isNullOrBlank()) Text(
-                subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(shadow = crystalShadow),
+                color = if (crystalCutOn) Color.White.copy(alpha = 0.82f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(4.dp))
@@ -234,7 +199,7 @@ fun SheetIconButton(icon: ImageVector, description: String, active: Boolean = fa
     if (prismTokens.isPrismSynth) {
         val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         Box(
-            Modifier.padding(start = 6.dp).size(42.dp).clip(CircleShape)
+            Modifier.padding(start = 4.dp).size(48.dp).clip(CircleShape)
                 .chromaticPrismOverlay(shape = CircleShape, active = active)
                 .clickable(
                     interactionSource = interaction,
@@ -247,20 +212,20 @@ fun SheetIconButton(icon: ImageVector, description: String, active: Boolean = fa
             Icon(
                 icon,
                 description,
-                Modifier.size(21.dp).crystalReadabilityIconShadow(),
-                tint = if (active) Color.White else Color.White.copy(alpha = 0.80f),
+                Modifier.size(21.dp),
+                tint = if (active || prismTokens.isCrystalCut) Color.White else Color.White.copy(alpha = 0.84f),
             )
         }
     } else if (glassOff) {
         Box(
-            Modifier.padding(start = 6.dp).size(42.dp).clip(CircleShape)
+            Modifier.padding(start = 4.dp).size(48.dp).clip(CircleShape)
                 .background(if (active) scheme.primaryContainer else scheme.surfaceContainerHighest)
                 .clickable(onClickLabel = description, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, description, Modifier.size(21.dp), tint = if (active) scheme.onPrimaryContainer else scheme.onSurfaceVariant) }
     } else if (com.prism.music.custom.CustomLiquidGlass.isHazeReady()) {
         com.prism.music.custom.CustomLiquidGlass.SurfaceGlassBox(
-            modifier = Modifier.padding(start = 6.dp).size(42.dp).clip(CircleShape).clickable(onClickLabel = description, onClick = onClick),
+            modifier = Modifier.padding(start = 4.dp).size(48.dp).clip(CircleShape).clickable(onClickLabel = description, onClick = onClick),
             shape = CircleShape,
             elevation = 4.dp,
             active = active,
@@ -268,7 +233,7 @@ fun SheetIconButton(icon: ImageVector, description: String, active: Boolean = fa
     } else {
         val extended = com.prism.music.custom.CustomLiquidGlass.isEnabled()
         Box(
-            Modifier.padding(start = 6.dp).size(42.dp).clip(CircleShape).background(glassFill(1.4f))
+            Modifier.padding(start = 4.dp).size(48.dp).clip(CircleShape).background(glassFill(1.4f))
                 .then(if (extended) Modifier.extendedGlassRim(CircleShape, active = active) else Modifier.border(1.dp, glassEdge(), CircleShape))
                 .clickable(onClickLabel = description, onClick = onClick),
             contentAlignment = Alignment.Center,
@@ -341,14 +306,18 @@ fun QuickActions(items: List<ActionItem>, unifiedTone: Boolean = false, onPick: 
                             },
                         ),
                     contentAlignment = Alignment.Center,
-                ) { Icon(a.icon, null, Modifier.size(23.dp).crystalReadabilityIconShadow(), tint = iconTint) }
+                ) { Icon(a.icon, null, Modifier.size(23.dp), tint = iconTint) }
                 Spacer(Modifier.height(7.dp))
                 Text(
                     a.value ?: a.label,
                     style = MaterialTheme.typography.labelMedium.copy(
                         shadow = if (prismTokens.isCrystalCut) PrismDesignTokens.CRYSTAL_READABILITY_SHADOW else null,
                     ),
-                    color = if (a.active || (unifiedTone && i == 0)) scheme.onSurface else scheme.onSurfaceVariant,
+                    color = when {
+                        prismTokens.isCrystalCut -> Color.White
+                        a.active || (unifiedTone && i == 0) -> scheme.onSurface
+                        else -> scheme.onSurfaceVariant
+                    },
                     // Two lines: "Remove download" (#471) and longer words in other languages weren't cut short.
                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                 )
@@ -442,8 +411,11 @@ private fun ActionRow(a: ActionItem, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val prismTokens = LocalPrismDesignTokens.current
     val prismSynthOn = prismTokens.isPrismSynth
+    val crystalCutOn = prismTokens.isCrystalCut
+    val crystalShadow = if (crystalCutOn) PrismDesignTokens.CRYSTAL_READABILITY_SHADOW else null
     val ink = when {
         a.danger -> scheme.error
+        crystalCutOn -> Color.White
         else -> scheme.onSurface
     }
     val rowClick = if (a.toggle != null) {
@@ -464,16 +436,19 @@ private fun ActionRow(a: ActionItem, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            a.icon, null, Modifier.size(22.dp).crystalReadabilityIconShadow(),
-            tint = when { a.danger -> scheme.error; a.active -> scheme.onSurface; else -> scheme.onSurfaceVariant },
+            a.icon, null, Modifier.size(22.dp),
+            tint = when {
+                a.danger -> scheme.error
+                crystalCutOn -> Color.White
+                a.active -> scheme.onSurface
+                else -> scheme.onSurfaceVariant
+            },
         )
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 a.label,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    shadow = if (prismTokens.isCrystalCut) PrismDesignTokens.CRYSTAL_READABILITY_SHADOW else null,
-                ),
+                style = MaterialTheme.typography.bodyLarge.copy(shadow = crystalShadow),
                 color = ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -481,16 +456,23 @@ private fun ActionRow(a: ActionItem, onClick: () -> Unit) {
             if (!a.subtitle.isNullOrBlank()) {
                 Text(
                     a.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall.copy(shadow = crystalShadow),
+                    color = if (crystalCutOn) Color.White.copy(alpha = 0.80f) else scheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
         if (a.value != null) Text(
-            a.value, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
-            color = if (a.active) scheme.onSurface else scheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp),
-        ) else if (a.active) Icon(PrismIcons.Check, null, Modifier.size(20.dp).crystalReadabilityIconShadow(), tint = scheme.onSurface)
+            a.value,
+            style = MaterialTheme.typography.bodyMedium.copy(shadow = crystalShadow),
+            maxLines = 1,
+            color = when {
+                crystalCutOn -> Color.White.copy(alpha = if (a.active) 1f else 0.84f)
+                a.active -> scheme.onSurface
+                else -> scheme.onSurfaceVariant
+            },
+            modifier = Modifier.padding(start = 8.dp),
+        ) else if (a.active) Icon(PrismIcons.Check, null, Modifier.size(20.dp), tint = if (crystalCutOn) Color.White else scheme.onSurface)
     }
 }

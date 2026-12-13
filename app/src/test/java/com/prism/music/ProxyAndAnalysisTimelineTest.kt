@@ -23,7 +23,7 @@ class ProxyAndAnalysisTimelineTest {
 
     @Test
     fun backdropResolution_respectsAmbientOnHomeAndLiquidOnPlaylists() {
-        val pureBlackSettings = AppSettings(frostedPages = true, pureBlack = true)
+        val pureBlackSettings = AppSettings(frostedPages = true, pureBlack = true, backdrops = emptyMap())
         assertTrue(ambientFrostShown(pureBlackSettings, dark = true))
         assertEquals(Backdrop.DEFAULT, resolveDetailBackdrop(pureBlackSettings).first)
 

@@ -204,6 +204,44 @@ internal class MoodRenderCache {
      */
     var backgroundWashScale: Float = 1f
 
+    /**
+     * 어두운 플레이어 배경 강도 (`0f` = 일반/밝은 배경, `1f` = 순흑/깊게 어둡힌 플레이어 배경).
+     * `1f`에 가까울수록 배경을 밝히는 광역 워시·안개·구름·플래시는 강하게 억제하고,
+     * 별빛·꽃잎·빗방울·불꽃 같은 미세 입자는 어두운 배경에서도 또렷하고 영롱하게 유지합니다.
+     */
+    var darkBackdropStrength: Float = 0f
+
+    /** 광역 배경 워시 유효 배율 (`backgroundWashScale == 0f`면 0, 어두운 배경일수록 추가 감쇠). */
+    fun ambientWashScale(): Float {
+        val base = backgroundWashScale.coerceIn(0f, 1f)
+        if (base <= 0.001f) return 0f
+        val dark = darkBackdropStrength.coerceIn(0f, 1f)
+        return (base * (1f - dark * 0.85f)).coerceIn(0f, 1f)
+    }
+
+    /**
+     * 구름·안개·광선·보케 등 넓은 반투명 면 채우기 감쇠 계수.
+     * - 플레이어 배경 워시가 0이거나 어두운 배경이 강할수록 면 채우기 알파를 낮춰 배경이 뿌옇게 밝아지는 것을 차단합니다.
+     */
+    fun ambientFillAttenuation(): Float {
+        val dark = darkBackdropStrength.coerceIn(0f, 1f)
+        val wash = backgroundWashScale.coerceIn(0f, 1f)
+        val fromDark = 1f - dark * 0.82f
+        val fromWash = 0.24f + 0.76f * wash
+        return (fromDark * fromWash).coerceIn(0.14f, 1f)
+    }
+
+    /**
+     * PRISM SYNTH의 기본 파티클 알파 감쇠(`0.55f`)를 어두운 플레이어 배경에서 자동으로 보정해
+     * 어두운 배경 위에서도 이펙트 입자가 묻히지 않고 선명하고 아름답게 보이도록 합니다.
+     */
+    fun effectivePrismParticleMul(baseMul: Float, prismSynth: Boolean): Float {
+        val dark = darkBackdropStrength.coerceIn(0f, 1f)
+        if (!prismSynth || dark <= 0.01f) return baseMul
+        val lifted = baseMul + (0.96f - baseMul) * dark
+        return lifted.coerceIn(baseMul, 1.0f)
+    }
+
     val nativePath: AndroidPath = AndroidPath()
     val auxNativePath: AndroidPath = AndroidPath()
 
@@ -293,7 +331,7 @@ internal class MoodRenderCache {
         a1: Float,
         slot: Int = 0,
     ) {
-        val wash = backgroundWashScale
+        val wash = ambientWashScale()
         if (wash <= 0.001f) return
         val b0 = ((a0 * wash).coerceIn(0f, 1f) * 12f).roundToInt()
         val b1 = ((a1 * wash).coerceIn(0f, 1f) * 12f).roundToInt()
@@ -321,7 +359,7 @@ internal class MoodRenderCache {
         rgb2: Int,
         a2: Float,
     ) {
-        val wash = backgroundWashScale
+        val wash = ambientWashScale()
         if (wash <= 0.001f) return
         val b0 = ((a0 * wash).coerceIn(0f, 1f) * 12f).roundToInt()
         val b1 = ((a1 * wash).coerceIn(0f, 1f) * 12f).roundToInt()
@@ -355,7 +393,7 @@ internal class MoodRenderCache {
         rgb3: Int,
         a3: Float,
     ) {
-        val wash = backgroundWashScale
+        val wash = ambientWashScale()
         if (wash <= 0.001f) return
         val b0 = ((a0 * wash).coerceIn(0f, 1f) * 12f).roundToInt()
         val b1 = ((a1 * wash).coerceIn(0f, 1f) * 12f).roundToInt()
@@ -390,8 +428,10 @@ internal class MoodRenderCache {
         slot: Int = 0,
         clipFullScreen: Boolean = false,
     ) {
-        val isFullWash = clipFullScreen || radius >= min(w, h) * 0.42f
-        val effectiveScale = if (isFullWash) backgroundWashScale else backgroundWashScale.coerceAtLeast(0.42f)
+        val wash = ambientWashScale()
+        val isFullWash = clipFullScreen || radius >= min(w, h) * 0.28f
+        val focalFloor = (0.36f * (1f - darkBackdropStrength.coerceIn(0f, 1f) * 0.60f)).coerceIn(0.12f, 0.36f)
+        val effectiveScale = if (isFullWash) wash else wash.coerceAtLeast(if (backgroundWashScale <= 0.01f) focalFloor else 0.42f)
         if (effectiveScale <= 0.001f) return
         val r = radius.coerceAtLeast(1f)
         val aInt = ((a0 * effectiveScale).coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
@@ -423,8 +463,10 @@ internal class MoodRenderCache {
         slot: Int = 0,
         clipFullScreen: Boolean = false,
     ) {
-        val isFullWash = clipFullScreen || radius >= min(w, h) * 0.42f
-        val effectiveScale = if (isFullWash) backgroundWashScale else backgroundWashScale.coerceAtLeast(0.42f)
+        val wash = ambientWashScale()
+        val isFullWash = clipFullScreen || radius >= min(w, h) * 0.28f
+        val focalFloor = (0.36f * (1f - darkBackdropStrength.coerceIn(0f, 1f) * 0.60f)).coerceIn(0.12f, 0.36f)
+        val effectiveScale = if (isFullWash) wash else wash.coerceAtLeast(if (backgroundWashScale <= 0.01f) focalFloor else 0.42f)
         if (effectiveScale <= 0.001f) return
         val r = radius.coerceAtLeast(1f)
         val b0 = ((a0 * effectiveScale).coerceIn(0f, 1f) * 12f).roundToInt()
@@ -456,7 +498,8 @@ internal class MoodRenderCache {
         aMid: Float,
         strokeWidth: Float,
     ) {
-        val bandScale = if (backgroundWashScale <= 0.01f) 0.40f else backgroundWashScale
+        val darkAtten = (1f - darkBackdropStrength.coerceIn(0f, 1f) * 0.82f).coerceIn(0.10f, 1f)
+        val bandScale = (if (backgroundWashScale <= 0.01f) 0.32f else backgroundWashScale) * darkAtten
         val aInt = ((aMid * bandScale).coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
         if (aInt <= 2) return
         val key = shaderKey(tag, w.toInt(), h.toInt(), rgbMid, 1)
@@ -1023,15 +1066,16 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val y1 = p.y * h
                 val readSafe = if (prismTone) centralReadabilityAttenuation(p.x, p.y) else 1f
                 if (prismTone) {
-                    // PRISM SYNTH: 날카로운 세로 빗줄기 대신 부드러운 원형 프리즘 더스트 + 극미세 짧은 물방울 톤으로 정제
-                    val alpha = ((0.18f + 0.24f * p.depth) * capped * 0.52f * readSafe).coerceIn(0f, 0.22f)
+                    // PRISM SYNTH: 어두운 배경에서도 맑고 은은한 원형 프리즘 더스트 + 짧은 물방울 톤 유지
+                    val darkLift = 0.52f + 0.34f * cache.darkBackdropStrength.coerceIn(0f, 1f)
+                    val alpha = ((0.18f + 0.24f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.36f)
                     val col = if (i % 4 == 0) 0xE0F2FE else 0x93C5FD
                     if (i % 3 != 0) {
                         drawNativeSoftOrb(nc, x1, y1, (3.2f + p.size * 2.8f) * d, col, alpha * 0.92f, fillP)
                     } else {
                         val shortStreak = (6.5f + 9.5f * p.depth) * d
                         val dx = -shortStreak * 0.14f
-                        drawNativeTaperedStreak(nc, x1, y1, x1 + dx, y1 + shortStreak, col, alpha * 0.72f, (0.65f + 0.42f * p.depth) * d, strokeP)
+                        drawNativeTaperedStreak(nc, x1, y1, x1 + dx, y1 + shortStreak, col, alpha * 0.78f, (0.65f + 0.42f * p.depth) * d, strokeP)
                     }
                 } else if (i % 7 == 0) {
                     fillP.color = argb(0x93C5FD, (0.10f * p.depth * capped).coerceAtMost(0.16f))
@@ -1162,11 +1206,14 @@ internal fun DrawScope.drawMoodAmbientTheme(
         }
 
         MoodEffectTheme.OCEAN -> {
-            val rayAlpha = (0.11f * capped).coerceAtMost(0.16f)
+            val fillAtten = cache.ambientFillAttenuation()
+            val rayAlpha = (0.11f * capped * fillAtten).coerceAtMost(0.16f)
             val rayWidth = 34f * d
-            for (ray in 0 until 3) {
-                val rx = w * (0.24f + ray * 0.26f + sin(t * 0.35f + ray) * 0.05f)
-                drawNativeTaperedStreak(nc, rx - w * 0.14f, h * 0.62f, rx, 0f, 0xBAE6FD, rayAlpha, rayWidth, strokeP)
+            if (rayAlpha > 0.01f) {
+                for (ray in 0 until 3) {
+                    val rx = w * (0.24f + ray * 0.26f + sin(t * 0.35f + ray) * 0.05f)
+                    drawNativeTaperedStreak(nc, rx - w * 0.14f, h * 0.62f, rx, 0f, 0xBAE6FD, rayAlpha, rayWidth, strokeP)
+                }
             }
             strokeP.strokeWidth = 1.3f * d
             for (layer in 0..2) {
@@ -1190,9 +1237,9 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 path.lineTo(w, h)
                 path.close()
                 val wa = ((0.14f - layer * 0.025f) * capped).coerceIn(0f, 0.22f)
-                fillP.color = argb(0x38BDF8, wa * 0.68f)
+                fillP.color = argb(0x38BDF8, wa * 0.68f * fillAtten)
                 nc.drawPath(path, fillP)
-                strokeP.color = argb(0xBAE6FD, wa * 1.3f)
+                strokeP.color = argb(0xBAE6FD, wa * 1.35f)
                 nc.drawPath(auxPath, strokeP)
             }
             strokeP.strokeWidth = 1.1f * d
@@ -1319,7 +1366,8 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val cy = p.y * h
                 val r = (1.8f + p.size * 1.6f) * d
                 val readSafe = if (prismTone) centralReadabilityAttenuation(p.x, p.y) else 1f
-                val a = ((0.22f + 0.28f * p.depth) * capped * (if (prismTone) 0.52f * readSafe else 1f)).coerceIn(0f, if (prismTone) 0.24f else 0.52f)
+                val darkLift = 0.52f + 0.34f * cache.darkBackdropStrength.coerceIn(0f, 1f)
+                val a = ((0.22f + 0.28f * p.depth) * capped * (if (prismTone) darkLift * readSafe else 1f)).coerceIn(0f, if (prismTone) 0.38f else 0.52f)
                 if (prismTone) {
                     // PRISM SYNTH: 세로 막대+점(•|) 대신 은은한 원형 프리즘 광입자 톤으로 정제
                     val orbR = (if (i % 4 == 0) r * 3.8f else r * 2.1f)
@@ -1473,7 +1521,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
         }
 
         MoodEffectTheme.DREAM -> {
-            val orbA = (0.22f * capped).coerceAtMost(0.30f)
+            val orbA = (0.22f * capped * cache.ambientFillAttenuation()).coerceAtMost(0.28f)
             for (i in 0 until 7) {
                 val cx = (((i * 0.618f) + t * 0.016f) % 1.24f - 0.12f) * w
                 val cy = (0.12f + (i % 5) * 0.17f) * h
@@ -1570,7 +1618,8 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val y1 = p.y * h
                 if (prismTone) {
                     val readSafe = centralReadabilityAttenuation(p.x, p.y)
-                    val a = ((0.20f + 0.24f * p.depth) * capped * 0.50f * readSafe).coerceIn(0f, 0.21f)
+                    val darkLift = 0.50f + 0.34f * cache.darkBackdropStrength.coerceIn(0f, 1f)
+                    val a = ((0.20f + 0.24f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.34f)
                     if (i % 2 == 0) {
                         drawNativeSoftOrb(nc, x1, y1, (2.6f + 2.2f * p.depth) * d, 0xCBD5E1, a, fillP)
                     } else {
@@ -1588,7 +1637,8 @@ internal fun DrawScope.drawMoodAmbientTheme(
             val flashPhase = (t * 0.28f) % 1f
             if (flashPhase < 0.09f) {
                 val pulse = exp((-flashPhase * 32.0)).toFloat()
-                val flashMul = if (cache.backgroundWashScale <= 0.01f) 0.28f else cache.backgroundWashScale
+                // 어두운 플레이어 배경을 유지하기 위해 전체 화면 백색 플래시는 생략하고 번개 줄기만 선명하게 표시
+                val flashMul = if (cache.darkBackdropStrength >= 0.30f || cache.backgroundWashScale <= 0.01f) 0f else cache.backgroundWashScale
                 val flashAlpha = (pulse * 0.20f * capped * flashMul).coerceIn(0f, 0.24f)
                 if (flashAlpha > 0.008f) {
                     fillP.color = argb(0xE0F2FE, flashAlpha)
@@ -1602,10 +1652,12 @@ internal fun DrawScope.drawMoodAmbientTheme(
         MoodEffectTheme.FOREST -> {
             cache.drawRadial2(nc, 118L, w, h, w * 0.15f, h * 0.15f, w * 0.78f, 0x22C55E, (0.14f * capped).coerceAtMost(0.20f))
             val rayW = 34f * d
-            val rayA = (0.12f * capped).coerceAtMost(0.17f)
-            for (ray in 0 until 3) {
-                val rx = w * (0.08f + ray * 0.22f + sin(t * 0.25f + ray) * 0.03f)
-                drawNativeTaperedStreak(nc, rx + w * 0.25f, h * 0.68f, rx, 0f, 0xDCFCE7, rayA, rayW, strokeP)
+            val rayA = (0.12f * capped * cache.ambientFillAttenuation()).coerceAtMost(0.17f)
+            if (rayA > 0.01f) {
+                for (ray in 0 until 3) {
+                    val rx = w * (0.08f + ray * 0.22f + sin(t * 0.25f + ray) * 0.03f)
+                    drawNativeTaperedStreak(nc, rx + w * 0.25f, h * 0.68f, rx, 0f, 0xDCFCE7, rayA, rayW, strokeP)
+                }
             }
             for (i in 0 until min(24, pCount)) {
                 val p = particles[i]
@@ -1721,7 +1773,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
             nc.drawCircle(mx - mr * 0.28f, my - mr * 0.16f, mr * 0.26f, cache.srcFillPaint)
             nc.drawCircle(mx + mr * 0.24f, my + mr * 0.22f, mr * 0.18f, cache.srcFillPaint)
             val cloudR = 64f * d
-            val cloudA = (0.15f * capped).coerceAtMost(0.22f)
+            val cloudA = (0.15f * capped * cache.ambientFillAttenuation()).coerceAtMost(0.22f)
             for (c in 0 until 4) {
                 val cx = (((c * 0.35f) + t * 0.015f) % 1.3f - 0.15f) * w
                 val cy = h * (0.58f + c * 0.085f)
@@ -1786,7 +1838,8 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val cy = p.y * h
                 val readSafe = if (prismTone) centralReadabilityAttenuation(xNorm, p.y) else 1f
                 if (prismTone) {
-                    val a = ((0.22f + 0.28f * p.depth) * capped * 0.50f * readSafe).coerceIn(0f, 0.22f)
+                    val darkLift = 0.50f + 0.36f * cache.darkBackdropStrength.coerceIn(0f, 1f)
+                    val a = ((0.22f + 0.28f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.36f)
                     drawNativeSoftOrb(nc, cx, cy, (3.2f + 2.6f * p.depth) * d, col, a, fillP)
                 } else {
                     val len = (14f + 18f * p.depth) * d
@@ -1812,9 +1865,11 @@ internal fun DrawScope.drawMoodAmbientTheme(
             val angleA = sin(t * 1.6f) * 0.38f + 0.35f
             val angleB = -sin(t * 1.45f + 1.1f) * 0.38f - 0.35f
             val beamW = 46f * d
-            val beamAlpha = ((0.15f + bassBounce * 0.11f) * capped).coerceAtMost(0.26f)
-            drawNativeTaperedStreak(nc, w * 0.15f + sin(angleA) * h * 0.75f, h * 0.75f, w * 0.15f, 0f, 0xEC4899, beamAlpha, beamW, strokeP)
-            drawNativeTaperedStreak(nc, w * 0.85f + sin(angleB) * h * 0.75f, h * 0.75f, w * 0.85f, 0f, 0x06B6D4, beamAlpha, beamW, strokeP)
+            val beamAlpha = ((0.15f + bassBounce * 0.11f) * capped * cache.ambientFillAttenuation()).coerceAtMost(0.26f)
+            if (beamAlpha > 0.01f) {
+                drawNativeTaperedStreak(nc, w * 0.15f + sin(angleA) * h * 0.75f, h * 0.75f, w * 0.15f, 0f, 0xEC4899, beamAlpha, beamW, strokeP)
+                drawNativeTaperedStreak(nc, w * 0.85f + sin(angleB) * h * 0.75f, h * 0.75f, w * 0.85f, 0f, 0x06B6D4, beamAlpha, beamW, strokeP)
+            }
             for (i in 0 until min(22, pCount)) {
                 val p = particles[i]
                 val glint = 0.35f + 0.65f * ((sin(t * 5.2f + p.phase) + 1f) * 0.5f)
@@ -1845,6 +1900,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 0.60f, 0xF59E0B, 0f,
                 0xEA580C, (0.16f * capped).coerceAtMost(0.22f),
             )
+            val duneAtten = cache.ambientFillAttenuation()
             for (dIdx in 0..1) {
                 val baseY = h * (0.83f + dIdx * 0.06f)
                 path.rewind()
@@ -1853,7 +1909,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 path.cubicTo(w * 0.30f, baseY - 24f * d, w * 0.66f, baseY + 18f * d, w, baseY - 8f * d)
                 path.lineTo(w, h)
                 path.close()
-                fillP.color = argb(0xD97706, ((0.13f - dIdx * 0.03f) * capped).coerceAtMost(0.18f))
+                fillP.color = argb(0xD97706, ((0.13f - dIdx * 0.03f) * capped * duneAtten).coerceAtMost(0.18f))
                 nc.drawPath(path, fillP)
             }
             for (i in 0 until min(22, pCount)) {
@@ -1995,7 +2051,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 0.55f, 0x38BDF8, (0.09f * capped).coerceAtMost(0.15f),
                 0x38BDF8, 0f,
             )
-            val cloudA = (0.18f * capped).coerceAtMost(0.24f)
+            val cloudA = (0.18f * capped * cache.ambientFillAttenuation()).coerceAtMost(0.24f)
             for (c in 0 until 6) {
                 val cx = (((c * 0.43f) + t * 0.015f) % 1.30f - 0.15f) * w
                 val cy = h * (0.12f + (c % 4) * 0.16f)
@@ -2009,6 +2065,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
         }
 
         MoodEffectTheme.COFFEE_CAFE -> {
+            val cafeAtten = cache.ambientFillAttenuation()
             // 1) 상단 에디슨 전구 앰버 글로우 + 하단 로스팅 에스프레소 온기
             cache.drawRadial2(
                 nc, 131L, w, h, w * 0.78f, h * 0.14f, w * 0.90f,
@@ -2024,15 +2081,17 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val topX = w * (0.48f + beam * 0.30f) + shift
                 val beamW = w * (0.16f + beam * 0.05f)
                 val botX = topX - h * 0.42f
-                val beamAlpha = ((0.030f + 0.012f * sin(t * 0.45f + beam * 2.1f) + rms * 0.012f) * capped).coerceIn(0f, 0.055f)
-                fillP.color = argb(0xFDE68A, beamAlpha)
-                path.rewind()
-                path.moveTo(topX, 0f)
-                path.lineTo(topX + beamW, 0f)
-                path.lineTo(botX + beamW * 1.35f, h)
-                path.lineTo(botX, h)
-                path.close()
-                nc.drawPath(path, fillP)
+                val beamAlpha = ((0.030f + 0.012f * sin(t * 0.45f + beam * 2.1f) + rms * 0.012f) * capped * cafeAtten).coerceIn(0f, 0.055f)
+                if (beamAlpha > 0.004f) {
+                    fillP.color = argb(0xFDE68A, beamAlpha)
+                    path.rewind()
+                    path.moveTo(topX, 0f)
+                    path.lineTo(topX + beamW, 0f)
+                    path.lineTo(botX + beamW * 1.35f, h)
+                    path.lineTo(botX, h)
+                    path.close()
+                    nc.drawPath(path, fillP)
+                }
             }
             // 3) 35mm 빈티지 웜 카페 보케 오브 (외곽선 제거 + 중앙 텍스트 영역 부드러운 감쇠)
             for (k in 0 until 7) {
@@ -2049,7 +2108,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 }
                 val safe = centralReadabilityAttenuation(xNorm, yNorm)
                 val pulse = 0.75f + 0.25f * sin(t * 0.72f + k * 1.3f)
-                val ba = (0.095f * pulse * safe * capped).coerceIn(0f, 0.15f)
+                val ba = (0.095f * pulse * safe * capped * (0.45f + 0.55f * cafeAtten)).coerceIn(0f, 0.15f)
                 drawNativeSoftOrb(nc, bx, by, br, col, ba, fillP)
             }
             // 4) 따뜻한 빛 속을 천천히 유영하는 골든 더스트 모트 & 미세 렌즈 글린트

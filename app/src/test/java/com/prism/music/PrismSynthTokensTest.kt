@@ -15,11 +15,15 @@ import com.prism.music.custom.PrismSynthPalette
 import com.prism.music.custom.VisualThemeStyle
 import android.os.PowerManager
 import com.prism.music.custom.CHROMATIC_PRISM_RIM_AGSL
+import com.prism.music.custom.CustomLiquidGlass
+import com.prism.music.custom.CustomMoodEffects
 import com.prism.music.custom.FLUID_AURORA_AGSL
+import com.prism.music.custom.MoodRenderCache
 import com.prism.music.custom.PrismShaderClock
 import com.prism.music.custom.PrismShaderGuardrail
 import com.prism.music.custom.RefractiveRippleIndication
 import com.prism.music.data.prefs.AppSettings
+import com.prism.music.data.prefs.PlayerBackground
 import com.prism.music.ui.screens.GlassChoice
 import com.prism.music.ui.screens.LookChoices
 import org.junit.Assert.assertEquals
@@ -32,8 +36,9 @@ class PrismSynthTokensTest {
 
     @Test
     fun visualThemeStyle_roundTripsStoredValue() {
-        assertEquals(VisualThemeStyle.LIQUID_GLASS, VisualThemeStyle.fromStored(null))
-        assertEquals(VisualThemeStyle.LIQUID_GLASS, VisualThemeStyle.fromStored("UNKNOWN"))
+        assertEquals(VisualThemeStyle.PRISM_SYNTH, VisualThemeStyle.fromStored(null))
+        assertEquals(VisualThemeStyle.PRISM_SYNTH, VisualThemeStyle.fromStored("UNKNOWN"))
+        assertEquals(VisualThemeStyle.LIQUID_GLASS, VisualThemeStyle.fromStored("LIQUID_GLASS"))
         assertEquals(VisualThemeStyle.PRISM_SYNTH, VisualThemeStyle.fromStored("PRISM_SYNTH"))
         assertTrue(VisualThemeStyle.PRISM_SYNTH.label == "✦ 프리즘 신스" || VisualThemeStyle.PRISM_SYNTH.label == "✦ Prism Synth")
     }
@@ -303,23 +308,28 @@ class PrismSynthTokensTest {
         assertTrue(synthCrystal.isCrystalCut)
         assertEquals(PrismSurfaceMaterial.CRYSTAL_CUT_GLASS, synthCrystal.surfaceMaterial)
         assertEquals(synthObsidian.auroraSaturationScale * 1.10f, synthCrystal.auroraSaturationScale, 1e-4f)
-        assertTrue(PrismDesignTokens.CRYSTAL_READABILITY_SHADOW.blurRadius >= 6f)
-        assertTrue(PrismDesignTokens.CRYSTAL_READABILITY_SHADOW.color.alpha in 0.45f..0.52f)
+        assertTrue(PrismDesignTokens.CRYSTAL_READABILITY_SHADOW.blurRadius in 1.5f..3.5f)
+        assertTrue(PrismDesignTokens.CRYSTAL_READABILITY_SHADOW.color.alpha in 0.55f..0.75f)
     }
 
     @Test
-    fun crystalCutOptics_enforcesClearFillScrimFloorRimAlphaAndLiftedAurora() {
-        // 1. Standard surfaces: Black 12~18% + White 8~14%
+    fun crystalCutOptics_enforcesCleanDarkTintLowWhiteWashBackdropScrimBlurAndLiftedAurora() {
+        // 1. Glass interior fill: clean dark tint 38~58% + white wash <= 5% (no milky gray haze)
         for ((active, pressed) in listOf(false to false, true to false, false to true, true to true)) {
             val darkA = PrismShaderGuardrail.crystalClearDarkAlpha(active = active, pressed = pressed, scrimFloor = false)
             val whiteA = PrismShaderGuardrail.crystalClearWhiteWashAlpha(active = active, pressed = pressed)
-            assertTrue("Standard crystal dark alpha $darkA out of [0.12, 0.18]", darkA in 0.12f..0.18f)
-            assertTrue("Crystal white wash alpha $whiteA out of [0.08, 0.14]", whiteA in 0.08f..0.14f)
+            assertTrue("Standard crystal dark alpha $darkA out of [0.38, 0.58]", darkA in 0.38f..0.58f)
+            assertTrue("Crystal white wash alpha $whiteA exceeds 5%", whiteA in 0.0f..0.05f)
 
-            // Scrim Floor (bottom floating nav bar & mini player): Black 24~28%
+            // Scrim Floor (bottom floating nav bar & mini player): clean dark tint 38~58%
             val floorA = PrismShaderGuardrail.crystalClearDarkAlpha(active = active, pressed = pressed, scrimFloor = true)
-            assertTrue("Scrim floor alpha $floorA out of [0.24, 0.28]", floorA in 0.24f..0.28f)
+            assertTrue("Scrim floor alpha $floorA out of [0.38, 0.58]", floorA in 0.38f..0.58f)
+            assertTrue("Scrim floor alpha $floorA should be >= standard $darkA", floorA >= darkA)
         }
+
+        // 1b. Bottom sheet backdrop: Black 50% scrim + 28dp blur
+        assertEquals(28f, CustomLiquidGlass.CRYSTAL_MODAL_BACKDROP_BLUR_DP, 1e-4f)
+        assertEquals(0.50f, CustomLiquidGlass.CRYSTAL_SHEET_SCRIM_ALPHA, 1e-4f)
 
         // 2. Jewelry-grade Cut Crystal prism rim dispersion alpha: 65~80%
         for (active in listOf(0.22f, 0.82f, 1.0f)) {
@@ -341,5 +351,48 @@ class PrismSynthTokensTest {
         val (_, crystalS, crystalL) = PrismSynthPalette.toHsl(crystalAurora)
         assertTrue("Expected crystal aurora lightness ($crystalL) ≈ base ($baseL) + 0.04", (crystalL - baseL) in 0.032f..0.048f)
         assertTrue("Expected crystal aurora saturation ($crystalS) > base ($baseS)", crystalS > baseS + 0.03f)
+    }
+
+    @Test
+    fun darkPlayerBackdrop_suppressesWashAndLiftsMoodParticleVisibility() {
+        // Pure Black player background -> max dark strength
+        assertEquals(
+            1f,
+            CustomMoodEffects.computePlayerDarkBackdropStrength(
+                background = PlayerBackground.BLACK,
+                backdropShow = 0f,
+                isDarkTheme = true,
+            ),
+            1e-4f,
+        )
+        // Dimmed Blur backdrop (negative backdropShow) -> strong dark strength
+        val dimmedBlur = CustomMoodEffects.computePlayerDarkBackdropStrength(
+            background = PlayerBackground.BLUR,
+            backdropShow = -0.8f,
+            isDarkTheme = true,
+        )
+        assertTrue("Expected dimmed blur dark strength ($dimmedBlur) >= 0.70f", dimmedBlur >= 0.70f)
+
+        // Bright Blur backdrop (positive backdropShow) -> low dark strength
+        val brightBlur = CustomMoodEffects.computePlayerDarkBackdropStrength(
+            background = PlayerBackground.BLUR,
+            backdropShow = 0.8f,
+            isDarkTheme = true,
+        )
+        assertTrue("Expected bright blur dark strength ($brightBlur) < 0.20f", brightBlur < 0.20f)
+        assertTrue("Expected dimmed blur ($dimmedBlur) to be much darker than bright blur ($brightBlur)", dimmedBlur > brightBlur + 0.50f)
+
+        // MoodRenderCache wash suppression & particle lift on dark backdrop
+        val cache = MoodRenderCache().apply {
+            backgroundWashScale = 0f
+            darkBackdropStrength = 1f
+        }
+        assertEquals(0f, cache.ambientWashScale(), 1e-4f)
+        assertTrue("Ambient fill should be strongly attenuated on dark backdrop", cache.ambientFillAttenuation() <= 0.25f)
+        val liftedMul = cache.effectivePrismParticleMul(
+            baseMul = PrismDesignTokens.PRISM_SYNTH_MOOD_ALPHA_MULTIPLIER,
+            prismSynth = true,
+        )
+        assertTrue("Expected PRISM SYNTH particle alpha lifted on dark backdrop ($liftedMul)", liftedMul >= 0.90f)
     }
 }

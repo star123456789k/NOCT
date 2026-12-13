@@ -472,7 +472,20 @@ object CustomLiquidGlass {
         val effectiveActive = active || pressed
         val prismTokens = LocalPrismDesignTokens.current
         val isCrystalAny = prismTokens.isCrystalCut || (enabled && crystal)
-        val crystalContent: @Composable BoxScope.() -> Unit = if (isCrystalAny) {
+        val crystalContent: @Composable BoxScope.() -> Unit = if (prismTokens.isCrystalCut) {
+            {
+                val baseStyle = androidx.compose.material3.LocalTextStyle.current
+                CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides Color.White,
+                    androidx.compose.material3.LocalTextStyle provides baseStyle.copy(
+                        color = Color.White,
+                        shadow = PrismDesignTokens.CRYSTAL_READABILITY_SHADOW,
+                    ),
+                ) {
+                    content()
+                }
+            }
+        } else if (isCrystalAny) {
             {
                 val baseStyle = androidx.compose.material3.LocalTextStyle.current
                 CompositionLocalProvider(
@@ -489,7 +502,6 @@ object CustomLiquidGlass {
 
         if (prismTokens.isPrismSynth) {
             val rounded = shape as? RoundedCornerShape ?: RoundedCornerShape(20.dp)
-            val isCrystalCut = prismTokens.isCrystalCut
             val synthChrome = Modifier.chromaticPrismOverlay(
                 shape = rounded,
                 active = active,
@@ -497,15 +509,10 @@ object CustomLiquidGlass {
                 accentTint = accentTint,
                 scrimFloor = false,
             )
-            val iconShadowMod = if (isCrystalCut && shape == CircleShape) {
-                Modifier.crystalReadabilityIconShadow()
-            } else {
-                Modifier
-            }
             if (shouldSampleBackdrop() && haze != null) {
                 CompositionLocalProvider(LocalHazeState provides haze) {
                     GlassSurface(
-                        modifier = modifier.then(iconShadowMod),
+                        modifier = modifier,
                         shape = rounded,
                         tint = Color.Transparent,
                         onMedia = true,
@@ -521,7 +528,6 @@ object CustomLiquidGlass {
                 Box(
                     modifier = modifier
                         .clip(shape)
-                        .then(iconShadowMod)
                         .chromaticPrismOverlay(
                             shape = shape,
                             active = active,
@@ -1635,12 +1641,21 @@ half4 main(float2 fragCoord) {
     /** 시트 등 Z축 상위 레이어 뒤쪽 배경에 적용하는 광학 가우시안 블러 반경(dp) */
     internal const val MODAL_BACKDROP_BLUR_DP = 34f
 
-    /** 바텀 시트용 iOS 26 반투명 유리 배경색 (Android 12+ 34dp 배경 블러와 결합해 맑은 유리감 유지) */
+    /** 프리즘 신스 크리스탈 테마 바텀시트 뒤쪽 배경 블러 반경(dp) — 뒤 글자 비침 완전 차단 */
+    internal const val CRYSTAL_MODAL_BACKDROP_BLUR_DP = 28f
+
+    /** 프리즘 신스 크리스탈 테마 바텀시트 뒤쪽 스크림 불투명도 (Black 50%) */
+    internal const val CRYSTAL_SHEET_SCRIM_ALPHA = 0.50f
+
+    /** 바텀 시트용 iOS 26 반투명 유리 배경색 (Android 12+ 34dp / 크리스탈 28dp 배경 블러와 결합해 맑은 유리감 유지) */
     @Composable
     fun glassSheetContainerColor(fallback: Color = MaterialTheme.colorScheme.surfaceContainerLow): Color {
         val prismTokens = LocalPrismDesignTokens.current
         if (prismTokens.isPrismSynth) {
             val hasHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            if (prismTokens.isCrystalCut) {
+                return prismTokens.obsidianBaseColor.copy(alpha = if (hasHardwareBlur) 0.54f else 0.88f)
+            }
             return prismTokens.obsidianBaseColor.copy(alpha = if (hasHardwareBlur) 0.78f else 0.94f)
         }
         if (!isEnabled()) return fallback
@@ -1673,16 +1688,19 @@ half4 main(float2 fragCoord) {
     }
 
     /**
-     * AI 가사 해석·댓글 등 읽기 중심 시트용 광학 리퀴드 글래스 배경색.
-     * - Android 12+: 뒤쪽 레이어에 34dp 가우시안 블러가 적용되므로 탁한 불투명 회색 대신
-     *   맑은 반투명 유리(0.64~0.72)로 앨범 아트 색감과 네온 빛을 은은하게 투과시키면서 가독성을 확보합니다.
-     * - Android 11 이하: 블러 미지원 기기용 안전 고불투명 폴백 유지.
+     * AI 가사 해석·댓글·옵션 시트용 광학 리퀴드 글래스 배경색.
+     * - 프리즘 신스 크리스탈: 맑은 다크 틴트(54%) + 뒤쪽 Black 50% 스크림 & 28dp 블러로 뿌연 안개·비침 차단
+     * - Android 12+: 뒤쪽 레이어 가우시안 블러와 결합해 깔끔하고 선명한 가독성 확보
+     * - Android 11 이하: 블러 미지원 기기용 안전 고불투명 폴백 유지
      */
     @Composable
     fun glassReadingSheetContainerColor(fallback: Color = MaterialTheme.colorScheme.surfaceContainerLow): Color {
         val prismTokens = LocalPrismDesignTokens.current
         if (prismTokens.isPrismSynth) {
             val hasHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            if (prismTokens.isCrystalCut) {
+                return prismTokens.obsidianBaseColor.copy(alpha = if (hasHardwareBlur) 0.54f else 0.88f)
+            }
             return prismTokens.obsidianBaseColor.copy(alpha = if (hasHardwareBlur) 0.76f else 0.94f)
         }
         val dark = LocalIsDark.current
@@ -1705,13 +1723,21 @@ half4 main(float2 fragCoord) {
         return mixed.copy(alpha = alpha)
     }
 
-    /** 읽기 시트 뒤쪽 스크림: Android 12+에서는 34dp 블러가 글자를 녹여주므로 맑은 틴트만 적용 */
+    /**
+     * 바텀 시트 뒤쪽 스크림:
+     * - 프리즘 신스 크리스탈: Black 50% 스크림 + 28dp 블러 조합으로 뒤 글자 비침 완전 차단
+     * - 일반 리퀴드 글래스(Android 12+): 34dp 블러와 결합된 맑은 틴트
+     */
     @Composable
     fun readingSheetScrimColor(): Color {
+        val prismTokens = LocalPrismDesignTokens.current
+        if (prismTokens.isCrystalCut) {
+            return Color.Black.copy(alpha = CRYSTAL_SHEET_SCRIM_ALPHA)
+        }
         val dark = LocalIsDark.current
-        val hasHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isEnabled()
+        val hasHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (isEnabled() || prismTokens.isPrismSynth)
         return if (hasHardwareBlur) {
-            Color.Black.copy(alpha = if (dark) 0.26f else 0.18f)
+            Color.Black.copy(alpha = if (prismTokens.isPrismSynth) 0.44f else if (dark) 0.26f else 0.18f)
         } else {
             Color.Black.copy(alpha = if (dark) 0.64f else 0.48f)
         }

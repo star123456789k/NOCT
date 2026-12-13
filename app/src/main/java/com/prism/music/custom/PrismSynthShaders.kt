@@ -107,9 +107,10 @@ object PrismShaderGuardrail {
     }
 
     /**
-     * Resolves ultra-transparent Cut Crystal dark scrim alpha:
-     * - Standard surfaces: strictly `Black 12%..18%` (`0.13f..0.18f`)
-     * - Bottom floating nav bar / mini player (`scrimFloor = true`): strictly `Black 24%..28%`
+     * Resolves clean deep dark glass tint alpha for Cut Crystal (`38%..58%` clear dark tint
+     * without milky gray haze):
+     * - Standard surfaces: `40%..50%` (`0.40f..0.50f`)
+     * - Bottom floating nav bar / mini player (`scrimFloor = true`): `50%..58%` (`0.50f..0.58f`)
      */
     fun crystalClearDarkAlpha(
         active: Boolean,
@@ -117,25 +118,26 @@ object PrismShaderGuardrail {
         scrimFloor: Boolean = false,
     ): Float = if (scrimFloor) {
         when {
-            pressed -> 0.28f
-            active -> 0.27f
-            else -> 0.25f
+            pressed -> 0.58f
+            active -> 0.54f
+            else -> 0.50f
         }
     } else {
         when {
-            pressed -> 0.18f
-            active -> 0.16f
-            else -> 0.13f
+            pressed -> 0.50f
+            active -> 0.46f
+            else -> 0.40f
         }
     }
 
     /**
-     * Resolves Cut Crystal clear glass white wash alpha strictly inside `White 8%..14%`.
+     * Resolves Cut Crystal white wash alpha strictly at or below `5%` (`<= 0.05f`)
+     * to prevent milky gray fog over dark glass.
      */
     fun crystalClearWhiteWashAlpha(active: Boolean, pressed: Boolean): Float = when {
-        pressed -> 0.14f
-        active -> 0.11f
-        else -> 0.09f
+        pressed -> 0.05f
+        active -> 0.035f
+        else -> 0.02f
     }
 
     /**
@@ -792,8 +794,10 @@ fun Modifier.chromaticPrismOverlay(
 
         val obsidianFill = obsidianColor.copy(alpha = resolvedObsidianAlpha)
 
-        // Cut Crystal ('크리스탈 톤 확장'): ultra-transparent clear crystal fill + 0.5dp inner double bevel
-        val crystalDarkFill = Color.Black.copy(
+        val skipCrystalDarkFill = obsidianAlpha != null && obsidianAlpha <= 0.001f
+
+        // Cut Crystal ('크리스탈 톤 확장'): clean dark tint (38~58%) + ultra-low white wash (<= 5%) + inner bevel
+        val crystalDarkFill = obsidianColor.copy(
             alpha = PrismShaderGuardrail.crystalClearDarkAlpha(
                 active = active,
                 pressed = pressed,
@@ -807,11 +811,11 @@ fun Modifier.chromaticPrismOverlay(
             ),
         )
         val innerBevelBrush = Brush.linearGradient(
-            0.00f to Color.White.copy(alpha = (0.62f * dispersionIntensity.coerceIn(0.75f, 1.25f)).coerceAtMost(0.78f)),
-            0.28f to Color(0xFF9BF2FF).copy(alpha = 0.36f),
-            0.55f to Color.White.copy(alpha = 0.10f),
-            0.84f to resolvedAccent.copy(alpha = 0.28f),
-            1.00f to Color.White.copy(alpha = 0.48f),
+            0.00f to Color.White.copy(alpha = (0.48f * dispersionIntensity.coerceIn(0.75f, 1.25f)).coerceAtMost(0.62f)),
+            0.28f to Color(0xFF9BF2FF).copy(alpha = 0.28f),
+            0.55f to Color.White.copy(alpha = 0.06f),
+            0.84f to resolvedAccent.copy(alpha = 0.22f),
+            1.00f to Color.White.copy(alpha = 0.36f),
             start = Offset.Zero,
             end = Offset(w.coerceAtLeast(1f), h.coerceAtLeast(1f)),
         )
@@ -827,29 +831,31 @@ fun Modifier.chromaticPrismOverlay(
             val ty = rawTilt.y.coerceIn(-1f, 1f)
             val tilt = Offset(tx, ty)
 
-            // 1. Interior fill + Cut Crystal high-gloss liquid meniscus & facet sheen BEHIND child icons/text
+            // 1. Interior dark tint + ALL glass gloss/sheen/bevel STRICTLY BELOW drawContent()
             if (isCrystalCut) {
-                // High-transparency clear crystal transmission (Black 12~18% [24~28% scrim floor] + White 8~14%)
-                drawOutline(outline = outline, color = crystalDarkFill)
+                // Clean dark glass tint (38~58%, skipped when parent sheet owns containerColor) + white <= 5%
+                if (!skipCrystalDarkFill) {
+                    drawOutline(outline = outline, color = crystalDarkFill)
+                }
                 drawOutline(outline = outline, color = crystalWhiteFill)
                 clipPath(clipShapePath) {
                     val diag = kotlin.math.hypot(w, h).coerceAtLeast(1f)
-                    val facetStrength = (0.82f + 0.20f * dispersionIntensity).coerceIn(0.68f, 1.16f)
+                    val facetStrength = (0.82f + 0.18f * dispersionIntensity).coerceIn(0.68f, 1.12f)
                     val normX = (tx * 0.92f + ty * 0.34f).coerceIn(-1.20f, 1.20f)
                     val normY = (ty * 0.78f + tx * 0.24f).coerceIn(-1.15f, 1.15f)
                     val activeGlossBoost = when {
-                        pressed -> 1.22f
-                        active -> 1.12f
+                        pressed -> 1.18f
+                        active -> 1.10f
                         else -> 1.0f
                     }
 
-                    // 1a. High-gloss curved top Liquid Crystal dome meniscus (signature clear specular arch)
-                    val domeH = (h * 0.46f).coerceAtLeast(1f)
-                    val domeAlpha = (0.24f * facetStrength * activeGlossBoost).coerceAtMost(0.32f)
+                    // 1a. Sleek top curved crystal meniscus (clean low-haze sheen strictly below content)
+                    val domeH = (h * 0.36f).coerceAtLeast(1f)
+                    val domeAlpha = (0.065f * facetStrength * activeGlossBoost).coerceAtMost(0.085f)
                     val topDomeBrush = Brush.verticalGradient(
                         0.00f to Color.White.copy(alpha = domeAlpha),
-                        0.26f to Color(0xFFD8FAFF).copy(alpha = domeAlpha * 0.48f),
-                        0.62f to Color.White.copy(alpha = domeAlpha * 0.14f),
+                        0.28f to Color(0xFFD8FAFF).copy(alpha = domeAlpha * 0.45f),
+                        0.62f to Color.White.copy(alpha = domeAlpha * 0.12f),
                         1.00f to Color.Transparent,
                         startY = 0f,
                         endY = domeH,
@@ -861,14 +867,14 @@ fun Modifier.chromaticPrismOverlay(
                         blendMode = BlendMode.Screen,
                     )
 
-                    // 1b. Soft radial zenith specular hotspot gliding smoothly with tilt
+                    // 1b. Subtle zenith specular glint gliding with tilt (no milky fog)
                     val hotX = w * (0.28f + normX * 0.26f).coerceIn(0.10f, 0.90f)
-                    val hotY = h * (0.12f + normY * 0.10f).coerceIn(0.02f, 0.32f)
-                    val hotR = max(w * 0.44f, h * 0.76f).coerceAtLeast(1f)
+                    val hotY = h * (0.10f + normY * 0.08f).coerceIn(0.02f, 0.26f)
+                    val hotR = max(w * 0.36f, h * 0.56f).coerceAtLeast(1f)
                     drawCircle(
                         brush = Brush.radialGradient(
-                            0.00f to Color.White.copy(alpha = (0.22f * activeGlossBoost).coerceAtMost(0.30f)),
-                            0.42f to Color(0xFFBDF7FF).copy(alpha = (0.10f * activeGlossBoost).coerceAtMost(0.15f)),
+                            0.00f to Color.White.copy(alpha = (0.06f * activeGlossBoost).coerceAtMost(0.075f)),
+                            0.42f to Color(0xFFBDF7FF).copy(alpha = (0.032f * activeGlossBoost).coerceAtMost(0.045f)),
                             1.00f to Color.Transparent,
                             center = Offset(hotX, hotY),
                             radius = hotR,
@@ -878,24 +884,24 @@ fun Modifier.chromaticPrismOverlay(
                         blendMode = BlendMode.Screen,
                     )
 
-                    // 1c. 45° Cut Crystal prismatic diagonal facet reflection
+                    // 1c. 45° Cut Crystal prismatic diagonal facet reflection (clean jewel shimmer under text)
                     val centerX = w * (0.50f + normX * 0.68f)
                     val centerY = h * (0.50f + normY * 0.58f)
-                    val bandHalf = max(diag * 0.64f, kotlin.math.min(w, h) * 0.92f)
+                    val bandHalf = max(diag * 0.58f, kotlin.math.min(w, h) * 0.84f)
                     val proj = bandHalf * 0.7071f
                     val facetStart = Offset(centerX - proj, centerY - proj)
                     val facetEnd = Offset(centerX + proj, centerY + proj)
-                    val peak = (0.18f * facetStrength).coerceAtMost(0.24f)
+                    val peak = (0.065f * facetStrength).coerceAtMost(0.08f)
                     val cyanTint = Color(0xFF94F6FF)
                     val cutFacetBrush = Brush.linearGradient(
                         0.00f to Color.Transparent,
-                        0.12f to Color.White.copy(alpha = peak * 0.08f),
-                        0.26f to Color.White.copy(alpha = peak * 0.30f),
-                        0.39f to cyanTint.copy(alpha = peak * 0.62f),
+                        0.16f to Color.White.copy(alpha = peak * 0.08f),
+                        0.30f to Color.White.copy(alpha = peak * 0.28f),
+                        0.41f to cyanTint.copy(alpha = peak * 0.64f),
                         0.50f to Color.White.copy(alpha = peak),
-                        0.61f to resolvedAccent.copy(alpha = peak * 0.48f),
-                        0.74f to Color.White.copy(alpha = peak * 0.24f),
-                        0.88f to Color.White.copy(alpha = peak * 0.06f),
+                        0.59f to resolvedAccent.copy(alpha = peak * 0.50f),
+                        0.72f to Color.White.copy(alpha = peak * 0.22f),
+                        0.86f to Color.White.copy(alpha = peak * 0.06f),
                         1.00f to Color.Transparent,
                         start = facetStart,
                         end = facetEnd,
@@ -907,13 +913,13 @@ fun Modifier.chromaticPrismOverlay(
                         blendMode = BlendMode.Screen,
                     )
 
-                    // 1d. Luminous bottom internal caustic bounce crescent (light refracted through thick crystal)
-                    val bounceTop = h * 0.64f
-                    val bounceAlpha = (0.18f * facetStrength * activeGlossBoost).coerceAtMost(0.25f)
+                    // 1d. Subtle bottom internal caustic bounce crescent
+                    val bounceTop = h * 0.70f
+                    val bounceAlpha = (0.068f * facetStrength * activeGlossBoost).coerceAtMost(0.085f)
                     val bottomBounceBrush = Brush.verticalGradient(
                         0.00f to Color.Transparent,
-                        0.50f to resolvedAccent.copy(alpha = bounceAlpha * 0.38f),
-                        0.82f to Color(0xFFA8F5FF).copy(alpha = bounceAlpha * 0.72f),
+                        0.52f to resolvedAccent.copy(alpha = bounceAlpha * 0.42f),
+                        0.84f to Color(0xFFA8F5FF).copy(alpha = bounceAlpha * 0.74f),
                         1.00f to Color.White.copy(alpha = bounceAlpha),
                         startY = bounceTop,
                         endY = h,
@@ -924,26 +930,15 @@ fun Modifier.chromaticPrismOverlay(
                         size = androidx.compose.ui.geometry.Size(w, (h - bounceTop).coerceAtLeast(1f)),
                         blendMode = BlendMode.Screen,
                     )
-                }
-            } else if (resolvedObsidianAlpha > 0.005f) {
-                // High-gloss obsidian tint (#04060A @ 0.50..0.60 default, or custom alpha)
-                drawOutline(outline = outline, color = obsidianFill)
-            }
 
-            // 2. Child content (icons, labels, capsules) — drawn cleanly above facet sheen
-            drawContent()
-
-            // 3. Perimeter inner bevel (Cut Crystal) or subtle top gloss (Obsidian)
-            clipPath(clipShapePath) {
-                if (isCrystalCut) {
-                    // Crisp top-edge specular lip catch across the upper perimeter curve
-                    val lipStrokePx = 1.05.dp.toPx().coerceAtLeast(1.2f)
+                    // 1e. Crisp top-edge specular lip & 0.5dp inner double bevel — drawn BELOW content
+                    val lipStrokePx = 1.0.dp.toPx().coerceAtLeast(1.1f)
                     val lipBrush = Brush.verticalGradient(
-                        0.00f to Color.White.copy(alpha = (0.76f * dispersionIntensity.coerceIn(0.80f, 1.20f)).coerceAtMost(0.88f)),
-                        0.20f to Color(0xFFC2F8FF).copy(alpha = 0.28f),
-                        0.42f to Color.Transparent,
-                        0.82f to Color.Transparent,
-                        1.00f to Color.White.copy(alpha = 0.34f),
+                        0.00f to Color.White.copy(alpha = (0.58f * dispersionIntensity.coerceIn(0.80f, 1.20f)).coerceAtMost(0.70f)),
+                        0.18f to Color(0xFFC2F8FF).copy(alpha = 0.22f),
+                        0.38f to Color.Transparent,
+                        0.84f to Color.Transparent,
+                        1.00f to Color.White.copy(alpha = 0.26f),
                         startY = 0f,
                         endY = h,
                     )
@@ -952,7 +947,6 @@ fun Modifier.chromaticPrismOverlay(
                         brush = lipBrush,
                         style = Stroke(width = lipStrokePx),
                     )
-                    // Crisp 0.5.dp inner double bevel inset inside the outer 1.8.dp prism rim (glides with tilt)
                     if (w > innerBevelInsetPx * 2.6f && h > innerBevelInsetPx * 2.6f) {
                         val sx = ((w - innerBevelInsetPx * 2f) / w).coerceIn(0.62f, 0.99f)
                         val sy = ((h - innerBevelInsetPx * 2f) / h).coerceIn(0.62f, 0.99f)
@@ -961,11 +955,11 @@ fun Modifier.chromaticPrismOverlay(
                         } else {
                             val (bStart, bEnd) = GlassTiltReflection.computeSpecularGradientEndpoints(w, h, tilt)
                             Brush.linearGradient(
-                                0.00f to Color.White.copy(alpha = (0.68f * dispersionIntensity.coerceIn(0.75f, 1.25f)).coerceAtMost(0.84f)),
-                                0.28f to Color(0xFF9BF2FF).copy(alpha = 0.42f),
-                                0.55f to Color.White.copy(alpha = 0.12f),
-                                0.84f to resolvedAccent.copy(alpha = 0.32f),
-                                1.00f to Color.White.copy(alpha = 0.54f),
+                                0.00f to Color.White.copy(alpha = (0.54f * dispersionIntensity.coerceIn(0.75f, 1.25f)).coerceAtMost(0.68f)),
+                                0.28f to Color(0xFF9BF2FF).copy(alpha = 0.32f),
+                                0.55f to Color.White.copy(alpha = 0.08f),
+                                0.84f to resolvedAccent.copy(alpha = 0.26f),
+                                1.00f to Color.White.copy(alpha = 0.42f),
                                 start = bStart,
                                 end = bEnd,
                             )
@@ -978,7 +972,14 @@ fun Modifier.chromaticPrismOverlay(
                             )
                         }
                     }
-                } else {
+                }
+            } else {
+                if (resolvedObsidianAlpha > 0.005f) {
+                    // High-gloss obsidian tint (#04060A @ 0.50..0.60 default, or custom alpha)
+                    drawOutline(outline = outline, color = obsidianFill)
+                }
+                // Obsidian glass gloss & tilt sheen — drawn BELOW content so text/icons stay razor-sharp on top
+                clipPath(clipShapePath) {
                     drawRect(
                         brush = topCurvedGlossBrush,
                         topLeft = Offset.Zero,
@@ -998,7 +999,6 @@ fun Modifier.chromaticPrismOverlay(
                             val glossCenterX = w * centerFrac
                             val glossCenterY = h * (0.42f + ty * 0.46f).coerceIn(0.02f, 0.92f)
                             val bandHalf = max(w * 0.58f, h * 0.82f)
-                            // Silky full-span diagonal sheen band
                             drawRect(
                                 brush = Brush.linearGradient(
                                     0.00f to Color.Transparent,
@@ -1020,7 +1020,10 @@ fun Modifier.chromaticPrismOverlay(
                 }
             }
 
-            // 4. Edge procedural prism dispersion rim (1.5.dp standard / 1.8.dp jewelry Cut Crystal)
+            // 2. Child content (pure white text & icons) — ALWAYS drawn ON TOP of all glass gloss
+            drawContent()
+
+            // 3. Outer perimeter prism dispersion rim stroke only (1.5.dp standard / 1.8.dp Cut Crystal)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 rimShader is RuntimeShader &&
                 rimPaint != null

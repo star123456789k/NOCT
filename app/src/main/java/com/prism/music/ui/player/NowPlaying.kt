@@ -1050,6 +1050,14 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             listOf(reactiveAlbumColors.c0, reactiveAlbumColors.c1, reactiveAlbumColors.c2)
         }
         if (!inkLight && !videoBehind && !settings.reduceMotion && !settings.performancePauses(com.prism.music.data.prefs.PerformancePart.VISUALIZER)) {
+            val darkTheme = com.prism.music.ui.theme.LocalIsDark.current
+            val playerDarkBackdropStrength = remember(settings.player.background, settings.player.backdropShow, darkTheme) {
+                com.prism.music.custom.CustomMoodEffects.computePlayerDarkBackdropStrength(
+                    background = settings.player.background,
+                    backdropShow = settings.player.backdropShow,
+                    isDarkTheme = darkTheme,
+                )
+            }
             com.prism.music.custom.MoodEffectOverlayLayer(
                 song = song,
                 lyricsLines = lyricsState.lines,
@@ -1078,6 +1086,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 rmsProvider = { reactiveState?.takeIf { mainHandlesAudio }?.let { maxOf(it.bassRmsSmooth, it.melodyHaloRms) } ?: auxVocalState?.rmsEnergy ?: 0f },
                 midHighProvider = { reactiveState?.takeIf { mainHandlesAudio }?.frame?.midHighEnergy ?: auxVocalState?.vocalEnergy ?: 0f },
                 emotionTracker = emotionTracker,
+                darkBackdropStrength = playerDarkBackdropStrength,
             )
         }
         // Settings → Player → Background → "Animated cover fills the player" (1.7.4): the clip plays behind everything,

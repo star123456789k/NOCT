@@ -1136,7 +1136,7 @@ fun MenuEditorContent(
             }
         }
         // Player settings and this row always stay: said once, under the ⓘ of the tiles' heading.
-        if (parts.menuTiles != MenuAction.DEFAULT_TILES || parts.menuHidden.isNotEmpty()) com.prism.music.ui.components.PrismTextButton(
+        if (parts.menuTiles != MenuAction.DEFAULT_TILES || parts.menuHidden != MenuAction.DEFAULT_HIDDEN) com.prism.music.ui.components.PrismTextButton(
             onReset, Modifier.padding(start = 20.dp, top = 10.dp),
         ) { Text(tr(R.string.back_to_prism_s_menu)) }
     }
