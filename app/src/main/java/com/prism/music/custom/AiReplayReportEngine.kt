@@ -648,8 +648,7 @@ object AiReplayReportEngine {
             )
         }
 
-        val config = AiTranslationConfigStore.getConfig(appCtx)
-        if (config.apiKey.isBlank()) {
+        if (!AiTranslationConfigStore.hasAnyConfiguredAiKey(appCtx)) {
             return@withContext Result.failure(
                 IllegalStateException(
                     trBi(
@@ -667,15 +666,11 @@ object AiReplayReportEngine {
                 ?.let { return@withContext Result.success(it) }
         }
 
-        if (inFlightLocks.size > 64) {
-            inFlightLocks.entries.removeIf { !it.value.isLocked }
-        }
-        val mutex = inFlightLocks.computeIfAbsent(cacheKeyStr) { Mutex() }
-        mutex.withLock {
+        AiGateway.coalesce("replay_report|$cacheKeyStr|force=$forceRefresh") {
             if (!forceRefresh) {
                 getCachedForPeriod(appCtx, digest.periodKey, digest.countedScopeKey)
                     ?.takeIf { it.dataFingerprint == digest.dataFingerprint }
-                    ?.let { return@withLock Result.success(it) }
+                    ?.let { return@coalesce Result.success(it) }
             }
 
             val userPrompt = buildCompactPrompt(digest)
@@ -732,26 +727,26 @@ Strict rules:
             }
 
             try {
-                val maxTokens = if (config.provider == AiProvider.GEMINI) 2048 else 1400
-                val raw = AiLyricsTranslator.generateText(
+                val gwResponse = AiGateway.generate(
+                    context = appCtx,
                     http = http,
-                    config = config,
-                    systemPrompt = systemPrompt,
-                    userContent = userPrompt,
-                    temperature = 0.52,
-                    maxTokens = maxTokens,
-                    jsonOutput = true,
-                    jsonObjectMode = true,
+                    request = AiGatewayRequest(
+                        taskType = AiTaskType.REPLAY_REPORT,
+                        systemPrompt = systemPrompt,
+                        userPrompt = userPrompt,
+                        expectJsonObject = true,
+                        responseMimeType = "application/json",
+                        temperature = 0.52,
+                        maxOutputTokens = 2048,
+                        tierOverride = AiTier.TIER_2,
+                    ),
                 )
-                val modelName = config.model.trim().ifBlank {
-                    if (config.provider == AiProvider.GEMINI) AiConfig.DEFAULT_GEMINI_MODEL else AiConfig.DEFAULT_OPENAI_MODEL
-                }
                 val parsed = parseReport(
-                    raw = raw,
-                    modelLabel = "${config.provider.label} · $modelName",
+                    raw = gwResponse.text,
+                    modelLabel = "${gwResponse.providerType.label} · ${gwResponse.modelName}",
                     periodKey = digest.periodKey,
                     dataFingerprint = digest.dataFingerprint,
-                ) ?: return@withLock Result.failure(
+                ) ?: return@coalesce Result.failure(
                     IllegalStateException(
                         trBi(
                             "AI 리포트 응답을 해석하지 못했습니다. 다시 시도해 주세요.",

@@ -119,7 +119,7 @@ object CustomTranslationManager {
     ) {
         val appCtx = context.applicationContext
         val config = AiTranslationConfigStore.getConfig(appCtx)
-        if (config.apiKey.isBlank()) {
+        if (!AiTranslationConfigStore.hasAnyConfiguredAiKey(appCtx)) {
             mainHandler.post {
                 Toast.makeText(
                     appCtx,
@@ -312,9 +312,14 @@ object CustomTranslationManager {
         }
         val engine by AiTranslationConfigStore.engineFlow.collectAsState()
         val config by AiTranslationConfigStore.configFlow.collectAsState()
-        return "${engine.name}_${config.provider.name}_${config.model}_${config.endpoint}_${config.apiKey.hashCode()}_${config.prompt.hashCode()}"
+        val slots by AiTranslationConfigStore.slotsFlow.collectAsState()
+        val policy by AiTranslationConfigStore.routingPolicyFlow.collectAsState()
+        return "${engine.name}_${config.provider.name}_${config.model}_${config.endpoint}_${config.apiKey.hashCode()}_${slots.hashCode()}_${policy.hashCode()}"
     }
 
+    /**
+     * 개별 댓글 단건 번역 (Tier 0 — 무료 Google 번역 전용, AI 쿼터 0 소모).
+     */
     suspend fun translateComment(
         context: Context,
         http: OkHttpClient,
@@ -328,45 +333,14 @@ object CustomTranslationManager {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return@withContext text
 
-        val translated = if (isAiTranslationEnabled(context)) {
-            try {
-                val config = AiTranslationConfigStore.getConfig(context)
-                val langName = AiLyricsTranslator.getReadableLang(targetLang)
-                val systemPrompt = """You translate YouTube music listener comments naturally into $langName.
-Preserve conversational tone, slang nuance, timestamps (e.g. 1:23), and emojis.
-Return ONLY the translated comment text with no quotes, prefixes, or explanations."""
-                val tokenLimit = if (config.provider == AiProvider.GEMINI) 1024 else 512
-                AiLyricsTranslator.generateText(
-                    http = http,
-                    config = config,
-                    systemPrompt = systemPrompt,
-                    userContent = trimmed,
-                    temperature = 0.2,
-                    maxTokens = tokenLimit,
-                    jsonOutput = false,
-                    thinkingBudget = 0,
-                ).trim().takeIf { it.isNotBlank() } ?: trimmed
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                try {
-                    val res = LyricsTranslator(http).translate(listOf(trimmed), targetLang)
-                    res.translations.firstOrNull()?.takeIf { it.isNotBlank() } ?: trimmed
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (_: Exception) {
-                    trimmed
-                }
-            }
-        } else {
-            try {
-                val res = LyricsTranslator(http).translate(listOf(trimmed), targetLang)
-                res.translations.firstOrNull()?.takeIf { it.isNotBlank() } ?: trimmed
-            } catch (ex: CancellationException) {
-                throw ex
-            } catch (_: Exception) {
-                trimmed
-            }
+        val translated = try {
+            Tier0GoogleTranslator.translateSingle(http, trimmed, targetLang)
+                ?.takeIf { it.isNotBlank() }
+                ?: trimmed
+        } catch (ex: CancellationException) {
+            throw ex
+        } catch (_: Exception) {
+            trimmed
         }
 
         commentCache[commentId] = translated
@@ -374,11 +348,52 @@ Return ONLY the translated comment text with no quotes, prefixes, or explanation
         translated
     }
 
-    fun isAiTranslationEnabled(context: Context): Boolean {
-        val engine = AiTranslationConfigStore.getEngine(context)
-        val config = AiTranslationConfigStore.getConfig(context)
-        return engine == TranslationEngine.AI && config.apiKey.isNotBlank()
+    /**
+     * 다건 댓글 배치 번역 (Tier 0 — 무료 Google `dict` 12개 배치 우선, `gtx` 공백 허용 구분자 폴백 및 절반 재귀 분할).
+     */
+    suspend fun translateCommentsBatch(
+        context: Context,
+        http: OkHttpClient,
+        comments: List<Pair<String, String>>,
+        targetLang: String = "ko",
+        batchSize: Int = Tier0GoogleTranslator.DEFAULT_COMMENT_BATCH_SIZE,
+    ): Map<String, String> = withContext(Dispatchers.IO) {
+        ensureDiskCacheLoaded(context)
+        val result = LinkedHashMap<String, String>(comments.size)
+        val missingIds = ArrayList<String>()
+        val missingTexts = ArrayList<String>()
+
+        for ((id, rawText) in comments) {
+            val cached = commentCache[id]
+            if (!cached.isNullOrBlank()) {
+                result[id] = cached
+            } else if (rawText.isNotBlank()) {
+                missingIds.add(id)
+                missingTexts.add(rawText.trim())
+            }
+        }
+
+        if (missingTexts.isNotEmpty()) {
+            val translated = Tier0GoogleTranslator.translateCommentsBatch(
+                http = http,
+                texts = missingTexts,
+                targetLang = targetLang,
+                batchSize = batchSize,
+            )
+            var dirty = false
+            missingIds.forEachIndexed { idx, id ->
+                val text = translated.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: missingTexts[idx]
+                result[id] = text
+                commentCache[id] = text
+                dirty = true
+            }
+            if (dirty) persistTranslations(context)
+        }
+        result
     }
+
+    fun isAiTranslationEnabled(context: Context): Boolean =
+        AiTranslationConfigStore.isAiLyricsTranslationActive(context)
 
     /**
      * Google 번역 시 일본어+영어 등 다국어 혼합곡에서 영어 라인이 원문 그대로 반환되거나 누락되는 경우,
@@ -438,7 +453,8 @@ Return ONLY the translated comment text with no quotes, prefixes, or explanation
         val appCtx = context.applicationContext
         val aiEnabled = isAiTranslationEnabled(appCtx)
         val aiConfig = if (aiEnabled) AiTranslationConfigStore.getConfig(appCtx) else null
-        val hasRefinedAi = aiConfig != null && AiLyricsTranslator.isRefinedCached(appCtx, song.id, targetLang, aiConfig)
+        val hasRefinedAi = aiConfig != null &&
+            AiLyricsTranslator.isRefinedCached(appCtx, song.id, targetLang, aiConfig, lines)
 
         return if (aiEnabled) {
             var usedGoogleFallback = false
@@ -484,6 +500,7 @@ Return ONLY the translated comment text with no quotes, prefixes, or explanation
         }
 
         val config = AiTranslationConfigStore.getConfig(context)
+        val displayMode = CustomSettings.getLyricsDisplayMode(context)
         return try {
             AiLyricsTranslator.translate(
                 context = context,
@@ -491,7 +508,8 @@ Return ONLY the translated comment text with no quotes, prefixes, or explanation
                 songId = songId,
                 lines = lines,
                 targetLang = targetLang,
-                config = config
+                config = config,
+                displayMode = displayMode,
             )
         } catch (e: CancellationException) {
             throw e
@@ -638,14 +656,41 @@ Return ONLY the translated comment text with no quotes, prefixes, or explanation
         comments: List<YouTubeComment>,
         forceRefresh: Boolean = false
     ): Result<CommentSummaryResult> = withContext(Dispatchers.IO) {
-        ensureDiskCacheLoaded(context)
+        val appCtx = context.applicationContext
+        ensureDiskCacheLoaded(appCtx)
         val scopedKey = localeScopedSummaryKey(cacheKey)
+        val targetLang = if (isKoreanLocale()) "ko" else "en"
+        val normalizedKey = AiNormalizedCache.CacheKey(
+            videoId = cacheKey,
+            taskType = AiTaskType.COMMENT_SUMMARY,
+            targetLang = targetLang,
+        )
+
         if (!forceRefresh) {
+            // 1) 신형 정규화 캐시 조회 (10일 TTL 적용)
+            AiNormalizedCache.get(
+                context = appCtx,
+                key = normalizedKey,
+                ttlMs = AiNormalizedCache.COMMENT_SUMMARY_TTL_MS,
+            )?.let { entry ->
+                val parsed = runCatching {
+                    val obj = JSONObject(entry.payloadJson)
+                    val summary = obj.optString("summary", "")
+                    val count = obj.optInt("analyzedCount", 0)
+                    if (summary.isNotBlank()) CommentSummaryResult(summary, count) else null
+                }.getOrNull()
+                if (parsed != null) {
+                    commentSummaryCache[scopedKey] = parsed
+                    return@withContext Result.success(parsed)
+                }
+            }
+            // 2) 신형 캐시 미스 시 기존 레거시 디스크 캐시 1회 폴백 조회
             commentSummaryCache[scopedKey]?.let { return@withContext Result.success(it) }
+        } else {
+            AiNormalizedCache.invalidateVideoTask(appCtx, cacheKey, AiTaskType.COMMENT_SUMMARY)
         }
 
-        val config = AiTranslationConfigStore.getConfig(context)
-        if (config.apiKey.isBlank()) {
+        if (!AiTranslationConfigStore.hasAnyConfiguredAiKey(appCtx)) {
             return@withContext Result.failure(
                 IllegalStateException(
                     trBi(
@@ -656,18 +701,11 @@ Return ONLY the translated comment text with no quotes, prefixes, or explanation
             )
         }
 
-        if (summaryInFlightLocks.size > 128) {
-            summaryInFlightLocks.entries.removeIf { !it.value.isLocked }
-        }
-        val mutex = summaryInFlightLocks.computeIfAbsent(scopedKey) { Mutex() }
-        mutex.withLock {
-            if (!forceRefresh) {
-                commentSummaryCache[scopedKey]?.let { return@withLock Result.success(it) }
-            }
-
+        val dedupKey = "comment_summary|$scopedKey|force=$forceRefresh"
+        AiGateway.coalesce(dedupKey) {
             val sample = rankCommentsForSummary(comments, maxCount = 100)
             if (sample.isEmpty()) {
-                return@withLock Result.failure(IllegalStateException(trBi("요약할 댓글이 없습니다.", "No comments available to summarize.")))
+                return@coalesce Result.failure(IllegalStateException(trBi("요약할 댓글이 없습니다.", "No comments available to summarize.")))
             }
 
         val koreanUi = isKoreanLocale()
@@ -755,24 +793,42 @@ Rules:
         }
 
             try {
-                // Gemini 2.5 / 3.5 모델은 thinkingBudget=0으로 즉시 요약 + 충분한 maxTokens 보장
-                val tokenLimit = if (config.provider == AiProvider.GEMINI) 4096 else 2048
-                val summary = AiLyricsTranslator.generateText(
+                val gwResponse = AiGateway.generate(
+                    context = appCtx,
                     http = http,
-                    config = config,
-                    systemPrompt = systemPrompt,
-                    userContent = commentsPayload,
-                    temperature = 0.35,
-                    maxTokens = tokenLimit,
-                    jsonOutput = false,
-                    thinkingBudget = 0,
-                ).trim()
+                    request = AiGatewayRequest(
+                        taskType = AiTaskType.COMMENT_SUMMARY,
+                        systemPrompt = systemPrompt,
+                        userPrompt = commentsPayload,
+                        expectJsonObject = false,
+                        responseMimeType = null,
+                        temperature = 0.35,
+                        maxOutputTokens = 2048,
+                        tierOverride = AiTier.TIER_1,
+                    ),
+                )
+                val summary = gwResponse.text.trim()
                 if (summary.isBlank()) {
-                    return@withLock Result.failure(IllegalStateException(trBi("AI 요약 결과가 비어 있습니다.", "AI summary returned empty.")))
+                    return@coalesce Result.failure(IllegalStateException(trBi("AI 요약 결과가 비어 있습니다.", "AI summary returned empty.")))
                 }
                 val result = CommentSummaryResult(summary = summary, analyzedCount = sample.size)
+                val payloadJson = JSONObject().apply {
+                    put("summary", result.summary)
+                    put("analyzedCount", result.analyzedCount)
+                }.toString()
+                AiNormalizedCache.put(
+                    context = appCtx,
+                    key = normalizedKey,
+                    payloadJson = payloadJson,
+                    meta = AiNormalizedCache.CacheMetadata(
+                        modelTier = gwResponse.actualTier.name,
+                        modelName = gwResponse.modelName,
+                        downgraded = gwResponse.downgraded,
+                        cachedAt = System.currentTimeMillis(),
+                    ),
+                )
                 commentSummaryCache[scopedKey] = result
-                persistSummaries(context)
+                persistSummaries(appCtx)
                 Result.success(result)
             } catch (e: CancellationException) {
                 throw e

@@ -107,7 +107,7 @@ fun AiReplayReportCard(
     // AI 설정(API 키/모델) 변경을 실시간 반영
     val configKey = CustomTranslationManager.rememberConfigKey()
     val hasApiKey = remember(configKey) {
-        AiTranslationConfigStore.getConfig(context).apiKey.isNotBlank()
+        AiTranslationConfigStore.hasAnyConfiguredAiKey(context)
     }
 
     val accentPrimary = remember(scheme.primary, dark) {

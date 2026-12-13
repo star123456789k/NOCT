@@ -443,40 +443,10 @@ object CustomTitleTranslator {
         }
     }
 
-    /** LyricsTranslator 내부 캐시를 우회해 Google 번역 API에 직접 재요청 */
+    /** Tier 0 무료 Google 번역 배치 호출 (dict 우선 -> gtx 폴백) */
     private fun translateGoogleFresh(http: OkHttpClient, texts: List<String>, targetLang: String): List<String?> {
         if (texts.isEmpty()) return emptyList()
-        val req = Request.Builder()
-            .url("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$targetLang&dt=t")
-            .post(FormBody.Builder().add("q", texts.joinToString("\n")).build())
-            .build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) error("HTTP ${resp.code}")
-            val root = Json.parseToJsonElement(resp.body.string()).jsonArray
-            val joined = (root.getOrNull(0) as? JsonArray).orEmpty().joinToString("") { seg ->
-                ((seg as? JsonArray)?.getOrNull(0) as? JsonPrimitive)?.content.orEmpty()
-            }
-            val lines = joined.split('\n')
-            if (lines.size == texts.size) return lines.map { it.trim().takeIf { s -> s.isNotEmpty() } }
-        }
-        // 줄 수가 어긋나면 개별 호출로 안전하게 폴백
-        return texts.map { one ->
-            runCatching {
-                val req = Request.Builder()
-                    .url("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$targetLang&dt=t")
-                    .post(FormBody.Builder().add("q", one).build())
-                    .build()
-                http.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) null
-                    else {
-                        val root = Json.parseToJsonElement(resp.body.string()).jsonArray
-                        (root.getOrNull(0) as? JsonArray).orEmpty().joinToString("") { seg ->
-                            ((seg as? JsonArray)?.getOrNull(0) as? JsonPrimitive)?.content.orEmpty()
-                        }.trim().takeIf { it.isNotEmpty() }
-                    }
-                }
-            }.getOrNull()
-        }
+        return Tier0GoogleTranslator.translateCommentsBatch(http, texts, targetLang)
     }
 
     private suspend fun translateSingleFresh(
@@ -487,60 +457,64 @@ object CustomTitleTranslator {
         targetLang: String,
         useFreshGoogle: Boolean,
         temperature: Double = 0.2,
+        preferAi: Boolean = false,
     ): Pair<String?, Boolean> {
         val rawTitle = song.title.trim()
         val queryTitle = extractPrimaryTitleForTranslation(rawTitle)
         var translated: String? = null
         var anySucceeded = false
-        val aiEnabled = CustomTranslationManager.isAiTranslationEnabled(context)
+        val aiEnabled = preferAi && CustomTranslationManager.isAiTranslationEnabled(context)
 
+        // 단순 곡명 1차 번역은 Tier 0(무료 Google 번역)로 처리하여 AI 쿼터를 보존하고,
+        // 명시적 재번역/AI 곡명 요청(preferAi=true)일 때만 공용 AiGateway를 호출합니다.
         if (aiEnabled) {
-            val aiCfg = AiTranslationConfigStore.getConfig(context)
-            if (aiCfg.apiKey.isNotBlank()) {
-                translated = runCatching {
-                    val langName = targetLanguageName(targetLang)
-                    val systemPrompt = """You translate song titles naturally into $langName.
+            translated = runCatching {
+                val langName = targetLanguageName(targetLang)
+                val systemPrompt = """You translate song titles naturally into $langName.
 Rules:
 - Output ONLY the translated song title on a single line. No quotes, no explanations, no numbering, no duplicate English/Romanized subtitles.
 - Keep natural music-title nuance and poetic meaning.
 - If the title is already in $langName or is a pure proper noun with no meaningful translation, return the original title as-is."""
-                    val userInput = buildString {
-                        append("Title: ").append(queryTitle)
-                        if (song.artistText.isNotBlank()) {
-                            append("\nArtist: ").append(song.artistText)
-                        }
+                val userInput = buildString {
+                    append("Title: ").append(queryTitle)
+                    if (song.artistText.isNotBlank()) {
+                        append("\nArtist: ").append(song.artistText)
                     }
-                    val tokenLimit = if (aiCfg.provider == AiProvider.GEMINI) 1024 else 128
-                    AiLyricsTranslator.generateText(
-                        http = http,
-                        config = aiCfg,
+                }
+                AiGateway.generate(
+                    context = context,
+                    http = http,
+                    request = AiGatewayRequest(
+                        taskType = AiTaskType.TITLE_TRANSLATE,
                         systemPrompt = systemPrompt,
-                        userContent = userInput,
+                        userPrompt = userInput,
+                        dedupKey = "title_ai|${song.id}|$targetLang|t=$temperature",
+                        expectJsonObject = false,
+                        responseMimeType = null,
                         temperature = temperature,
-                        maxTokens = tokenLimit,
-                        jsonOutput = false,
-                        thinkingBudget = 0,
-                    ).lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
-                        ?.trim('"', '\'', '「', '」', '『', '』')
-                        ?.trim()
-                }.onSuccess {
-                    anySucceeded = true
-                }.onFailure { e ->
-                    if (e is CancellationException) throw e
-                    Log.w(TAG, "AI title translation failed for ${song.id}: $e")
-                }.getOrNull()
-            }
+                        maxOutputTokens = 256,
+                        tierOverride = AiTier.TIER_1,
+                    ),
+                ).text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
+                    ?.trim('"', '\'', '「', '」', '『', '』')
+                    ?.trim()
+            }.onSuccess {
+                anySucceeded = true
+            }.onFailure { e ->
+                if (e is CancellationException) throw e
+                Log.w(TAG, "AI title translation failed for ${song.id}: $e")
+            }.getOrNull()
         }
 
         if (translated.isNullOrBlank()) {
             if (useFreshGoogle) {
                 translated = runCatching {
-                    translateGoogleFresh(http, listOf(queryTitle), targetLang).firstOrNull()?.trim()
+                    Tier0GoogleTranslator.translateSingle(http, queryTitle, targetLang)?.trim()
                 }.onSuccess {
-                    anySucceeded = true
+                    if (!it.isNullOrBlank()) anySucceeded = true
                 }.onFailure { e ->
                     if (e is CancellationException) throw e
-                    Log.w(TAG, "Fresh Google title translation failed for ${song.id}: $e")
+                    Log.w(TAG, "Tier 0 fresh Google title translation failed for ${song.id}: $e")
                 }.getOrNull()
             } else {
                 val commonKey = baseKey(song, targetLang)
@@ -550,17 +524,17 @@ Rules:
                     translated = decodeCached(existingCommon)
                 } else {
                     translated = runCatching {
-                        val res = translator.translate(listOf(queryTitle), targetLang)
-                        if (!res.sameLanguage) {
-                            res.translations.firstOrNull()?.trim()
-                        } else {
-                            null
-                        }
+                        Tier0GoogleTranslator.translateSingle(http, queryTitle, targetLang)?.trim()
+                            ?: translator.translate(listOf(queryTitle), targetLang)
+                                .takeUnless { it.sameLanguage }
+                                ?.translations
+                                ?.firstOrNull()
+                                ?.trim()
                     }.onSuccess {
                         anySucceeded = true
                     }.onFailure { e ->
                         if (e is CancellationException) throw e
-                        Log.w(TAG, "Google title translation failed for ${song.id}: $e")
+                        Log.w(TAG, "Tier 0 Google title translation failed for ${song.id}: $e")
                     }.getOrNull()
                 }
             }
@@ -646,6 +620,7 @@ Rules:
             targetLang = targetLang,
             useFreshGoogle = true,
             temperature = 0.4,
+            preferAi = true,
         )
         if (anySucceeded) {
             val stored = cleaned ?: SAME_LANG_SENTINEL
@@ -682,7 +657,7 @@ Rules:
         }
     }
 
-    /** AI 배치 곡명 번역 (최대 25곡을 JSON 1회 호출로 자연스럽게 번역) */
+    /** AI 배치 곡명 번역 (최대 25곡을 공용 AiGateway JSON 1회 호출로 자연스럽게 번역) */
     private suspend fun translateChunkWithAi(
         context: Context,
         http: OkHttpClient,
@@ -690,8 +665,6 @@ Rules:
         targetLang: String,
     ): Map<Int, String?>? {
         if (!CustomTranslationManager.isAiTranslationEnabled(context)) return null
-        val aiCfg = AiTranslationConfigStore.getConfig(context)
-        if (aiCfg.apiKey.isBlank()) return null
 
         val langName = targetLanguageName(targetLang)
         val systemPrompt = """You translate song titles naturally into $langName.
@@ -707,23 +680,26 @@ Rules:
             inputObj.put(idx.toString(), label)
         }
         return runCatching {
-            val raw = AiLyricsTranslator.generateText(
+            val gwResp = AiGateway.generate(
+                context = context,
                 http = http,
-                config = aiCfg,
-                systemPrompt = systemPrompt,
-                userContent = inputObj.toString(),
-                temperature = 0.3,
-                maxTokens = if (aiCfg.provider == AiProvider.GEMINI) 4096 else 2048,
-                jsonOutput = true,
-                thinkingBudget = 0,
-                jsonObjectMode = true,
+                request = AiGatewayRequest(
+                    taskType = AiTaskType.TITLE_TRANSLATE,
+                    systemPrompt = systemPrompt,
+                    userPrompt = inputObj.toString(),
+                    expectJsonObject = true,
+                    responseMimeType = "application/json",
+                    temperature = 0.3,
+                    maxOutputTokens = 2048,
+                    tierOverride = AiTier.TIER_1,
+                ),
             )
-            val json = AiJsonUtils.parseJsonObjectRobust(raw)
-                ?: error("No JSON object in AI batch title response")
+            val parsedMap = AiJsonAdapter.parseIndexedTranslations(gwResp.text, songs.size)
+            if (parsedMap.isEmpty()) error("No JSON object in AI batch title response")
             val out = HashMap<Int, String?>(songs.size)
             songs.forEachIndexed { idx, s ->
                 val rawTitle = s.title.trim()
-                val tr = json.optString(idx.toString(), "")
+                val tr = parsedMap[idx]?.translation.orEmpty()
                     .trim()
                     .trim('"', '\'', '「', '」', '『', '』')
                     .trim()

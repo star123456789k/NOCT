@@ -78,12 +78,19 @@ class Backup(private val c: AppContainer) {
      */
     private fun fromPrism(m: BackupManifest) = m.app.isNotBlank()
 
-    /** Writes a backup of [parts] to [uri]. */
-    suspend fun export(uri: Uri, parts: Set<BackupPart>) = withContext(Dispatchers.IO) {
+    /** Writes a backup of [parts] to [uri]. By default [includeAiApiKeys] is false so `star_ai_secrets_prefs` is excluded. */
+    suspend fun export(
+        uri: Uri,
+        parts: Set<BackupPart>,
+        includeAiApiKeys: Boolean = false,
+    ) = withContext(Dispatchers.IO) {
         // Fold Room's write-ahead log into the main file so the copy is complete.
         runCatching { c.db.query(androidx.sqlite.db.SimpleSQLiteQuery("PRAGMA wal_checkpoint(FULL)")).close() }
         if (BackupPart.CUSTOM in parts) {
             runCatching { com.prism.music.custom.CustomBackupHelper.flushBeforeBackup(ctx) }
+        }
+        if (includeAiApiKeys) {
+            runCatching { com.prism.music.custom.CustomBackupHelper.flushAiSecretsBeforeBackup(ctx) }
         }
         val withDownloads = BackupPart.DOWNLOADS in parts
         val manifest = BackupManifest(
@@ -114,7 +121,7 @@ class Backup(private val c: AppContainer) {
                 zip.write(TransitionStore.exportJson(c.transitions.export()).toByteArray())
                 zip.closeEntry()
             }
-            filesToBackUp(parts).forEach { f ->
+            filesToBackUp(parts, includeAiApiKeys = includeAiApiKeys).forEach { f ->
                 zip.putNextEntry(ZipEntry(f.relativeTo(data).invariantSeparatorsPath))
                 f.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
@@ -123,14 +130,23 @@ class Backup(private val c: AppContainer) {
     }
 
     /** About how big a backup of [parts] would be, in bytes. */
-    suspend fun estimate(parts: Set<BackupPart>): Long = withContext(Dispatchers.IO) {
+    suspend fun estimate(
+        parts: Set<BackupPart>,
+        includeAiApiKeys: Boolean = false,
+    ): Long = withContext(Dispatchers.IO) {
         if (BackupPart.CUSTOM in parts) {
             runCatching { com.prism.music.custom.CustomBackupHelper.flushBeforeBackup(ctx) }
         }
-        filesToBackUp(parts).sumOf { it.length() }
+        if (includeAiApiKeys) {
+            runCatching { com.prism.music.custom.CustomBackupHelper.flushAiSecretsBeforeBackup(ctx) }
+        }
+        filesToBackUp(parts, includeAiApiKeys = includeAiApiKeys).sumOf { it.length() }
     }
 
-    private fun filesToBackUp(parts: Set<BackupPart>): List<File> = filesToBackUp(data, ctx.filesDir, parts)
+    private fun filesToBackUp(
+        parts: Set<BackupPart>,
+        includeAiApiKeys: Boolean = false,
+    ): List<File> = filesToBackUp(data, ctx.filesDir, parts, includeAiApiKeys = includeAiApiKeys)
 
     /** The parts the backup at [uri] holds (every one for a backup made before 1.7.8), or null when it isn't one. */
     suspend fun partsOf(uri: Uri): Set<BackupPart>? = withContext(Dispatchers.IO) {
@@ -270,13 +286,25 @@ class Backup(private val c: AppContainer) {
          * The files a backup of [parts] takes from the app's [data] folder ([filesDir] inside it). Never the settings
          * store's own file, whatever the parts: settings and the sign-in travel as values ([export]), each with its part.
          */
-        internal fun filesToBackUp(data: File, filesDir: File, parts: Set<BackupPart>): List<File> {
+        internal fun filesToBackUp(
+            data: File,
+            filesDir: File,
+            parts: Set<BackupPart>,
+            includeAiApiKeys: Boolean = false,
+        ): List<File> {
             val keep = mutableListOf<File>()
             File(data, "databases").listFiles()?.forEach { f ->
                 if ((BackupPart.HISTORY in parts && f.name.startsWith(DB)) || (BackupPart.DOWNLOADS in parts && f.name.startsWith(EXO_DB))) keep += f
             }
+            val aiSecretsName = com.prism.music.custom.AiSecretStore.SECRETS_PREFS_NAME
             File(data, "shared_prefs").listFiles()?.forEach { f ->
-                if (f.isFile && f.name.endsWith(".xml") && prefsPart(f.name.removeSuffix(".xml")) in parts) keep += f
+                if (!f.isFile || !f.name.endsWith(".xml")) return@forEach
+                val prefName = f.name.removeSuffix(".xml")
+                if (prefName == aiSecretsName) {
+                    if (includeAiApiKeys) keep += f
+                } else if (prefsPart(prefName) in parts) {
+                    keep += f
+                }
             }
             filesDir.walkTopDown()
                 .onEnter { dir -> dir == filesDir || filePart(dir.relativeTo(filesDir).invariantSeparatorsPath.substringBefore('/')) in parts }
@@ -403,6 +431,8 @@ class Backup(private val c: AppContainer) {
             put(com.prism.music.ui.support.SupportMarks.PREFS, BackupPart.SETTINGS)
             // YT music 커스텀 기능 설정 (AI 번역, 플로팅 가사, 커스텀 아이콘, 플레이리스트 정렬 등)
             com.prism.music.custom.CustomBackupHelper.CUSTOM_PREFS.forEach { put(it, BackupPart.CUSTOM) }
+            // AI API 키 전용 분리 저장소는 명시적 제외(null): 기본 백업에서 제외되며, 키가 없는 백업 복원 시 현재 기기의 API 키를 보존합니다.
+            put(com.prism.music.custom.AiSecretStore.SECRETS_PREFS_NAME, null)
         }
 
         /** Folders (and files) right under files/ by part; anything else counts as Settings. */
@@ -464,7 +494,12 @@ class Backup(private val c: AppContainer) {
                 File(data, "databases").listFiles()?.forEach {
                     if ((BackupPart.HISTORY in parts && it.name.startsWith(DB)) || (BackupPart.DOWNLOADS in parts && it.name.startsWith(EXO_DB))) it.delete()
                 }
-                File(data, "shared_prefs").listFiles()?.forEach { if (whole || prefsPart(it.name.removeSuffix(".xml")) in parts) it.delete() }
+                val aiSecretsFileName = "${com.prism.music.custom.AiSecretStore.SECRETS_PREFS_NAME}.xml"
+                File(data, "shared_prefs").listFiles()?.forEach {
+                    // 키가 없는 백업 복원 시 현재 기기에 저장된 기존 AI API 키가 자동 삭제되지 않도록 보존
+                    if (it.name == aiSecretsFileName) return@forEach
+                    if (whole || prefsPart(it.name.removeSuffix(".xml")) in parts) it.delete()
+                }
                 // A backup from before 1.7.8 brings the settings store's own file; a newer one, its values (below).
                 if (whole) File(data, "datastore").deleteRecursively()
                 files.listFiles()?.forEach { f ->

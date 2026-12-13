@@ -228,7 +228,7 @@ object PlaylistAiPreprocessManager {
             val targetLang = container.settings.current.lyrics.translateTo.ifBlank { defaultTranslateTarget() }
             val aiTranslationOn = CustomTranslationManager.isAiTranslationEnabled(appCtx)
             val aiConfig = AiTranslationConfigStore.getConfig(appCtx)
-            val hasAiKey = aiConfig.apiKey.isNotBlank()
+            val hasAiKey = AiTranslationConfigStore.hasAnyConfiguredAiKey(appCtx)
 
             var processed = 0
             var updatedCount = 0
@@ -569,7 +569,7 @@ fun PlaylistPreprocessSheet(
     val c = LocalContainer.current
     val st by PlaylistAiPreprocessManager.state.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val aiConfigured = remember { AiTranslationConfigStore.getConfig(context).apiKey.isNotBlank() }
+    val aiConfigured = remember { AiTranslationConfigStore.hasAnyConfiguredAiKey(context) }
 
     var showConfig by remember(playlistTitle, st.running, st.finished, st.playlistTitle) {
         mutableStateOf(!st.running && (!st.finished || st.playlistTitle != playlistTitle))

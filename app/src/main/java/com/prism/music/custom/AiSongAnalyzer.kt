@@ -81,6 +81,7 @@ data class SongAnalysisResult(
     val rawFallback: String? = null,
     val modelLabel: String = "",
     val analyzedAt: Long = 0L,
+    val downgraded: Boolean = false,
 ) {
     /**
      * Single Source of Truth 감정선 포인트 목록.
@@ -365,6 +366,7 @@ object AiSongAnalyzer {
                 modelLabel = json.optString("modelLabel", ""),
                 analyzedAt = json.optLong("analyzedAt", 0L),
                 rawFallback = json.optString("rawFallback", "").takeIf { it.isNotBlank() },
+                downgraded = json.optBoolean("downgraded", false),
             ) ?: return@runCatching null
             synchronized(memCache) { memCache[key] = parsed }
             parsed
@@ -427,10 +429,95 @@ object AiSongAnalyzer {
                 put("rawFallback", result.rawFallback ?: "")
                 put("modelLabel", result.modelLabel)
                 put("analyzedAt", result.analyzedAt)
+                put("downgraded", result.downgraded)
             }
             getCacheFile(context, key).writeText(json.toString(), Charsets.UTF_8)
         }
         _cacheVersion.value++
+    }
+
+    private fun serializeResultJson(result: SongAnalysisResult): String = JSONObject().apply {
+        put("oneLineSummary", result.oneLineSummary)
+        put("moodKeywords", JSONArray(result.moodKeywords))
+        result.narrativeFrame?.takeIf { it.isNotEmpty() }?.let { nf ->
+            put("narrativeFrame", JSONObject().apply {
+                put("speaker", nf.speaker)
+                put("listener", nf.listener)
+                put("setting", nf.setting)
+                put("titleMeaning", nf.titleMeaning)
+            })
+        }
+        put("emotionArc", JSONArray().apply {
+            result.emotionArc.forEach { pt ->
+                put(JSONObject().apply {
+                    put("stage", pt.stage)
+                    put("emotion", pt.emotion)
+                    put("intensity", pt.intensity)
+                })
+            }
+        })
+        put("backgroundAndTheme", result.backgroundAndTheme)
+        put("sections", JSONArray().apply {
+            result.sections.forEach { sec ->
+                put(JSONObject().apply {
+                    put("sectionTitle", sec.sectionTitle)
+                    if (sec.phase.isNotBlank()) put("phase", sec.phase)
+                    if (sec.intensity in 1..5) put("intensity", sec.intensity)
+                    put("lyricExcerpt", sec.lyricExcerpt)
+                    put("translatedExcerpt", sec.translatedExcerpt)
+                    put("emotionTag", sec.emotionTag)
+                    put("interpretation", sec.interpretation)
+                    sec.startTimeSec?.let { put("startTimeSec", it) }
+                    sec.endTimeSec?.let { put("endTimeSec", it) }
+                })
+            }
+        })
+        put("expressionCards", JSONArray().apply {
+            result.expressionCards.forEach { card ->
+                put(JSONObject().apply {
+                    put("expression", card.expression)
+                    put("reading", card.reading)
+                    if (card.readingNative.isNotBlank()) put("readingNative", card.readingNative)
+                    if (card.readingKo.isNotBlank()) put("readingKo", card.readingKo)
+                    put("literalMeaning", card.literalMeaning)
+                    put("nuance", card.nuance)
+                })
+            }
+        })
+        put("notableExpressions", JSONArray(result.notableExpressions))
+        put("musicalHighlights", JSONArray(result.musicalHighlights))
+        put("rawFallback", result.rawFallback ?: "")
+        put("modelLabel", result.modelLabel)
+        put("analyzedAt", result.analyzedAt)
+        put("downgraded", result.downgraded)
+    }.toString()
+
+    private fun normalizedKey(songId: String, cleanedLyrics: List<String>): AiNormalizedCache.CacheKey =
+        AiNormalizedCache.CacheKey(
+            videoId = songId,
+            taskType = AiTaskType.SONG_ANALYSIS,
+            targetLang = if (isKoreanLocale()) "ko" else "en",
+            lyricsHash = LyricsTranslationPreprocessor.computeLyricsHash(cleanedLyrics),
+        )
+
+    private fun loadFromNormalizedCache(
+        context: Context,
+        songId: String,
+        cleanedLyrics: List<String>,
+    ): SongAnalysisResult? {
+        val entry = AiNormalizedCache.get(
+            context = context,
+            key = normalizedKey(songId, cleanedLyrics),
+            downgradedTtlMs = AiNormalizedCache.DOWNGRADED_ANALYSIS_TTL_MS,
+        ) ?: return null
+        return runCatching {
+            val obj = JSONObject(entry.payloadJson)
+            val modelLabel = obj.optString("modelLabel", entry.meta.modelName)
+            val analyzedAt = obj.optLong("analyzedAt", entry.meta.cachedAt)
+            val rawFallback = obj.optString("rawFallback", "").ifBlank { null }
+            val downgraded = entry.meta.downgraded || obj.optBoolean("downgraded", false)
+            parseStructuredJson(obj, modelLabel, analyzedAt, rawFallback, downgraded = downgraded)
+        }.getOrNull()
     }
 
     fun getCached(
@@ -440,6 +527,7 @@ object AiSongAnalyzer {
     ): SongAnalysisResult? {
         val cleaned = cleanLyricLines(lyricsLines)
         if (cleaned.isEmpty()) return null
+        loadFromNormalizedCache(context, songId, cleaned)?.let { return it }
         val config = AiTranslationConfigStore.getConfig(context)
         val key = cacheKey(songId, cleaned, config)
         return loadFromCache(context, key)
@@ -482,8 +570,9 @@ object AiSongAnalyzer {
         lyricsLines: List<LyricLine>,
         forceRefresh: Boolean = false,
     ): Result<SongAnalysisResult> = withContext(Dispatchers.IO) {
-        val config = AiTranslationConfigStore.getConfig(context)
-        if (config.apiKey.isBlank()) {
+        val appCtx = context.applicationContext
+        val config = AiTranslationConfigStore.getConfig(appCtx)
+        if (!AiTranslationConfigStore.hasAnyConfiguredAiKey(appCtx)) {
             return@withContext Result.failure(
                 IllegalStateException(
                     trBi(
@@ -500,17 +589,21 @@ object AiSongAnalyzer {
         }
 
         val key = cacheKey(song.id, cleaned, config)
+        val normKey = normalizedKey(song.id, cleaned)
         if (!forceRefresh) {
-            loadFromCache(context, key)?.let { return@withContext Result.success(it) }
+            // 1) 신형 정규화 캐시 조회 (Tier 2 -> Tier 1 강등 해석은 24시간 TTL 적용)
+            loadFromNormalizedCache(appCtx, song.id, cleaned)?.let { return@withContext Result.success(it) }
+            // 2) 신형 캐시 미스 시 기존 v2 레거시 디스크 캐시 1회 폴백 조회
+            loadFromCache(appCtx, key)?.let { return@withContext Result.success(it) }
+        } else {
+            AiNormalizedCache.invalidateVideoTask(appCtx, song.id, AiTaskType.SONG_ANALYSIS)
         }
 
-        if (inFlightLocks.size > 128) {
-            inFlightLocks.entries.removeIf { !it.value.isLocked }
-        }
-        val mutex = inFlightLocks.computeIfAbsent(key) { Mutex() }
-        mutex.withLock {
+        val dedupKey = "song_analysis|${normKey.canonicalString()}|force=$forceRefresh"
+        AiGateway.coalesce(dedupKey) {
             if (!forceRefresh) {
-                loadFromCache(context, key)?.let { return@withLock Result.success(it) }
+                loadFromNormalizedCache(appCtx, song.id, cleaned)?.let { return@coalesce Result.success(it) }
+                loadFromCache(appCtx, key)?.let { return@coalesce Result.success(it) }
             }
 
             val promptLines = formatLyricsLinesWithOptionalTimestamps(lyricsLines)
@@ -650,25 +743,37 @@ Rules:
             }
 
             try {
-                val tokenLimit = if (config.provider == AiProvider.GEMINI) 8192 else 6144
-                val raw = AiLyricsTranslator.generateText(
+                val gwResponse = AiGateway.generate(
+                    context = appCtx,
                     http = http,
-                    config = config,
-                    systemPrompt = systemPrompt,
-                    userContent = userPrompt,
-                    temperature = 0.42,
-                    maxTokens = tokenLimit,
-                    jsonOutput = true,
-                    jsonObjectMode = true,
+                    request = AiGatewayRequest(
+                        taskType = AiTaskType.SONG_ANALYSIS,
+                        systemPrompt = systemPrompt,
+                        userPrompt = userPrompt,
+                        expectJsonObject = true,
+                        responseMimeType = "application/json",
+                        temperature = 0.42,
+                        maxOutputTokens = 8192,
+                        tierOverride = AiTier.TIER_2,
+                    ),
                 )
-                val modelName = config.model.trim().ifBlank {
-                    if (config.provider == AiProvider.GEMINI) AiConfig.DEFAULT_GEMINI_MODEL else AiConfig.DEFAULT_OPENAI_MODEL
-                }
                 val parsed = parseAnalysis(
-                    raw = raw,
-                    modelLabel = "${config.provider.label} · $modelName",
+                    raw = gwResponse.text,
+                    modelLabel = "${gwResponse.providerType.label} · ${gwResponse.modelName}",
+                    downgraded = gwResponse.downgraded,
                 )
-                saveToCache(context, key, parsed)
+                AiNormalizedCache.put(
+                    context = appCtx,
+                    key = normKey,
+                    payloadJson = serializeResultJson(parsed),
+                    meta = AiNormalizedCache.CacheMetadata(
+                        modelTier = gwResponse.actualTier.name,
+                        modelName = gwResponse.modelName,
+                        downgraded = gwResponse.downgraded,
+                        cachedAt = System.currentTimeMillis(),
+                    ),
+                )
+                saveToCache(appCtx, key, parsed)
                 Result.success(parsed)
             } catch (e: CancellationException) {
                 throw e
@@ -678,13 +783,17 @@ Rules:
         }
     }
 
-    internal fun parseAnalysis(raw: String, modelLabel: String): SongAnalysisResult {
+    internal fun parseAnalysis(
+        raw: String,
+        modelLabel: String,
+        downgraded: Boolean = false,
+    ): SongAnalysisResult {
         val now = System.currentTimeMillis()
         val text = AiJsonUtils.stripCodeFences(raw)
 
         val obj = AiJsonUtils.parseJsonObjectRobust(raw)
         if (obj != null) {
-            parseStructuredJson(obj, modelLabel, now, rawFallback = null)?.let { return it }
+            parseStructuredJson(obj, modelLabel, now, rawFallback = null, downgraded = downgraded)?.let { return it }
         }
 
         return SongAnalysisResult(
@@ -695,6 +804,7 @@ Rules:
             rawFallback = text.ifBlank { trBi("AI 해석 응답이 비어 있습니다.", "AI analysis response was empty.") },
             modelLabel = modelLabel,
             analyzedAt = now,
+            downgraded = downgraded,
         )
     }
 
@@ -703,6 +813,7 @@ Rules:
         modelLabel: String,
         analyzedAt: Long,
         rawFallback: String?,
+        downgraded: Boolean = false,
     ): SongAnalysisResult? {
         val oneLine = obj.optString("oneLineSummary", "").trim()
         val bg = obj.optString("backgroundAndTheme", "").trim()
@@ -834,6 +945,7 @@ Rules:
             rawFallback = rawFallback,
             modelLabel = modelLabel,
             analyzedAt = analyzedAt,
+            downgraded = downgraded,
         )
     }
 }

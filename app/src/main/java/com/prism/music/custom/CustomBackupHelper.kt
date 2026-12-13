@@ -25,6 +25,7 @@ object CustomBackupHelper {
     /** filesDir 하위 커스텀 캐시 디렉토리 */
     val CUSTOM_FILE_DIRS = listOf(
         "ai_lyrics_cache",                               // AiLyricsTranslator (AI 가사 번역 · 감성 개선 캐시)
+        AiNormalizedCache.CACHE_DIR_NAME,                // AiNormalizedCache (정규화 AI 번역·해석·댓글 요약 캐시)
         AiSongAnalyzer.CACHE_DIR_NAME,                   // AiSongAnalyzer (AI 전체 가사 · 종합 노래 해석 캐시)
         CustomTranslationManager.COMMENT_CACHE_DIR_NAME, // CustomTranslationManager (유튜브 댓글 번역 · AI 요약 캐시)
         CustomTitleTranslator.CACHE_DIR_NAME,            // CustomTitleTranslator (곡명 자동 번역 · 직접 입력 번역 캐시)
@@ -57,9 +58,24 @@ object CustomBackupHelper {
     }
 
     /**
+     * 사용자가 백업 다이얼로그에서 'AI API 키 포함'을 명시적으로 체크했을 때만 호출되어
+     * 분리 저장소(`star_ai_secrets_prefs`)의 대기 중 변경사항을 디스크 XML에 동기화합니다.
+     */
+    fun flushAiSecretsBeforeBackup(context: Context) {
+        val appCtx = context.applicationContext
+        runCatching {
+            appCtx.getSharedPreferences(AiSecretStore.SECRETS_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putLong("_backup_flush_ts", System.currentTimeMillis())
+                .commit()
+        }
+    }
+
+    /**
      * 백업 복원 후 첫 실행 시 커스텀 설정·캐시·아이콘 상태를 모두 새 파일 기준으로 재동기화합니다.
      */
     fun onAfterRestore(context: Context) {
+        runCatching { AiSecretStore.clearMemoryCache() }
         runCatching { AiLyricsTranslator.clearMemoryCache() }
         runCatching { AiSongAnalyzer.clearMemoryCache() }
         runCatching { CustomMoodEffects.clearMemoryCache() }

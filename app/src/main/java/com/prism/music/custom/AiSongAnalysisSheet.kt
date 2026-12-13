@@ -840,10 +840,61 @@ fun AiSongAnalysisSheet(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                                 )
-                                TextButton(onClick = { runAnalysis(forceRefresh = true) }) {
+                                TextButton(
+                                    onClick = { runAnalysis(forceRefresh = true) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
                                     Text(trBi("다시 해석하기", "Re-analyze"), fontSize = 12.sp)
                                 }
                             }
+                        }
+                    }
+
+                    // 429 등으로 경량 모델(Tier 1)로 자동 전환된 경우에만 하단 컴팩트 재해석 힌트 바 표시
+                    AnimatedVisibility(visible = data.downgraded) {
+                        val barDark = com.prism.music.ui.theme.LocalIsDark.current
+                        val barAccent = Color(0xFFF59E0B)
+                        val barShape = RoundedCornerShape(16.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                .heightIn(min = 48.dp)
+                                .clip(barShape)
+                                .background(barAccent.copy(alpha = if (barDark) 0.16f else 0.12f))
+                                .border(1.dp, barAccent.copy(alpha = 0.45f), barShape)
+                                .clickable { runAnalysis(forceRefresh = true) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .testTag("analysis_downgrade_retry_bar"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(
+                                    imageVector = CustomCommentIcons.Sparkle,
+                                    contentDescription = null,
+                                    tint = barAccent,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = trBi("경량 모델 자동 전환 · 다시 해석", "Switched to light model · Re-analyze"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Icon(
+                                imageVector = PrismIcons.Refresh,
+                                contentDescription = trBi("Tier 2 모델로 다시 해석", "Re-analyze with Tier 2 model"),
+                                tint = barAccent,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }

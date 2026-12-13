@@ -40,6 +40,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.prism.music.ui.theme.LocalContainer
 import kotlinx.coroutines.launch
@@ -66,11 +73,12 @@ fun rememberBackupFlow(onDone: (Boolean) -> Unit = {}): () -> Unit {
     // What goes in (#149): everything but the downloaded audio, as before; any part can stay out (to share your settings
     // without your listening or your sign-in).
     var parts by remember { mutableStateOf(com.prism.music.data.BackupPart.entries.toSet() - com.prism.music.data.BackupPart.DOWNLOADS) }
+    var includeAiApiKeys by remember { mutableStateOf(false) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri == null) { onDone(false); return@rememberLauncherForActivityResult }
         busy = true
         scope.launch {
-            val r = runCatching { c.backup.export(uri, parts) }
+            val r = runCatching { c.backup.export(uri, parts, includeAiApiKeys = includeAiApiKeys) }
             busy = false
             Toast.makeText(context, r.exceptionOrNull()?.let { tr(R.string.backup_failed, it.message) } ?: tr(R.string.backed_up), Toast.LENGTH_SHORT).show()
             onDone(r.isSuccess)
@@ -78,7 +86,9 @@ fun rememberBackupFlow(onDone: (Boolean) -> Unit = {}): () -> Unit {
     }
     if (asking) {
         var size by remember { mutableLongStateOf(0L) }
-        LaunchedEffect(parts) { size = c.backup.estimate(parts) }
+        LaunchedEffect(parts, includeAiApiKeys) {
+            size = c.backup.estimate(parts, includeAiApiKeys = includeAiApiKeys)
+        }
         AlertDialog(
             onDismissRequest = { asking = false },
             title = { Text(tr(R.string.back_up_prism)) },
@@ -87,7 +97,12 @@ fun rememberBackupFlow(onDone: (Boolean) -> Unit = {}): () -> Unit {
                     Text(tr(R.string.pick_what_goes_into_the_file), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(6.dp))
                     com.prism.music.data.BackupPart.entries.forEach { part ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                        ) {
                             PrismCheck(part in parts, label = part.label) { on -> parts = if (on) parts + part else parts - part }
                             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                                 Text(part.label, style = MaterialTheme.typography.bodyLarge)
@@ -95,16 +110,59 @@ fun rememberBackupFlow(onDone: (Boolean) -> Unit = {}): () -> Unit {
                             }
                         }
                     }
+
+                    Spacer(Modifier.height(6.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(Modifier.height(6.dp))
+
+                    // AI API 키 포함 옵션 (기본값 OFF · 보안 안내 문구)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(role = Role.Checkbox) { includeAiApiKeys = !includeAiApiKeys }
+                            .padding(vertical = 4.dp)
+                            .testTag("backup_include_ai_keys_checkbox"),
+                    ) {
+                        PrismCheck(
+                            checked = includeAiApiKeys,
+                            label = com.prism.music.trBi("AI API 키 포함", "Include AI API keys"),
+                        ) { on -> includeAiApiKeys = on }
+                        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                            Text(
+                                text = com.prism.music.trBi("AI API 키 포함", "Include AI API keys"),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                text = if (includeAiApiKeys) {
+                                    com.prism.music.trBi(
+                                        "주의: API 키 저장소(star_ai_secrets_prefs)가 백업 ZIP에 포함됩니다. 타인과 공유하지 말고 안전한 곳에만 보관하세요.",
+                                        "Warning: AI API key storage (star_ai_secrets_prefs) will be included in the ZIP. Never share this file.",
+                                    )
+                                } else {
+                                    com.prism.music.trBi(
+                                        "기본 꺼짐 · 보안을 위해 API 키는 제외됩니다. 키가 없는 백업을 복원해도 현재 기기의 기존 API 키는 안전하게 유지됩니다.",
+                                        "Off by default · API keys are excluded for safety. Restoring a backup without keys preserves existing keys on this device.",
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (includeAiApiKeys) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
                     Spacer(Modifier.height(8.dp))
                     Text(
                         tr(R.string.about_2, sizeText(size)) +
                             (if (com.prism.music.data.BackupPart.ACCOUNTS in parts) tr(R.string.keep_it_private_it_can_sign) else "") +
-                            (if (com.prism.music.data.BackupPart.CUSTOM in parts && com.prism.music.custom.AiTranslationConfigStore.getConfig(context).apiKey.isNotBlank()) com.prism.music.trBi(" AI API 키가 포함되어 있으므로 백업 파일을 안전하게 보관하세요.", " Your AI API key is included, so keep this backup file safe.") else ""),
+                            (if (includeAiApiKeys) com.prism.music.trBi(" AI API 키가 포함되어 있으므로 백업 파일을 안전하게 보관하세요.", " Your AI API keys are included, so keep this backup file safe.") else ""),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             },
-            confirmButton = { PrismTextButton(onClick = { asking = false; save.launch(backupName()) }, enabled = parts.isNotEmpty()) { Text(tr(R.string.choose_where)) } },
+            confirmButton = { PrismTextButton(onClick = { asking = false; save.launch(backupName()) }, enabled = parts.isNotEmpty() || includeAiApiKeys) { Text(tr(R.string.choose_where)) } },
             dismissButton = { PrismTextButton(onClick = { asking = false }) { Text(tr(R.string.cancel)) } },
         )
     }

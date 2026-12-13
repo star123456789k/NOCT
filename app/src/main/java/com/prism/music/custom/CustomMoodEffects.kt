@@ -1355,30 +1355,54 @@ object CustomMoodEffects {
         song: Song,
         lyricsLines: List<LyricLine>,
     ): MoodMatchResult? = withContext(Dispatchers.IO) {
-        val config = AiTranslationConfigStore.getConfig(context)
-        if (config.apiKey.isBlank()) return@withContext null
+        val appCtx = context.applicationContext
+        if (!AiTranslationConfigStore.hasAnyConfiguredAiKey(appCtx)) return@withContext null
 
-        getCachedAiMatch(context, song.id)?.let {
-            recordResolvedMood(context, song, it)
+        val targetLang = if (com.prism.music.isKoreanLocale()) "ko" else "en"
+        val normKey = AiNormalizedCache.CacheKey(
+            videoId = song.id,
+            taskType = AiTaskType.MOOD_CLASSIFY,
+            targetLang = targetLang,
+        )
+
+        // 1) 신형 정규화 캐시 조회
+        AiNormalizedCache.get(appCtx, normKey)?.let { entry ->
+            val cached = runCatching {
+                val obj = JSONObject(entry.payloadJson)
+                val theme = MoodEffectTheme.fromKey(obj.optString("theme")) ?: return@runCatching null
+                MoodMatchResult(
+                    theme = theme,
+                    keyword = obj.optString("keyword", theme.label).ifBlank { theme.label },
+                    source = com.prism.music.trBi("AI 가사 분석", "AI Lyrics Analysis"),
+                    reason = obj.optString("reason", ""),
+                )
+            }.getOrNull()
+            if (cached != null) {
+                recordResolvedMood(appCtx, song, cached)
+                return@withContext cached
+            }
+        }
+
+        // 2) 신형 캐시 미스 시 기존 v4 레거시 디스크 캐시 1회 폴백 조회
+        getCachedAiMatch(appCtx, song.id)?.let {
+            recordResolvedMood(appCtx, song, it)
             return@withContext it
         }
 
         val cleaned = cleanLyricTexts(lyricsLines)
         if (cleaned.isEmpty()) return@withContext null
 
-        val key = cacheKey(song.id, config)
-        if (inFlightLocks.size > 160) {
-            inFlightLocks.entries.removeIf { !it.value.isLocked }
-        }
-        val mutex = inFlightLocks.computeIfAbsent(key) { Mutex() }
-        mutex.withLock {
-            getCachedAiMatch(context, song.id)?.let {
-                recordResolvedMood(context, song, it)
-                return@withLock it
+        val config = AiTranslationConfigStore.getConfig(appCtx)
+        val legacyKey = cacheKey(song.id, config)
+
+        AiGateway.coalesce("mood_classify|${song.id}|$targetLang") {
+            getCachedAiMatch(appCtx, song.id)?.let {
+                recordResolvedMood(appCtx, song, it)
+                return@coalesce it
             }
 
             val lyricSample = sampleRepresentativeLyrics(cleaned, maxLines = 56, maxChars = 1800)
-            val localHint = runCatching { matchByKeywords(context, song, lyricsLines, null) }.getOrNull()
+            val localHint = runCatching { matchByKeywords(appCtx, song, lyricsLines, null) }.getOrNull()
 
             val allowedKeys = MoodEffectTheme.entries.joinToString(", ") { "${it.name}(${it.label})" }
             val jsonSchemaLine = if (com.prism.music.isKoreanLocale()) {
@@ -1405,21 +1429,22 @@ $jsonSchemaLine"""
             }
 
             try {
-                // Gemini 2.5/3.5 사고 모델 호환: thinkingBudget=0으로 즉시 응답 + 충분한 maxTokens 보장
-                val tokenLimit = if (config.provider == AiProvider.GEMINI) 1024 else 256
-                val raw = AiLyricsTranslator.generateText(
+                val gwResponse = AiGateway.generate(
+                    context = appCtx,
                     http = http,
-                    config = config,
-                    systemPrompt = systemPrompt,
-                    userContent = userPrompt,
-                    temperature = 0.25,
-                    maxTokens = tokenLimit,
-                    jsonOutput = true,
-                    thinkingBudget = 0,
-                    jsonObjectMode = true,
+                    request = AiGatewayRequest(
+                        taskType = AiTaskType.MOOD_CLASSIFY,
+                        systemPrompt = systemPrompt,
+                        userPrompt = userPrompt,
+                        expectJsonObject = true,
+                        responseMimeType = "application/json",
+                        temperature = 0.25,
+                        maxOutputTokens = 512,
+                        tierOverride = AiTier.TIER_1,
+                    ),
                 )
-                val obj = AiJsonUtils.parseJsonObjectRobust(raw) ?: return@withLock null
-                val theme = MoodEffectTheme.fromKey(obj.optString("theme")) ?: return@withLock null
+                val obj = AiJsonAdapter.parseJsonObject(gwResponse.text) ?: return@coalesce null
+                val theme = MoodEffectTheme.fromKey(obj.optString("theme")) ?: return@coalesce null
                 val keyword = obj.optString("keyword", theme.label).trim().ifBlank { theme.label }
                 val reason = obj.optString("reason", "").trim()
                 val result = MoodMatchResult(
@@ -1428,7 +1453,23 @@ $jsonSchemaLine"""
                     source = com.prism.music.trBi("AI 가사 분석", "AI Lyrics Analysis"),
                     reason = reason,
                 )
-                saveAiMatch(context, key, song, result)
+                val payloadJson = JSONObject().apply {
+                    put("theme", theme.name)
+                    put("keyword", keyword)
+                    put("reason", reason)
+                }.toString()
+                AiNormalizedCache.put(
+                    context = appCtx,
+                    key = normKey,
+                    payloadJson = payloadJson,
+                    meta = AiNormalizedCache.CacheMetadata(
+                        modelTier = gwResponse.actualTier.name,
+                        modelName = gwResponse.modelName,
+                        downgraded = gwResponse.downgraded,
+                        cachedAt = System.currentTimeMillis(),
+                    ),
+                )
+                saveAiMatch(appCtx, legacyKey, song, result)
                 result
             } catch (e: CancellationException) {
                 throw e

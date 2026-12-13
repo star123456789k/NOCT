@@ -35,16 +35,20 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,8 +73,11 @@ import com.prism.music.isKoreanLocale
 import com.prism.music.trBi
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.PrismIcons
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -274,11 +282,95 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
     var summaryError by remember(videoId) { mutableStateOf<String?>(null) }
     var summarizedCount by remember(videoId) { mutableIntStateOf(0) }
 
+    // 보이는 댓글 일괄 번역 상태 (12건 배치 처리, 진행률 표시 및 중단 가능)
+    val batchTranslatedMap = remember(videoId) { mutableStateMapOf<String, String>() }
+    val batchAutoShownIds = remember(videoId) { mutableStateMapOf<String, Boolean>() }
+    var isBatchTranslating by remember(videoId) { mutableStateOf(false) }
+    var batchTranslateDone by remember(videoId) { mutableIntStateOf(0) }
+    var batchTranslateTotal by remember(videoId) { mutableIntStateOf(0) }
+    var batchTranslateJob by remember(videoId) { mutableStateOf<Job?>(null) }
+
+    DisposableEffect(videoId) {
+        onDispose {
+            batchTranslateJob?.cancel()
+            batchTranslateJob = null
+        }
+    }
+
     // 로컬 정렬 fallback 상태
     var localSortByLikes by remember(videoId) { mutableStateOf(true) }
 
     val activeSortKey = sortOptions.firstOrNull { it.isSelected }?.title ?: "default"
     val summaryCacheKey = "v2_${videoId}_${activeSortKey}_$configKey"
+
+    val cancelBatchTranslate: () -> Unit = {
+        batchTranslateJob?.cancel()
+        batchTranslateJob = null
+        isBatchTranslating = false
+    }
+
+    val startBatchTranslate: () -> Unit = {
+        if (isBatchTranslating) {
+            cancelBatchTranslate()
+        } else {
+            val koreanUi = isKoreanLocale()
+            val targetLang = if (koreanUi) "ko" else "en"
+            val candidates = comments.mapNotNull { c ->
+                val needsTranslate = if (koreanUi) {
+                    !CustomTranslationManager.isKorean(c.text)
+                } else {
+                    c.text.any { ch -> ch.isLetter() && ch.code > 127 }
+                }
+                if (!needsTranslate) return@mapNotNull null
+                val cacheId = if (koreanUi) c.id else "${c.id}__en"
+                cacheId to c.text
+            }
+            if (candidates.isEmpty()) {
+                android.widget.Toast.makeText(
+                    context,
+                    trBi("번역할 외국어 댓글이 없습니다", "No foreign comments to translate"),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                val ver = sessionVersion
+                batchTranslateTotal = candidates.size
+                batchTranslateDone = 0
+                isBatchTranslating = true
+                batchTranslateJob?.cancel()
+                batchTranslateJob = scope.launch {
+                    try {
+                        val batchSize = Tier0GoogleTranslator.DEFAULT_COMMENT_BATCH_SIZE // 12건 배치
+                        val chunks = candidates.chunked(batchSize)
+                        var completed = 0
+                        for (chunk in chunks) {
+                            if (!isActive || sessionVersion != ver) break
+                            val translatedChunk = CustomTranslationManager.translateCommentsBatch(
+                                context = context,
+                                http = http,
+                                comments = chunk,
+                                targetLang = targetLang,
+                                batchSize = batchSize,
+                            )
+                            if (!isActive || sessionVersion != ver) break
+                            translatedChunk.forEach { (cacheId, translated) ->
+                                batchTranslatedMap[cacheId] = translated
+                                batchAutoShownIds[cacheId] = true
+                            }
+                            completed += chunk.size
+                            batchTranslateDone = completed.coerceAtMost(candidates.size)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } finally {
+                        if (sessionVersion == ver) {
+                            isBatchTranslating = false
+                            batchTranslateJob = null
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     suspend fun fetchNextPage(ver: Int) {
         val tok = nextToken ?: return
@@ -442,8 +534,14 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                     runSummary(false)
                 }
             },
+            onRefreshSummary = { runSummary(true) },
+            isBatchTranslating = isBatchTranslating,
+            batchTranslateDone = batchTranslateDone,
+            batchTranslateTotal = batchTranslateTotal,
+            onToggleBatchTranslate = startBatchTranslate,
             onSelectSort = { sortOption ->
                 scope.launch {
+                    cancelBatchTranslate()
                     val ver = ++sessionVersion
                     state = CommentsState.Loading
                     comments.clear()
@@ -468,8 +566,62 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                     }
                 }
             },
-            onClose = onClose,
+            onClose = {
+                cancelBatchTranslate()
+                onClose()
+            },
         )
+    }
+
+    // 일괄 번역 진행률 바 (중단 가능)
+    AnimatedVisibility(visible = isBatchTranslating && batchTranslateTotal > 0) {
+        val progress = (batchTranslateDone.toFloat() / batchTranslateTotal.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .testTag("comments_batch_translate_progress"),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = trBi(
+                        "보이는 댓글 일괄 번역 중 (%d/%d · 12건 배치)",
+                        "Batch translating comments (%d/%d · 12/batch)",
+                        batchTranslateDone,
+                        batchTranslateTotal,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
+                )
+                TextButton(
+                    onClick = cancelBatchTranslate,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("comments_batch_translate_cancel_button"),
+                ) {
+                    Text(
+                        text = trBi("중단", "Stop"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(CircleShape),
+            )
+        }
     }
 
     // AI 댓글 요약 카드
@@ -648,8 +800,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                     items = displayedComments,
                     key = { _, item -> item.id }
                 ) { _, comment ->
+                    val cacheId = if (isKoreanLocale()) comment.id else "${comment.id}__en"
                     CommentRow(
                         comment = comment,
+                        batchTranslatedText = batchTranslatedMap[cacheId],
+                        batchAutoShown = batchAutoShownIds[cacheId] == true,
                         onTimestampClick = onTimestampClick,
                         onToggleReplies = {
                             val idx = comments.indexOfFirst { it.id == comment.id }
@@ -815,16 +970,20 @@ private fun CommentsSummaryCard(
                 if (!isSummarizing) {
                     TextButton(
                         onClick = onRefresh,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("comments_summary_card_refresh_button"),
                     ) {
-                        Text(trBi("새로고침", "Refresh"), fontSize = 11.5.sp)
+                        Text(trBi("새로고침", "Refresh"), fontSize = 12.sp)
                     }
                 }
                 TextButton(
                     onClick = onDismiss,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text(trBi("접기", "Hide"), fontSize = 11.5.sp)
+                    Text(trBi("접기", "Hide"), fontSize = 12.sp)
                 }
             }
         }
@@ -974,6 +1133,11 @@ private fun CommentsHeader(
     summaryExpanded: Boolean,
     isSummarizing: Boolean,
     onToggleSummary: () -> Unit,
+    onRefreshSummary: () -> Unit,
+    isBatchTranslating: Boolean,
+    batchTranslateDone: Int,
+    batchTranslateTotal: Int,
+    onToggleBatchTranslate: () -> Unit,
     onSelectSort: (CommentsSortOption) -> Unit,
     onClose: () -> Unit
 ) {
@@ -1009,48 +1173,72 @@ private fun CommentsHeader(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (canSummarize) {
                     Row(
                         modifier = Modifier
+                            .heightIn(min = 48.dp)
                             .clip(CircleShape)
                             .background(
                                 if (summaryExpanded) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                             )
                             .clickable(onClick = onToggleSummary)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("comments_summary_toggle_button"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         if (isSummarizing) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(13.dp),
-                                strokeWidth = 1.6.dp,
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 1.8.dp,
                                 color = if (summaryExpanded) MaterialTheme.colorScheme.onPrimary
                                 else MaterialTheme.colorScheme.primary
                             )
                         } else {
                             Icon(
                                 imageVector = CustomCommentIcons.Sparkle,
-                                contentDescription = trBi("댓글 요약", "AI Summary"),
-                                modifier = Modifier.size(14.dp),
+                                contentDescription = trBi("AI 댓글 요약", "AI Summary"),
+                                modifier = Modifier.size(15.dp),
                                 tint = if (summaryExpanded) MaterialTheme.colorScheme.onPrimary
                                 else MaterialTheme.colorScheme.primary
                             )
                         }
                         Text(
-                            text = if (summaryExpanded) trBi("요약 접기", "Hide Summary") else trBi("댓글 요약", "AI Summary"),
+                            text = if (summaryExpanded) trBi("요약 접기", "Hide") else trBi("AI 댓글 요약", "AI Summary"),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (summaryExpanded) MaterialTheme.colorScheme.onPrimary
                             else MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
+
+                    // AI 댓글 요약 수동 새로고침 버튼 (48dp 터치 영역)
+                    IconButton(
+                        onClick = onRefreshSummary,
+                        enabled = !isSummarizing,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("comments_summary_refresh_button"),
+                    ) {
+                        Icon(
+                            imageVector = PrismIcons.Refresh,
+                            contentDescription = trBi("AI 댓글 요약 새로고침", "Refresh AI comment summary"),
+                            modifier = Modifier.size(20.dp),
+                            tint = if (isSummarizing) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            else MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
 
-                IconButton(onClick = onClose) {
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("comments_close_button"),
+                ) {
                     Icon(
                         imageVector = PrismIcons.Close,
                         contentDescription = trBi("닫기", "Close"),
@@ -1060,7 +1248,7 @@ private fun CommentsHeader(
             }
         }
 
-        // 정렬 옵션 칩 (순백색 채우기 배제 → 은은한 반투명 틴트 + 상단 스펙큘러 유리 테두리로 AI 요약 버튼과 위계 분리)
+        // 정렬 옵션 칩 + 보이는 댓글 일괄 번역 액션 바
         val sortDark = com.prism.music.ui.theme.LocalIsDark.current
         val sortAccent = CustomLiquidGlass.harmonizeAccentForGlass(MaterialTheme.colorScheme.primary, sortDark)
         @Composable
@@ -1074,6 +1262,7 @@ private fun CommentsHeader(
                 modifier = with(CustomLiquidGlass) {
                     Modifier.liquidGlassPress(chipInteraction, scaleDown = LiquidCapsuleMotion.BUTTON_PRESS_SCALE)
                 }
+                    .heightIn(min = 48.dp)
                     .clip(CircleShape)
                     .background(
                         if (selected) sortAccent.copy(alpha = if (sortDark) 0.22f else 0.16f)
@@ -1092,7 +1281,7 @@ private fun CommentsHeader(
                         } else Modifier
                     )
                     .clickable(interactionSource = chipInteraction, indication = null, onClick = onClick)
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -1104,38 +1293,88 @@ private fun CommentsHeader(
                 )
             }
         }
-        if (sortOptions.isNotEmpty()) {
+
+        if (sortOptions.isNotEmpty() || canSummarize) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                sortOptions.forEach { opt ->
-                    CommentGlassSortChip(
-                        label = opt.title,
-                        selected = opt.isSelected,
-                        onClick = { if (!opt.isSelected) onSelectSort(opt) },
-                    )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (sortOptions.isNotEmpty()) {
+                        sortOptions.forEach { opt ->
+                            CommentGlassSortChip(
+                                label = opt.title,
+                                selected = opt.isSelected,
+                                onClick = { if (!opt.isSelected) onSelectSort(opt) },
+                            )
+                        }
+                    } else if (canSummarize) {
+                        CommentGlassSortChip(
+                            label = trBi("인기순", "Top"),
+                            selected = localSortByLikes,
+                            onClick = { onSelectLocalSort(true) },
+                        )
+                        CommentGlassSortChip(
+                            label = trBi("최신순", "Newest"),
+                            selected = !localSortByLikes,
+                            onClick = { onSelectLocalSort(false) },
+                        )
+                    }
                 }
-            }
-        } else if (canSummarize) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CommentGlassSortChip(
-                    label = trBi("인기순", "Top"),
-                    selected = localSortByLikes,
-                    onClick = { onSelectLocalSort(true) },
-                )
-                CommentGlassSortChip(
-                    label = trBi("최신순", "Newest"),
-                    selected = !localSortByLikes,
-                    onClick = { onSelectLocalSort(false) },
-                )
+
+                // 보이는 댓글 일괄 번역 버튼 (12건 배치 처리 · 진행률 표시 · 중단 가능 · 48dp 터치 영역)
+                if (canSummarize) {
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isBatchTranslating) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                                else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                            )
+                            .clickable(onClick = onToggleBatchTranslate)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("comments_batch_translate_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        if (isBatchTranslating) {
+                            Icon(
+                                imageVector = PrismIcons.Close,
+                                contentDescription = trBi("일괄 번역 중단", "Stop batch translation"),
+                                modifier = Modifier.size(15.dp),
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            Text(
+                                text = trBi("중단 %d/%d", "Stop %d/%d", batchTranslateDone, batchTranslateTotal),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                maxLines = 1,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = PrismIcons.Globe,
+                                contentDescription = trBi("보이는 댓글 일괄 번역", "Translate visible comments"),
+                                modifier = Modifier.size(15.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Text(
+                                text = trBi("보이는 댓글 일괄 번역", "Batch translate"),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -1144,6 +1383,8 @@ private fun CommentsHeader(
 @Composable
 private fun CommentRow(
     comment: YouTubeComment,
+    batchTranslatedText: String? = null,
+    batchAutoShown: Boolean = false,
     onTimestampClick: (Long, String) -> Unit,
     onToggleReplies: () -> Unit,
     onLoadMoreReplies: () -> Unit
@@ -1238,11 +1479,20 @@ private fun CommentRow(
             val koreanUi = isKoreanLocale()
             val translateTarget = if (koreanUi) "ko" else "en"
             val commentCacheId = if (koreanUi) comment.id else "${comment.id}__en"
-            var isTranslated by remember(commentCacheId) { mutableStateOf(false) }
+            var isTranslated by remember(commentCacheId) { mutableStateOf(batchAutoShown && batchTranslatedText != null) }
             var translatedText by remember(commentCacheId) {
-                mutableStateOf(CustomTranslationManager.getCachedCommentTranslation(commentCacheId))
+                mutableStateOf(batchTranslatedText ?: CustomTranslationManager.getCachedCommentTranslation(commentCacheId))
             }
             var isTranslating by remember(commentCacheId) { mutableStateOf(false) }
+
+            LaunchedEffect(batchTranslatedText, batchAutoShown) {
+                if (batchTranslatedText != null) {
+                    translatedText = batchTranslatedText
+                    if (batchAutoShown) {
+                        isTranslated = true
+                    }
+                }
+            }
 
             // 댓글 텍스트 (타임스탬프 2:30 등 자동 감지 및 클릭 시 즉시 이동)
             val displayedText = if (isTranslated && translatedText != null) translatedText!! else comment.text
@@ -1260,11 +1510,11 @@ private fun CommentRow(
                 comment.text.any { it.isLetter() && it.code > 127 }
             }
             if (showTranslate) {
-                Spacer(Modifier.height(3.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable(enabled = !isTranslating) {
                             if (isTranslated) {
                                 isTranslated = false
@@ -1288,18 +1538,19 @@ private fun CommentRow(
                                 }
                             }
                         }
-                        .padding(vertical = 2.dp)
+                        .padding(horizontal = 4.dp, vertical = 10.dp)
+                        .testTag("comment_translate_button_${comment.id}")
                 ) {
                     Text(
                         text = if (isTranslated) trBi("원문 보기", "See original") else trBi("한국어로 번역", "Translate to English"),
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.primary
                     )
                     if (isTranslating) {
                         Spacer(Modifier.width(6.dp))
                         CircularProgressIndicator(
-                            modifier = Modifier.size(11.dp),
+                            modifier = Modifier.size(12.dp),
                             strokeWidth = 1.4.dp,
                             color = MaterialTheme.colorScheme.primary
                         )

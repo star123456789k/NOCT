@@ -107,7 +107,7 @@ object PlaylistLyricsRefineManager {
     ): Boolean {
         val appCtx = context.applicationContext
         val config = AiTranslationConfigStore.getConfig(appCtx)
-        if (config.apiKey.isBlank()) {
+        if (!AiTranslationConfigStore.hasAnyConfiguredAiKey(appCtx)) {
             toast(
                 appCtx,
                 trBi(
@@ -308,7 +308,7 @@ fun PlaylistLyricsRefineSheet(
     val container = LocalContainer.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val config = remember { AiTranslationConfigStore.getConfig(context) }
-    val aiConfigured = config.apiKey.isNotBlank()
+    val aiConfigured = AiTranslationConfigStore.hasAnyConfiguredAiKey(context)
     val targetLang = remember(container) {
         container.settings.current.lyrics.translateTo.ifBlank { defaultTranslateTarget() }
     }

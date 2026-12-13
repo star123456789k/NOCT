@@ -1728,9 +1728,10 @@ internal fun rememberLyricTranslation(
     val translateTo = settings.lyrics.translateTo.ifBlank { defaultTranslateTarget() }
     val aiConfigKey = com.prism.music.custom.CustomTranslationManager.rememberConfigKey()
     val retranslateVer = com.prism.music.custom.CustomTranslationManager.rememberLyricsRetranslateVersion()
-    var translation by remember(state.song.id, lines, enabled, translateTo, aiConfigKey, retranslateVer) { mutableStateOf<com.prism.music.data.lyrics.LyricsTranslator.Translation?>(null) }
+    val displayMode = com.prism.music.custom.CustomSettings.rememberLyricsDisplayMode()
+    var translation by remember(state.song.id, lines, enabled, translateTo, aiConfigKey, retranslateVer, displayMode) { mutableStateOf<com.prism.music.data.lyrics.LyricsTranslator.Translation?>(null) }
     val translateContext = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(state.song.id, lines, enabled, translateTo, aiConfigKey, retranslateVer) {
+    LaunchedEffect(state.song.id, lines, enabled, translateTo, aiConfigKey, retranslateVer, displayMode) {
         if (!enabled || lines.isEmpty()) return@LaunchedEffect
         val texts = lines.map { l -> if (l.isGap || (l.text.startsWith("[") && l.text.endsWith("]"))) "" else l.text }
         // Asked again while the lyrics stay open when Google isn't answering (#198), instead of showing nothing for good.
