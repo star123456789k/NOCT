@@ -190,7 +190,8 @@ fun PrismOutlinedButton(
         interactionSource = interactionSource,
         contentPadding = contentPadding,
         content = {
-            val crystalAny = prismTokens.isCrystalCut || CustomLiquidGlass.isCrystalTone()
+            val crystalTone = CustomLiquidGlass.isCrystalTone()
+            val crystalAny = prismTokens.isCrystalCut || crystalTone
             if (crystalAny) {
                 val baseStyle = androidx.compose.material3.LocalTextStyle.current
                 androidx.compose.runtime.CompositionLocalProvider(
@@ -256,7 +257,8 @@ fun PrismFilledTonalButton(
         interactionSource = interactionSource,
         contentPadding = contentPadding,
         content = {
-            val crystalAny = prismTokens.isCrystalCut || CustomLiquidGlass.isCrystalTone()
+            val crystalTone = CustomLiquidGlass.isCrystalTone()
+            val crystalAny = prismTokens.isCrystalCut || crystalTone
             if (crystalAny) {
                 val baseStyle = androidx.compose.material3.LocalTextStyle.current
                 androidx.compose.runtime.CompositionLocalProvider(

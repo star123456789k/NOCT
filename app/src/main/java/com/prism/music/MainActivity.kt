@@ -708,9 +708,10 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
             }
             val modalOverlayOpen by com.prism.music.custom.CustomMoodEffects.overlayPausedFlow.collectAsState()
             val mainPrismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
+            val modalGlassEnabled = com.prism.music.custom.CustomLiquidGlass.isEnabled()
             val modalBackdropBlurEnabled = modalOverlayOpen &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                (com.prism.music.custom.CustomLiquidGlass.isEnabled() || mainPrismTokens.isPrismSynth)
+                (modalGlassEnabled || mainPrismTokens.isPrismSynth)
             val modalBackdropBlur by androidx.compose.animation.core.animateDpAsState(
                 targetValue = when {
                     !modalBackdropBlurEnabled -> 0.dp
@@ -1536,7 +1537,8 @@ internal fun navFill(fill: com.prism.music.data.prefs.NavBarFill): Color {
     val settings = com.prism.music.ui.theme.LocalAppSettings.current
     val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
     val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismTokens.isPrismSynth
-    val isCrystalClear = prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    val crystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    val isCrystalClear = prismTokens.isCrystalCut || crystalTone
     if (glassOff) return scheme.surfaceContainerHigh
     return when (fill) {
         com.prism.music.data.prefs.NavBarFill.GLASS -> when {
@@ -1614,7 +1616,8 @@ internal fun TabItem(
             )
         }
     }
-    val tabCrystalShadow = if (com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut || CustomLiquidGlass.isCrystalTone()) {
+    val tabCrystalTone = CustomLiquidGlass.isCrystalTone()
+    val tabCrystalShadow = if (com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut || tabCrystalTone) {
         com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW
     } else null
     when (labels) {

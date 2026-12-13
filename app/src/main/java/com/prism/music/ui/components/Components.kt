@@ -388,7 +388,8 @@ fun SongRowLayout(
         Artwork(com.prism.music.data.PlaylistCovers.artOf(song), thumbMod, art, size = 226)
         Spacer(Modifier.width(14.dp))
         val prismTokensRow = com.prism.music.custom.LocalPrismDesignTokens.current
-        val rowCrystalShadow = if (playing && (prismTokensRow.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone())) {
+        val rowCrystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+        val rowCrystalShadow = if (playing && (prismTokensRow.isCrystalCut || rowCrystalTone)) {
             com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW
         } else null
         val rowIconShadow = if (playing && rowCrystalShadow != null) Modifier.crystalReadabilityIconShadow() else Modifier

@@ -856,7 +856,8 @@ internal fun QueueRow(
             // #328: as the version picked to play in its place, if any.
             val shown = com.prism.music.data.SongVersions.shownOf(song)
             val translatedTitle = com.prism.music.custom.CustomTitleTranslator.rememberListTranslatedTitle(shown)
-            val qCrystalShadow = if (isCurrent && (prismTokens.isCrystalCut || CustomLiquidGlass.isCrystalTone())) {
+            val qCrystalTone = CustomLiquidGlass.isCrystalTone()
+            val qCrystalShadow = if (isCurrent && (prismTokens.isCrystalCut || qCrystalTone)) {
                 com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW
             } else null
             Text(shown.title, style = MaterialTheme.typography.titleMedium.copy(shadow = qCrystalShadow), color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.92f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -894,7 +895,8 @@ internal fun QueueRow(
         }
         if (showLength && song.durationSec > 0) {
             Spacer(Modifier.width(8.dp))
-            val qLenShadow = if (isCurrent && (prismTokens.isCrystalCut || CustomLiquidGlass.isCrystalTone())) {
+            val qLenCrystalTone = CustomLiquidGlass.isCrystalTone()
+            val qLenShadow = if (isCurrent && (prismTokens.isCrystalCut || qLenCrystalTone)) {
                 com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW
             } else null
             val lenStyle = if (prismSynthOn) {

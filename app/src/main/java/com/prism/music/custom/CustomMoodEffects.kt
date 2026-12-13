@@ -2084,8 +2084,10 @@ fun GlobalAppMoodBackdrop(
     val state = LocalGlobalAppMoodState.current ?: return
     if (!state.mounted) return
     val settings = LocalAppSettings.current
-    if (!CustomSettings.rememberMoodEffectEnabled() ||
-        !CustomSettings.rememberMoodEffectGlobal() ||
+    val moodEnabled = CustomSettings.rememberMoodEffectEnabled()
+    val moodGlobal = CustomSettings.rememberMoodEffectGlobal()
+    if (!moodEnabled ||
+        !moodGlobal ||
         settings.reduceMotion ||
         settings.performancePauses(PerformancePart.VISUALIZER)
     ) {

@@ -122,8 +122,9 @@ fun ActionSheet(
             // Never the whole screen tall: a menu that reached the top (the player's, with an animated cover's two
             // extra rows) didn't follow the finger when pulled down, and stuck. Longer menus scroll inside.
             val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.86f
+            val sheetGlassEnabled = com.prism.music.custom.CustomLiquidGlass.isEnabled()
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).nestedScroll(KeepUpwardScroll).verticalScroll(rememberScrollState())) {
-                if (com.prism.music.custom.CustomLiquidGlass.isEnabled() || prismSynthOn) {
+                if (sheetGlassEnabled || prismSynthOn) {
                     com.prism.music.custom.CustomLiquidGlass.GlassDragHandle()
                 } else {
                     Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp), contentAlignment = Alignment.Center) {
@@ -196,6 +197,8 @@ fun SheetIconButton(icon: ImageVector, description: String, active: Boolean = fa
     val settings = LocalAppSettings.current
     val prismTokens = LocalPrismDesignTokens.current
     val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismTokens.isPrismSynth
+    val hazeReady = com.prism.music.custom.CustomLiquidGlass.isHazeReady()
+    val extended = com.prism.music.custom.CustomLiquidGlass.isEnabled()
     if (prismTokens.isPrismSynth) {
         val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         Box(
@@ -223,7 +226,7 @@ fun SheetIconButton(icon: ImageVector, description: String, active: Boolean = fa
                 .clickable(onClickLabel = description, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, description, Modifier.size(21.dp), tint = if (active) scheme.onPrimaryContainer else scheme.onSurfaceVariant) }
-    } else if (com.prism.music.custom.CustomLiquidGlass.isHazeReady()) {
+    } else if (hazeReady) {
         com.prism.music.custom.CustomLiquidGlass.SurfaceGlassBox(
             modifier = Modifier.padding(start = 4.dp).size(48.dp).clip(CircleShape).clickable(onClickLabel = description, onClick = onClick),
             shape = CircleShape,
@@ -231,7 +234,6 @@ fun SheetIconButton(icon: ImageVector, description: String, active: Boolean = fa
             active = active,
         ) { Icon(icon, description, Modifier.size(21.dp), tint = if (active) scheme.onSurface else scheme.onSurfaceVariant) }
     } else {
-        val extended = com.prism.music.custom.CustomLiquidGlass.isEnabled()
         Box(
             Modifier.padding(start = 4.dp).size(48.dp).clip(CircleShape).background(glassFill(1.4f))
                 .then(if (extended) Modifier.extendedGlassRim(CircleShape, active = active) else Modifier.border(1.dp, glassEdge(), CircleShape))
@@ -337,6 +339,7 @@ fun ActionGroup(title: String?, items: List<ActionItem>, onPick: (ActionItem) ->
     val prismTokens = LocalPrismDesignTokens.current
     val prismSynthOn = prismTokens.isPrismSynth
     val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
+    val hazeReady = com.prism.music.custom.CustomLiquidGlass.isHazeReady()
     val cardShape = ui.card as? androidx.compose.foundation.shape.RoundedCornerShape
         ?: com.prism.music.ui.theme.AppCorners.LargeShape
     val recessedTint = com.prism.music.custom.CustomLiquidGlass.recessedGlassFill(
@@ -370,7 +373,7 @@ fun ActionGroup(title: String?, items: List<ActionItem>, onPick: (ActionItem) ->
                     ActionRow(a) { onPick(a) }
                 }
             }
-        } else if (com.prism.music.custom.CustomLiquidGlass.isHazeReady()) {
+        } else if (hazeReady) {
             com.prism.music.custom.CustomLiquidGlass.SurfaceGlassBox(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,

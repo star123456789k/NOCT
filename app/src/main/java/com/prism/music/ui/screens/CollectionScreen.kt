@@ -1448,7 +1448,8 @@ private fun Pill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: S
             .then(clickMod),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        val crystalAny = prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+        val crystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+        val crystalAny = prismTokens.isCrystalCut || crystalTone
         Icon(icon, null, Modifier.size(22.dp).then(if (!primary) Modifier.crystalReadabilityIconShadow() else Modifier), tint = fg)
         Spacer(Modifier.width(6.dp))
         Text(

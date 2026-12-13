@@ -1229,7 +1229,8 @@ private fun StripRow(
                 // with less beside the words gets the difference as empty room.
                 val before = if (note) STRIP_NOTE else 0.dp
                 if (centered && STRIP_ARROW > before) Spacer(Modifier.width(STRIP_ARROW - before))
-                val crystalAny = prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+                val crystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+                val crystalAny = prismTokens.isCrystalCut || crystalTone
                 if (note) {
                     Icon(PrismIcons.Song, null, tint = Color.White, modifier = Modifier.size(16.dp).crystalReadabilityIconShadow())
                     Spacer(Modifier.width(6.dp))

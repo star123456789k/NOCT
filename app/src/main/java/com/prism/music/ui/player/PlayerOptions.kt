@@ -589,7 +589,8 @@ private fun PlayerOptionsTabBar(
                         .testTag("player_options_tab_$tabId"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val tabCrystalAny = prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+                    val tabCrystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+                    val tabCrystalAny = prismTokens.isCrystalCut || tabCrystalTone
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge.copy(
@@ -646,7 +647,9 @@ private fun VisualizerModeQuickCard(
     val hapticLabels = com.prism.music.custom.CustomSettings.BASS_HAPTIC_LABELS
 
     val cardShape = ui.card as? RoundedCornerShape ?: com.prism.music.ui.theme.AppCorners.LargeShape
-    val useGlassCard = !prismSynthOn && !glassOff && com.prism.music.custom.CustomLiquidGlass.isHazeReady()
+    val cardCrystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    val hazeReady = com.prism.music.custom.CustomLiquidGlass.isHazeReady()
+    val useGlassCard = !prismSynthOn && !glassOff && hazeReady
     val cardTint = com.prism.music.custom.CustomLiquidGlass.recessedGlassFill(dark, scheme.surfaceContainerHigh, alpha = if (dark) 0.46f else 0.72f)
 
     @Composable
@@ -772,7 +775,7 @@ private fun VisualizerModeQuickCard(
                         .padding(vertical = 10.dp, horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val optCrystalShadow = if (prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()) {
+                    val optCrystalShadow = if (prismTokens.isCrystalCut || cardCrystalTone) {
                         com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW
                     } else null
                     Text(
@@ -845,7 +848,7 @@ private fun VisualizerModeQuickCard(
                         .padding(vertical = 8.dp, horizontal = 2.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val hapticCrystalShadow = if (prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()) {
+                    val hapticCrystalShadow = if (prismTokens.isCrystalCut || cardCrystalTone) {
                         com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW
                     } else null
                     Text(

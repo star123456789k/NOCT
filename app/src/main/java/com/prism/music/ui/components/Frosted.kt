@@ -474,7 +474,9 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFrostedBackdro
  */
 @Composable
 fun AmbientFrost(modifier: Modifier = Modifier) {
-    if (com.prism.music.custom.CustomLiquidGlass.isEnabled() && com.prism.music.custom.CustomSettings.rememberLiquidAmbientBackdrop()) {
+    val glassEnabled = com.prism.music.custom.CustomLiquidGlass.isEnabled()
+    val ambientBackdrop = com.prism.music.custom.CustomSettings.rememberLiquidAmbientBackdrop()
+    if (glassEnabled && ambientBackdrop) {
         com.prism.music.custom.LiquidAmbientBackdrop(modifier)
         return
     }

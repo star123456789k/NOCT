@@ -661,7 +661,8 @@ private fun HeroFollowPill(following: Boolean, onClick: () -> Unit) {
             modifier = Modifier.size(18.dp).crystalReadabilityIconShadow(),
             tint = fg,
         )
-        val crystalAny = prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+        val crystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+        val crystalAny = prismTokens.isCrystalCut || crystalTone
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(

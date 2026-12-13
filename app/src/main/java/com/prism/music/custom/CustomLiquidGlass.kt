@@ -25,13 +25,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -340,67 +338,77 @@ object CustomLiquidGlass {
         thermalStatus: Int,
     ): Boolean = isPowerSaveMode || thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
 
-    @Composable
-    private fun rememberPowerThermalGuardrail(): Pair<Boolean, Int> {
-        val context = LocalContext.current
-        val pm = remember(context) { context.getSystemService(Context.POWER_SERVICE) as? PowerManager }
-        var powerSave by remember(pm) { mutableStateOf(pm?.isPowerSaveMode == true) }
-        var thermal by remember(pm) {
-            mutableIntStateOf(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    runCatching { pm?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE }
-                        .getOrDefault(PowerManager.THERMAL_STATUS_NONE)
-                } else {
-                    PowerManager.THERMAL_STATUS_NONE
-                },
-            )
-        }
-        DisposableEffect(context, pm) {
+    private val powerThermalState = MutableStateFlow(false to PowerManager.THERMAL_STATUS_NONE)
+    @Volatile
+    private var powerThermalRegistered = false
+
+    private fun ensurePowerThermalRegistered(context: Context) {
+        if (powerThermalRegistered) return
+        synchronized(this) {
+            if (powerThermalRegistered) return
+            val appCtx = context.applicationContext ?: context
+            val pm = runCatching { appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager }.getOrNull()
+            val initialPowerSave = runCatching { pm?.isPowerSaveMode == true }.getOrDefault(false)
+            val initialThermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                runCatching { pm?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE }
+                    .getOrDefault(PowerManager.THERMAL_STATUS_NONE)
+            } else {
+                PowerManager.THERMAL_STATUS_NONE
+            }
+            powerThermalState.value = initialPowerSave to initialThermal
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(ctx: Context?, intent: Intent?) {
-                    powerSave = pm?.isPowerSaveMode == true
+                    val ps = runCatching { pm?.isPowerSaveMode == true }.getOrDefault(false)
+                    powerThermalState.value = ps to powerThermalState.value.second
                 }
             }
             val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
             runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                    appCtx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
                 } else {
                     @Suppress("DEPRECATION")
-                    context.registerReceiver(receiver, filter)
+                    appCtx.registerReceiver(receiver, filter)
                 }
             }
-            val thermalListener = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && pm != null) {
-                PowerManager.OnThermalStatusChangedListener { status -> thermal = status }.also { listener ->
-                    runCatching { pm.addThermalStatusListener(listener) }
-                }
-            } else {
-                null
-            }
-            onDispose {
-                runCatching { context.unregisterReceiver(receiver) }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && pm != null && thermalListener != null) {
-                    runCatching { pm.removeThermalStatusListener(thermalListener) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && pm != null) {
+                runCatching {
+                    pm.addThermalStatusListener { status ->
+                        powerThermalState.value = powerThermalState.value.first to status
+                    }
                 }
             }
+            powerThermalRegistered = true
         }
-        return powerSave to thermal
+    }
+
+    @Composable
+    private fun rememberPowerThermalGuardrail(): Pair<Boolean, Int> {
+        val context = LocalContext.current
+        remember(context) {
+            ensurePowerThermalRegistered(context)
+            true
+        }
+        return powerThermalState.collectAsState().value
     }
 
     /** 리퀴드 글래스 확장 옵션이 켜져 있고 유리 효과 자체가 활성 상태인지 */
     @Composable
     fun isEnabled(): Boolean {
         val s = LocalAppSettings.current
-        return CustomSettings.rememberExtendedLiquidGlass() && (s.liquidGlass || s.frostedGlass)
+        val extended = CustomSettings.rememberExtendedLiquidGlass()
+        return extended && (s.liquidGlass || s.frostedGlass)
     }
 
     /** 선명하고 화려한 크리스탈 톤 확장(ON/OFF)이 활성 상태인지 (절전/발열 시 자동 완화) */
     @Composable
     fun isCrystalTone(): Boolean {
-        if (!isEnabled()) return false
+        val enabled = isEnabled()
         val (powerSave, thermal) = rememberPowerThermalGuardrail()
+        val crystalEnabled = CustomSettings.rememberLiquidGlassCrystal()
+        if (!enabled) return false
         return shouldAllowCrystalDispersion(
-            crystalEnabled = CustomSettings.rememberLiquidGlassCrystal(),
+            crystalEnabled = crystalEnabled,
             isPowerSaveMode = powerSave,
             thermalStatus = thermal,
         )
@@ -409,9 +417,11 @@ object CustomLiquidGlass {
     /** iOS 26 리퀴드 글래스 강도 배율 (은은하게 0.72 / 균형 1.00 / 선명하게 1.32, 절전/발열 시 자동 완화, 비활성 시 0f) */
     @Composable
     fun intensityScale(): Float {
-        if (!isEnabled()) return 0f
+        val enabled = isEnabled()
         val (powerSave, thermal) = rememberPowerThermalGuardrail()
-        val base = CustomSettings.liquidGlassIntensityMultiplier(CustomSettings.rememberLiquidGlassTone())
+        val tone = CustomSettings.rememberLiquidGlassTone()
+        if (!enabled) return 0f
+        val base = CustomSettings.liquidGlassIntensityMultiplier(tone)
         return effectiveGlassIntensityScale(base, powerSave, thermal)
     }
 
@@ -419,17 +429,23 @@ object CustomLiquidGlass {
     @Composable
     fun visualizerOpticsStrength(): Float {
         val s = LocalAppSettings.current
-        if (!isEnabled() || !CustomSettings.rememberGlassVisualizerOptics() || s.performancePauses(PerformancePart.GLASS)) {
+        val enabled = isEnabled()
+        val opticsOn = CustomSettings.rememberGlassVisualizerOptics()
+        val scale = intensityScale()
+        if (!enabled || !opticsOn || s.performancePauses(PerformancePart.GLASS)) {
             return 0f
         }
-        return intensityScale()
+        return scale
     }
 
     /** 비주얼라이저·셰이더용 크리스탈 프리즘 부스트 강도 (비활성 시 0f) */
     @Composable
     fun crystalVisualizerStrength(): Float {
-        if (visualizerOpticsStrength() <= 0f || !isCrystalTone()) return 0f
-        return intensityScale()
+        val optics = visualizerOpticsStrength()
+        val crystal = isCrystalTone()
+        val scale = intensityScale()
+        if (optics <= 0f || !crystal) return 0f
+        return scale
     }
 
     /** 현재 기기/설정에서 형제 HazeSource 샘플링이 활성화되어야 하는지 (절전/고발열 시 경량 유리 폴백) */
@@ -437,14 +453,20 @@ object CustomLiquidGlass {
     fun shouldSampleBackdrop(): Boolean {
         val s = LocalAppSettings.current
         val (powerSave, thermal) = rememberPowerThermalGuardrail()
+        val extended = CustomSettings.rememberExtendedLiquidGlass()
+        val prismSynth = LocalPrismDesignTokens.current.isPrismSynth
         if (shouldThrottleBackdropSampling(powerSave, thermal)) return false
-        return (CustomSettings.rememberExtendedLiquidGlass() || LocalPrismDesignTokens.current.isPrismSynth) &&
+        return (extended || prismSynth) &&
             glassSamplesThePage(Build.VERSION.SDK_INT, s.liquidGlass, s.frostedGlass)
     }
 
     /** 현재 트리에서 안전하게 분리된 형제 [HazeState]로 실시간 굴절 유리([GlassSurface])를 그릴 수 있는지 */
     @Composable
-    fun isHazeReady(): Boolean = shouldSampleBackdrop() && LocalExtendedHazeState.current != null
+    fun isHazeReady(): Boolean {
+        val sample = shouldSampleBackdrop()
+        val haze = LocalExtendedHazeState.current
+        return sample && haze != null
+    }
 
     /**
      * 플레이어/오버레이 위 버튼·캡슐용 리퀴드 글래스 v2 컨테이너.
@@ -469,6 +491,7 @@ object CustomLiquidGlass {
         val enabled = isEnabled()
         val crystal = isCrystalTone()
         val scale = intensityScale().let { if (it <= 0f) 1f else it }
+        val sampleBackdrop = shouldSampleBackdrop()
         val effectiveActive = active || pressed
         val prismTokens = LocalPrismDesignTokens.current
         val isCrystalAny = prismTokens.isCrystalCut || (enabled && crystal)
@@ -509,7 +532,7 @@ object CustomLiquidGlass {
                 accentTint = accentTint,
                 scrimFloor = false,
             )
-            if (shouldSampleBackdrop() && haze != null) {
+            if (sampleBackdrop && haze != null) {
                 CompositionLocalProvider(LocalHazeState provides haze) {
                     GlassSurface(
                         modifier = modifier,
@@ -542,7 +565,7 @@ object CustomLiquidGlass {
             return
         }
 
-        if (shouldSampleBackdrop() && haze != null) {
+        if (sampleBackdrop && haze != null) {
             val rounded = shape as? RoundedCornerShape ?: RoundedCornerShape(20.dp)
             val tintResolved = when {
                 crystal -> Color.Transparent
@@ -1255,8 +1278,10 @@ object CustomLiquidGlass {
         enabled: Boolean = true,
         weightProvider: () -> Float = { 1f },
     ): Modifier {
-        if (!enabled || !isEnabled() || !CustomSettings.rememberGlassTiltReflection()) return this
+        val glassEnabled = isEnabled()
+        val tiltReflectionOn = CustomSettings.rememberGlassTiltReflection()
         val s = LocalAppSettings.current
+        if (!enabled || !glassEnabled || !tiltReflectionOn) return this
         if (s.performanceMode || s.performancePauses(PerformancePart.GLASS) || s.reduceMotion) return this
         val tiltState = LocalGlassTiltState.current
         return this.graphicsLayer {
@@ -1288,11 +1313,12 @@ object CustomLiquidGlass {
     ): Modifier {
         val coverSheenOn = CustomSettings.rememberGlassCoverSheen()
         val tiltReflectionOn = CustomSettings.rememberGlassTiltReflection()
-        if (!isEnabled() || (!coverSheenOn && !tiltReflectionOn)) return this
-        val s = LocalAppSettings.current
-        if (s.performanceMode || s.performancePauses(PerformancePart.GLASS)) return this
+        val glassEnabled = isEnabled()
         val scale = intensityScale().coerceIn(0.5f, 1.4f)
         val crystal = isCrystalTone()
+        val s = LocalAppSettings.current
+        if (!glassEnabled || (!coverSheenOn && !tiltReflectionOn)) return this
+        if (s.performanceMode || s.performancePauses(PerformancePart.GLASS)) return this
         val reduceMotion = s.reduceMotion
         val scheme = MaterialTheme.colorScheme
         val tiltState = LocalGlassTiltState.current
@@ -1731,11 +1757,12 @@ half4 main(float2 fragCoord) {
     @Composable
     fun readingSheetScrimColor(): Color {
         val prismTokens = LocalPrismDesignTokens.current
+        val dark = LocalIsDark.current
+        val glassEnabled = isEnabled()
         if (prismTokens.isCrystalCut) {
             return Color.Black.copy(alpha = CRYSTAL_SHEET_SCRIM_ALPHA)
         }
-        val dark = LocalIsDark.current
-        val hasHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (isEnabled() || prismTokens.isPrismSynth)
+        val hasHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (glassEnabled || prismTokens.isPrismSynth)
         return if (hasHardwareBlur) {
             Color.Black.copy(alpha = if (prismTokens.isPrismSynth) 0.44f else if (dark) 0.26f else 0.18f)
         } else {

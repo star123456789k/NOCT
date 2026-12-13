@@ -285,7 +285,8 @@ fun MiniPlayer(
                 // #328: as the version picked to play in its place, if any.
                 val song = com.prism.music.data.SongVersions.shownOf(playing)
                 val miniTranslated = com.prism.music.custom.CustomTitleTranslator.rememberListTranslatedTitle(song)
-                val miniCrystalShadow = if (com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut || CustomLiquidGlass.isCrystalTone()) {
+                val miniCrystalTone = CustomLiquidGlass.isCrystalTone()
+                val miniCrystalShadow = if (com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut || miniCrystalTone) {
                     com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW
                 } else null
                 Column(Modifier.fillMaxWidth()) {

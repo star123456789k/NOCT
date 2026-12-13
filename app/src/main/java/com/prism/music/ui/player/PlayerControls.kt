@@ -1626,7 +1626,8 @@ private fun EpisodeActionRow(queueOpen: Boolean, onToggleQueue: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val label = "${speed.toString().removeSuffix(".0")}×"
-                val crystalAny = com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+                val crystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+                val crystalAny = com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut || crystalTone
                 Box(
                     Modifier.height(BOTTOM_ACTION_SIZE).clip(CircleShape)
                         .background(if (speed != 1f) Color.White.copy(alpha = 0.14f) else Color.Transparent)
@@ -1713,7 +1714,8 @@ private fun PillSegment(
     val glassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
     val glassScale = com.prism.music.custom.CustomLiquidGlass.intensityScale().let { if (it <= 0f) 1f else it }
     val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-    val crystalAny = prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    val crystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    val crystalAny = prismTokens.isCrystalCut || crystalTone
     val synthRipple = if (prismTokens.isPrismSynth) com.prism.music.custom.rememberRefractiveRipple(bounded = true) else null
 
     val glassOff = !LocalAppSettings.current.liquidGlass && !LocalAppSettings.current.frostedGlass && !prismTokens.isPrismSynth
@@ -1808,7 +1810,8 @@ private fun BottomGlyph(icon: ImageVector, description: String, highlighted: Boo
     val glassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
     val glassScale = com.prism.music.custom.CustomLiquidGlass.intensityScale().let { if (it <= 0f) 1f else it }
     val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-    val crystalAny = prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    val crystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    val crystalAny = prismTokens.isCrystalCut || crystalTone
     val synthRipple = if (prismTokens.isPrismSynth) com.prism.music.custom.rememberRefractiveRipple(bounded = true) else null
 
     val glassOff = !LocalAppSettings.current.liquidGlass && !LocalAppSettings.current.frostedGlass && !prismTokens.isPrismSynth
@@ -1880,7 +1883,8 @@ private fun BottomGlyph(icon: ImageVector, description: String, highlighted: Boo
 @Composable
 fun CircleGlyph(icon: ImageVector, description: String, active: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-    val crystalAny = prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    val crystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    val crystalAny = prismTokens.isCrystalCut || crystalTone
     val ink by animateFloatAsState(if (active || crystalAny) 1f else 0.8f, label = "glyphInk")
     val haptics = rememberHaptics()
     val interaction = remember { MutableInteractionSource() }
@@ -1928,7 +1932,8 @@ fun OutputCaption() {
     val away = castLabel != null
     val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
     val glassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
-    val crystalAny = prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    val crystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    val crystalAny = prismTokens.isCrystalCut || crystalTone
     val outputInteraction = remember { MutableInteractionSource() }
     val outputPressed by outputInteraction.collectIsPressedAsState()
     val outputClick = if (prismTokens.isPrismSynth) {
@@ -2010,7 +2015,8 @@ fun SleepBadge(modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
     val glassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
-    val crystalAny = prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    val crystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    val crystalAny = prismTokens.isCrystalCut || crystalTone
     val sleepInteraction = remember { MutableInteractionSource() }
     val sleepPressed by sleepInteraction.collectIsPressedAsState()
     val sleepClick = if (prismTokens.isPrismSynth) {

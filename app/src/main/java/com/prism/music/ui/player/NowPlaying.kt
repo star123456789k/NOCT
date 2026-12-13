@@ -2753,7 +2753,8 @@ internal fun PlayerQuickPill(
     val isPressed by interaction.collectIsPressedAsState()
     val bgAlpha by animateFloatAsState(if (active) 0.22f else 0.12f, label = "pillBg")
     val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-    val crystalAny = prismTokens.isCrystalCut || com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    val crystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
+    val crystalAny = prismTokens.isCrystalCut || crystalTone
     val inkAlpha by animateFloatAsState(if (active || crystalAny) 1f else 0.90f, label = "pillInk")
     val synthRipple = if (prismTokens.isPrismSynth) com.prism.music.custom.rememberRefractiveRipple(bounded = true) else null
     com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
