@@ -4,7 +4,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint as AndroidPaint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RuntimeShader
+import android.graphics.Shader
 import android.os.Build
 import android.os.PowerManager
 import androidx.compose.animation.core.Spring
@@ -43,16 +49,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prism.music.data.prefs.PerformancePart
@@ -63,6 +72,7 @@ import com.prism.music.ui.theme.LocalIsDark
 import com.prism.music.ui.theme.glassSamplesThePage
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.max
 import kotlin.math.min
 
@@ -1039,6 +1049,65 @@ object CustomLiquidGlass {
                 crystal -> CrystalIce
                 else -> Color.White
             }
+            val safeW = w.coerceAtLeast(1f)
+            val safeH = h.coerceAtLeast(1f)
+            val sweepBandHalf = max(safeW * 0.52f, min(safeW, safeH) * 0.78f).coerceAtLeast(1f)
+            val sweepBrush = Brush.linearGradient(
+                0.00f to Color.Transparent,
+                0.14f to sheenTint.copy(alpha = 0.10f),
+                0.28f to sheenTint.copy(alpha = 0.34f),
+                0.40f to Color.White.copy(alpha = 0.72f),
+                0.50f to Color.White,
+                0.60f to Color.White.copy(alpha = 0.70f),
+                0.72f to sheenTint.copy(alpha = 0.32f),
+                0.86f to sheenTint.copy(alpha = 0.09f),
+                1.00f to Color.Transparent,
+                start = Offset(-sweepBandHalf, -safeH * 0.12f),
+                end = Offset(sweepBandHalf, safeH * 1.12f),
+            )
+
+            val androidClipPath = clipPath.asAndroidPath()
+            val dynamicRimShader = LinearGradient(
+                0f,
+                0f,
+                1f,
+                0f,
+                IntArray(rimStops.size) { rimStops[it].second.toArgb() },
+                FloatArray(rimStops.size) { rimStops[it].first },
+                Shader.TileMode.CLAMP,
+            )
+            val dynamicRimMatrix = Matrix()
+            val unitPts = floatArrayOf(0f, 0f, 1f, 0f)
+            val dstPts = FloatArray(4)
+            val dynamicRimPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                style = AndroidPaint.Style.STROKE
+                strokeWidth = strokePx
+                strokeJoin = AndroidPaint.Join.ROUND
+                strokeCap = AndroidPaint.Cap.ROUND
+                shader = dynamicRimShader
+            }
+            val edgeGlintShader = LinearGradient(
+                0f,
+                0f,
+                1f,
+                0f,
+                intArrayOf(
+                    Color.White.toArgb(),
+                    sheenTint.copy(alpha = 0.32f).toArgb(),
+                    Color.Transparent.toArgb(),
+                    sheenTint.copy(alpha = 0.45f).toArgb(),
+                ),
+                floatArrayOf(0.00f, 0.30f, 0.72f, 1.00f),
+                Shader.TileMode.CLAMP,
+            )
+            val edgeGlintPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                style = AndroidPaint.Style.STROKE
+                strokeWidth = strokePx * 1.15f
+                strokeJoin = AndroidPaint.Join.ROUND
+                strokeCap = AndroidPaint.Cap.ROUND
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+                shader = edgeGlintShader
+            }
 
             onDrawWithContent {
                 val tilt = tiltState.currentTilt()
@@ -1073,21 +1142,15 @@ object CustomLiquidGlass {
                                 val sa = (tiltSheen.sheenAlpha * (0.38f + 0.62f * edgeAtten)).coerceIn(0f, 0.26f)
                                 if (sa > 0.006f) {
                                     val cx = w * sf
-                                    val bandHalf = max(w * 0.52f, min(w, h) * 0.78f)
-                                    val sweepBrush = Brush.linearGradient(
-                                        0.00f to Color.Transparent,
-                                        0.14f to sheenTint.copy(alpha = sa * 0.10f),
-                                        0.28f to sheenTint.copy(alpha = sa * 0.34f),
-                                        0.40f to Color.White.copy(alpha = sa * 0.72f),
-                                        0.50f to Color.White.copy(alpha = sa),
-                                        0.60f to Color.White.copy(alpha = sa * 0.70f),
-                                        0.72f to sheenTint.copy(alpha = sa * 0.32f),
-                                        0.86f to sheenTint.copy(alpha = sa * 0.09f),
-                                        1.00f to Color.Transparent,
-                                        start = Offset(cx - bandHalf, -h * 0.12f),
-                                        end = Offset(cx + bandHalf, h * 1.12f),
-                                    )
-                                    drawRect(brush = sweepBrush, blendMode = BlendMode.Screen)
+                                    translate(left = cx) {
+                                        drawRect(
+                                            brush = sweepBrush,
+                                            topLeft = Offset(-cx, 0f),
+                                            size = size,
+                                            alpha = sa,
+                                            blendMode = BlendMode.Screen,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1132,28 +1195,28 @@ object CustomLiquidGlass {
                         )
                     } else {
                         val (start, end) = GlassTiltReflection.computeSpecularGradientEndpoints(w, h, tilt)
-                        val activeRimBrush = Brush.linearGradient(colorStops = rimStops, start = start, end = end)
-                        drawOutline(
-                            outline = outline,
-                            brush = activeRimBrush,
-                            style = Stroke(width = strokePx),
-                        )
+                        dstPts[0] = start.x
+                        dstPts[1] = start.y
+                        dstPts[2] = end.x
+                        dstPts[3] = end.y
+                        val gdx = dstPts[2] - dstPts[0]
+                        val gdy = dstPts[3] - dstPts[1]
+                        if (gdx * gdx + gdy * gdy > 1e-3f) {
+                            dynamicRimMatrix.setPolyToPoly(unitPts, 0, dstPts, 0, 2)
+                        } else {
+                            dynamicRimMatrix.reset()
+                        }
+                        dynamicRimShader.setLocalMatrix(dynamicRimMatrix)
+                        drawIntoCanvas { canvas ->
+                            canvas.nativeCanvas.drawPath(androidClipPath, dynamicRimPaint)
+                        }
                         if (tiltSheen != null && tiltSheen.rimBoostAlpha > 0.01f) {
                             val boost = tiltSheen.rimBoostAlpha
-                            val edgeGlint = Brush.linearGradient(
-                                0.00f to Color.White.copy(alpha = boost),
-                                0.30f to sheenTint.copy(alpha = boost * 0.32f),
-                                0.72f to Color.Transparent,
-                                1.00f to sheenTint.copy(alpha = boost * 0.45f),
-                                start = start,
-                                end = end,
-                            )
-                            drawOutline(
-                                outline = outline,
-                                brush = edgeGlint,
-                                style = Stroke(width = strokePx * 1.15f),
-                                blendMode = BlendMode.Screen,
-                            )
+                            edgeGlintShader.setLocalMatrix(dynamicRimMatrix)
+                            edgeGlintPaint.alpha = (boost * 255f).roundToInt().coerceIn(0, 255)
+                            drawIntoCanvas { canvas ->
+                                canvas.nativeCanvas.drawPath(androidClipPath, edgeGlintPaint)
+                            }
                         }
                     }
                 }
@@ -1387,7 +1450,108 @@ object CustomLiquidGlass {
             val warpedShader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 runCatching { RuntimeShader(COVER_WARPED_SHEEN_AGSL) }.getOrNull()
             } else null
+            val warpedPaint = if (warpedShader != null) {
+                AndroidPaint().apply {
+                    isAntiAlias = false
+                    xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+                    shader = warpedShader
+                }
+            } else null
+            val safeW = w.coerceAtLeast(1f)
+            val safeH = h.coerceAtLeast(1f)
             val warpedRibbonPath = Path()
+            val bandHalf = 0.24f
+            val swipeRibbonBrush = if (crystal || prismSynthOn) {
+                Brush.linearGradient(
+                    0.0f to Color.Transparent,
+                    0.26f to CrystalCyan.copy(alpha = 0.65f),
+                    0.50f to Color.White,
+                    0.74f to (if (prismSynthOn) foilMagenta else CrystalViolet).copy(alpha = 0.65f),
+                    1.0f to Color.Transparent,
+                    start = Offset(-safeW * bandHalf, 0f),
+                    end = Offset(safeW * bandHalf, safeH),
+                )
+            } else {
+                Brush.linearGradient(
+                    0.0f to Color.Transparent,
+                    0.35f to Color.White.copy(alpha = 0.45f),
+                    0.5f to Color.White,
+                    0.65f to Color.White.copy(alpha = 0.45f),
+                    1.0f to Color.Transparent,
+                    start = Offset(-safeW * bandHalf, 0f),
+                    end = Offset(safeW * bandHalf, safeH),
+                )
+            }
+            val ribbonW = (safeW * 0.34f).coerceAtLeast(1f)
+            val fallbackWarpedBrush = Brush.linearGradient(
+                0.00f to Color.Transparent,
+                0.22f to foilCyan.copy(alpha = 0.52f),
+                0.48f to Color.White.copy(alpha = 0.85f),
+                0.74f to foilMagenta.copy(alpha = 0.50f),
+                1.00f to Color.Transparent,
+                start = Offset(-ribbonW, 0f),
+                end = Offset(ribbonW, safeH),
+            )
+            val spotRadius = (minSide * 0.78f * 1.12f).coerceAtLeast(1f)
+            val spotBrush = Brush.radialGradient(
+                0.00f to Color.White,
+                0.40f to foilThemeColor.copy(alpha = 0.34f),
+                0.78f to Color.Transparent,
+                1.00f to Color.Transparent,
+                center = Offset.Zero,
+                radius = spotRadius,
+            )
+            val restSweepBrush = Brush.linearGradient(
+                0.00f to Color.Transparent,
+                0.32f to foilCyan.copy(alpha = 0.42f),
+                0.48f to Color.White.copy(alpha = 0.85f),
+                0.64f to foilMagenta.copy(alpha = 0.40f),
+                1.00f to Color.Transparent,
+                start = Offset(safeW * 0.06f, 0f),
+                end = Offset(safeW * 0.62f, safeH * 0.85f),
+            )
+            val coverAndroidPath = clipPath.asAndroidPath()
+            val coverRimShader = LinearGradient(
+                0f,
+                0f,
+                1f,
+                0f,
+                IntArray(rimStops.size) { rimStops[it].second.toArgb() },
+                FloatArray(rimStops.size) { rimStops[it].first },
+                Shader.TileMode.CLAMP,
+            )
+            val coverRimMatrix = Matrix()
+            val coverUnitPts = floatArrayOf(0f, 0f, 1f, 0f)
+            val coverDstPts = FloatArray(4)
+            val coverRimPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                style = AndroidPaint.Style.STROKE
+                strokeWidth = strokePx
+                strokeJoin = AndroidPaint.Join.ROUND
+                strokeCap = AndroidPaint.Cap.ROUND
+                shader = coverRimShader
+            }
+            val coverGlintShader = LinearGradient(
+                0f,
+                0f,
+                1f,
+                0f,
+                intArrayOf(
+                    Color.White.toArgb(),
+                    foilCyan.copy(alpha = 0.40f).toArgb(),
+                    Color.Transparent.toArgb(),
+                    foilGold.copy(alpha = 0.42f).toArgb(),
+                ),
+                floatArrayOf(0.00f, 0.35f, 0.72f, 1.00f),
+                Shader.TileMode.CLAMP,
+            )
+            val coverGlintPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                style = AndroidPaint.Style.STROKE
+                strokeWidth = strokePx * 1.1f
+                strokeJoin = AndroidPaint.Join.ROUND
+                strokeCap = AndroidPaint.Cap.ROUND
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+                shader = coverGlintShader
+            }
             onDrawWithContent {
                 drawContent()
                 val vis = visibility().coerceIn(0f, 1f)
@@ -1439,31 +1603,17 @@ object CustomLiquidGlass {
                         val swipeMag = abs(swipeFrac)
                         if (swipeMag > 0.015f && coverSheenOn) {
                             val centerFrac = 0.5f - swipeFrac * 0.42f
-                            val bandHalf = 0.24f
                             val cx = w * centerFrac
                             val sheenAlpha = (min(1f, swipeMag * 1.35f) * (if (crystal || prismSynthOn) 0.11f else 0.08f) * scale * vis).coerceIn(0f, 0.15f)
-                            val ribbonBrush = if (crystal || prismSynthOn) {
-                                Brush.linearGradient(
-                                    0.0f to Color.Transparent,
-                                    0.26f to CrystalCyan.copy(alpha = sheenAlpha * 0.65f),
-                                    0.50f to Color.White.copy(alpha = sheenAlpha),
-                                    0.74f to (if (prismSynthOn) foilMagenta else CrystalViolet).copy(alpha = sheenAlpha * 0.65f),
-                                    1.0f to Color.Transparent,
-                                    start = Offset(cx - w * bandHalf, 0f),
-                                    end = Offset(cx + w * bandHalf, h),
-                                )
-                            } else {
-                                Brush.linearGradient(
-                                    0.0f to Color.Transparent,
-                                    0.35f to Color.White.copy(alpha = sheenAlpha * 0.45f),
-                                    0.5f to Color.White.copy(alpha = sheenAlpha),
-                                    0.65f to Color.White.copy(alpha = sheenAlpha * 0.45f),
-                                    1.0f to Color.Transparent,
-                                    start = Offset(cx - w * bandHalf, 0f),
-                                    end = Offset(cx + w * bandHalf, h),
+                            translate(left = cx) {
+                                drawRect(
+                                    brush = swipeRibbonBrush,
+                                    topLeft = Offset(-cx, 0f),
+                                    size = size,
+                                    alpha = sheenAlpha,
+                                    blendMode = BlendMode.Screen,
                                 )
                             }
-                            drawRect(brush = ribbonBrush, blendMode = BlendMode.Screen)
                         } else if (!staticTilt && tiltReflectionOn) {
                             // 레이어 1: 곡면 렌즈·유리 물결 왜곡 광학 광택 (덜 밝고 유기적으로 휘어지는 반사)
                             val (centerFrac, baseFoilAlpha) = GlassTiltReflection.computeCoverHolographicSweep(
@@ -1477,7 +1627,7 @@ object CustomLiquidGlass {
                                 baseFoilAlpha.coerceIn(0f, 0.17f)
                             }
                             if (warpedStrength > 0.004f) {
-                                if (warpedShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                if (warpedShader != null && warpedPaint != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     warpedShader.setFloatUniform("uResolution", w, h)
                                     warpedShader.setFloatUniform(
                                         "uTilt",
@@ -1495,43 +1645,36 @@ object CustomLiquidGlass {
                                         foilThemeColor.green,
                                         foilThemeColor.blue,
                                     )
-                                    drawRect(
-                                        brush = ShaderBrush(warpedShader),
-                                        blendMode = BlendMode.Screen,
-                                    )
+                                    warpedPaint.shader = warpedShader
+                                    drawIntoCanvas { canvas ->
+                                        canvas.nativeCanvas.drawRect(0f, 0f, w, h, warpedPaint)
+                                    }
                                 } else {
                                     // API < 33 fallback: 곡선 S-웨이브 왜곡 유리 리본 + 미세 색분산
                                     val cx = w * centerFrac
                                     val bend = (tilt.x - tilt.y) * w * 0.24f
-                                    val ribbonW = w * 0.34f
                                     warpedRibbonPath.reset()
-                                    warpedRibbonPath.moveTo(cx - ribbonW * 0.65f, -h * 0.12f)
+                                    warpedRibbonPath.moveTo(-ribbonW * 0.65f, -h * 0.12f)
                                     warpedRibbonPath.cubicTo(
-                                        cx + bend - ribbonW * 0.2f, h * 0.32f,
-                                        cx - bend + ribbonW * 0.3f, h * 0.68f,
-                                        cx + ribbonW * 0.65f, h * 1.12f,
+                                        bend - ribbonW * 0.2f, h * 0.32f,
+                                        -bend + ribbonW * 0.3f, h * 0.68f,
+                                        ribbonW * 0.65f, h * 1.12f,
                                     )
-                                    warpedRibbonPath.lineTo(cx + ribbonW * 1.25f, h * 1.12f)
+                                    warpedRibbonPath.lineTo(ribbonW * 1.25f, h * 1.12f)
                                     warpedRibbonPath.cubicTo(
-                                        cx - bend + ribbonW * 0.9f, h * 0.66f,
-                                        cx + bend + ribbonW * 0.45f, h * 0.30f,
-                                        cx + ribbonW * 0.15f, -h * 0.12f,
+                                        -bend + ribbonW * 0.9f, h * 0.66f,
+                                        bend + ribbonW * 0.45f, h * 0.30f,
+                                        ribbonW * 0.15f, -h * 0.12f,
                                     )
                                     warpedRibbonPath.close()
-                                    val warpedBrush = Brush.linearGradient(
-                                        0.00f to Color.Transparent,
-                                        0.22f to foilCyan.copy(alpha = warpedStrength * 0.52f),
-                                        0.48f to Color.White.copy(alpha = warpedStrength * 0.85f),
-                                        0.74f to foilMagenta.copy(alpha = warpedStrength * 0.50f),
-                                        1.00f to Color.Transparent,
-                                        start = Offset(cx - ribbonW, 0f),
-                                        end = Offset(cx + ribbonW, h),
-                                    )
-                                    drawPath(
-                                        path = warpedRibbonPath,
-                                        brush = warpedBrush,
-                                        blendMode = BlendMode.Screen,
-                                    )
+                                    translate(left = cx) {
+                                        drawPath(
+                                            path = warpedRibbonPath,
+                                            brush = fallbackWarpedBrush,
+                                            alpha = warpedStrength,
+                                            blendMode = BlendMode.Screen,
+                                        )
+                                    }
                                 }
                             }
 
@@ -1545,37 +1688,31 @@ object CustomLiquidGlass {
                             )
                             val subduedSpot = (spot.centerAlpha * 0.62f).coerceIn(0f, 0.10f)
                             if (subduedSpot > 0.004f) {
-                                val spotBrush = Brush.radialGradient(
-                                    0.00f to Color.White.copy(alpha = subduedSpot),
-                                    0.40f to foilThemeColor.copy(alpha = subduedSpot * 0.34f),
-                                    0.78f to Color.Transparent,
-                                    1.00f to Color.Transparent,
-                                    center = spot.center,
-                                    radius = spot.radius * 1.12f,
-                                )
-                                drawRect(brush = spotBrush, blendMode = BlendMode.Screen)
+                                translate(left = spot.center.x, top = spot.center.y) {
+                                    drawRect(
+                                        brush = spotBrush,
+                                        topLeft = Offset(-spot.center.x, -spot.center.y),
+                                        size = size,
+                                        alpha = subduedSpot,
+                                        blendMode = BlendMode.Screen,
+                                    )
+                                }
                             }
                         } else if (prismSynthOn) {
                             // PRISM SYNTH 정적 상태: 과하지 않은 곡면 유리 반사 힌트
                             val restAlpha = (0.055f * prismDisp * vis).coerceIn(0.02f, 0.09f)
-                            if (warpedShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            if (warpedShader != null && warpedPaint != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 warpedShader.setFloatUniform("uResolution", w, h)
                                 warpedShader.setFloatUniform("uTilt", -0.22f, -0.14f)
                                 warpedShader.setFloatUniform("uStrength", restAlpha)
                                 warpedShader.setFloatUniform("uPrism", prismDisp * 0.75f)
                                 warpedShader.setFloatUniform("uAccent", foilThemeColor.red, foilThemeColor.green, foilThemeColor.blue)
-                                drawRect(brush = ShaderBrush(warpedShader), blendMode = BlendMode.Screen)
+                                warpedPaint.shader = warpedShader
+                                drawIntoCanvas { canvas ->
+                                    canvas.nativeCanvas.drawRect(0f, 0f, w, h, warpedPaint)
+                                }
                             } else {
-                                val restSweep = Brush.linearGradient(
-                                    0.00f to Color.Transparent,
-                                    0.32f to foilCyan.copy(alpha = restAlpha * 0.42f),
-                                    0.48f to Color.White.copy(alpha = restAlpha * 0.85f),
-                                    0.64f to foilMagenta.copy(alpha = restAlpha * 0.40f),
-                                    1.00f to Color.Transparent,
-                                    start = Offset(w * 0.06f, 0f),
-                                    end = Offset(w * 0.62f, h * 0.85f),
-                                )
-                                drawRect(brush = restSweep, blendMode = BlendMode.Screen)
+                                drawRect(brush = restSweepBrush, alpha = restAlpha, blendMode = BlendMode.Screen)
                             }
                         }
                     }
@@ -1594,30 +1731,30 @@ object CustomLiquidGlass {
                         }
                     } else {
                         val (start, end) = GlassTiltReflection.computeSpecularGradientEndpoints(w, h, tilt)
-                        val activeRimBrush = Brush.linearGradient(colorStops = rimStops, start = start, end = end)
-                        drawOutline(
-                            outline = outline,
-                            brush = activeRimBrush,
-                            alpha = vis * 0.85f,
-                            style = Stroke(width = strokePx),
-                        )
+                        coverDstPts[0] = start.x
+                        coverDstPts[1] = start.y
+                        coverDstPts[2] = end.x
+                        coverDstPts[3] = end.y
+                        val cdx = coverDstPts[2] - coverDstPts[0]
+                        val cdy = coverDstPts[3] - coverDstPts[1]
+                        if (cdx * cdx + cdy * cdy > 1e-3f) {
+                            coverRimMatrix.setPolyToPoly(coverUnitPts, 0, coverDstPts, 0, 2)
+                        } else {
+                            coverRimMatrix.reset()
+                        }
+                        coverRimShader.setLocalMatrix(coverRimMatrix)
+                        coverRimPaint.alpha = (vis * 0.85f * 255f).roundToInt().coerceIn(0, 255)
+                        drawIntoCanvas { canvas ->
+                            canvas.nativeCanvas.drawPath(coverAndroidPath, coverRimPaint)
+                        }
                         val sheen = GlassTiltReflection.computeGlassTiltSheen(tilt = tilt, intensityScale = scale, dark = true)
                         val rimA = (sheen.rimBoostAlpha * 0.58f * vis).coerceIn(0f, 0.22f)
                         if (rimA > 0.008f) {
-                            val rimGlint = Brush.linearGradient(
-                                0.00f to Color.White.copy(alpha = rimA),
-                                0.35f to foilCyan.copy(alpha = rimA * 0.40f),
-                                0.72f to Color.Transparent,
-                                1.00f to foilGold.copy(alpha = rimA * 0.42f),
-                                start = start,
-                                end = end,
-                            )
-                            drawOutline(
-                                outline = outline,
-                                brush = rimGlint,
-                                style = Stroke(width = strokePx * 1.1f),
-                                blendMode = BlendMode.Screen,
-                            )
+                            coverGlintShader.setLocalMatrix(coverRimMatrix)
+                            coverGlintPaint.alpha = (rimA * 255f).roundToInt().coerceIn(0, 255)
+                            drawIntoCanvas { canvas ->
+                                canvas.nativeCanvas.drawPath(coverAndroidPath, coverGlintPaint)
+                            }
                         }
                     }
                 }

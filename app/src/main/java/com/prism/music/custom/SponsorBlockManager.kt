@@ -7,6 +7,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -207,7 +208,7 @@ object SponsorBlockManager {
 
     fun setEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().putBoolean(KEY_ENABLED, enabled).commit()
+            .edit().putBoolean(KEY_ENABLED, enabled).apply()
         getEnabledFlow(context.applicationContext).value = enabled
         if (!enabled) {
             _segmentsByVideo.value = emptyMap()
@@ -224,7 +225,7 @@ object SponsorBlockManager {
     fun setEnabledCategories(context: Context, categories: Set<SponsorBlockCategory>) {
         val keys = categories.map { it.apiKey }.toSet()
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().putStringSet(KEY_CATEGORIES, keys).commit()
+            .edit().putStringSet(KEY_CATEGORIES, keys).apply()
         getCategoriesFlow(context.applicationContext).value = categories
         cache.clear()
         _segmentsByVideo.value = emptyMap()
@@ -241,7 +242,7 @@ object SponsorBlockManager {
 
     fun setShowSkipToastEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().putBoolean(KEY_SHOW_TOAST, enabled).commit()
+            .edit().putBoolean(KEY_SHOW_TOAST, enabled).apply()
         getShowToastFlow(context.applicationContext).value = enabled
     }
 
@@ -250,7 +251,7 @@ object SponsorBlockManager {
 
     fun setShowOnScrubberEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().putBoolean(KEY_SHOW_ON_SCRUBBER, enabled).commit()
+            .edit().putBoolean(KEY_SHOW_ON_SCRUBBER, enabled).apply()
         getShowOnScrubberFlow(context.applicationContext).value = enabled
     }
 
@@ -441,7 +442,7 @@ object SponsorBlockManager {
         }
 
         val fetched = withContext(Dispatchers.IO) {
-            runCatching {
+            try {
                 val url = buildSkipSegmentsUrl(cleanId, categories)
                 val client = http.newBuilder()
                     .callTimeout(5, TimeUnit.SECONDS)
@@ -467,9 +468,12 @@ object SponsorBlockManager {
                         }
                     }
                 }
-            }.onFailure { e ->
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 Log.d(TAG, "Fetch failed for $cleanId: ${e.message}")
-            }.getOrNull()
+                null
+            }
         } ?: return emptyList()
 
         if (cache.size >= MAX_CACHE_ENTRIES) {

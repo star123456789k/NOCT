@@ -6,15 +6,21 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import com.prism.music.trBi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Authenticator
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Credentials
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.ConnectException
 import java.net.InetSocketAddress
@@ -27,6 +33,8 @@ import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * 한국 사용자 및 무료 티어 환경을 위한 내장 검색·탐색 전용 프록시 관리자.
@@ -69,14 +77,22 @@ object CustomProxyManager {
         val username: String = "",
         val password: String = "",
     ) {
-        val trimmedHost: String get() = host.trim()
+        val trimmedHost: String
+            get() {
+                val t = host.trim()
+                return if (t.startsWith("[") && t.endsWith("]") && t.length >= 3) {
+                    t.substring(1, t.length - 1).trim()
+                } else {
+                    t
+                }
+            }
         val trimmedUser: String get() = username.trim()
 
         /** 호스트와 포트 형식이 유효한지 검사합니다. */
         fun isAddressValid(): Boolean =
             trimmedHost.isNotBlank() &&
                 port in 1..65535 &&
-                trimmedHost.none { it.isWhitespace() || it == '/' || it == '@' }
+                trimmedHost.none { it.isWhitespace() || it == '/' || it == '@' || it == '[' || it == ']' }
 
         /** 프록시가 켜져 있고 주소도 유효해 실제 라우팅에 적용될 상태인지 여부입니다. */
         fun isActive(): Boolean = enabled && isAddressValid()
@@ -98,6 +114,22 @@ object CustomProxyManager {
             else -> trBi("%s · %s:%d (검색·탐색 전용)", "%s · %s:%d (Search & browse only)", protocol.label, trimmedHost, port)
         }
     }
+
+    enum class ParsedProxyKind {
+        DIRECT_PROXY,
+        WIREGUARD_PROFILE,
+    }
+
+    data class ParsedProxyInput(
+        val protocol: ProxyProtocol,
+        val host: String,
+        val port: Int,
+        val username: String = "",
+        val password: String = "",
+        val kind: ParsedProxyKind = ParsedProxyKind.DIRECT_PROXY,
+        val label: String = "",
+        val note: String? = null,
+    )
 
     sealed interface ProxyTestResult {
         data class Success(val latencyMs: Long, val statusCode: Int, val message: String) : ProxyTestResult
@@ -151,7 +183,7 @@ object CustomProxyManager {
 
     fun updateConfig(context: Context, config: ProxyConfig) {
         val sanitized = config.copy(
-            host = config.host.trim(),
+            host = config.trimmedHost,
             port = config.port.coerceIn(1, 65535),
             username = config.username.trim(),
         )
@@ -222,10 +254,290 @@ object CustomProxyManager {
     }
 
     /**
+     * `http://`, `socks5://`, `wireguard://`, `wg://` URL 또는 WireGuard/wireproxy 설정 블록,
+     * `host:port` / `user:pass@host:port` 문자열을 파싱해 프록시 입력 필드로 변환합니다.
+     */
+    fun parseProxyInput(
+        raw: String,
+        fallbackProtocol: ProxyProtocol = ProxyProtocol.HTTP,
+    ): ParsedProxyInput? {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return null
+
+        val looksLikeIni = trimmed.contains('\n') ||
+            trimmed.contains('\r') ||
+            INI_SECTION_RE.containsMatchIn(trimmed) ||
+            INI_KEY_RE.containsMatchIn(trimmed)
+        if (looksLikeIni) {
+            return parseWireGuardOrWireProxyIni(trimmed)
+        }
+
+        val schemeIdx = trimmed.indexOf("://")
+        if (schemeIdx > 0) {
+            val scheme = trimmed.substring(0, schemeIdx).trim().lowercase()
+            if (scheme.all { it.isLetterOrDigit() || it == '+' || it == '-' || it == '.' }) {
+                return parseProxyUri(scheme, trimmed.substring(schemeIdx + 3))
+            }
+        }
+
+        if (trimmed.any { it.isWhitespace() }) return null
+        val atIdx = trimmed.lastIndexOf('@')
+        val (userInfo, hostPort) = if (atIdx >= 0) {
+            trimmed.substring(0, atIdx) to trimmed.substring(atIdx + 1)
+        } else {
+            "" to trimmed
+        }
+        val (host, port) = parseHostAndPort(hostPort, defaultPort = null) ?: return null
+        val (username, password) = parseUserInfo(userInfo)
+        return ParsedProxyInput(
+            protocol = fallbackProtocol,
+            host = host,
+            port = port,
+            username = username,
+            password = password,
+            kind = ParsedProxyKind.DIRECT_PROXY,
+        )
+    }
+
+    private fun parseProxyUri(scheme: String, restRaw: String): ParsedProxyInput? {
+        val kind: ParsedProxyKind
+        val protocol: ProxyProtocol
+        val defaultPort: Int
+        when (scheme) {
+            "http", "https" -> {
+                kind = ParsedProxyKind.DIRECT_PROXY
+                protocol = ProxyProtocol.HTTP
+                defaultPort = 8080
+            }
+            "socks", "socks5", "socks5h", "socks4" -> {
+                kind = ParsedProxyKind.DIRECT_PROXY
+                protocol = ProxyProtocol.SOCKS5
+                defaultPort = 1080
+            }
+            "wireguard", "wg" -> {
+                kind = ParsedProxyKind.WIREGUARD_PROFILE
+                protocol = ProxyProtocol.SOCKS5
+                defaultPort = 51820
+            }
+            else -> return null
+        }
+
+        val hashIdx = restRaw.indexOf('#')
+        val fragment = if (hashIdx >= 0) percentDecode(restRaw.substring(hashIdx + 1)).trim() else ""
+        val beforeHash = if (hashIdx >= 0) restRaw.substring(0, hashIdx) else restRaw
+        val beforeQuery = beforeHash.substringBefore('?')
+
+        val atIdx = beforeQuery.lastIndexOf('@')
+        val userInfo: String
+        val authorityAndPath: String
+        if (atIdx >= 0) {
+            userInfo = beforeQuery.substring(0, atIdx)
+            authorityAndPath = beforeQuery.substring(atIdx + 1)
+        } else {
+            userInfo = ""
+            authorityAndPath = beforeQuery
+        }
+
+        val authority = authorityAndPath.substringBefore('/').trim()
+        val (host, port) = parseHostAndPort(authority, defaultPort = defaultPort) ?: return null
+
+        return if (kind == ParsedProxyKind.WIREGUARD_PROFILE) {
+            ParsedProxyInput(
+                protocol = ProxyProtocol.SOCKS5,
+                host = host,
+                port = port,
+                username = "",
+                password = "",
+                kind = ParsedProxyKind.WIREGUARD_PROFILE,
+                label = fragment,
+                note = buildWireGuardNote(label = fragment, endpoint = "$host:$port"),
+            )
+        } else {
+            val (username, password) = parseUserInfo(userInfo)
+            ParsedProxyInput(
+                protocol = protocol,
+                host = host,
+                port = port,
+                username = username,
+                password = password,
+                kind = ParsedProxyKind.DIRECT_PROXY,
+                label = fragment,
+            )
+        }
+    }
+
+    private fun parseWireGuardOrWireProxyIni(raw: String): ParsedProxyInput? {
+        var section = ""
+        var bindSection = ""
+        var bindAddress: String? = null
+        var bindUser = ""
+        var bindPass = ""
+        var wgEndpoint: String? = null
+
+        for (rawLine in raw.lineSequence()) {
+            val noComment = stripIniComment(rawLine).trim()
+            if (noComment.isEmpty()) continue
+            if (noComment.startsWith("[") && noComment.endsWith("]") && noComment.length >= 3) {
+                section = noComment.substring(1, noComment.length - 1).trim().lowercase()
+                continue
+            }
+            val eqIdx = noComment.indexOf('=')
+            if (eqIdx <= 0) continue
+            val key = noComment.substring(0, eqIdx).trim().lowercase()
+            val value = noComment.substring(eqIdx + 1).trim()
+            if (value.isEmpty()) continue
+
+            when (section) {
+                "socks5", "http" -> when (key) {
+                    "bindaddress" -> {
+                        if (bindAddress == null) {
+                            bindSection = section
+                            bindAddress = value
+                        }
+                    }
+                    "username" -> if (bindSection == section || bindAddress == null) bindUser = value
+                    "password" -> if (bindSection == section || bindAddress == null) bindPass = value
+                }
+                else -> if (key == "endpoint" && wgEndpoint == null) {
+                    wgEndpoint = value
+                }
+            }
+        }
+
+        val localBind = bindAddress
+        if (!localBind.isNullOrBlank()) {
+            val proto = if (bindSection == "http") ProxyProtocol.HTTP else ProxyProtocol.SOCKS5
+            val normalizedBind = if (localBind.startsWith(":")) "127.0.0.1$localBind" else localBind
+            val (host, port) = parseHostAndPort(normalizedBind, defaultPort = proto.defaultPort) ?: return null
+            return ParsedProxyInput(
+                protocol = proto,
+                host = host,
+                port = port,
+                username = bindUser,
+                password = bindPass,
+                kind = ParsedProxyKind.DIRECT_PROXY,
+                label = if (proto == ProxyProtocol.HTTP) "wireproxy HTTP" else "wireproxy SOCKS5",
+            )
+        }
+
+        val endpoint = wgEndpoint ?: return null
+        val (host, port) = parseHostAndPort(endpoint, defaultPort = 51820) ?: return null
+        return ParsedProxyInput(
+            protocol = ProxyProtocol.SOCKS5,
+            host = host,
+            port = port,
+            username = "",
+            password = "",
+            kind = ParsedProxyKind.WIREGUARD_PROFILE,
+            label = "WireGuard",
+            note = buildWireGuardNote(label = "WireGuard", endpoint = "$host:$port"),
+        )
+    }
+
+    private fun stripIniComment(line: String): String {
+        val hashIdx = line.indexOf('#')
+        val semiIdx = line.indexOf(';')
+        val cut = when {
+            hashIdx >= 0 && semiIdx >= 0 -> minOf(hashIdx, semiIdx)
+            hashIdx >= 0 -> hashIdx
+            semiIdx >= 0 -> semiIdx
+            else -> -1
+        }
+        return if (cut >= 0) line.substring(0, cut) else line
+    }
+
+    private fun parseHostAndPort(authority: String, defaultPort: Int?): Pair<String, Int>? {
+        val s = authority.trim()
+        if (s.isEmpty()) return null
+        val host: String
+        val port: Int
+        if (s.startsWith("[")) {
+            val closeIdx = s.indexOf(']')
+            if (closeIdx <= 1) return null
+            host = s.substring(1, closeIdx).trim()
+            val after = s.substring(closeIdx + 1).trim()
+            port = when {
+                after.isEmpty() -> defaultPort ?: return null
+                after.startsWith(":") -> after.substring(1).toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+                else -> return null
+            }
+        } else {
+            val firstColon = s.indexOf(':')
+            val lastColon = s.lastIndexOf(':')
+            when {
+                firstColon < 0 -> {
+                    host = s
+                    port = defaultPort ?: return null
+                }
+                firstColon == lastColon -> {
+                    host = s.substring(0, firstColon).trim()
+                    port = s.substring(firstColon + 1).toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+                }
+                else -> {
+                    // 콜론이 2개 이상이면 대괄호 없는 IPv6 주소로 간주한다.
+                    if (defaultPort == null) return null
+                    host = s
+                    port = defaultPort
+                }
+            }
+        }
+        if (host.isBlank() || host.any { it.isWhitespace() || it == '/' || it == '@' || it == '[' || it == ']' }) {
+            return null
+        }
+        return host to port
+    }
+
+    private fun parseUserInfo(rawUserInfo: String): Pair<String, String> {
+        if (rawUserInfo.isEmpty()) return "" to ""
+        val colonIdx = rawUserInfo.indexOf(':')
+        return if (colonIdx >= 0) {
+            percentDecode(rawUserInfo.substring(0, colonIdx)) to percentDecode(rawUserInfo.substring(colonIdx + 1))
+        } else {
+            percentDecode(rawUserInfo) to ""
+        }
+    }
+
+    private fun percentDecode(input: String): String {
+        if (!input.contains('%')) return input
+        val bytes = ByteArrayOutputStream(input.length)
+        var i = 0
+        while (i < input.length) {
+            val ch = input[i]
+            if (ch == '%' && i + 2 < input.length) {
+                val hi = Character.digit(input[i + 1], 16)
+                val lo = Character.digit(input[i + 2], 16)
+                if (hi >= 0 && lo >= 0) {
+                    bytes.write((hi shl 4) or lo)
+                    i += 3
+                    continue
+                }
+            }
+            val chunk = ch.toString().toByteArray(Charsets.UTF_8)
+            bytes.write(chunk)
+            i++
+        }
+        return bytes.toString(Charsets.UTF_8.name())
+    }
+
+    private fun buildWireGuardNote(label: String, endpoint: String): String {
+        val header = if (label.isNotBlank()) "$label ($endpoint)" else endpoint
+        return trBi(
+            "WireGuard 프로필 [$header]을 인식했습니다. 내장 프록시는 HTTP/SOCKS5만 직접 연결하므로, WireProxy·WARP·NekoBox·v2rayNG 등의 로컬 SOCKS5 주소(예: 127.0.0.1:1080)를 사용하거나 아래 버튼으로 바로 적용하세요.",
+            "Recognized WireGuard profile [$header]. Built-in proxy supports HTTP/SOCKS5 directly, so use a local SOCKS5 bridge (WireProxy, WARP, NekoBox, v2rayNG, e.g. 127.0.0.1:1080) or tap below to apply it.",
+        )
+    }
+
+    private val INI_SECTION_RE = Regex("^\\s*\\[(?:Interface|Peer|Socks5|http)]\\s*$", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+    private val INI_KEY_RE = Regex("^\\s*(?:Endpoint|BindAddress)\\s*=", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+
+    /**
      * 입력된 후보 프록시 설정으로 실제 YouTube Music 엔드포인트(`generate_204`) 연결 테스트를 수행합니다.
      * 프록시를 켜지 않은 상태에서도 저장 전/후에 바로 테스트할 수 있습니다.
      */
-    suspend fun testConnection(config: ProxyConfig): ProxyTestResult = withContext(Dispatchers.IO) {
+    suspend fun testConnection(
+        config: ProxyConfig,
+        baseClient: OkHttpClient? = null,
+    ): ProxyTestResult = withContext(Dispatchers.IO) {
         if (!config.isAddressValid()) {
             return@withContext ProxyTestResult.Failure(
                 trBi("호스트 주소와 포트(1~65535)를 올바르게 입력해 주세요.", "Please enter a valid host address and port (1–65535)."),
@@ -237,8 +549,9 @@ object CustomProxyManager {
             tempSocksTestConfig = config
             ensureSocksAuthenticatorInstalled()
         }
+        var ownedClient: OkHttpClient? = null
         try {
-            val builder = OkHttpClient.Builder()
+            val builder = (baseClient?.newBuilder() ?: OkHttpClient.Builder())
                 .proxy(proxy)
                 .connectTimeout(8, TimeUnit.SECONDS)
                 .readTimeout(8, TimeUnit.SECONDS)
@@ -252,36 +565,51 @@ object CustomProxyManager {
                         .build()
                 }
             }
-            val client = builder.build()
+            val client = builder.build().also { if (baseClient == null) ownedClient = it }
             val req = Request.Builder()
                 .url(TEST_URL)
                 .get()
                 .header("User-Agent", TEST_USER_AGENT)
                 .build()
             val startNs = System.nanoTime()
-            client.newCall(req).execute().use { resp ->
-                val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
-                when {
-                    resp.code in 200..399 -> ProxyTestResult.Success(
-                        latencyMs = elapsedMs,
-                        statusCode = resp.code,
-                        message = trBi("연결 성공 · %dms (HTTP %d)", "Connected · %dms (HTTP %d)", elapsedMs, resp.code),
-                    )
-                    resp.code == 407 -> ProxyTestResult.Failure(
-                        trBi(
-                            "프록시 인증 실패 (HTTP 407) — 사용자 이름과 비밀번호를 확인해 주세요.",
-                            "Proxy authentication failed (HTTP 407) — check username and password.",
-                        ),
-                    )
-                    else -> ProxyTestResult.Failure(
-                        trBi(
-                            "프록시 응답 오류 (HTTP %d) — 서버 설정을 확인해 주세요.",
-                            "Proxy response error (HTTP %d) — check server settings.",
-                            resp.code,
-                        ),
-                    )
-                }
+            val code = suspendCancellableCoroutine { cont ->
+                val call = client.newCall(req)
+                cont.invokeOnCancellation { runCatching { call.cancel() } }
+                call.enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        if (cont.isActive) cont.resumeWithException(e)
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        response.use { res ->
+                            if (cont.isActive) cont.resume(res.code)
+                        }
+                    }
+                })
             }
+            val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+            when {
+                code in 200..399 -> ProxyTestResult.Success(
+                    latencyMs = elapsedMs,
+                    statusCode = code,
+                    message = trBi("연결 성공 · %dms (HTTP %d)", "Connected · %dms (HTTP %d)", elapsedMs, code),
+                )
+                code == 407 -> ProxyTestResult.Failure(
+                    trBi(
+                        "프록시 인증 실패 (HTTP 407) — 사용자 이름과 비밀번호를 확인해 주세요.",
+                        "Proxy authentication failed (HTTP 407) — check username and password.",
+                    ),
+                )
+                else -> ProxyTestResult.Failure(
+                    trBi(
+                        "프록시 응답 오류 (HTTP %d) — 서버 설정을 확인해 주세요.",
+                        "Proxy response error (HTTP %d) — check server settings.",
+                        code,
+                    ),
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: SocketTimeoutException) {
             ProxyTestResult.Failure(
                 trBi(
@@ -308,6 +636,10 @@ object CustomProxyManager {
             ProxyTestResult.Failure(trBi("테스트 오류: %s", "Test error: %s", detail))
         } finally {
             tempSocksTestConfig = prevSocksAuth
+            ownedClient?.let { client ->
+                runCatching { client.dispatcher.executorService.shutdown() }
+                runCatching { client.connectionPool.evictAll() }
+            }
         }
     }
 

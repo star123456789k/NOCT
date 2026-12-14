@@ -14,9 +14,11 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlin.math.abs
@@ -401,7 +403,7 @@ object GlassTiltReflection {
 /**
  * Lifecycle-aware sensor driver attached once at the app root.
  *
- * - Registers `TYPE_ROTATION_VECTOR` (or `TYPE_GRAVITY` fallback) at `SENSOR_DELAY_UI`
+ * - Registers `TYPE_ROTATION_VECTOR` (or `TYPE_GRAVITY` fallback) at ~30Hz (`33_333 µs`)
  *   only when [enabled] is true and the lifecycle is resumed.
  * - Immediately calls `unregisterListener` on `ON_PAUSE` / dispose (screen off or
  *   backgrounded) to eliminate background battery drain.
@@ -421,8 +423,12 @@ fun GlassTiltSensorDriver(
     val sensor = remember(sensorManager) {
         GlassTiltReflection.resolvePreferredSensor(sensorManager)
     }
-    // 50Hz SENSOR_DELAY_GAME에서 미세 떨림 없이 실크처럼 따라오도록 저역통과 알파를 0.14로 미세 조율
-    val filter = remember { GlassTiltFilter(smoothingAlpha = 0.14f) }
+    // 30Hz (33_333 µs) 샘플링에서 부드럽게 따라오도록 저역통과 알파를 0.20으로 조율
+    val filter = remember { GlassTiltFilter(smoothingAlpha = 0.20f) }
+    val configuration = LocalConfiguration.current
+    val cachedDisplayRotation by rememberUpdatedState(
+        remember(context, configuration) { currentDisplayRotation(context) }
+    )
 
     LaunchedEffect(anchorResetKey, enabled) {
         if (enabled) {
@@ -448,7 +454,7 @@ fun GlassTiltSensorDriver(
         val rotationMatrix = FloatArray(9)
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                val rotation = currentDisplayRotation(context)
+                val rotation = cachedDisplayRotation
                 val smoothed = when (event.sensor.type) {
                     Sensor.TYPE_ROTATION_VECTOR -> {
                         SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
@@ -470,7 +476,7 @@ fun GlassTiltSensorDriver(
         }
 
         val registered = runCatching {
-            sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+            sensorManager.registerListener(listener, sensor, 33_333)
         }.getOrDefault(false)
 
         if (!registered) {

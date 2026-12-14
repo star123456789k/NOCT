@@ -15,6 +15,7 @@ import com.prism.music.ui.theme.resolveDetailBackdrop
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.Proxy
@@ -77,6 +78,108 @@ class ProxyAndAnalysisTimelineTest {
         assertFalse(CustomProxyManager.isBrowseOrSearchEndpoint("player"))
         assertFalse(CustomProxyManager.isBrowseOrSearchEndpoint("like/like"))
         assertFalse(CustomProxyManager.isBrowseOrSearchEndpoint("account/accounts_list"))
+
+        val ipv6Active = CustomProxyManager.ProxyConfig(
+            enabled = true,
+            protocol = CustomProxyManager.ProxyProtocol.SOCKS5,
+            host = "[::1]",
+            port = 1080,
+        )
+        assertEquals("::1", ipv6Active.trimmedHost)
+        assertTrue(ipv6Active.isAddressValid())
+        assertEquals(Proxy.Type.SOCKS, ipv6Active.toJavaProxy().type())
+    }
+
+    @Test
+    fun parseProxyInput_supportsUrlsHostPortWireGuardLinksAndConfigs() {
+        val httpParsed = CustomProxyManager.parseProxyInput("http://user:p%40ss@proxy.example.com:8080")
+        assertNotNull(httpParsed)
+        assertEquals(CustomProxyManager.ParsedProxyKind.DIRECT_PROXY, httpParsed!!.kind)
+        assertEquals(CustomProxyManager.ProxyProtocol.HTTP, httpParsed.protocol)
+        assertEquals("proxy.example.com", httpParsed.host)
+        assertEquals(8080, httpParsed.port)
+        assertEquals("user", httpParsed.username)
+        assertEquals("p@ss", httpParsed.password)
+
+        val socksParsed = CustomProxyManager.parseProxyInput("socks5h://u:p@[::1]:1080")
+        assertNotNull(socksParsed)
+        assertEquals(CustomProxyManager.ProxyProtocol.SOCKS5, socksParsed!!.protocol)
+        assertEquals("::1", socksParsed.host)
+        assertEquals(1080, socksParsed.port)
+        assertEquals("u", socksParsed.username)
+        assertEquals("p", socksParsed.password)
+
+        val hostPort = CustomProxyManager.parseProxyInput("127.0.0.1:7890", CustomProxyManager.ProxyProtocol.SOCKS5)
+        assertNotNull(hostPort)
+        assertEquals(CustomProxyManager.ProxyProtocol.SOCKS5, hostPort!!.protocol)
+        assertEquals("127.0.0.1", hostPort.host)
+        assertEquals(7890, hostPort.port)
+
+        val ipv6Port = CustomProxyManager.parseProxyInput("[2001:db8::1]:8080")
+        assertNotNull(ipv6Port)
+        assertEquals("2001:db8::1", ipv6Port!!.host)
+        assertEquals(8080, ipv6Port.port)
+
+        val wgUrl = CustomProxyManager.parseProxyInput(
+            "wireguard://oJ9+base/64Key==@162.159.192.1:2408/?publickey=abc%3D&address=172.16.0.2/32#Cloudflare%20WARP",
+        )
+        assertNotNull(wgUrl)
+        assertEquals(CustomProxyManager.ParsedProxyKind.WIREGUARD_PROFILE, wgUrl!!.kind)
+        assertEquals(CustomProxyManager.ProxyProtocol.SOCKS5, wgUrl.protocol)
+        assertEquals("162.159.192.1", wgUrl.host)
+        assertEquals(2408, wgUrl.port)
+        assertEquals("Cloudflare WARP", wgUrl.label)
+        assertEquals("", wgUrl.username)
+        assertEquals("", wgUrl.password)
+        assertNotNull(wgUrl.note)
+
+        val wgShort = CustomProxyManager.parseProxyInput("wg://198.51.100.10:51820")
+        assertNotNull(wgShort)
+        assertEquals(CustomProxyManager.ParsedProxyKind.WIREGUARD_PROFILE, wgShort!!.kind)
+        assertEquals("198.51.100.10", wgShort.host)
+        assertEquals(51820, wgShort.port)
+
+        val wgConf = CustomProxyManager.parseProxyInput(
+            """
+            [Interface]
+            PrivateKey = secretPrivateKey=
+            Address = 10.0.0.2/32
+            [Peer]
+            PublicKey = peerPubKey=
+            Endpoint = 162.159.192.1:2408
+            """.trimIndent(),
+        )
+        assertNotNull(wgConf)
+        assertEquals(CustomProxyManager.ParsedProxyKind.WIREGUARD_PROFILE, wgConf!!.kind)
+        assertEquals("162.159.192.1", wgConf.host)
+        assertEquals(2408, wgConf.port)
+        assertEquals("", wgConf.username)
+        assertEquals("", wgConf.password)
+
+        val wireproxyConf = CustomProxyManager.parseProxyInput(
+            """
+            [Interface]
+            PrivateKey = secret=
+            [Peer]
+            Endpoint = 162.159.192.1:2408
+            [Socks5]
+            BindAddress = 127.0.0.1:1080
+            Username = alice
+            Password = secret
+            """.trimIndent(),
+        )
+        assertNotNull(wireproxyConf)
+        assertEquals(CustomProxyManager.ParsedProxyKind.DIRECT_PROXY, wireproxyConf!!.kind)
+        assertEquals(CustomProxyManager.ProxyProtocol.SOCKS5, wireproxyConf.protocol)
+        assertEquals("127.0.0.1", wireproxyConf.host)
+        assertEquals(1080, wireproxyConf.port)
+        assertEquals("alice", wireproxyConf.username)
+        assertEquals("secret", wireproxyConf.password)
+
+        assertNull(CustomProxyManager.parseProxyInput(""))
+        assertNull(CustomProxyManager.parseProxyInput("ftp://example.com:21"))
+        assertNull(CustomProxyManager.parseProxyInput("example.com"))
+        assertNull(CustomProxyManager.parseProxyInput("127.0.0.1:99999"))
     }
 
     @Test

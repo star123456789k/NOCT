@@ -4,9 +4,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Path as AndroidPath
 import android.graphics.RuntimeShader
+import android.graphics.Shader
 import android.os.Build
 import android.os.PowerManager
 import androidx.annotation.RequiresApi
@@ -48,8 +51,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -820,6 +825,108 @@ fun Modifier.chromaticPrismOverlay(
             end = Offset(w.coerceAtLeast(1f), h.coerceAtLeast(1f)),
         )
 
+        val safeW = w.coerceAtLeast(1f)
+        val safeH = h.coerceAtLeast(1f)
+        val diag = kotlin.math.hypot(safeW, safeH).coerceAtLeast(1f)
+        val facetStrength = (0.82f + 0.18f * dispersionIntensity).coerceIn(0.68f, 1.12f)
+        val activeGlossBoost = when {
+            pressed -> 1.18f
+            active -> 1.10f
+            else -> 1.0f
+        }
+        val domeH = (safeH * 0.36f).coerceAtLeast(1f)
+        val domeAlpha = (0.065f * facetStrength * activeGlossBoost).coerceAtMost(0.085f)
+        val topDomeBrush = Brush.verticalGradient(
+            0.00f to Color.White.copy(alpha = domeAlpha),
+            0.28f to Color(0xFFD8FAFF).copy(alpha = domeAlpha * 0.45f),
+            0.62f to Color.White.copy(alpha = domeAlpha * 0.12f),
+            1.00f to Color.Transparent,
+            startY = 0f,
+            endY = domeH,
+        )
+        val hotR = max(safeW * 0.36f, safeH * 0.56f).coerceAtLeast(1f)
+        val zenithGlintBrush = Brush.radialGradient(
+            0.00f to Color.White.copy(alpha = (0.06f * activeGlossBoost).coerceAtMost(0.075f)),
+            0.42f to Color(0xFFBDF7FF).copy(alpha = (0.032f * activeGlossBoost).coerceAtMost(0.045f)),
+            1.00f to Color.Transparent,
+            center = Offset.Zero,
+            radius = hotR,
+        )
+        val bandHalf = max(diag * 0.58f, min(safeW, safeH) * 0.84f)
+        val proj = bandHalf * 0.7071f
+        val facetPeak = (0.065f * facetStrength).coerceAtMost(0.08f)
+        val cyanTint = Color(0xFF94F6FF)
+        val cutFacetBrush = Brush.linearGradient(
+            0.00f to Color.Transparent,
+            0.16f to Color.White.copy(alpha = facetPeak * 0.08f),
+            0.30f to Color.White.copy(alpha = facetPeak * 0.28f),
+            0.41f to cyanTint.copy(alpha = facetPeak * 0.64f),
+            0.50f to Color.White.copy(alpha = facetPeak),
+            0.59f to resolvedAccent.copy(alpha = facetPeak * 0.50f),
+            0.72f to Color.White.copy(alpha = facetPeak * 0.22f),
+            0.86f to Color.White.copy(alpha = facetPeak * 0.06f),
+            1.00f to Color.Transparent,
+            start = Offset(-proj, -proj),
+            end = Offset(proj, proj),
+        )
+        val bounceTop = safeH * 0.70f
+        val bounceAlpha = (0.068f * facetStrength * activeGlossBoost).coerceAtMost(0.085f)
+        val bottomBounceBrush = Brush.verticalGradient(
+            0.00f to Color.Transparent,
+            0.52f to resolvedAccent.copy(alpha = bounceAlpha * 0.42f),
+            0.84f to Color(0xFFA8F5FF).copy(alpha = bounceAlpha * 0.74f),
+            1.00f to Color.White.copy(alpha = bounceAlpha),
+            startY = bounceTop,
+            endY = safeH,
+        )
+        val lipStrokePx = 1.0.dp.toPx().coerceAtLeast(1.1f)
+        val lipBrush = Brush.verticalGradient(
+            0.00f to Color.White.copy(alpha = (0.58f * dispersionIntensity.coerceIn(0.80f, 1.20f)).coerceAtMost(0.70f)),
+            0.18f to Color(0xFFC2F8FF).copy(alpha = 0.22f),
+            0.38f to Color.Transparent,
+            0.84f to Color.Transparent,
+            1.00f to Color.White.copy(alpha = 0.26f),
+            startY = 0f,
+            endY = safeH,
+        )
+        val obsBandHalf = max(safeW * 0.58f, safeH * 0.82f)
+        val obsidianTiltBrush = Brush.linearGradient(
+            0.00f to Color.Transparent,
+            0.15f to Color.White.copy(alpha = 0.12f),
+            0.30f to Color.White.copy(alpha = 0.42f),
+            0.50f to Color.White,
+            0.70f to resolvedAccent.copy(alpha = 0.38f),
+            0.85f to Color.White.copy(alpha = 0.10f),
+            1.00f to Color.Transparent,
+            start = Offset(-obsBandHalf, -safeH * 0.65f),
+            end = Offset(obsBandHalf, safeH * 0.65f),
+        )
+        val dynamicInnerShader = LinearGradient(
+            0f,
+            0f,
+            1f,
+            0f,
+            intArrayOf(
+                Color.White.copy(alpha = (0.54f * dispersionIntensity.coerceIn(0.75f, 1.25f)).coerceAtMost(0.68f)).toArgb(),
+                Color(0xFF9BF2FF).copy(alpha = 0.32f).toArgb(),
+                Color.White.copy(alpha = 0.08f).toArgb(),
+                resolvedAccent.copy(alpha = 0.26f).toArgb(),
+                Color.White.copy(alpha = 0.42f).toArgb(),
+            ),
+            floatArrayOf(0.00f, 0.28f, 0.55f, 0.84f, 1.00f),
+            Shader.TileMode.CLAMP,
+        )
+        val dynamicInnerMatrix = Matrix()
+        val innerUnitPts = floatArrayOf(0f, 0f, 1f, 0f)
+        val innerDstPts = FloatArray(4)
+        val dynamicInnerPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            style = AndroidPaint.Style.STROKE
+            strokeWidth = innerBevelStrokePx
+            strokeJoin = AndroidPaint.Join.ROUND
+            strokeCap = AndroidPaint.Cap.ROUND
+            shader = dynamicInnerShader
+        }
+
         onDrawWithContent {
             if (w <= 2f || h <= 2f) {
                 drawContent()
@@ -839,27 +946,10 @@ fun Modifier.chromaticPrismOverlay(
                 }
                 drawOutline(outline = outline, color = crystalWhiteFill)
                 clipPath(clipShapePath) {
-                    val diag = kotlin.math.hypot(w, h).coerceAtLeast(1f)
-                    val facetStrength = (0.82f + 0.18f * dispersionIntensity).coerceIn(0.68f, 1.12f)
                     val normX = (tx * 0.92f + ty * 0.34f).coerceIn(-1.20f, 1.20f)
                     val normY = (ty * 0.78f + tx * 0.24f).coerceIn(-1.15f, 1.15f)
-                    val activeGlossBoost = when {
-                        pressed -> 1.18f
-                        active -> 1.10f
-                        else -> 1.0f
-                    }
 
                     // 1a. Sleek top curved crystal meniscus (clean low-haze sheen strictly below content)
-                    val domeH = (h * 0.36f).coerceAtLeast(1f)
-                    val domeAlpha = (0.065f * facetStrength * activeGlossBoost).coerceAtMost(0.085f)
-                    val topDomeBrush = Brush.verticalGradient(
-                        0.00f to Color.White.copy(alpha = domeAlpha),
-                        0.28f to Color(0xFFD8FAFF).copy(alpha = domeAlpha * 0.45f),
-                        0.62f to Color.White.copy(alpha = domeAlpha * 0.12f),
-                        1.00f to Color.Transparent,
-                        startY = 0f,
-                        endY = domeH,
-                    )
                     drawRect(
                         brush = topDomeBrush,
                         topLeft = Offset.Zero,
@@ -870,60 +960,28 @@ fun Modifier.chromaticPrismOverlay(
                     // 1b. Subtle zenith specular glint gliding with tilt (no milky fog)
                     val hotX = w * (0.28f + normX * 0.26f).coerceIn(0.10f, 0.90f)
                     val hotY = h * (0.10f + normY * 0.08f).coerceIn(0.02f, 0.26f)
-                    val hotR = max(w * 0.36f, h * 0.56f).coerceAtLeast(1f)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            0.00f to Color.White.copy(alpha = (0.06f * activeGlossBoost).coerceAtMost(0.075f)),
-                            0.42f to Color(0xFFBDF7FF).copy(alpha = (0.032f * activeGlossBoost).coerceAtMost(0.045f)),
-                            1.00f to Color.Transparent,
-                            center = Offset(hotX, hotY),
+                    translate(left = hotX, top = hotY) {
+                        drawCircle(
+                            brush = zenithGlintBrush,
                             radius = hotR,
-                        ),
-                        radius = hotR,
-                        center = Offset(hotX, hotY),
-                        blendMode = BlendMode.Screen,
-                    )
+                            center = Offset.Zero,
+                            blendMode = BlendMode.Screen,
+                        )
+                    }
 
                     // 1c. 45° Cut Crystal prismatic diagonal facet reflection (clean jewel shimmer under text)
                     val centerX = w * (0.50f + normX * 0.68f)
                     val centerY = h * (0.50f + normY * 0.58f)
-                    val bandHalf = max(diag * 0.58f, kotlin.math.min(w, h) * 0.84f)
-                    val proj = bandHalf * 0.7071f
-                    val facetStart = Offset(centerX - proj, centerY - proj)
-                    val facetEnd = Offset(centerX + proj, centerY + proj)
-                    val peak = (0.065f * facetStrength).coerceAtMost(0.08f)
-                    val cyanTint = Color(0xFF94F6FF)
-                    val cutFacetBrush = Brush.linearGradient(
-                        0.00f to Color.Transparent,
-                        0.16f to Color.White.copy(alpha = peak * 0.08f),
-                        0.30f to Color.White.copy(alpha = peak * 0.28f),
-                        0.41f to cyanTint.copy(alpha = peak * 0.64f),
-                        0.50f to Color.White.copy(alpha = peak),
-                        0.59f to resolvedAccent.copy(alpha = peak * 0.50f),
-                        0.72f to Color.White.copy(alpha = peak * 0.22f),
-                        0.86f to Color.White.copy(alpha = peak * 0.06f),
-                        1.00f to Color.Transparent,
-                        start = facetStart,
-                        end = facetEnd,
-                    )
-                    drawRect(
-                        brush = cutFacetBrush,
-                        topLeft = Offset.Zero,
-                        size = size,
-                        blendMode = BlendMode.Screen,
-                    )
+                    translate(left = centerX, top = centerY) {
+                        drawRect(
+                            brush = cutFacetBrush,
+                            topLeft = Offset(-centerX, -centerY),
+                            size = size,
+                            blendMode = BlendMode.Screen,
+                        )
+                    }
 
                     // 1d. Subtle bottom internal caustic bounce crescent
-                    val bounceTop = h * 0.70f
-                    val bounceAlpha = (0.068f * facetStrength * activeGlossBoost).coerceAtMost(0.085f)
-                    val bottomBounceBrush = Brush.verticalGradient(
-                        0.00f to Color.Transparent,
-                        0.52f to resolvedAccent.copy(alpha = bounceAlpha * 0.42f),
-                        0.84f to Color(0xFFA8F5FF).copy(alpha = bounceAlpha * 0.74f),
-                        1.00f to Color.White.copy(alpha = bounceAlpha),
-                        startY = bounceTop,
-                        endY = h,
-                    )
                     drawRect(
                         brush = bottomBounceBrush,
                         topLeft = Offset(0f, bounceTop),
@@ -932,16 +990,6 @@ fun Modifier.chromaticPrismOverlay(
                     )
 
                     // 1e. Crisp top-edge specular lip & 0.5dp inner double bevel — drawn BELOW content
-                    val lipStrokePx = 1.0.dp.toPx().coerceAtLeast(1.1f)
-                    val lipBrush = Brush.verticalGradient(
-                        0.00f to Color.White.copy(alpha = (0.58f * dispersionIntensity.coerceIn(0.80f, 1.20f)).coerceAtMost(0.70f)),
-                        0.18f to Color(0xFFC2F8FF).copy(alpha = 0.22f),
-                        0.38f to Color.Transparent,
-                        0.84f to Color.Transparent,
-                        1.00f to Color.White.copy(alpha = 0.26f),
-                        startY = 0f,
-                        endY = h,
-                    )
                     drawOutline(
                         outline = outline,
                         brush = lipBrush,
@@ -950,26 +998,33 @@ fun Modifier.chromaticPrismOverlay(
                     if (w > innerBevelInsetPx * 2.6f && h > innerBevelInsetPx * 2.6f) {
                         val sx = ((w - innerBevelInsetPx * 2f) / w).coerceIn(0.62f, 0.99f)
                         val sy = ((h - innerBevelInsetPx * 2f) / h).coerceIn(0.62f, 0.99f)
-                        val activeInnerBrush = if (GlassTiltReflection.isStatic(tilt)) {
-                            innerBevelBrush
+                        if (GlassTiltReflection.isStatic(tilt)) {
+                            scale(scaleX = sx, scaleY = sy, pivot = center) {
+                                drawOutline(
+                                    outline = outline,
+                                    brush = innerBevelBrush,
+                                    style = Stroke(width = innerBevelStrokePx),
+                                )
+                            }
                         } else {
                             val (bStart, bEnd) = GlassTiltReflection.computeSpecularGradientEndpoints(w, h, tilt)
-                            Brush.linearGradient(
-                                0.00f to Color.White.copy(alpha = (0.54f * dispersionIntensity.coerceIn(0.75f, 1.25f)).coerceAtMost(0.68f)),
-                                0.28f to Color(0xFF9BF2FF).copy(alpha = 0.32f),
-                                0.55f to Color.White.copy(alpha = 0.08f),
-                                0.84f to resolvedAccent.copy(alpha = 0.26f),
-                                1.00f to Color.White.copy(alpha = 0.42f),
-                                start = bStart,
-                                end = bEnd,
-                            )
-                        }
-                        scale(scaleX = sx, scaleY = sy, pivot = center) {
-                            drawOutline(
-                                outline = outline,
-                                brush = activeInnerBrush,
-                                style = Stroke(width = innerBevelStrokePx),
-                            )
+                            innerDstPts[0] = bStart.x
+                            innerDstPts[1] = bStart.y
+                            innerDstPts[2] = bEnd.x
+                            innerDstPts[3] = bEnd.y
+                            val bdx = innerDstPts[2] - innerDstPts[0]
+                            val bdy = innerDstPts[3] - innerDstPts[1]
+                            if (bdx * bdx + bdy * bdy > 1e-3f) {
+                                dynamicInnerMatrix.setPolyToPoly(innerUnitPts, 0, innerDstPts, 0, 2)
+                            } else {
+                                dynamicInnerMatrix.reset()
+                            }
+                            dynamicInnerShader.setLocalMatrix(dynamicInnerMatrix)
+                            scale(scaleX = sx, scaleY = sy, pivot = center) {
+                                drawIntoCanvas { canvas ->
+                                    canvas.nativeCanvas.drawPath(androidOutlinePath, dynamicInnerPaint)
+                                }
+                            }
                         }
                     }
                 }
@@ -998,23 +1053,15 @@ fun Modifier.chromaticPrismOverlay(
                         if (glintAlpha > 0.004f) {
                             val glossCenterX = w * centerFrac
                             val glossCenterY = h * (0.42f + ty * 0.46f).coerceIn(0.02f, 0.92f)
-                            val bandHalf = max(w * 0.58f, h * 0.82f)
-                            drawRect(
-                                brush = Brush.linearGradient(
-                                    0.00f to Color.Transparent,
-                                    0.15f to Color.White.copy(alpha = glintAlpha * 0.12f),
-                                    0.30f to Color.White.copy(alpha = glintAlpha * 0.42f),
-                                    0.50f to Color.White.copy(alpha = glintAlpha),
-                                    0.70f to resolvedAccent.copy(alpha = glintAlpha * 0.38f),
-                                    0.85f to Color.White.copy(alpha = glintAlpha * 0.10f),
-                                    1.00f to Color.Transparent,
-                                    start = Offset(glossCenterX - bandHalf, glossCenterY - h * 0.65f),
-                                    end = Offset(glossCenterX + bandHalf, glossCenterY + h * 0.65f),
-                                ),
-                                topLeft = Offset.Zero,
-                                size = size,
-                                blendMode = BlendMode.Screen,
-                            )
+                            translate(left = glossCenterX, top = glossCenterY) {
+                                drawRect(
+                                    brush = obsidianTiltBrush,
+                                    topLeft = Offset(-glossCenterX, -glossCenterY),
+                                    size = size,
+                                    alpha = glintAlpha,
+                                    blendMode = BlendMode.Screen,
+                                )
+                            }
                         }
                     }
                 }

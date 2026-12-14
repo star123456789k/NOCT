@@ -2,6 +2,7 @@ package com.prism.music.custom
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -941,6 +942,8 @@ object AiGateway {
                     )
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             val endMs = clockMs()
             val latencyMs = (endMs - startMs).coerceAtLeast(1L)

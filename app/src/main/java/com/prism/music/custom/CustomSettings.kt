@@ -216,7 +216,7 @@ object CustomSettings {
 
     fun setVisualThemeStyle(context: Context, style: VisualThemeStyle) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_VISUAL_THEME_STYLE, style.name).commit()
+        prefs.edit().putString(KEY_VISUAL_THEME_STYLE, style.name).apply()
         getVisualThemeStyleFlow(context).value = style
     }
 
@@ -238,7 +238,7 @@ object CustomSettings {
 
     fun setLyricsDisplayMode(context: Context, mode: LyricsDisplayMode) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_LYRICS_DISPLAY_MODE, mode.name).commit()
+        prefs.edit().putString(KEY_LYRICS_DISPLAY_MODE, mode.name).apply()
         getLyricsDisplayModeFlow(context).value = mode
     }
 
@@ -260,7 +260,7 @@ object CustomSettings {
 
     fun setDisableDrcEnabled(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_DISABLE_DRC, enabled).commit()
+        prefs.edit().putBoolean(KEY_DISABLE_DRC, enabled).apply()
         getDisableDrcFlow(context).value = enabled
     }
 
@@ -284,7 +284,7 @@ object CustomSettings {
     fun setLyricsTransBrightness(context: Context, brightness: Float) {
         val clamped = brightness.coerceIn(MIN_LYRICS_TRANS_BRIGHTNESS, MAX_LYRICS_TRANS_BRIGHTNESS)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putFloat(KEY_LYRICS_TRANS_BRIGHTNESS, clamped).commit()
+        prefs.edit().putFloat(KEY_LYRICS_TRANS_BRIGHTNESS, clamped).apply()
         getLyricsTransBrightnessFlow(context).value = clamped
     }
 
@@ -580,7 +580,7 @@ object CustomSettings {
 
     fun setExtendedLiquidGlassEnabled(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_EXTENDED_LIQUID_GLASS, enabled).commit()
+        prefs.edit().putBoolean(KEY_EXTENDED_LIQUID_GLASS, enabled).apply()
         getExtendedLiquidGlassFlow(context).value = enabled
     }
 
@@ -603,7 +603,7 @@ object CustomSettings {
     fun setLiquidGlassTone(context: Context, tone: Int) {
         val clamped = tone.coerceIn(0, 2)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putInt(KEY_LIQUID_GLASS_TONE, clamped).commit()
+        prefs.edit().putInt(KEY_LIQUID_GLASS_TONE, clamped).apply()
         getLiquidGlassToneFlow(context).value = clamped
     }
 
@@ -622,7 +622,7 @@ object CustomSettings {
 
     fun setGlassCoverSheenEnabled(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_GLASS_COVER_SHEEN, enabled).commit()
+        prefs.edit().putBoolean(KEY_GLASS_COVER_SHEEN, enabled).apply()
         getGlassCoverSheenFlow(context).value = enabled
     }
 
@@ -641,7 +641,7 @@ object CustomSettings {
 
     fun setGlassVisualizerOpticsEnabled(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_GLASS_VISUALIZER_OPTICS, enabled).commit()
+        prefs.edit().putBoolean(KEY_GLASS_VISUALIZER_OPTICS, enabled).apply()
         getGlassVisualizerOpticsFlow(context).value = enabled
     }
 
@@ -663,7 +663,7 @@ object CustomSettings {
 
     fun setGlassIslandBlurEnabled(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_GLASS_ISLAND_BLUR, enabled).commit()
+        prefs.edit().putBoolean(KEY_GLASS_ISLAND_BLUR, enabled).apply()
         getGlassIslandBlurFlow(context).value = enabled
     }
 
@@ -682,7 +682,7 @@ object CustomSettings {
 
     fun setGlassTiltReflectionEnabled(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_GLASS_TILT_REFLECTION, enabled).commit()
+        prefs.edit().putBoolean(KEY_GLASS_TILT_REFLECTION, enabled).apply()
         getGlassTiltReflectionFlow(context).value = enabled
     }
 
@@ -704,7 +704,7 @@ object CustomSettings {
 
     fun setLiquidGlassCrystalEnabled(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_LIQUID_GLASS_CRYSTAL, enabled).commit()
+        prefs.edit().putBoolean(KEY_LIQUID_GLASS_CRYSTAL, enabled).apply()
         getLiquidGlassCrystalFlow(context).value = enabled
     }
 
@@ -723,7 +723,7 @@ object CustomSettings {
 
     fun setLiquidAmbientBackdropEnabled(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_LIQUID_AMBIENT_BACKDROP, enabled).commit()
+        prefs.edit().putBoolean(KEY_LIQUID_AMBIENT_BACKDROP, enabled).apply()
         getLiquidAmbientBackdropFlow(context).value = enabled
     }
 
@@ -792,7 +792,7 @@ object CustomSettings {
     fun setBassHapticLevel(context: Context, level: Int) {
         val clamped = level.coerceIn(0, BASS_HAPTIC_LABELS.lastIndex)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putInt(KEY_BASS_HAPTIC_LEVEL, clamped).commit()
+        prefs.edit().putInt(KEY_BASS_HAPTIC_LEVEL, clamped).apply()
         getBassHapticLevelFlow(context).value = clamped
     }
 
@@ -816,7 +816,7 @@ object CustomSettings {
     fun setBassHapticSyncMs(context: Context, offsetMs: Int) {
         val clamped = offsetMs.coerceIn(MIN_BASS_HAPTIC_SYNC_MS, MAX_BASS_HAPTIC_SYNC_MS)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putInt(KEY_BASS_HAPTIC_SYNC_MS, clamped).commit()
+        prefs.edit().putInt(KEY_BASS_HAPTIC_SYNC_MS, clamped).apply()
         getBassHapticSyncMsFlow(context).value = clamped
     }
 
@@ -863,7 +863,7 @@ object CustomSettings {
 
     fun setVocalReactiveLyricsEnabled(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_VOCAL_REACTIVE_LYRICS, enabled).commit()
+        prefs.edit().putBoolean(KEY_VOCAL_REACTIVE_LYRICS, enabled).apply()
         getVocalReactiveLyricsFlow(context).value = enabled
     }
 
@@ -885,7 +885,7 @@ object CustomSettings {
 
     fun setMoodEffectEnabled(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_MOOD_EFFECT_ENABLED, enabled).commit()
+        prefs.edit().putBoolean(KEY_MOOD_EFFECT_ENABLED, enabled).apply()
         getMoodEffectEnabledFlow(context).value = enabled
     }
 
@@ -905,7 +905,7 @@ object CustomSettings {
 
     fun setMoodEffectGlobal(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_MOOD_EFFECT_GLOBAL, enabled).commit()
+        prefs.edit().putBoolean(KEY_MOOD_EFFECT_GLOBAL, enabled).apply()
         getMoodEffectGlobalFlow(context).value = enabled
     }
 
@@ -950,7 +950,7 @@ object CustomSettings {
     fun setMoodEffectOverride(context: Context, themeName: String) {
         val clean = themeName.trim()
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_MOOD_EFFECT_OVERRIDE, clean).commit()
+        prefs.edit().putString(KEY_MOOD_EFFECT_OVERRIDE, clean).apply()
         getMoodEffectOverrideFlow(context).value = clean
     }
 

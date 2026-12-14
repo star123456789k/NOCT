@@ -157,10 +157,10 @@ object CustomArtistSortStore {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (cleaned.isEmpty()) {
             songMap.remove(songId)
-            prefs.edit().remove(SONG_PREFIX + songId).commit()
+            prefs.edit().remove(SONG_PREFIX + songId).apply()
         } else {
             songMap[songId] = cleaned
-            prefs.edit().putString(SONG_PREFIX + songId, cleaned).commit()
+            prefs.edit().putString(SONG_PREFIX + songId, cleaned).apply()
         }
         _version.value = _version.value + 1
     }
@@ -173,10 +173,10 @@ object CustomArtistSortStore {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (cleaned.isEmpty()) {
             aliasMap.remove(rawKey)
-            prefs.edit().remove(ALIAS_PREFIX + rawKey).commit()
+            prefs.edit().remove(ALIAS_PREFIX + rawKey).apply()
         } else {
             aliasMap[rawKey] = cleaned
-            prefs.edit().putString(ALIAS_PREFIX + rawKey, cleaned).commit()
+            prefs.edit().putString(ALIAS_PREFIX + rawKey, cleaned).apply()
         }
         _version.value = _version.value + 1
     }
@@ -198,7 +198,7 @@ object CustomArtistSortStore {
                 editor.remove(ALIAS_PREFIX + primaryKey)
             }
         }
-        editor.commit()
+        editor.apply()
         _version.value = _version.value + 1
     }
 
