@@ -252,30 +252,30 @@ class AudioPipelineSecondPassTest {
         val fmtOut = normalizer.configure(fmt3)
         assertEquals(C.ENCODING_PCM_16BIT, fmtOut.encoding)
 
-        listOf(floatBus, eq, spatial, normalizer).forEach { it.flush() }
+        listOf(floatBus, eq, spatial, normalizer).forEach { it.flush(AudioProcessor.StreamMetadata.EMPTY) }
 
         // Input amplitude 0.65 (21299) + 12 dB EQ boost (= 2.59x, > 0 dBFS in 16-bit) - 12 dB normalizer cut (= 0.65x)
         val frames = 4800
         val inBuf = stereoSine16Buffer(frames, amp = 0.65)
+        val outShorts = mutableListOf<Short>()
         floatBus.queueInput(inBuf)
         while (true) {
             val b = floatBus.getOutput()
             if (!b.hasRemaining()) break
             eq.queueInput(b)
-        }
-        while (true) {
-            val b = eq.getOutput()
-            if (!b.hasRemaining()) break
-            spatial.queueInput(b)
-        }
-        while (true) {
-            val b = spatial.getOutput()
-            if (!b.hasRemaining()) break
-            normalizer.queueInput(b)
+            while (true) {
+                val eqOut = eq.getOutput()
+                if (!eqOut.hasRemaining()) break
+                spatial.queueInput(eqOut)
+                while (true) {
+                    val spOut = spatial.getOutput()
+                    if (!spOut.hasRemaining()) break
+                    normalizer.queueInput(spOut)
+                    drainShorts(normalizer, outShorts)
+                }
+            }
         }
         normalizer.queueEndOfStream()
-
-        val outShorts = mutableListOf<Short>()
         drainShorts(normalizer, outShorts)
         assertEquals(frames * 2, outShorts.size)
 
