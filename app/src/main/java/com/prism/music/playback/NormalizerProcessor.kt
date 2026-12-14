@@ -316,12 +316,6 @@ class NormalizerProcessor : BaseAudioProcessor() {
     private val playedOut = PlayedOut()
     private val drained get() = playedOut.goesOn()
 
-    internal fun setSongForTest(id: String) {
-        songId = id
-        meter.resetForNewSong()
-        active = shouldLiveMeasure?.invoke(id) == true
-    }
-
     override fun onQueueEndOfStream() {
         playedOut.mark()
         val id = songId
