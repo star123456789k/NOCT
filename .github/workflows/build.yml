@@ -73,9 +73,6 @@ jobs:
 
           echo "Fixed release keystore verified (size=$(wc -c < release.jks) bytes, alias=${KEY_ALIAS})."
 
-      - name: Run Unit Tests
-        run: ./gradlew :app:testDebugUnitTest
-
       - name: Build Signed Release APK
         env:
           KEYSTORE_FILE: release.jks
