@@ -19,6 +19,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
@@ -54,6 +55,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
+import kotlin.math.pow
 
 enum class MoodEffectTheme(
     val labelKo: String,
@@ -228,18 +230,46 @@ object CustomMoodEffects {
         background: com.prism.music.data.prefs.PlayerBackground,
         backdropShow: Float,
         isDarkTheme: Boolean,
-    ): Float = when (background) {
-        com.prism.music.data.prefs.PlayerBackground.BLACK -> 1.0f
-        com.prism.music.data.prefs.PlayerBackground.BLUR,
-        com.prism.music.data.prefs.PlayerBackground.APPEARANCE -> {
-            val blackout = com.prism.music.ui.player.backdropBlackout(backdropShow)
-            val dimFromShow = (1f - backdropShow.coerceIn(0f, 1f)) * 0.78f
-            maxOf(blackout, dimFromShow).coerceIn(0f, 1f)
+        albumColors: List<Color> = emptyList(),
+    ): Float {
+        val paletteDarkness = if (albumColors.isNotEmpty()) {
+            var sum = 0f
+            var count = 0
+            for (col in albumColors) {
+                if (col != Color.Unspecified) {
+                    sum += col.luminance().coerceIn(0f, 1f)
+                    count++
+                }
+            }
+            if (count > 0) {
+                val avgLuma = sum / count
+                ((0.46f - avgLuma) / 0.46f).coerceIn(0f, 1f).pow(1.15f) * 0.86f
+            } else {
+                0f
+            }
+        } else {
+            0f
         }
-        com.prism.music.data.prefs.PlayerBackground.THEME,
-        com.prism.music.data.prefs.PlayerBackground.GRADIENT -> if (isDarkTheme) 0.55f else 0f
-        com.prism.music.data.prefs.PlayerBackground.MESH -> 0.28f
-        com.prism.music.data.prefs.PlayerBackground.WHITE -> 0f
+        return when (background) {
+            com.prism.music.data.prefs.PlayerBackground.BLACK -> 1.0f
+            com.prism.music.data.prefs.PlayerBackground.BLUR,
+            com.prism.music.data.prefs.PlayerBackground.APPEARANCE -> {
+                val blackout = com.prism.music.ui.player.backdropBlackout(backdropShow)
+                val dimFromShow = (1f - backdropShow.coerceIn(0f, 1f)) * 0.78f
+                val base = maxOf(blackout, dimFromShow)
+                val paletteContrib = paletteDarkness * (1f - backdropShow.coerceIn(0f, 1f) * 0.65f)
+                maxOf(base, paletteContrib).coerceIn(0f, 1f)
+            }
+            com.prism.music.data.prefs.PlayerBackground.THEME,
+            com.prism.music.data.prefs.PlayerBackground.GRADIENT -> {
+                val base = if (isDarkTheme) 0.55f else 0f
+                maxOf(base, paletteDarkness * 0.90f).coerceIn(0f, 1f)
+            }
+            com.prism.music.data.prefs.PlayerBackground.MESH -> {
+                maxOf(0.28f, paletteDarkness).coerceIn(0f, 1f)
+            }
+            com.prism.music.data.prefs.PlayerBackground.WHITE -> 0f
+        }
     }
 
     fun clearActiveMood() {
@@ -1856,18 +1886,20 @@ fun MoodEffectOverlayLayer(
         val pEase = anim.presence * anim.presence * (3f - 2f * anim.presence)
         val darkBg = darkBackdropStrength.coerceIn(0f, 1f)
         renderCache.darkBackdropStrength = darkBg
-        // 어두운 플레이어 배경에서는 PRISM SYNTH 파티클 감쇠(0.55)를 완화해 어두운 배경 위에서도 입자·별빛이 또렷하고 예쁘게 보이도록 보정
+        // 어두운 플레이어 배경에서는 PRISM SYNTH 감쇠를 풀고 파티클 발광 가시성만 보정해 배경은 깊게 유지하면서 입자만 또렷하게 살림
         val effectiveParticleMul = renderCache.effectivePrismParticleMul(
             baseMul = prismTokens.moodParticleAlphaMultiplier,
             prismSynth = prismTokens.isPrismSynth,
         )
-        val vis = (visibility().coerceIn(0f, 1f) * pEase * intensityMul * eGlow * effectiveParticleMul).coerceIn(0f, 1.50f)
+        val darkParticleBoost = 1f + darkBg * 0.48f
+        val vis = (visibility().coerceIn(0f, 1f) * pEase * intensityMul * eGlow * effectiveParticleMul * darkParticleBoost).coerceIn(0f, 1.85f)
         if (vis <= 0.006f) return@Canvas
 
-        // 어두운 배경에서는 PLUS 가산 발광으로 미세 입자만 영롱하게 빛내고, 전체 배경 워시는 0으로 유지해 배경 명도를 절대 띄우지 않음
+        // 어두운 배경에서는 PLUS 가산 발광 + 미세 명도 부스트로 입자만 영롱하게 띄우고, 전체 배경 워시는 0으로 유지
         renderCache.setSurfaceBlendMode(
             light = false,
             prismSynthScreen = prismTokens.moodParticleScreenBlend && darkBg < 0.45f,
+            darkPop = darkBg >= 0.30f,
         )
         renderCache.backgroundWashScale = 0f
 
@@ -2158,7 +2190,7 @@ fun GlobalAppMoodBackdrop(
         2 -> 1.15f
         else -> 0.82f
     }
-    val surfaceScale = if (darkSurface) 1.0f else 0.90f
+    val surfaceScale = if (darkSurface) 1.18f else 0.90f
     val glassOptics = CustomLiquidGlass.visualizerOpticsStrength()
     val crystalBoost = CustomLiquidGlass.crystalVisualizerStrength()
     val prismTokens = LocalPrismDesignTokens.current
@@ -2176,14 +2208,20 @@ fun GlobalAppMoodBackdrop(
         val tick = state.frameTick.longValue
         val p = state.anim.presence.coerceIn(0f, 1f)
         val pEase = p * p * (3f - 2f * p)
-        val vis = (pEase * intensityMul * surfaceScale * prismTokens.moodParticleAlphaMultiplier).coerceIn(0f, 1.18f)
+        renderCache.darkBackdropStrength = if (darkSurface) 0.72f else 0f
+        val effectiveParticleMul = renderCache.effectivePrismParticleMul(
+            baseMul = prismTokens.moodParticleAlphaMultiplier,
+            prismSynth = prismTokens.isPrismSynth,
+        )
+        val vis = (pEase * intensityMul * surfaceScale * effectiveParticleMul).coerceIn(0f, 1.45f)
         if (vis <= 0.006f) return@Canvas
 
         renderCache.setSurfaceBlendMode(
             light = !darkSurface && !prismTokens.isPrismSynth,
-            prismSynthScreen = prismTokens.moodParticleScreenBlend,
+            prismSynthScreen = prismTokens.moodParticleScreenBlend && !darkSurface,
+            darkPop = darkSurface,
         )
-        renderCache.backgroundWashScale = if (prismTokens.isPrismSynth) 0f else 0.22f
+        renderCache.backgroundWashScale = if (prismTokens.isPrismSynth || darkSurface) 0f else 0.22f
         renderCache.maxAmbientParticles = 38
 
         val t = state.anim.timeSec

@@ -1,12 +1,10 @@
 package com.prism.music.ui.player
 
 import com.prism.music.tr
-import com.prism.music.custom.CustomLiquidGlass.coverGlassOverlay
 import com.prism.music.custom.CustomLiquidGlass.coverHolographicTilt
 import com.prism.music.custom.CustomLiquidGlass.extendedGlassRim
 import com.prism.music.custom.CustomLiquidGlass.liquidGlassPress
 import com.prism.music.custom.chromaticPrismOverlay
-import com.prism.music.custom.crystalTileBezel
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.prism.music.data.prefs.CanvasPrefs
@@ -949,6 +947,19 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         val playerHaze = remember { HazeState() }
         val playerGlassOn = com.prism.music.custom.CustomLiquidGlass.shouldSampleBackdrop()
         val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
+        val darkTheme = com.prism.music.ui.theme.LocalIsDark.current
+        val backdropPaletteColors = remember(auroraAlbumColors) {
+            listOf(auroraAlbumColors.c0, auroraAlbumColors.c1, auroraAlbumColors.c2)
+        }
+        val playerDarkBackdropStrength = remember(settings.player.background, settings.player.backdropShow, darkTheme, backdropPaletteColors) {
+            com.prism.music.custom.CustomMoodEffects.computePlayerDarkBackdropStrength(
+                background = settings.player.background,
+                backdropShow = settings.player.backdropShow,
+                isDarkTheme = darkTheme,
+                albumColors = backdropPaletteColors,
+            )
+        }
+        val playerBackdropLuminance = (1f - playerDarkBackdropStrength).coerceIn(0f, 1f)
         Box(
             Modifier
                 .fillMaxSize()
@@ -1025,6 +1036,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 accent = reactiveAccent,
                 visibility = { if (wide) 1f else (1f - fullBlur).coerceIn(0f, 1f) * (1f - 2f * p()).coerceIn(0f, 1f) },
                 coverCenterYFraction = if (wide) 0.42f else 0.35f,
+                backdropLuminance = playerBackdropLuminance,
             )
         }
         // 곡 분위기·가사 키워드 자동 매칭 이펙트 (hazeSource 내부에 배치해 플레이어·가사·큐의 모든 리퀴드 글래스 버튼으로 실시간 굴절·투과)
@@ -1042,14 +1054,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             listOf(reactiveAlbumColors.c0, reactiveAlbumColors.c1, reactiveAlbumColors.c2)
         }
         if (!inkLight && !videoBehind && !settings.reduceMotion && !settings.performancePauses(com.prism.music.data.prefs.PerformancePart.VISUALIZER)) {
-            val darkTheme = com.prism.music.ui.theme.LocalIsDark.current
-            val playerDarkBackdropStrength = remember(settings.player.background, settings.player.backdropShow, darkTheme) {
-                com.prism.music.custom.CustomMoodEffects.computePlayerDarkBackdropStrength(
-                    background = settings.player.background,
-                    backdropShow = settings.player.backdropShow,
-                    isDarkTheme = darkTheme,
-                )
-            }
             com.prism.music.custom.MoodEffectOverlayLayer(
                 song = song,
                 lyricsLines = lyricsState.lines,
@@ -1291,6 +1295,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             reactiveStyle = vizStyle,
             reactiveAccent = reactiveAccent,
             reactiveAlbumTint = reactiveAlbumColors.c0,
+            backdropLuminance = playerBackdropLuminance,
             vocalEnergy = vocalEnergyReader,
         ) else
         Column(
@@ -1516,6 +1521,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 maxOutwardPx = melodyMaxOutwardPx,
                                 bassMaxOutwardPx = bassMaxOutwardPx,
                                 visibility = coverReactiveVis,
+                                backdropLuminance = playerBackdropLuminance,
                                 modifier = Modifier
                                     .matchParentSize()
                                     .coverHolographicTilt(
@@ -1586,24 +1592,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             }
                             if (!heroMode && !videoMode && !canvasBehind && !vinyl && !cassette && !coverAway) canvas?.takeIf { !collapsePastHalf }?.let { clip ->
                                 CanvasPlayer(clip, canvasSaved, isPlaying, Modifier.fillMaxSize(), presentationAlpha = { canvasBlendAlpha(blendState.value, song.id) }, onCoverChanged = { canvasCover = it })
-                            }
-                            if (!vinyl && !cassette && !videoMode && !heroMode && artLoaded && !coverAway) {
-                                Box(
-                                    Modifier
-                                        .matchParentSize()
-                                        .crystalTileBezel(
-                                            shape = artShape,
-                                            accentTint = reactiveAccent,
-                                            enabled = prismTokens.isPrismSynth,
-                                        )
-                                        .coverGlassOverlay(
-                                            shape = artShape,
-                                            energyProvider = { reactiveState?.let { (it.melodyHaloRms * 0.6f + it.melodyShimmer * 0.4f).coerceIn(0f, 1f) } ?: 0f },
-                                            swipeFractionProvider = { (swipe.value / 320f).coerceIn(-1f, 1f) },
-                                            accentTint = reactiveAccent,
-                                            visibility = { (1f - 2f * p()).coerceIn(0f, 1f) * ctl() },
-                                        ),
-                                )
                             }
                         }
                         seekFlash?.takeIf { !collapsePastHalf }?.let { f ->

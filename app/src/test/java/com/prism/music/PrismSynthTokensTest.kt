@@ -395,4 +395,39 @@ class PrismSynthTokensTest {
         )
         assertTrue("Expected PRISM SYNTH particle alpha lifted on dark backdrop ($liftedMul)", liftedMul >= 0.90f)
     }
+
+    @Test
+    fun darkAlbumPalette_andVisualizerLuminanceScaling_behaveSmoothly() {
+        val darkPalette = listOf(Color(0xFF0E1420), Color(0xFF1A1E2A), Color(0xFF10131C))
+        val brightPalette = listOf(Color(0xFFE5EEF8), Color(0xFFF3E8FF), Color(0xFFFDE68A))
+
+        val darkMesh = CustomMoodEffects.computePlayerDarkBackdropStrength(
+            background = PlayerBackground.MESH,
+            backdropShow = 0f,
+            isDarkTheme = true,
+            albumColors = darkPalette,
+        )
+        val brightMesh = CustomMoodEffects.computePlayerDarkBackdropStrength(
+            background = PlayerBackground.MESH,
+            backdropShow = 0f,
+            isDarkTheme = true,
+            albumColors = brightPalette,
+        )
+        assertTrue("Expected dark album mesh strength ($darkMesh) >= 0.70f", darkMesh >= 0.70f)
+        assertTrue("Expected dark album mesh ($darkMesh) > bright album mesh ($brightMesh) + 0.40f", darkMesh > brightMesh + 0.40f)
+
+        val darkBackdropScale = com.prism.music.ui.player.computeBackdropVisualizerScale(0.05f)
+        val brightBackdropScale = com.prism.music.ui.player.computeBackdropVisualizerScale(0.95f)
+        assertTrue("Expected dark backdrop scale ($darkBackdropScale) < 0.50f", darkBackdropScale < 0.50f)
+        assertTrue("Expected bright backdrop scale ($brightBackdropScale) > dark ($darkBackdropScale) + 0.40f", brightBackdropScale > darkBackdropScale + 0.40f)
+
+        val darkBgAura = com.prism.music.ui.player.computeCoverAuraLuminanceScale(backdropLuminance = 0.05f, accentLuminance = 0.50f)
+        val brightBgAura = com.prism.music.ui.player.computeCoverAuraLuminanceScale(backdropLuminance = 0.95f, accentLuminance = 0.50f)
+        assertTrue("Expected cover aura restrained on dark backdrop ($darkBgAura < $brightBgAura)", darkBgAura < brightBgAura - 0.30f)
+
+        val vividAccentAura = com.prism.music.ui.player.computeCoverAuraLuminanceScale(backdropLuminance = 0.50f, accentLuminance = 0.30f)
+        val paleAccentAura = com.prism.music.ui.player.computeCoverAuraLuminanceScale(backdropLuminance = 0.50f, accentLuminance = 0.92f)
+        assertTrue("Expected pale accent damped smoothly ($paleAccentAura < $vividAccentAura)", paleAccentAura < vividAccentAura - 0.20f)
+    }
 }
+

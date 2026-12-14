@@ -36,6 +36,7 @@ internal class MelodyAuroraShader {
         crystal: Float = 0f,
         bassMix: Float = 0f,
         bassPulse: Float = 0f,
+        bgLuma: Float = 0.5f,
     ): ShaderBrush {
         if (width != cachedW || height != cachedH) {
             cachedW = width
@@ -52,6 +53,7 @@ internal class MelodyAuroraShader {
         shader.setFloatUniform("uCrystal", crystal)
         shader.setFloatUniform("uBassMix", bassMix)
         shader.setFloatUniform("uBassPulse", bassPulse)
+        shader.setFloatUniform("uBgLuma", bgLuma.coerceIn(0f, 1f))
         shader.setFloatUniform(
             "uO01",
             sin(t * 0.85f) * 0.36f - 0.10f,
@@ -85,6 +87,7 @@ internal class MelodyAuroraShader {
             uniform float uCrystal;
             uniform float uBassMix;
             uniform float uBassPulse;
+            uniform float uBgLuma;
             uniform float4 uO01;
             uniform float4 uO23;
             uniform float3 uC0;
@@ -94,7 +97,7 @@ internal class MelodyAuroraShader {
 
             float blob(float2 p, float2 center, float2 radii) {
                 float2 d = (p - center) / radii;
-                return exp(-dot(d, d) * 1.12);
+                return exp(-dot(d, d) * 1.45);
             }
 
             float hash12(float2 p) {
@@ -108,60 +111,66 @@ internal class MelodyAuroraShader {
                 float aspect = uRes.x / max(uRes.y, 1.0);
                 float2 p = float2((uv.x - 0.5) * aspect, uv.y - 0.5);
 
+                float bgLuma = clamp(uBgLuma, 0.0, 1.0);
+                float bgAdapt = mix(0.36, 0.90, clamp(bgLuma * 1.45, 0.0, 1.0));
                 float t = uTime * 0.28;
-                float spread = 1.04 + uRms * 0.20 + uBass * 0.06;
+                float spread = 0.96 + uRms * 0.18 + uBass * 0.06;
 
                 float ribbonA = sin(p.x * 3.1 + p.y * 1.9 + t * 1.45) * 0.5 + 0.5;
                 float ribbonB = cos(p.x * 2.2 - p.y * 2.8 - t * 1.15 + 1.4) * 0.5 + 0.5;
                 float rMix = ribbonA * 0.55 + ribbonB * 0.45;
-                float curtain = rMix * (0.68 + 0.32 * rMix);
+                float curtain = rMix * rMix * (0.55 + 0.45 * rMix);
 
-                float b0 = blob(p, uO01.xy, float2(0.74, 0.56) * spread);
-                float b1 = blob(p, uO01.zw, float2(0.70, 0.60) * spread);
-                float b2 = blob(p, uO23.xy, float2(0.78, 0.58) * spread);
-                float b3 = blob(p, uO23.zw, float2(0.72, 0.56) * (1.0 + uMidHigh * 0.18));
+                float b0 = blob(p, uO01.xy, float2(0.62, 0.46) * spread);
+                float b1 = blob(p, uO01.zw, float2(0.58, 0.48) * spread);
+                float b2 = blob(p, uO23.xy, float2(0.64, 0.48) * spread);
+                float b3 = blob(p, uO23.zw, float2(0.58, 0.46) * (1.0 + uMidHigh * 0.16));
 
                 float2 edgeDist = min(uv, 1.0 - uv);
-                float edgeBand = exp(-min(edgeDist.x, edgeDist.y) * 4.5);
-                float cornerGlow = exp(-length(edgeDist) * 2.6) * 0.45;
-                float edgeWeight = clamp((edgeBand * 0.68 + cornerGlow) * (0.78 + 0.22 * ribbonA), 0.0, 1.0);
+                float edgeBand = exp(-min(edgeDist.x, edgeDist.y) * 5.2);
+                float cornerGlow = exp(-length(edgeDist) * 3.0) * 0.42;
+                float edgeWeight = clamp((edgeBand * 0.66 + cornerGlow) * (0.78 + 0.22 * ribbonA), 0.0, 1.0);
 
-                float3 auroraMix = uC0 * (b0 * 0.46 + curtain * 0.16)
-                                 + uC1 * (b1 * 0.44 + (1.0 - curtain) * 0.14)
+                float3 auroraMix = uC0 * (b0 * 0.46 + curtain * 0.10)
+                                 + uC1 * (b1 * 0.44 + (1.0 - curtain) * 0.08)
                                  + uC2 * (b2 * 0.42)
-                                 + uAccent * (b3 * 0.36 + edgeWeight * (0.34 + uRms * 0.16 + uMidHigh * 0.14));
+                                 + uAccent * (b3 * 0.34 + edgeWeight * (0.34 + uRms * 0.18 + uMidHigh * 0.12));
 
                 float luma = dot(auroraMix, float3(0.299, 0.587, 0.114));
-                float satBoost = 1.18 + uRms * 0.32 + uMidHigh * 0.12;
+                float satBoost = 1.24 + (1.0 - bgLuma) * 0.18 + uRms * 0.26 + uMidHigh * 0.10;
                 float3 col = mix(float3(luma), auroraMix, satBoost);
 
-                float bloomGain = 0.84 + uRms * 0.28 + uBass * 0.10 + uMidHigh * 0.08;
+                float bloomGain = (0.64 + uRms * 0.26 + uBass * 0.10 + uMidHigh * 0.06) * mix(0.76, 1.04, bgLuma);
                 col *= bloomGain;
 
                 if (uBassMix > 0.005) {
-                    float bRim = clamp((exp(-edgeDist.x * 3.8) + exp(-edgeDist.y * 3.7) * 0.96) * 0.55, 0.0, 1.0);
-                    float bEnergy = (0.32 + uRms * 0.14 + uBassPulse * 0.36 + uMidHigh * 0.08) * uBassMix;
+                    float bRim = clamp((exp(-edgeDist.x * 4.2) + exp(-edgeDist.y * 4.0) * 0.94) * 0.54, 0.0, 1.0);
+                    float bEnergy = (0.28 + uRms * 0.12 + uBassPulse * 0.34 + uMidHigh * 0.08) * uBassMix;
                     col += uAccent * (bRim * (0.85 + uBassPulse * 0.35) * bEnergy);
                 }
 
                 if (uGlassOptics > 0.02) {
                     float caustA = sin(p.x * 5.8 + p.y * 4.2 + uTime * 0.55) * cos(p.x * 4.1 - p.y * 5.3 - uTime * 0.42);
                     float c2 = caustA * caustA;
-                    float caustic = c2 * c2 * (0.045 + uMidHigh * 0.035) * uGlassOptics;
-                    col += mix(uAccent, float3(1.0), 0.58) * caustic;
+                    float caustic = c2 * c2 * (0.032 + uMidHigh * 0.028) * uGlassOptics * bgAdapt;
+                    col += mix(uAccent, float3(1.0), 0.42) * caustic;
                     if (uCrystal > 0.02) {
                         float prismWave = 0.5 + 0.5 * sin((uv.x - uv.y) * 9.0 + uTime * 0.6);
-                        col += mix(float3(0.45, 0.90, 1.0), float3(0.85, 0.65, 1.0), prismWave) * caustic * 1.15 * uCrystal;
+                        col += mix(float3(0.45, 0.90, 1.0), float3(0.85, 0.65, 1.0), prismWave) * caustic * 0.95 * uCrystal;
                     }
                 }
 
-                col = col / (1.0 + col * 0.78);
+                col = col / (1.0 + col * 0.92);
 
                 float dither = (hash12(fragCoord) - 0.5) / 255.0;
-                col = clamp(col + dither, 0.0, 0.68);
+                float colMax = mix(0.42, 0.58, bgLuma);
+                col = clamp(col + dither, 0.0, colMax);
 
-                float baseOut = (0.46 + (b0 + b1 + b2 + b3) * 0.16 + curtain * 0.10 + edgeWeight * 0.24) * (0.88 + uRms * 0.12);
-                float outA = clamp(baseOut + uBassMix * 0.08, 0.0, 0.76) * uAlpha;
+                // Keep central/lower player backdrop deep; glow is driven strictly by organic blobs & rim
+                float centerCalm = mix(0.62, 1.0, clamp(length(p) * 1.15, 0.0, 1.0));
+                float blobEnergy = clamp((b0 + b1 + b2 + b3) * 0.36 + curtain * 0.08 + edgeWeight * 0.52, 0.0, 1.15);
+                float maxAlpha = mix(0.28, 0.52, bgLuma);
+                float outA = clamp((blobEnergy * (0.28 + uRms * 0.22 + uBass * 0.08) + uBassMix * edgeWeight * 0.14) * bgAdapt * centerCalm, 0.0, maxAlpha) * uAlpha;
                 return half4(half3(col * outA), half(outA));
             }
         """
@@ -192,6 +201,7 @@ internal class MelodyAuroraClassicShader {
         crystal: Float = 0f,
         bassMix: Float = 0f,
         bassPulse: Float = 0f,
+        bgLuma: Float = 0.5f,
     ): ShaderBrush {
         if (width != cachedW || height != cachedH) {
             cachedW = width
@@ -208,6 +218,7 @@ internal class MelodyAuroraClassicShader {
         shader.setFloatUniform("uCrystal", crystal)
         shader.setFloatUniform("uBassMix", bassMix)
         shader.setFloatUniform("uBassPulse", bassPulse)
+        shader.setFloatUniform("uBgLuma", bgLuma.coerceIn(0f, 1f))
         shader.setFloatUniform(
             "uO01",
             sin(t * 0.78f) * 0.34f - 0.12f,
@@ -241,6 +252,7 @@ internal class MelodyAuroraClassicShader {
             uniform float uCrystal;
             uniform float uBassMix;
             uniform float uBassPulse;
+            uniform float uBgLuma;
             uniform float4 uO01;
             uniform float4 uO23;
             uniform float3 uC0;
@@ -250,7 +262,7 @@ internal class MelodyAuroraClassicShader {
 
             float blob(float2 p, float2 center, float2 radii) {
                 float2 d = (p - center) / radii;
-                return exp(-dot(d, d) * 1.15);
+                return exp(-dot(d, d) * 1.48);
             }
 
             float hash12(float2 p) {
@@ -264,53 +276,57 @@ internal class MelodyAuroraClassicShader {
                 float aspect = uRes.x / max(uRes.y, 1.0);
                 float2 p = float2((uv.x - 0.5) * aspect, uv.y - 0.5);
 
-                float spread = 1.05 + uRms * 0.16 + uBass * 0.04;
+                float bgLuma = clamp(uBgLuma, 0.0, 1.0);
+                float bgAdapt = mix(0.36, 0.88, clamp(bgLuma * 1.45, 0.0, 1.0));
+                float spread = 0.96 + uRms * 0.14 + uBass * 0.04;
 
-                float b0 = blob(p, uO01.xy, float2(0.72, 0.58) * spread);
-                float b1 = blob(p, uO01.zw, float2(0.68, 0.62) * spread);
-                float b2 = blob(p, uO23.xy, float2(0.76, 0.58) * spread);
-                float b3 = blob(p, uO23.zw, float2(0.70, 0.56) * (1.0 + uMidHigh * 0.12));
+                float b0 = blob(p, uO01.xy, float2(0.60, 0.48) * spread);
+                float b1 = blob(p, uO01.zw, float2(0.56, 0.50) * spread);
+                float b2 = blob(p, uO23.xy, float2(0.62, 0.48) * spread);
+                float b3 = blob(p, uO23.zw, float2(0.56, 0.46) * (1.0 + uMidHigh * 0.12));
 
                 float2 edgeDist = min(uv, 1.0 - uv);
-                float edgeBand = exp(-min(edgeDist.x, edgeDist.y) * 5.2);
-                float cornerGlow = exp(-length(edgeDist) * 3.0) * 0.35;
+                float edgeBand = exp(-min(edgeDist.x, edgeDist.y) * 5.6);
+                float cornerGlow = exp(-length(edgeDist) * 3.2) * 0.34;
                 float edgeWeight = clamp(edgeBand * 0.65 + cornerGlow, 0.0, 1.0);
 
-                float3 col = uC0 * b0 * 0.34
-                           + uC1 * b1 * 0.32
-                           + uC2 * b2 * 0.30
-                           + uAccent * (b3 * 0.24 + edgeWeight * (0.20 + uRms * 0.10 + uMidHigh * 0.06));
+                float3 col = uC0 * b0 * 0.36
+                           + uC1 * b1 * 0.34
+                           + uC2 * b2 * 0.32
+                           + uAccent * (b3 * 0.24 + edgeWeight * (0.22 + uRms * 0.12 + uMidHigh * 0.06));
 
                 float luma = dot(col, float3(0.299, 0.587, 0.114));
-                float satBoost = 1.06 + uRms * 0.22;
+                float satBoost = 1.14 + (1.0 - bgLuma) * 0.16 + uRms * 0.20;
                 col = mix(float3(luma), col, satBoost);
 
-                float gentleLift = 0.68 + uRms * 0.20 + uBass * 0.06;
+                float gentleLift = (0.58 + uRms * 0.20 + uBass * 0.06) * mix(0.76, 1.02, bgLuma);
                 col *= gentleLift;
 
                 if (uBassMix > 0.005) {
-                    float bRim = clamp((exp(-edgeDist.x * 3.8) + exp(-edgeDist.y * 3.7) * 0.96) * 0.52, 0.0, 1.0);
-                    float bEnergy = (0.28 + uRms * 0.12 + uBassPulse * 0.34 + uMidHigh * 0.08) * uBassMix;
+                    float bRim = clamp((exp(-edgeDist.x * 4.2) + exp(-edgeDist.y * 4.0) * 0.94) * 0.50, 0.0, 1.0);
+                    float bEnergy = (0.24 + uRms * 0.12 + uBassPulse * 0.32 + uMidHigh * 0.08) * uBassMix;
                     col += uAccent * (bRim * (0.85 + uBassPulse * 0.35) * bEnergy);
                 }
 
                 if (uGlassOptics > 0.02) {
                     float caustA = sin(p.x * 5.2 + p.y * 3.8 + uTime * 0.45) * cos(p.x * 3.6 - p.y * 4.9 - uTime * 0.35);
                     float c2 = caustA * caustA;
-                    float caustic = c2 * c2 * (0.032 + uMidHigh * 0.028) * uGlassOptics;
-                    col += mix(uAccent, float3(1.0), 0.60) * caustic;
+                    float caustic = c2 * c2 * (0.024 + uMidHigh * 0.022) * uGlassOptics * bgAdapt;
+                    col += mix(uAccent, float3(1.0), 0.44) * caustic;
                     if (uCrystal > 0.02) {
-                        col += float3(0.55, 0.92, 1.0) * caustic * 0.45 * uCrystal;
+                        col += float3(0.55, 0.92, 1.0) * caustic * 0.40 * uCrystal;
                     }
                 }
 
-                col = col / (1.0 + col * 1.15);
+                col = col / (1.0 + col * 1.18);
 
                 float dither = (hash12(fragCoord) - 0.5) / 255.0;
-                col = clamp(col + dither, 0.0, 0.52);
+                col = clamp(col + dither, 0.0, mix(0.36, 0.50, bgLuma));
 
-                float baseOut = (0.38 + (b0 + b1 + b2 + b3) * 0.14 + edgeWeight * 0.22) * (0.86 + uRms * 0.14);
-                float outA = clamp(baseOut + uBassMix * 0.08, 0.0, 0.66) * uAlpha;
+                float centerCalm = mix(0.64, 1.0, clamp(length(p) * 1.15, 0.0, 1.0));
+                float blobEnergy = clamp((b0 + b1 + b2 + b3) * 0.34 + edgeWeight * 0.48, 0.0, 1.10);
+                float maxAlpha = mix(0.24, 0.44, bgLuma);
+                float outA = clamp((blobEnergy * (0.24 + uRms * 0.20) + uBassMix * edgeWeight * 0.12) * bgAdapt * centerCalm, 0.0, maxAlpha) * uAlpha;
                 return half4(half3(col * outA), half(outA));
             }
         """
@@ -335,6 +351,7 @@ internal class BassPulseBackdropShader {
         alpha: Float,
         glassOptics: Float = 0f,
         crystal: Float = 0f,
+        bgLuma: Float = 0.5f,
     ): ShaderBrush {
         if (width != cachedW || height != cachedH) {
             cachedW = width
@@ -350,6 +367,7 @@ internal class BassPulseBackdropShader {
         shader.setFloatUniform("uAlpha", alpha)
         shader.setFloatUniform("uGlassOptics", glassOptics)
         shader.setFloatUniform("uCrystal", crystal)
+        shader.setFloatUniform("uBgLuma", bgLuma.coerceIn(0f, 1f))
         return cachedBrush
     }
 
@@ -365,6 +383,7 @@ internal class BassPulseBackdropShader {
             uniform float uAlpha;
             uniform float uGlassOptics;
             uniform float uCrystal;
+            uniform float uBgLuma;
 
             float hash12(float2 p) {
                 float3 p3 = fract(float3(p.xyx) * 0.1031);
@@ -377,40 +396,42 @@ internal class BassPulseBackdropShader {
                 float aspect = uRes.x / max(uRes.y, 1.0);
                 float2 centered = float2((uv.x - 0.5) * aspect, uv.y - 0.5);
 
+                float bgLuma = clamp(uBgLuma, 0.0, 1.0);
+                float bgAdapt = mix(0.42, 0.90, clamp(bgLuma * 1.45, 0.0, 1.0));
+
                 float edgeX = min(uv.x, 1.0 - uv.x);
                 float edgeY = min(uv.y, 1.0 - uv.y);
                 float edgeWave = 0.86 + 0.14 * sin(uTime * 1.1 + (uv.x * 4.5 + uv.y * 5.0));
-                float rimX = exp(-edgeX * 3.8);
-                float rimY = exp(-edgeY * 3.7);
-                float perimeterGlow = clamp((rimX + rimY * 0.96) * 0.58 * edgeWave, 0.0, 1.0);
+                float rimX = exp(-edgeX * 4.4);
+                float rimY = exp(-edgeY * 4.2);
+                float perimeterGlow = clamp((rimX + rimY * 0.94) * 0.56 * edgeWave, 0.0, 1.0);
 
                 float2 dVec = centered - uDrift;
-                float nebula = exp(-dot(dVec, dVec) * 0.92);
+                float nebula = exp(-dot(dVec, dVec) * 1.35);
 
-                float energy = 0.36 + uRms * 0.14 + uBass * 0.32 + uMidHigh * 0.10;
-                float field = clamp(perimeterGlow * (0.82 + uBass * 0.34) + nebula * (0.48 + uBass * 0.24), 0.0, 1.15);
+                float energy = 0.28 + uRms * 0.14 + uBass * 0.34 + uMidHigh * 0.08;
+                float field = clamp(perimeterGlow * (0.82 + uBass * 0.34) + nebula * (0.34 + uBass * 0.22), 0.0, 1.10);
 
-                float3 col = uAccent * (field * energy * 1.48);
+                float3 col = uAccent * (field * energy * mix(1.12, 1.42, bgLuma));
                 if (uGlassOptics > 0.02) {
                     float ca = sin(uv.x * 11.0 + uTime * 0.7) * cos(uv.y * 9.0 - uTime * 0.5);
                     float ca2 = ca * ca;
-                    float caustic = ca2 * ca2 * perimeterGlow * (0.06 + uBass * 0.05) * uGlassOptics;
-                    col += mix(uAccent, float3(1.0), 0.52) * caustic;
+                    float caustic = ca2 * ca2 * perimeterGlow * (0.045 + uBass * 0.04) * uGlassOptics * bgAdapt;
+                    col += mix(uAccent, float3(1.0), 0.42) * caustic;
                     if (uCrystal > 0.02) {
                         float pe = sin(uv.x * 14.0 - uTime * 0.8) * cos(uv.y * 12.0 + uTime * 0.6);
                         float pe2 = pe * pe;
-                        col += float3(0.45, 0.94, 1.0) * (pe2 * pe2 * perimeterGlow) * (0.065 + uBass * 0.05) * uCrystal;
+                        col += float3(0.45, 0.94, 1.0) * (pe2 * pe2 * perimeterGlow) * (0.05 + uBass * 0.04) * uCrystal * bgAdapt;
                     }
                 }
-                col = col / (1.0 + col * 0.72);
+                col = col / (1.0 + col * 0.84);
 
                 float dither = (hash12(fragCoord) - 0.5) / 255.0;
-                col = clamp(col + dither, 0.0, 0.62);
+                col = clamp(col + dither, 0.0, mix(0.44, 0.60, bgLuma));
 
-                float veilAlpha = 0.28 * uAlpha;
-                float glowAlpha = clamp(field * (0.50 + uBass * 0.22), 0.0, 0.72) * uAlpha;
-                float outAlpha = clamp(max(veilAlpha, glowAlpha), 0.0, 0.76);
-                return half4(half3(col * glowAlpha), half(outAlpha));
+                float maxGlow = mix(0.36, 0.58, bgLuma);
+                float glowAlpha = clamp(field * (0.36 + uBass * 0.22) * bgAdapt, 0.0, maxGlow) * uAlpha;
+                return half4(half3(col * glowAlpha), half(glowAlpha));
             }
         """
     }

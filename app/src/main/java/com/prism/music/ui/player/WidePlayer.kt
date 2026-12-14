@@ -2,7 +2,6 @@ package com.prism.music.ui.player
 
 import com.prism.music.R
 import com.prism.music.tr
-import com.prism.music.custom.CustomLiquidGlass.coverGlassOverlay
 import com.prism.music.custom.CustomLiquidGlass.coverHolographicTilt
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -125,6 +124,7 @@ internal fun WidePlayerContent(
     reactiveStyle: com.prism.music.data.prefs.VisualizerStyle = com.prism.music.data.prefs.VisualizerStyle.OFF,
     reactiveAccent: Color = Color.White,
     reactiveAlbumTint: Color = reactiveAccent,
+    backdropLuminance: Float = 0.5f,
     vocalEnergy: (() -> Float)? = null,
 ) {
     val c = LocalContainer.current
@@ -180,7 +180,7 @@ internal fun WidePlayerContent(
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().height(foldTop).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.fillMaxHeight().then(dismissGesture), contentAlignment = Alignment.Center) {
-                    WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint)
+                    WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance)
                 }
             }
             Spacer(Modifier.height(foldBottom - foldTop))
@@ -209,14 +209,14 @@ internal fun WidePlayerContent(
                     // A phone on its side: a small cover beside the title, so the controls still fit underneath.
                     Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         BoxWithConstraints(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true), contentAlignment = Alignment.Center) {
-                            WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, maxSide = minOf(maxWidth, maxHeight), reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint)
+                            WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, maxSide = minOf(maxWidth, maxHeight), reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance)
                         }
                         Spacer(Modifier.width(16.dp))
                         Box(Modifier.weight(1f)) { PlayerCredits(song, onMore, onCollapse, onComments) }
                     }
                 } else {
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, maxSide = minOf(maxWidth, maxHeight), reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint)
+                        WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, maxSide = minOf(maxWidth, maxHeight), reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance)
                     }
                     Spacer(Modifier.height(16.dp))
                     PlayerCredits(song, onMore, onCollapse, onComments)
@@ -260,6 +260,7 @@ private fun WideCover(
     reactiveStyle: com.prism.music.data.prefs.VisualizerStyle = com.prism.music.data.prefs.VisualizerStyle.OFF,
     reactiveAccent: Color = Color.White,
     reactiveAlbumTint: Color = reactiveAccent,
+    backdropLuminance: Float = 0.5f,
     vocalEnergy: (() -> Float)? = null,
 ) {
     val c = LocalContainer.current
@@ -342,6 +343,7 @@ private fun WideCover(
                     maxOutwardPx = melodyMaxOutwardPx,
                     bassMaxOutwardPx = bassMaxOutwardPx,
                     visibility = wideVis,
+                    backdropLuminance = backdropLuminance,
                     modifier = Modifier
                         .matchParentSize()
                         .coverHolographicTilt(
@@ -367,17 +369,6 @@ private fun WideCover(
                 else Icon(PrismIcons.Song, null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(40.dp))
                 AsyncImage(artRequest, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - canvasCover })
                 canvas?.let { clip -> CanvasPlayer(clip, canvasSaved, isPlaying, Modifier.fillMaxSize(), onCoverChanged = { canvasCover = it }, hold = covered) }
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .coverGlassOverlay(
-                            shape = shape,
-                            energyProvider = { reactiveState?.let { (it.melodyHaloRms * 0.6f + it.melodyShimmer * 0.4f).coerceIn(0f, 1f) } ?: 0f },
-                            swipeFractionProvider = { (swipe.value / 320f).coerceIn(-1f, 1f) },
-                            accentTint = reactiveAccent,
-                            visibility = wideVis,
-                        ),
-                )
             }
         }
         seekFlash?.let { f -> SeekLabel(f, Modifier.align(if (f.ahead) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 18.dp)) }

@@ -152,62 +152,20 @@ fun Modifier.crystalTileBezel(
             val w = size.width
             val h = size.height
             val outline = shape.createOutline(size, layoutDirection, this)
-            val clipShapePath = Path().apply { addOutlineToPath(outline) }
             val strokePx = bezelWidth.toPx()
 
             val bezelBrush = Brush.linearGradient(
-                0.00f to Color.White.copy(alpha = (0.42f * intensity).coerceAtMost(0.64f)),
-                0.28f to resolvedAccent.copy(alpha = (0.24f * intensity).coerceAtMost(0.40f)),
-                0.62f to Color.White.copy(alpha = 0.09f),
-                1.00f to Color.White.copy(alpha = (0.24f * intensity).coerceAtMost(0.38f)),
+                0.00f to Color.White.copy(alpha = (0.34f * intensity).coerceAtMost(0.50f)),
+                0.28f to resolvedAccent.copy(alpha = (0.20f * intensity).coerceAtMost(0.32f)),
+                0.62f to Color.White.copy(alpha = 0.08f),
+                1.00f to Color.White.copy(alpha = (0.20f * intensity).coerceAtMost(0.32f)),
                 start = Offset.Zero,
                 end = Offset(w.coerceAtLeast(1f), h.coerceAtLeast(1f)),
-            )
-
-            // Crisp top-left diagonal crystal lens sheen line (no blur)
-            val sheenLen = max(w, h) * 0.52f
-            val sheenBrush = Brush.linearGradient(
-                0.00f to Color.White.copy(alpha = (0.26f * intensity).coerceAtMost(0.38f)),
-                0.18f to Color.White.copy(alpha = (0.11f * intensity).coerceAtMost(0.18f)),
-                0.42f to Color.Transparent,
-                1.00f to Color.Transparent,
-                start = Offset(0f, 0f),
-                end = Offset(sheenLen.coerceAtLeast(1f), sheenLen.coerceAtLeast(1f)),
-            )
-            val hairlineEnd = Offset(w * 0.44f, 0f)
-            val hairlineDown = Offset(0f, h * 0.44f)
-            val topEdgeGlint = Brush.linearGradient(
-                0.0f to Color.White.copy(alpha = 0.45f),
-                1.0f to Color.Transparent,
-                start = Offset.Zero,
-                end = hairlineEnd,
-            )
-            val leftEdgeGlint = Brush.linearGradient(
-                0.0f to Color.White.copy(alpha = 0.36f),
-                1.0f to Color.Transparent,
-                start = Offset.Zero,
-                end = hairlineDown,
             )
 
             onDrawWithContent {
                 drawContent()
                 if (w <= 2f || h <= 2f) return@onDrawWithContent
-
-                clipPath(clipShapePath) {
-                    drawRect(brush = sheenBrush)
-                    drawLine(
-                        brush = topEdgeGlint,
-                        start = Offset(strokePx * 0.5f, strokePx * 0.5f),
-                        end = Offset(w * 0.44f, strokePx * 0.5f),
-                        strokeWidth = strokePx,
-                    )
-                    drawLine(
-                        brush = leftEdgeGlint,
-                        start = Offset(strokePx * 0.5f, strokePx * 0.5f),
-                        end = Offset(strokePx * 0.5f, h * 0.44f),
-                        strokeWidth = strokePx,
-                    )
-                }
                 drawOutline(
                     outline = outline,
                     brush = bezelBrush,

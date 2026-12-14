@@ -139,6 +139,7 @@ internal class MoodRenderCache {
 
     private var configuredLightMode: Boolean = false
     private var configuredPrismSynthScreen: Boolean = false
+    private var configuredDarkPop: Boolean = false
     val isPrismSynth: Boolean get() = configuredPrismSynthScreen
     private val addXfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
     private val screenXfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
@@ -152,12 +153,24 @@ internal class MoodRenderCache {
             ),
         ),
     )
+    private val darkSurfacePopColorFilter = AndroidColorMatrixColorFilter(
+        AndroidColorMatrix(
+            floatArrayOf(
+                1.22f, 0f, 0f, 0f, 18f,
+                0f, 1.22f, 0f, 0f, 18f,
+                0f, 0f, 1.22f, 0f, 18f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        ),
+    )
 
     /** 다크/라이트 배경 및 PRISM SYNTH(Screen 합성)에 맞춰 파티클 블렌드 모드를 0-할당으로 전환합니다. */
-    fun setSurfaceBlendMode(light: Boolean, prismSynthScreen: Boolean) {
-        if (configuredLightMode == light && configuredPrismSynthScreen == prismSynthScreen) return
+    fun setSurfaceBlendMode(light: Boolean, prismSynthScreen: Boolean, darkPop: Boolean = false) {
+        if (configuredLightMode == light && configuredPrismSynthScreen == prismSynthScreen && configuredDarkPop == darkPop) return
         configuredLightMode = light
         configuredPrismSynthScreen = prismSynthScreen
+        configuredDarkPop = darkPop
+        val darkFilter = if (!light && darkPop) darkSurfacePopColorFilter else null
         if (prismSynthScreen) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 addFillPaint.blendMode = AndroidBlendMode.SCREEN
@@ -166,8 +179,8 @@ internal class MoodRenderCache {
                 addFillPaint.xfermode = screenXfermode
                 addStrokePaint.xfermode = screenXfermode
             }
-            addFillPaint.colorFilter = null
-            addStrokePaint.colorFilter = null
+            addFillPaint.colorFilter = darkFilter
+            addStrokePaint.colorFilter = darkFilter
         } else if (light) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 addFillPaint.blendMode = AndroidBlendMode.SRC_OVER
@@ -186,14 +199,14 @@ internal class MoodRenderCache {
                 addFillPaint.xfermode = addXfermode
                 addStrokePaint.xfermode = addXfermode
             }
-            addFillPaint.colorFilter = null
-            addStrokePaint.colorFilter = null
+            addFillPaint.colorFilter = darkFilter
+            addStrokePaint.colorFilter = darkFilter
         }
     }
 
     /** 다크/라이트 배경 명도에 맞춰 파티클 블렌드 모드와 명도 보정 필터를 0-할당으로 전환합니다. */
     fun setLightSurface(light: Boolean) {
-        setSurfaceBlendMode(light = light, prismSynthScreen = false)
+        setSurfaceBlendMode(light = light, prismSynthScreen = false, darkPop = !light)
     }
 
     var maxAmbientParticles: Int = MOOD_PARTICLE_COUNT
@@ -238,7 +251,7 @@ internal class MoodRenderCache {
     fun effectivePrismParticleMul(baseMul: Float, prismSynth: Boolean): Float {
         val dark = darkBackdropStrength.coerceIn(0f, 1f)
         if (!prismSynth || dark <= 0.01f) return baseMul
-        val lifted = baseMul + (0.96f - baseMul) * dark
+        val lifted = baseMul + (0.98f - baseMul) * dark.pow(0.72f)
         return lifted.coerceIn(baseMul, 1.0f)
     }
 
@@ -741,7 +754,7 @@ internal fun drawNativeSoftOrb(
     alpha: Float,
     paint: AndroidPaint,
 ) {
-    val a = (alpha * 0.92f).coerceIn(0f, 1f)
+    val a = (alpha * 0.96f).coerceIn(0f, 1f)
     if (a <= 0.006f || radius <= 0.5f) return
     SOFT_ORB_MATRIX.setScale(radius, radius)
     SOFT_ORB_MATRIX.postTranslate(cx, cy)
@@ -755,6 +768,17 @@ internal fun drawNativeSoftOrb(
     paint.colorFilter = filter
     paint.alpha = (a * 255f).toInt().coerceIn(1, 255)
     nc.drawCircle(cx, cy, radius, paint)
+    // 소형·중형 보케 입자는 밝은 중심 코어를 더해 어두운 배경 위에서 탁한 점으로 묻히지 않고 영롱하게 보이도록 보정
+    if (radius <= 72f && a >= 0.04f) {
+        val coreR = radius * 0.44f
+        val coreA = (a * 0.72f).coerceIn(0f, 0.94f)
+        SOFT_ORB_MATRIX.setScale(coreR, coreR)
+        SOFT_ORB_MATRIX.postTranslate(cx, cy)
+        SOFT_ORB_GRADIENT.setLocalMatrix(SOFT_ORB_MATRIX)
+        paint.colorFilter = getOrCreateSoftOrbFilter(lerpRgb(rgb, 0xFFFFFF, 0.44f))
+        paint.alpha = (coreA * 255f).toInt().coerceIn(1, 255)
+        nc.drawCircle(cx, cy, coreR, paint)
+    }
     paint.shader = prevShader
     paint.colorFilter = prevFilter
     paint.color = prevColor
@@ -1056,7 +1080,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
     if (w <= 2f || h <= 2f) return
 
     val d = density
-    val capped = vis.coerceIn(0f, 1.4f)
+    val capped = vis.coerceIn(0f, 1.80f)
     val audioLift = 1f + rms * 0.24f + midHigh * 0.14f
     val pCount = min(particles.size, cache.maxAmbientParticles)
     val nc = drawContext.canvas.nativeCanvas
@@ -1080,16 +1104,16 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val y1 = p.y * h
                 val readSafe = if (prismTone) centralReadabilityAttenuation(p.x, p.y) else 1f
                 if (prismTone) {
-                    // PRISM SYNTH: 어두운 배경에서도 맑고 은은한 원형 프리즘 더스트 + 짧은 물방울 톤 유지
-                    val darkLift = 0.52f + 0.34f * cache.darkBackdropStrength.coerceIn(0f, 1f)
-                    val alpha = ((0.18f + 0.24f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.36f)
+                    // PRISM SYNTH: 어두운 배경에서도 맑고 또렷한 원형 프리즘 더스트 + 짧은 물방울 톤 유지
+                    val darkLift = 0.62f + 0.38f * cache.darkBackdropStrength.coerceIn(0f, 1f)
+                    val alpha = ((0.22f + 0.28f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.56f)
                     val col = if (i % 4 == 0) 0xE0F2FE else 0x93C5FD
                     if (i % 3 != 0) {
-                        drawNativeSoftOrb(nc, x1, y1, (3.2f + p.size * 2.8f) * d, col, alpha * 0.92f, fillP)
+                        drawNativeSoftOrb(nc, x1, y1, (3.2f + p.size * 2.8f) * d, col, alpha * 0.96f, fillP)
                     } else {
                         val shortStreak = (6.5f + 9.5f * p.depth) * d
                         val dx = -shortStreak * 0.14f
-                        drawNativeTaperedStreak(nc, x1, y1, x1 + dx, y1 + shortStreak, col, alpha * 0.78f, (0.65f + 0.42f * p.depth) * d, strokeP)
+                        drawNativeTaperedStreak(nc, x1, y1, x1 + dx, y1 + shortStreak, col, alpha * 0.86f, (0.65f + 0.42f * p.depth) * d, strokeP)
                     }
                 } else if (i % 7 == 0) {
                     fillP.color = argb(0x93C5FD, (0.10f * p.depth * capped).coerceAtMost(0.16f))
@@ -1527,7 +1551,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 }
                 val safe = centralReadabilityAttenuation(xNorm, yNorm)
                 val pulse = 0.78f + 0.22f * sin(t * 1.15f + i * 1.3f)
-                val ba = (0.115f * pulse * safe * capped).coerceIn(0f, 0.16f)
+                val ba = (0.16f * pulse * safe * capped).coerceIn(0f, 0.28f)
                 if (ba > 0.008f) {
                     drawNativeSoftOrb(nc, bx, by, r, col, ba, fillP)
                 }
@@ -1551,13 +1575,16 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val p = particles[i]
                 val cx = p.x * w
                 val cy = p.y * h
-                val a = (0.34f * p.depth * capped).coerceIn(0f, 0.44f)
+                val a = (0.42f * p.depth * capped).coerceIn(0f, 0.66f)
                 if (i % 3 == 0) {
                     val sc = ((3.5f + p.size * 2f) * d) / 100f
                     drawNativeFillShape(nc, MoodNativeShapeCache.fourPointStarPath, cx, cy, sc, sc, 0f, argb(0xF5F3FF, a), fillP)
                 } else {
-                    fillP.color = argb(0xE0E7FF, a)
-                    nc.drawCircle(cx, cy, (1.6f + p.size) * d, fillP)
+                    val r = (1.6f + p.size) * d
+                    fillP.color = argb(0xC4B5FD, a * 0.30f)
+                    nc.drawCircle(cx, cy, r * 2.1f, fillP)
+                    fillP.color = argb(0xF5F3FF, a)
+                    nc.drawCircle(cx, cy, r, fillP)
                 }
             }
         }
@@ -1795,8 +1822,14 @@ internal fun DrawScope.drawMoodAmbientTheme(
             }
             for (i in 0 until min(20, pCount)) {
                 val p = particles[i]
-                fillP.color = argb(0xE2E8F0, (0.34f * p.depth * capped).coerceIn(0f, 0.48f))
-                nc.drawCircle(p.x * w, p.y * h, (1.2f + p.size * 1.1f) * d, fillP)
+                val a = (0.44f * p.depth * capped).coerceIn(0f, 0.68f)
+                val r = (1.2f + p.size * 1.1f) * d
+                val sx = p.x * w
+                val sy = p.y * h
+                fillP.color = argb(0xCBD5E1, a * 0.28f)
+                nc.drawCircle(sx, sy, r * 2.1f, fillP)
+                fillP.color = argb(0xF8FAFC, a)
+                nc.drawCircle(sx, sy, r, fillP)
             }
         }
 
@@ -1810,9 +1843,9 @@ internal fun DrawScope.drawMoodAmbientTheme(
             )
             for (i in 0 until min(20, pCount)) {
                 val p = particles[i]
-                val a = (0.34f * p.depth * capped).coerceIn(0f, 0.48f)
+                val a = (0.44f * p.depth * capped).coerceIn(0f, 0.68f)
                 val col = if (i % 2 == 0) 0xFDE68A else 0xFBCFE8
-                val sc = ((3.2f + p.size * 2f) * d) / 100f
+                val sc = ((3.4f + p.size * 2.1f) * d) / 100f
                 drawNativeFillShape(nc, MoodNativeShapeCache.fourPointStarPath, p.x * w, p.y * h, sc, sc, 0f, argb(col, a), fillP)
             }
         }
@@ -1828,15 +1861,22 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val jitter = (sin(t * 9.0f + s * 3.1f) + 1f) * 0.5f
                 if (jitter > 0.66f) {
                     val sx = (((s * 0.29f) + floor((t * 4f).toDouble()).toFloat() * 0.17f) % 0.84f + 0.08f) * w
-                    strokeP.color = argb(0xFDE68A, (0.10f * capped).coerceAtMost(0.15f))
+                    strokeP.color = argb(0xFDE68A, (0.14f * capped).coerceAtMost(0.22f))
                     nc.drawLine(sx, h * 0.10f, sx, h * 0.88f, strokeP)
                 }
             }
-            for (i in 0 until min(18, pCount)) {
+            for (i in 0 until min(22, pCount)) {
                 val p = particles[i]
-                val col = if (i % 2 == 0) 0xFCD34D else 0xFED7AA
-                fillP.color = argb(col, (0.26f * p.depth * capped).coerceIn(0f, 0.40f))
-                nc.drawCircle(p.x * w, p.y * h, (1.5f + p.size * 1.8f) * d, fillP)
+                val col = if (i % 2 == 0) 0xFCD34D else 0xFEF3C7
+                val tw = 0.52f + 0.48f * ((sin(t * 1.8f + p.phase) + 1f) * 0.5f)
+                val a = (0.38f * p.depth * tw * capped).coerceIn(0f, 0.64f)
+                val cx = p.x * w
+                val cy = p.y * h
+                val r = (1.5f + p.size * 1.8f) * d
+                fillP.color = argb(col, a * 0.28f)
+                nc.drawCircle(cx, cy, r * 2.15f, fillP)
+                fillP.color = argb(0xFFFBEB, (a * 0.96f).coerceAtMost(0.76f))
+                nc.drawCircle(cx, cy, r * 0.88f, fillP)
             }
         }
 
@@ -1852,12 +1892,12 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val cy = p.y * h
                 val readSafe = if (prismTone) centralReadabilityAttenuation(xNorm, p.y) else 1f
                 if (prismTone) {
-                    val darkLift = 0.50f + 0.36f * cache.darkBackdropStrength.coerceIn(0f, 1f)
-                    val a = ((0.22f + 0.28f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.36f)
+                    val darkLift = 0.62f + 0.38f * cache.darkBackdropStrength.coerceIn(0f, 1f)
+                    val a = ((0.26f + 0.30f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.56f)
                     drawNativeSoftOrb(nc, cx, cy, (3.2f + 2.6f * p.depth) * d, col, a, fillP)
                 } else {
                     val len = (14f + 18f * p.depth) * d
-                    val a = ((0.22f + 0.28f * p.depth) * capped).coerceIn(0f, 0.50f)
+                    val a = ((0.24f + 0.30f * p.depth) * capped).coerceIn(0f, 0.58f)
                     drawNativeTaperedStreak(nc, cx, cy - len, cx, cy, col, a, cyberW, strokeP)
                     fillP.color = argb(0xFFFFFF, a)
                     nc.drawCircle(cx, cy, dotR, fillP)
@@ -2122,26 +2162,26 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 }
                 val safe = centralReadabilityAttenuation(xNorm, yNorm)
                 val pulse = 0.75f + 0.25f * sin(t * 0.72f + k * 1.3f)
-                val ba = (0.095f * pulse * safe * capped * (0.45f + 0.55f * cafeAtten)).coerceIn(0f, 0.15f)
+                val ba = (0.14f * pulse * safe * capped * (0.55f + 0.45f * cafeAtten)).coerceIn(0f, 0.26f)
                 drawNativeSoftOrb(nc, bx, by, br, col, ba, fillP)
             }
             // 4) 따뜻한 빛 속을 천천히 유영하는 골든 더스트 모트 & 미세 렌즈 글린트
             val opticsLift = 1f + glassOptics * 0.18f
-            for (i in 0 until min(26, pCount)) {
+            for (i in 0 until min(28, pCount)) {
                 val p = particles[i]
                 val px = p.x * w
                 val py = p.y * h
-                val tw = 0.42f + 0.58f * ((sin(t * 1.55f + p.phase) + 1f) * 0.5f)
-                val alpha = ((0.14f + 0.22f * p.depth) * tw * capped * opticsLift).coerceIn(0f, 0.42f)
+                val tw = 0.46f + 0.54f * ((sin(t * 1.55f + p.phase) + 1f) * 0.5f)
+                val alpha = ((0.22f + 0.28f * p.depth) * tw * capped * opticsLift).coerceIn(0f, 0.66f)
                 val col = if (i % 3 == 0) 0xFEF3C7 else if (i % 3 == 1) 0xFCD34D else 0xFDBA74
                 val r = (1.5f + p.size * 1.7f) * d
-                fillP.color = argb(col, alpha * 0.26f)
-                nc.drawCircle(px, py, r * 2.1f, fillP)
-                fillP.color = argb(col, alpha)
+                fillP.color = argb(col, alpha * 0.30f)
+                nc.drawCircle(px, py, r * 2.15f, fillP)
+                fillP.color = argb(0xFFFBEB, (alpha * 0.96f).coerceAtMost(0.78f))
                 nc.drawCircle(px, py, r * 0.85f, fillP)
-                if (i % 7 == 0) {
-                    val sc = ((3.0f + p.size * 1.4f) * d * opticsLift) / 100f
-                    drawNativeFillShape(nc, MoodNativeShapeCache.fourPointStarPath, px, py, sc, sc, 0f, argb(0xFFFBEB, alpha * 0.76f), fillP)
+                if (i % 6 == 0) {
+                    val sc = ((3.2f + p.size * 1.5f) * d * opticsLift) / 100f
+                    drawNativeFillShape(nc, MoodNativeShapeCache.fourPointStarPath, px, py, sc, sc, 0f, argb(0xFFFBEB, alpha * 0.86f), fillP)
                 }
             }
             // 5) 비 오는 카페 유리창 좌우 가장자리 미세 빗방울 이슬 글린트
@@ -2151,13 +2191,13 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val cycle = (t * (0.045f + (r % 3) * 0.015f) + r * 0.19f) % 1.10f
                 val dx = w * fracX + sin(t * 0.9f + r * 2.3f) * 2.5f * d
                 val dy = (cycle - 0.05f) * h
-                val dropA = ((0.14f + 0.08f * ((sin(t * 1.2f + r) + 1f) * 0.5f)) * capped * (if (cafePrismTone) 0.54f else 1f))
-                    .coerceIn(0f, if (cafePrismTone) 0.14f else 0.26f)
+                val dropA = ((0.20f + 0.10f * ((sin(t * 1.2f + r) + 1f) * 0.5f)) * capped * (if (cafePrismTone) 0.68f else 1f))
+                    .coerceIn(0f, if (cafePrismTone) 0.28f else 0.42f)
                 if (cafePrismTone) {
-                    drawNativeSoftOrb(nc, dx, dy, (2.6f + (r % 3) * 0.9f) * d, 0xFEF3C7, dropA, fillP)
+                    drawNativeSoftOrb(nc, dx, dy, (2.8f + (r % 3) * 0.9f) * d, 0xFEF3C7, dropA, fillP)
                 } else {
                     val trail = (14f + (r % 3) * 7f) * d
-                    drawNativeTaperedStreak(nc, dx, dy - trail, dx, dy, 0xFDE68A, dropA * 0.55f, 1.0f * d, strokeP)
+                    drawNativeTaperedStreak(nc, dx, dy - trail, dx, dy, 0xFDE68A, dropA * 0.62f, 1.0f * d, strokeP)
                     fillP.color = argb(0xFEF3C7, dropA)
                     nc.drawCircle(dx, dy, 1.9f * d, fillP)
                 }
@@ -2465,21 +2505,21 @@ private fun DrawScope.drawMoodCoverAccentPoints(
     val fillP = cache.addFillPaint
     val sheenAlpha = ((0.042f + rms * 0.032f) * capped).coerceIn(0f, 0.10f)
     cache.drawVertical2(nc, 202L, w, 0f, h * 0.24f, accentRgb, sheenAlpha, accentRgb, 0f, slot = 2)
-    val pointRgb = lerpRgb(accentRgb, 0xFFFFFF, 0.24f)
+    val pointRgb = lerpRgb(accentRgb, 0xFFFFFF, 0.34f)
     for (k in 0 until 8) {
         val p = particles[(k * 7 + 3) % particles.size]
-        val tw = 0.25f + 0.75f * ((sin(t * 3.0f + p.phase) + 1f) * 0.5f)
-        val a = ((0.18f + midHigh * 0.16f) * tw * capped).coerceIn(0f, 0.42f)
+        val tw = 0.28f + 0.72f * ((sin(t * 3.0f + p.phase) + 1f) * 0.5f)
+        val a = ((0.24f + midHigh * 0.18f) * tw * capped).coerceIn(0f, 0.62f)
         val px = p.x * w
         val py = p.y * h
         if (k % 3 == 0) {
-            val sc = (((3.2f + p.size * 2.2f) * d) * tw) / 100f
+            val sc = (((3.4f + p.size * 2.2f) * d) * tw) / 100f
             drawNativeFillShape(nc, MoodNativeShapeCache.fourPointStarPath, px, py, sc, sc, 0f, argb(pointRgb, a), fillP)
         } else {
             val r = (1.3f + p.size * 1.4f) * d
-            fillP.color = argb(accentRgb, a * 0.30f)
+            fillP.color = argb(accentRgb, a * 0.32f)
             nc.drawCircle(px, py, r * 2.1f, fillP)
-            fillP.color = argb(pointRgb, a * 0.82f)
+            fillP.color = argb(pointRgb, (a * 0.92f).coerceAtMost(0.76f))
             nc.drawCircle(px, py, r, fillP)
         }
     }
