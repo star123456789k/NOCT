@@ -293,9 +293,23 @@ object MixMoves {
      * scale) with Normalize off did on a phone. The echo counts what the ending song's player really puts out after the
      * catch ([echoLevel]). A blend (the listener's own curve) and a cut are as they were.
      */
+    /**
+     * Caps a simultaneous `(incoming, outgoing)` player gain pair so `incoming + outgoing <= 1f` while preserving
+     * their relative balance (Android AudioFlinger sums two AudioTracks with no post-mix limiter).
+     */
+    fun capFullScale(incoming: Float, outgoing: Float): Pair<Float, Float> {
+        val a = incoming.coerceAtLeast(0f)
+        val b = outgoing.coerceAtLeast(0f)
+        val sum = a + b
+        return if (sum <= 1f) a to b else (a / sum) to (b / sum)
+    }
+
+    fun capFullScale(gains: Pair<Float, Float>): Pair<Float, Float> = capFullScale(gains.first, gains.second)
+
     fun fullScale(move: Move, p: Float, pivot: Float = 0.5f, curve: CrossfadeCurve = CrossfadeCurve.EQUAL_POWER): Pair<Float, Float> {
         val (incoming, outgoing) = gains(move, p, pivot, curve)
-        if (move == Move.BLEND || move == Move.CUT) return incoming to outgoing
+        if (move == Move.CUT) return capFullScale(incoming, outgoing)
+        if (move == Move.BLEND) return capFullScale(incoming, outgoing)
         val heard = if (move == Move.ECHO_OUT) outgoing * echoLevel(p, pivot) else outgoing
         val sum = incoming + heard
         return if (sum <= 1f) incoming to outgoing else incoming / sum to outgoing / sum

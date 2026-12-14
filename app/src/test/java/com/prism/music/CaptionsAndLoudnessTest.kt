@@ -173,7 +173,7 @@ class CaptionsAndLoudnessTest {
         val emitted = mutableListOf<Triple<Float, Float?, Boolean>>()
         val freq = 1000.0
         val amp = 0.1f // -20 dBFS per channel -> stereo K-weighted ≈ -20.0 LUFS
-        val totalFrames = sampleRate * 16 // 16 seconds -> should hit 2s, 6s, and 15s (isFinal=true)
+        val totalFrames = sampleRate * 16 // 16 seconds -> should hit 2s, 6s, and 15s (all intermediate; not yet persisted)
         for (i in 0 until totalFrames) {
             val s = (amp * sin(2.0 * PI * freq * i / sampleRate)).toFloat()
             meter.feedStereo(s, s, "song-1") { _, lufs, peakDb, isFinal ->
@@ -182,8 +182,22 @@ class CaptionsAndLoudnessTest {
         }
 
         assertTrue("Expected at least 3 progressive checkpoints (2s, 6s, 15s)", emitted.size >= 3)
-        assertFalse(emitted[0].third)
-        assertTrue("15s checkpoint should be final", emitted[2].third)
+        assertFalse("2s checkpoint must not persist", emitted[0].third)
+        assertFalse("6s checkpoint must not persist", emitted[1].third)
+        assertFalse("15s checkpoint must stay memory-only (avoid locking in quiet intros)", emitted[2].third)
+
+        // Short 20s track finishing naturally after 16s (~80% >= 50%) MUST persist as final
+        val shortMeter = NormalizerProcessor.LiveLoudnessMeter()
+        shortMeter.configure(sampleRate, 2)
+        shortMeter.resetForNewSong(durationMs = 20_000L)
+        val shortEmitted = mutableListOf<Triple<Float, Float?, Boolean>>()
+        for (i in 0 until sampleRate * 16) {
+            val s = (amp * sin(2.0 * PI * freq * i / sampleRate)).toFloat()
+            shortMeter.feedStereo(s, s, "short-1") { _, lufs, peakDb, isFinal ->
+                shortEmitted += Triple(lufs, peakDb, isFinal)
+            }
+        }
+        assertTrue("15s of a 20s track (75% >= 60%) should reach final coverage", shortEmitted.any { it.third })
 
         val lufs = meter.computeGatedLufs()
         assertNotNull(lufs)
@@ -227,7 +241,7 @@ class CaptionsAndLoudnessTest {
         }
         meterTap.configure(AudioProcessor.AudioFormat(sampleRate, 2, C.ENCODING_PCM_16BIT))
         meterTap.flush()
-        meterTap.setSongForTest("raw-song-1")
+        meterTap.setSongForTest("raw-song-1", durationMs = 16_000L)
 
         // 16 seconds of 1 kHz stereo sine at 0.1 amplitude (-20 dBFS -> ~ -20.0 LUFS)
         val chunkFrames = sampleRate // 1s chunks

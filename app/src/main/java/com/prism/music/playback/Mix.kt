@@ -977,11 +977,11 @@ class MixEngine(
         // The listener's own transition sounds as its style (the same function as the editor's Listen), Automix's move
         // as the move (both as judged in the listening round); else, and for a move fallen back, the curve.
         val (incoming, outgoing) = when {
-            p.plain -> curve().gains(progress)
+            p.plain -> MixMoves.capFullScale(curve().gains(progress))
             p.saved != null -> TransitionSound.gains(p.saved.style, progress, p.saved.pivot, curve())
             // #610: within full scale together (Android adds the two players with no limiter).
             p.move != null -> MixMoves.fullScale(p.move, progress, p.pivot, curve())
-            else -> curve().gains(progress)
+            else -> MixMoves.capFullScale(curve().gains(progress))
         }
         main.volume = incoming
         t.volume = outgoing

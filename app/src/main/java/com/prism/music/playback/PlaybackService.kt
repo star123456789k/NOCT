@@ -252,7 +252,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(true)
+                    .setEnableFloatOutput(c.settings.current.lossless)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     // The visualizer's tap last (1.7.4): what you hear; it passes the sound through untouched and
                     // only copies it while a visualizer is on screen. Native PCM format flows directly through
@@ -391,7 +391,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         })
         c.onStreamResolved = { id -> scope.launch { applyStreamStats(id) } }
         scope.launch { c.settings.flow.map { it.skipSilence to it.sound.skipSilenceEpisodes }.distinctUntilChanged().collect { applySkipSilence() } }
-        scope.launch { c.settings.flow.map { it.sound.normalizeTarget to it.sound.normalizeAlbums }.distinctUntilChanged().drop(1).collect { applyNormalization() } }
+        scope.launch { c.settings.flow.map { it.sound.normalizeTarget to it.sound.normalizeAlbums }.distinctUntilChanged().drop(1).collect { applyNormalization(force = true, immediate = true) } }
         sessionPlayer.gentle = ::gentle
         scope.launch { c.settings.flow.map { it.behavior.pauseOnMute }.distinctUntilChanged().collect { muteWatch.update() } }
         scope.launch { c.settings.flow.map { it.behavior.faceDownPause }.distinctUntilChanged().collect { faceDownSetting(it) } }
@@ -421,7 +421,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         scope.launch {
             c.settings.flow.map { it.normalize }.distinctUntilChanged().collect { on ->
                 if (on) rawLoudnessMeter.requestLiveMeasureRecheck()
-                applyNormalization()
+                applyNormalization(force = true, immediate = true)
                 if (on && ::player.isInitialized && player.currentMediaItem != null) {
                     scanAhead(player.currentMediaItem, *upcoming(QUEUE_AHEAD).toTypedArray())
                 }
@@ -663,7 +663,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         val renderers = object : AudioOnlyRenderers(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(true)
+                    .setEnableFloatOutput(c.settings.current.lossless)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .setAudioProcessors(listOfNotNull(shift, fx, tailNormalizer, level, tap).toTypedArray())
                     .build()
@@ -1615,10 +1615,19 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
      * [NormalizerProcessor.songGainDb]) and gets what [applyNormalization] sets a moment later.
      */
     private fun normalizationGain(id: String?, yt: Float?, album: Pair<Float, Float?>?): Float {
-        // Full-bandwidth 48kHz stereo BS.1770 live measurement takes precedence over the 11kHz mono offline scan.
-        // YouTube's loudnessDb often returns ~0/-0.1 dB on many tracks, so it only stands in until real LUFS arrives.
-        val measured = id?.let { c.mixTempo.liveLoudness(it) ?: liveLoudness[it]?.first ?: c.mixTempo.loudness(it) ?: c.mixTempo.djLoudness(it) }
-        val peak = id?.let { c.mixTempo.livePeak(it) ?: liveLoudness[it]?.second ?: c.mixTempo.peak(it) }
+        // Priority: confirmed full-coverage 48kHz stereo live BS.1770 > full-song offline scan >
+        // in-memory progressive live estimate (only before full scan exists) > DJ quick scan > YouTube figure.
+        val measured = id?.let {
+            c.mixTempo.liveLoudness(it)
+                ?: c.mixTempo.fullLoudness(it)
+                ?: liveLoudness[it]?.first
+                ?: c.mixTempo.djLoudness(it)
+        }
+        val peak = id?.let {
+            c.mixTempo.livePeak(it)
+                ?: c.mixTempo.fullPeak(it)
+                ?: liveLoudness[it]?.second
+        }
         // The level picked (A2; -14 LUFS unless changed), and with "Albums as they are" one level for a whole album.
         val target = c.settings.current.sound.normalizeTarget.toFloat()
         return when {
@@ -1652,17 +1661,22 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         return normalizationGain(id, c.loudness.getFloat(id, Float.NaN).takeIf { !it.isNaN() }, album)
     }
 
-    private fun applyNormalization() {
+    private fun applyNormalization(force: Boolean = false, immediate: Boolean = false) {
         val id = trackedSong?.id
-        val measured = id?.let { c.mixTempo.liveLoudness(it) ?: liveLoudness[it]?.first ?: c.mixTempo.loudness(it) ?: c.mixTempo.djLoudness(it) }
+        val measured = id?.let {
+            c.mixTempo.liveLoudness(it)
+                ?: c.mixTempo.fullLoudness(it)
+                ?: liveLoudness[it]?.first
+                ?: c.mixTempo.djLoudness(it)
+        }
         val yt = songLoudness
         val gain = normalizationGain(id, yt, albumLoudness())
-        // Once the song is under way, a better figure eases in smoothly over two seconds; tiny <0.5 dB tweaks are skipped
-        // on the audio gain while still updating NerdStats to show the verified measured LUFS.
+        // Explicit setting changes and track switches (force=true, immediate=true) always apply cleanly;
+        // mid-song live/scan refinements suppress <0.5 dB jitter and glide smoothly over 2 seconds.
         val underWay = player.isPlaying && player.currentPosition > 400
-        val shouldApplyGain = !underWay || kotlin.math.abs(gain - normalizeGainDb) >= MIN_MIDSONG_CHANGE_DB
-        if (shouldApplyGain) {
-            normalizer.setGainDb(gain, if (underWay) 2f else 0.1f, id)
+        val decision = NormalizationApplyPolicy.decide(underWay, normalizeGainDb, gain, force, immediate, MIN_MIDSONG_CHANGE_DB)
+        if (decision.shouldApply) {
+            normalizer.setGainDb(gain, decision.glideSec, id)
             if (gain != normalizeGainDb) AudioDiagnostics.log("normalize", "gain %.1f dB (%s) at %d s".format(gain, if (measured != null) "measured" else if (yt != null) "YouTube's figure" else "none", player.currentPosition / 1000))
             normalizeGainDb = gain
         }
@@ -1724,7 +1738,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         extrasJob?.cancel()
         // Remembered loudness applies straight away (and offline); the network refreshes it.
         songLoudness = c.loudness.getFloat(song.id, Float.NaN).takeIf { !it.isNaN() }
-        applyNormalization()
+        applyNormalization(force = true, immediate = true)
         // A file on the phone (or an episode from its own feed) has nothing on YouTube to fetch or report.
         if (song.isLocal || song.isRss) return
         extrasJob = scope.launch {

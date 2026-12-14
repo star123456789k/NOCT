@@ -368,13 +368,19 @@ class MixTempo(
     /** Whether [id] has a clean full-bandwidth stereo live measurement. */
     fun hasLiveLoudness(id: String): Boolean = !liveLoudPrefs.getFloat(id, Float.NaN).isNaN()
 
-    /** The song's measured loudness (integrated LUFS): real-time 48kHz stereo first, else full mono scan. */
-    fun loudness(id: String): Float? =
-        liveLoudness(id) ?: loudPrefs.getFloat(id, Float.NaN).takeIf { !it.isNaN() }
+    /** Full-song offline scan loudness (integrated LUFS), distinct from live playback metering. */
+    fun fullLoudness(id: String): Float? = loudPrefs.getFloat(id, Float.NaN).takeIf { !it.isNaN() }
 
-    /** The song's loudest sample (dBFS): real-time stereo playback peak first, else full scan. */
+    /** Full-song offline scan peak (dBFS), distinct from live playback metering. */
+    fun fullPeak(id: String): Float? = peakPrefs.getFloat(id, Float.NaN).takeIf { !it.isNaN() }
+
+    /** The song's measured loudness (integrated LUFS): confirmed full-coverage live stereo first, else full mono scan. */
+    fun loudness(id: String): Float? =
+        liveLoudness(id) ?: fullLoudness(id)
+
+    /** The song's loudest sample (dBFS): confirmed full-coverage live stereo peak first, else full scan. */
     fun peak(id: String): Float? =
-        livePeak(id) ?: peakPrefs.getFloat(id, Float.NaN).takeIf { !it.isNaN() }
+        livePeak(id) ?: fullPeak(id)
 
     /** Whether [id] already has a full-song loudness scan (distinct from live playback metering). */
     fun hasFullLoudness(id: String): Boolean = !loudPrefs.getFloat(id, Float.NaN).isNaN()

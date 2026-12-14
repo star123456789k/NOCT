@@ -837,6 +837,7 @@ class ReactiveAudioProcessor(
     private var channels: Int = 2
     private var isFloat: Boolean = false
     private var frameBytes: Int = 4
+    private var configuredFormat: AudioProcessor.AudioFormat = AudioProcessor.AudioFormat.NOT_SET
 
     private var timeline: Timeline? = null
     @Volatile private var pendingTimeline: Timeline? = null
@@ -860,17 +861,21 @@ class ReactiveAudioProcessor(
         if (enc != C.ENCODING_PCM_16BIT && enc != C.ENCODING_PCM_FLOAT) {
             return AudioProcessor.AudioFormat.NOT_SET
         }
-        if (inputAudioFormat == this.inputAudioFormat && this.outputAudioFormat != AudioProcessor.AudioFormat.NOT_SET) {
-            return inputAudioFormat
-        }
-        rate = inputAudioFormat.sampleRate.coerceAtLeast(8_000)
-        channels = inputAudioFormat.channelCount.coerceAtLeast(1)
-        isFloat = enc == C.ENCODING_PCM_FLOAT
-        frameBytes = (if (isFloat) 4 else 2) * channels
         return inputAudioFormat
     }
 
+    private fun applyActiveFormatIfChanged() {
+        val fmt = this.inputAudioFormat
+        if (fmt == AudioProcessor.AudioFormat.NOT_SET || fmt == configuredFormat) return
+        configuredFormat = fmt
+        rate = fmt.sampleRate.coerceAtLeast(8_000)
+        channels = fmt.channelCount.coerceAtLeast(1)
+        isFloat = fmt.encoding == C.ENCODING_PCM_FLOAT
+        frameBytes = (if (isFloat) 4 else 2) * channels
+    }
+
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        applyActiveFormatIfChanged()
         pendingTimeline = null
         timeline = streamMetadata.timeline.takeIf { !it.isEmpty }
         periodUid = streamMetadata.periodUid
@@ -886,6 +891,7 @@ class ReactiveAudioProcessor(
     }
 
     override fun onReset() {
+        configuredFormat = AudioProcessor.AudioFormat.NOT_SET
         timeline = null
         pendingTimeline = null
         periodUid = null

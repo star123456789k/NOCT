@@ -46,6 +46,7 @@ class NormalizerProcessor(
     private var channels = 2
     private var inputFloat = false
     private var outputFloat = false
+    private var configuredFormat = AudioProcessor.AudioFormat.NOT_SET
 
     @Volatile var repeatMode = Player.REPEAT_MODE_OFF
     @Volatile var shuffle = false
@@ -69,8 +70,14 @@ class NormalizerProcessor(
     /** Zero-GC 1-LSB TPDF dither generator state for 16-bit PCM output. */
     private var ditherSeed = 0x12345678
 
-    /** Zero-GC real-time BS.1770 loudness meter kept for standalone unit tests/compatibility. */
-    private val liveMeter = LiveLoudnessMeter()
+    /**
+     * Lazy real-time BS.1770 loudness meter (28.8 KB buffer) kept for standalone unit tests/compatibility;
+     * stays unallocated when [RawLoudnessMeterProcessor] handles metering upstream.
+     */
+    private var _liveMeter: LiveLoudnessMeter? = null
+    internal val hasAllocatedLiveMeter: Boolean get() = _liveMeter != null
+    private fun liveMeterOrCreate(): LiveLoudnessMeter =
+        _liveMeter ?: LiveLoudnessMeter().also { it.configure(rate, channels); _liveMeter = it }
     private var liveMeasureActive = false
     @Volatile private var recheckLiveMeasure = false
 
@@ -190,29 +197,35 @@ class NormalizerProcessor(
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val enc = inputAudioFormat.encoding
         if (enc != C.ENCODING_PCM_16BIT && enc != C.ENCODING_PCM_FLOAT) return AudioProcessor.AudioFormat.NOT_SET
-        if (inputAudioFormat == this.inputAudioFormat && this.outputAudioFormat != AudioProcessor.AudioFormat.NOT_SET) {
-            return this.outputAudioFormat
-        }
-        rate = inputAudioFormat.sampleRate
-        channels = inputAudioFormat.channelCount.coerceAtLeast(1)
-        inputFloat = enc == C.ENCODING_PCM_FLOAT
+        val ch = inputAudioFormat.channelCount.coerceAtLeast(1)
+        return AudioProcessor.AudioFormat(inputAudioFormat.sampleRate, ch, enc)
+    }
+
+    private fun applyActiveFormatIfChanged(): Boolean {
+        val fmt = this.inputAudioFormat
+        if (fmt == AudioProcessor.AudioFormat.NOT_SET || fmt == configuredFormat) return false
+        configuredFormat = fmt
+        rate = fmt.sampleRate.coerceAtLeast(8_000)
+        channels = fmt.channelCount.coerceAtLeast(1)
+        inputFloat = fmt.encoding == C.ENCODING_PCM_FLOAT
         outputFloat = inputFloat
         limiter.configure(rate, channels)
         pendingPreFill = limiter.lookaheadFrames
-        liveMeter.configure(rate, channels)
-        val outEnc = if (outputFloat) C.ENCODING_PCM_FLOAT else C.ENCODING_PCM_16BIT
-        return AudioProcessor.AudioFormat(rate, channels, outEnc)
+        _liveMeter?.configure(rate, channels)
+        return true
     }
 
-    private fun identifyPeriodMetadata(): Pair<MediaItem?, Long> {
-        val tl = timeline ?: return null to -1L
-        val uid = periodUid ?: return null to -1L
+    private fun identifyPeriodMetadata(): Triple<MediaItem?, Long, Long> {
+        val tl = timeline ?: return Triple(null, -1L, -1L)
+        val uid = periodUid ?: return Triple(null, -1L, -1L)
         val index = tl.getIndexOfPeriod(uid)
-        if (index == C.INDEX_UNSET) return null to -1L
+        if (index == C.INDEX_UNSET) return Triple(null, -1L, -1L)
         val period = tl.getPeriod(index, periodTmp)
         val window = tl.getWindow(period.windowIndex, windowTmp)
-        val durFrames = if (period.durationUs == C.TIME_UNSET) -1L else period.durationUs * rate / 1_000_000L
-        return window.mediaItem to durFrames
+        val durUs = period.durationUs
+        val durFrames = if (durUs == C.TIME_UNSET) -1L else durUs * rate / 1_000_000L
+        val durMs = if (durUs == C.TIME_UNSET) -1L else durUs / 1_000L
+        return Triple(window.mediaItem, durFrames, durMs)
     }
 
     private fun advancePeriod() {
@@ -234,15 +247,19 @@ class NormalizerProcessor(
         }
         val prevSongId = songId
         periodUid = tl.getUidOfPeriod(next)
-        val (item, durFrames) = identifyPeriodMetadata()
+        val (item, durFrames, durMs) = identifyPeriodMetadata()
         periodFrames = durFrames
         val nextId = item?.mediaId?.takeIf { it.isNotEmpty() }
         if (nextId != prevSongId) {
             if (liveMeasureActive && prevSongId != null) {
-                liveMeter.emitFinalIfReady(prevSongId, onLiveLoudness)
+                _liveMeter?.emitFinalIfReady(prevSongId, onLiveLoudness, naturalEnd = true)
             }
-            liveMeter.resetForNewSong()
             liveMeasureActive = nextId != null && (shouldLiveMeasure?.invoke(nextId) == true)
+            if (liveMeasureActive) {
+                liveMeterOrCreate().resetForNewSong(durMs)
+            } else {
+                _liveMeter?.resetForNewSong(durMs)
+            }
             val gainOf = songGainDb
             if (gainOf != null) {
                 val rawDb = item?.let { runCatching { gainOf(it, tl) }.getOrNull() } ?: 0f
@@ -261,7 +278,9 @@ class NormalizerProcessor(
             newTimeline = null
             timeline = tl.takeIf { !it.isEmpty }
             if (periodUid != null) {
-                periodFrames = identifyPeriodMetadata().second
+                val (_, durFrames, durMs) = identifyPeriodMetadata()
+                periodFrames = durFrames
+                _liveMeter?.updateSongDuration(durMs)
             }
         }
         takeAsk()
@@ -307,7 +326,7 @@ class NormalizerProcessor(
                     val rawL = if (inputFloat) inputBuffer.float.let { if (it.isFinite()) it else 0f } else inputBuffer.short / 32768f
                     val rawR = if (inputFloat) inputBuffer.float.let { if (it.isFinite()) it else 0f } else inputBuffer.short / 32768f
                     if (meterOn && sid != null) {
-                        liveMeter.feedStereo(rawL, rawR, sid, onLiveLoudness)
+                        liveMeterOrCreate().feedStereo(rawL, rawR, sid, onLiveLoudness)
                     }
                     val totalGain = gain * vol
                     val xL = rawL * totalGain
@@ -344,8 +363,9 @@ class NormalizerProcessor(
                         frameIn[c] = raw * totalGain
                     }
                     if (meterOn && sid != null) {
-                        if (ch == 1) liveMeter.feedMono(rawL, sid, onLiveLoudness)
-                        else liveMeter.feedStereo(rawL, rawR, sid, onLiveLoudness)
+                        val meter = liveMeterOrCreate()
+                        if (ch == 1) meter.feedMono(rawL, sid, onLiveLoudness)
+                        else meter.feedStereo(rawL, rawR, sid, onLiveLoudness)
                     }
                     limiter.processMulti(frameIn, ch)
                     if (pendingPreFill > 0) {
@@ -373,6 +393,7 @@ class NormalizerProcessor(
     }
 
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        val formatChanged = applyActiveFormatIfChanged()
         newTimeline = null
         timeline = streamMetadata.timeline.takeIf { !it.isEmpty }
         flushOffsetFrames = if (streamMetadata.positionOffsetUs == C.TIME_UNSET) 0L else streamMetadata.positionOffsetUs * rate / 1_000_000L
@@ -383,7 +404,7 @@ class NormalizerProcessor(
         val prevSongId = songId
         periodUid = uid
         if (uid != null && uid != prevUid) {
-            val (item, durFrames) = identifyPeriodMetadata()
+            val (item, durFrames, durMs) = identifyPeriodMetadata()
             periodFrames = durFrames
             val id = item?.mediaId?.takeIf { it.isNotEmpty() }
             val gainOf = songGainDb
@@ -396,27 +417,35 @@ class NormalizerProcessor(
             }
             if (id != prevSongId) {
                 if (liveMeasureActive && prevSongId != null) {
-                    liveMeter.emitFinalIfReady(prevSongId, onLiveLoudness)
+                    _liveMeter?.emitFinalIfReady(prevSongId, onLiveLoudness, naturalEnd = drained)
                 }
-                liveMeter.resetForNewSong()
                 liveMeasureActive = id != null && (shouldLiveMeasure?.invoke(id) == true)
+                if (liveMeasureActive) {
+                    liveMeterOrCreate().resetForNewSong(durMs)
+                } else {
+                    _liveMeter?.resetForNewSong(durMs)
+                }
             } else {
-                liveMeter.resetFiltersOnSeek()
+                _liveMeter?.resetFiltersOnSeek()
+                _liveMeter?.updateSongDuration(durMs)
             }
             songId = id
         } else {
             if (uid == null && prevUid != null) songId = null
-            periodFrames = if (uid != null) identifyPeriodMetadata().second else -1L
+            val (_, durFrames, durMs) = if (uid != null) identifyPeriodMetadata() else Triple(null, -1L, -1L)
+            periodFrames = durFrames
             // Same period (seek within current song): keep accumulated loudness blocks, only clear transient filter state.
-            liveMeter.resetFiltersOnSeek()
+            _liveMeter?.resetFiltersOnSeek()
+            _liveMeter?.updateSongDuration(durMs)
             val id = songId
             if (id != null && !liveMeasureActive) {
                 liveMeasureActive = shouldLiveMeasure?.invoke(id) == true
+                if (liveMeasureActive) liveMeterOrCreate().updateSongDuration(durMs)
             }
         }
         takeAsk()
         gain = targetGain
-        if (!drained) {
+        if (!drained || formatChanged) {
             vol = (appVolume * fadeVolume).let { if (it.isFinite()) it.coerceIn(0f, 1f) else 1f }
             limiter.reset()
             pendingPreFill = limiter.lookaheadFrames
@@ -432,7 +461,7 @@ class NormalizerProcessor(
         playedOut.mark()
         val id = songId
         if (liveMeasureActive && id != null) {
-            liveMeter.emitFinalIfReady(id, onLiveLoudness)
+            _liveMeter?.emitFinalIfReady(id, onLiveLoudness, naturalEnd = true)
         }
         val buffered = (limiter.lookaheadFrames - pendingPreFill).coerceAtLeast(0)
         // Drain only the actual buffered frames cleanly (zero 5 ms silence padding on gapless transitions or short clips)
@@ -484,8 +513,9 @@ class NormalizerProcessor(
     override fun onReset() {
         val id = songId
         if (liveMeasureActive && id != null) {
-            liveMeter.emitFinalIfReady(id, onLiveLoudness)
+            _liveMeter?.emitFinalIfReady(id, onLiveLoudness, naturalEnd = drained)
         }
+        configuredFormat = AudioProcessor.AudioFormat.NOT_SET
         limiter.reset()
         pendingPreFill = limiter.lookaheadFrames
         vol = (appVolume * fadeVolume).let { if (it.isFinite()) it.coerceIn(0f, 1f) else 1f }
@@ -499,7 +529,7 @@ class NormalizerProcessor(
         flushOffsetFrames = 0L
         songId = null
         liveMeasureActive = false
-        liveMeter.resetForNewSong()
+        _liveMeter?.resetForNewSong()
     }
 
     /**
@@ -792,6 +822,8 @@ class NormalizerProcessor(
 
         private var nextCheckpointIdx = 0
         private var lastEmittedBlocks = 0
+        /** Known song duration in 100ms hop blocks, or -1 if unknown. */
+        private var songDurationBlocks = -1
 
         fun configure(rate: Int, channels: Int) {
             sampleRate = rate.coerceAtLeast(8_000)
@@ -804,13 +836,20 @@ class NormalizerProcessor(
             resetFiltersOnSeek()
         }
 
-        fun resetForNewSong() {
+        fun resetForNewSong(durationMs: Long = -1L) {
             resetFiltersOnSeek()
             blockCount = 0
             audibleSum = 0.0
             peakLinear = 0f
             nextCheckpointIdx = 0
             lastEmittedBlocks = 0
+            songDurationBlocks = if (durationMs > 0L) (durationMs / 100L).toInt().coerceAtLeast(1) else -1
+        }
+
+        fun updateSongDuration(durationMs: Long) {
+            if (durationMs > 0L) {
+                songDurationBlocks = (durationMs / 100L).toInt().coerceAtLeast(1)
+            }
         }
 
         fun resetFiltersOnSeek() {
@@ -905,7 +944,7 @@ class NormalizerProcessor(
                 audibleSum += blockPower
 
                 if (nextCheckpointIdx < CHECKPOINTS.size && blockCount >= CHECKPOINTS[nextCheckpointIdx]) {
-                    val isFinal = blockCount >= PERSIST_MIN_BLOCKS
+                    val isFinal = isFinalCoverage(blockCount, songDurationBlocks, naturalEnd = false)
                     nextCheckpointIdx++
                     computeGatedLufs()?.let { lufs ->
                         lastEmittedBlocks = blockCount
@@ -918,8 +957,10 @@ class NormalizerProcessor(
         fun emitFinalIfReady(
             songId: String,
             cb: ((String, Float, Float?, Boolean) -> Unit)?,
+            naturalEnd: Boolean = true,
         ) {
             if (blockCount < FINAL_MIN_BLOCKS || blockCount <= lastEmittedBlocks + 10) return
+            if (!isFinalCoverage(blockCount, songDurationBlocks, naturalEnd)) return
             computeGatedLufs()?.let { lufs ->
                 lastEmittedBlocks = blockCount
                 cb?.invoke(songId, lufs, currentPeakDb(), true)
@@ -952,10 +993,26 @@ class NormalizerProcessor(
         companion object {
             private const val MAX_BLOCKS = 3600 // 6 minutes of 100ms hops
             private const val ABSOLUTE_GATE_POWER = 1.1724653e-7 // -70 LUFS
-            // Progressive checkpoints (in 100ms audible blocks): ~2.0s, ~6.0s, ~15.0s, ~35.0s
-            private val CHECKPOINTS = intArrayOf(20, 60, 150, 350)
-            private const val PERSIST_MIN_BLOCKS = 150
-            private const val FINAL_MIN_BLOCKS = 80
+            // Progressive checkpoints (in 100ms audible blocks): ~2.0s, ~6.0s, ~15.0s, ~35.0s, ~60.0s
+            private val CHECKPOINTS = intArrayOf(20, 60, 150, 350, 600)
+            /** Persist mid-song only after >=60s of audible gated audio (avoids locking in quiet 15s intros). */
+            internal const val PERSIST_MIN_BLOCKS = 600
+            /** Minimum audible blocks before short tracks can persist on natural completion. */
+            internal const val FINAL_MIN_BLOCKS = 80
+            /** Minimum audible blocks when track duration is unknown and stream naturally ends. */
+            internal const val UNKNOWN_DUR_NATURAL_END_BLOCKS = 300
+
+            internal fun isFinalCoverage(blocks: Int, durationBlocks: Int, naturalEnd: Boolean): Boolean {
+                if (blocks >= PERSIST_MIN_BLOCKS) return true
+                if (durationBlocks > 0 && blocks >= FINAL_MIN_BLOCKS) {
+                    val requiredPct = if (naturalEnd) 50L else 60L
+                    return blocks.toLong() * 100L >= durationBlocks.toLong() * requiredPct
+                }
+                if (durationBlocks <= 0 && naturalEnd) {
+                    return blocks >= UNKNOWN_DUR_NATURAL_END_BLOCKS
+                }
+                return false
+            }
 
             private fun biquadHighShelf(rate: Int, fc: Double, gainDb: Double, q: Double): DoubleArray {
                 val a = 10.0.pow(gainDb / 40.0)
@@ -993,6 +1050,7 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
     private var rate = 48_000
     private var channels = 2
     private var float = false
+    private var configuredFormat = AudioProcessor.AudioFormat.NOT_SET
     @Volatile var repeatMode = Player.REPEAT_MODE_OFF
     @Volatile var shuffle = false
     @Volatile private var newTimeline: Timeline? = null
@@ -1020,26 +1078,31 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val enc = inputAudioFormat.encoding
         if (enc != C.ENCODING_PCM_16BIT && enc != C.ENCODING_PCM_FLOAT) return AudioProcessor.AudioFormat.NOT_SET
-        if (inputAudioFormat == this.inputAudioFormat && this.outputAudioFormat != AudioProcessor.AudioFormat.NOT_SET) {
-            return inputAudioFormat
-        }
-        rate = inputAudioFormat.sampleRate
-        channels = inputAudioFormat.channelCount.coerceAtLeast(1)
-        float = enc == C.ENCODING_PCM_FLOAT
-        meter.configure(rate, channels)
         return inputAudioFormat
     }
 
-    private fun identifyPeriod(): Pair<String?, Long> {
-        val tl = timeline ?: return null to -1L
-        val uid = periodUid ?: return null to -1L
+    private fun applyActiveFormatIfChanged() {
+        val fmt = this.inputAudioFormat
+        if (fmt == AudioProcessor.AudioFormat.NOT_SET || fmt == configuredFormat) return
+        configuredFormat = fmt
+        rate = fmt.sampleRate.coerceAtLeast(8_000)
+        channels = fmt.channelCount.coerceAtLeast(1)
+        float = fmt.encoding == C.ENCODING_PCM_FLOAT
+        meter.configure(rate, channels)
+    }
+
+    private fun identifyPeriod(): Triple<String?, Long, Long> {
+        val tl = timeline ?: return Triple(null, -1L, -1L)
+        val uid = periodUid ?: return Triple(null, -1L, -1L)
         val index = tl.getIndexOfPeriod(uid)
-        if (index == C.INDEX_UNSET) return null to -1L
+        if (index == C.INDEX_UNSET) return Triple(null, -1L, -1L)
         val period = tl.getPeriod(index, periodTmp)
         val window = tl.getWindow(period.windowIndex, windowTmp)
         val id = window.mediaItem.mediaId.takeIf { it.isNotEmpty() }
-        val durFrames = if (period.durationUs == C.TIME_UNSET) -1L else period.durationUs * rate / 1_000_000L
-        return id to durFrames
+        val durUs = period.durationUs
+        val durFrames = if (durUs == C.TIME_UNSET) -1L else durUs * rate / 1_000_000L
+        val durMs = if (durUs == C.TIME_UNSET) -1L else durUs / 1_000L
+        return Triple(id, durFrames, durMs)
     }
 
     private fun advancePeriod() {
@@ -1055,7 +1118,7 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
         }
         val prevId = songId
         if (next == C.INDEX_UNSET) {
-            if (active && prevId != null) meter.emitFinalIfReady(prevId, onLiveLoudness)
+            if (active && prevId != null) meter.emitFinalIfReady(prevId, onLiveLoudness, naturalEnd = true)
             periodUid = null
             periodFrames = -1L
             songId = null
@@ -1063,14 +1126,15 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
             return
         }
         periodUid = tl.getUidOfPeriod(next)
-        val (nextId, durFrames) = identifyPeriod()
+        val (nextId, durFrames, durMs) = identifyPeriod()
         periodFrames = durFrames
         if (nextId != prevId) {
-            if (active && prevId != null) meter.emitFinalIfReady(prevId, onLiveLoudness)
-            meter.resetForNewSong()
+            if (active && prevId != null) meter.emitFinalIfReady(prevId, onLiveLoudness, naturalEnd = true)
+            meter.resetForNewSong(durMs)
             active = nextId != null && (shouldLiveMeasure?.invoke(nextId) == true)
         } else {
             meter.resetFiltersOnSeek()
+            meter.updateSongDuration(durMs)
         }
         songId = nextId
     }
@@ -1080,7 +1144,9 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
             newTimeline = null
             timeline = tl.takeIf { !it.isEmpty }
             if (periodUid != null) {
-                periodFrames = identifyPeriod().second
+                val (_, durFrames, durMs) = identifyPeriod()
+                periodFrames = durFrames
+                meter.updateSongDuration(durMs)
             }
         }
         if (recheck) {
@@ -1141,6 +1207,7 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
     }
 
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        applyActiveFormatIfChanged()
         newTimeline = null
         timeline = streamMetadata.timeline.takeIf { !it.isEmpty }
         position = if (streamMetadata.positionOffsetUs == C.TIME_UNSET) 0L else streamMetadata.positionOffsetUs * rate / 1_000_000L
@@ -1149,25 +1216,28 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
         val prevId = songId
         periodUid = uid
         if (uid != null && uid != prevUid) {
-            val (id, durFrames) = identifyPeriod()
+            val (id, durFrames, durMs) = identifyPeriod()
             periodFrames = durFrames
             if (id != prevId) {
-                if (active && prevId != null) meter.emitFinalIfReady(prevId, onLiveLoudness)
-                meter.resetForNewSong()
+                if (active && prevId != null) meter.emitFinalIfReady(prevId, onLiveLoudness, naturalEnd = false)
+                meter.resetForNewSong(durMs)
                 active = id != null && (shouldLiveMeasure?.invoke(id) == true)
             } else {
                 meter.resetFiltersOnSeek()
+                meter.updateSongDuration(durMs)
             }
             songId = id
         } else if (uid == null && prevUid != null) {
-            if (active && prevId != null) meter.emitFinalIfReady(prevId, onLiveLoudness)
+            if (active && prevId != null) meter.emitFinalIfReady(prevId, onLiveLoudness, naturalEnd = false)
             periodFrames = -1L
             songId = null
             active = false
             meter.resetForNewSong()
         } else {
-            periodFrames = if (uid != null) identifyPeriod().second else -1L
+            val (_, durFrames, durMs) = if (uid != null) identifyPeriod() else Triple(null, -1L, -1L)
+            periodFrames = durFrames
             meter.resetFiltersOnSeek()
+            meter.updateSongDuration(durMs)
             val id = songId
             if (id != null && !active) {
                 active = shouldLiveMeasure?.invoke(id) == true
@@ -1176,20 +1246,21 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
         recheck = false
     }
 
-    internal fun setSongForTest(id: String) {
+    internal fun setSongForTest(id: String, durationMs: Long = -1L) {
         songId = id
-        meter.resetForNewSong()
+        meter.resetForNewSong(durationMs)
         active = shouldLiveMeasure?.invoke(id) == true
     }
 
     override fun onQueueEndOfStream() {
         val id = songId
-        if (active && id != null) meter.emitFinalIfReady(id, onLiveLoudness)
+        if (active && id != null) meter.emitFinalIfReady(id, onLiveLoudness, naturalEnd = true)
     }
 
     override fun onReset() {
         val id = songId
-        if (active && id != null) meter.emitFinalIfReady(id, onLiveLoudness)
+        if (active && id != null) meter.emitFinalIfReady(id, onLiveLoudness, naturalEnd = false)
+        configuredFormat = AudioProcessor.AudioFormat.NOT_SET
         timeline = null
         newTimeline = null
         periodUid = null
@@ -1199,5 +1270,29 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
         active = false
         recheck = false
         meter.resetForNewSong()
+    }
+}
+
+/**
+ * Pure decision policy for whether a normalization gain update should be sent to [NormalizerProcessor]
+ * and what glide duration to use:
+ * - Explicit user setting toggles and track changes (`force = true, immediate = true`) ALWAYS apply immediately,
+ *   even when `|target - current| < minMidSongChangeDb` or the player is past 400 ms (e.g. crossfade entry).
+ * - Automatic mid-song arrivals (`force = false`) suppress sub-0.5 dB jitter and glide smoothly over 2 seconds.
+ */
+internal object NormalizationApplyPolicy {
+    data class Decision(val shouldApply: Boolean, val glideSec: Float)
+
+    fun decide(
+        underWay: Boolean,
+        currentGainDb: Float,
+        targetGainDb: Float,
+        force: Boolean,
+        immediate: Boolean,
+        minMidSongChangeDb: Float = 0.5f,
+    ): Decision {
+        val shouldApply = force || !underWay || abs(targetGainDb - currentGainDb) >= minMidSongChangeDb
+        val glideSec = if (immediate || !underWay) 0.1f else 2f
+        return Decision(shouldApply, glideSec)
     }
 }

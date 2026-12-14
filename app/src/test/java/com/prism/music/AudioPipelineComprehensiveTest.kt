@@ -740,4 +740,158 @@ class AudioPipelineComprehensiveTest {
         assertEquals("Quiet intro longer than EDGE_SECONDS must NOT be skipped", 0L, edges.skippedFrames)
         assertEquals("All 11s of quiet intro must be released intact", rate * 11, emittedFrames)
     }
+
+    @Test
+    fun liveLoudnessMeter_earlySkipAfterQuietIntroNeverPersists_butFullCoverageDoes() {
+        val rate = 8_000 // fast low sample rate; 100ms hop = 800 frames
+        val meter = NormalizerProcessor.LiveLoudnessMeter()
+        meter.configure(rate, 2)
+        // 3-minute song (180s = 1800 blocks)
+        meter.resetForNewSong(durationMs = 180_000L)
+
+        val finals = mutableListOf<Float>()
+        val cb: (String, Float, Float?, Boolean) -> Unit = { _, lufs, _, isFinal ->
+            if (isFinal) finals += lufs
+        }
+
+        // Play 18 seconds of a quiet intro, then skip early (naturalEnd = false)
+        for (i in 0 until rate * 18) {
+            val s = (0.08 * sin(2.0 * PI * 440.0 * i / rate)).toFloat()
+            meter.feedStereo(s, s, "long-song", cb)
+        }
+        meter.emitFinalIfReady("long-song", cb, naturalEnd = false)
+        assertTrue("Skipping after 18s of a 3-min track must NOT persist live loudness", finals.isEmpty())
+
+        // Continue playing to 61s (>= PERSIST_MIN_BLOCKS = 600) -> MUST emit final
+        for (i in rate * 18 until rate * 62) {
+            val s = (0.25 * sin(2.0 * PI * 440.0 * i / rate)).toFloat()
+            meter.feedStereo(s, s, "long-song", cb)
+        }
+        assertTrue("Listening >= 60s must persist confirmed live loudness", finals.isNotEmpty())
+
+        // Coverage rule matrix
+        assertFalse(NormalizerProcessor.LiveLoudnessMeter.isFinalCoverage(150, 1800, naturalEnd = false))
+        assertFalse(NormalizerProcessor.LiveLoudnessMeter.isFinalCoverage(150, 1800, naturalEnd = true))
+        assertTrue(NormalizerProcessor.LiveLoudnessMeter.isFinalCoverage(600, 1800, naturalEnd = false))
+        assertTrue(NormalizerProcessor.LiveLoudnessMeter.isFinalCoverage(100, 180, naturalEnd = true)) // 55.5% natural end of 18s track
+        assertFalse(NormalizerProcessor.LiveLoudnessMeter.isFinalCoverage(100, 180, naturalEnd = false)) // 55.5% early skip (<60%)
+        assertTrue(NormalizerProcessor.LiveLoudnessMeter.isFinalCoverage(110, 180, naturalEnd = false)) // 61.1% >= 60%
+        assertFalse(NormalizerProcessor.LiveLoudnessMeter.isFinalCoverage(150, -1, naturalEnd = true)) // unknown duration < 30s
+        assertTrue(NormalizerProcessor.LiveLoudnessMeter.isFinalCoverage(300, -1, naturalEnd = true)) // unknown duration 30s natural end
+    }
+
+    @Test
+    fun normalizationApplyPolicy_forcesSettingsAndTrackSwitch_whileSuppressingTinyMidSongJitter() {
+        // Bug A: Turning Normalize OFF while current gain is +0.3 dB (< 0.5 dB) with force=true MUST apply immediately
+        val toggleOff = com.prism.music.playback.NormalizationApplyPolicy.decide(
+            underWay = true, currentGainDb = 0.3f, targetGainDb = 0f, force = true, immediate = true,
+        )
+        assertTrue("Setting toggle must not be blocked by 0.5 dB filter", toggleOff.shouldApply)
+        assertEquals(0.1f, toggleOff.glideSec, 1e-4f)
+
+        // Bug B: Crossfade / late track switch (underWay=true) with force=true, immediate=true MUST apply immediately
+        val trackSwitch = com.prism.music.playback.NormalizationApplyPolicy.decide(
+            underWay = true, currentGainDb = -3.2f, targetGainDb = -3.0f, force = true, immediate = true,
+        )
+        assertTrue("Track switch must not stick to previous song gain", trackSwitch.shouldApply)
+        assertEquals(0.1f, trackSwitch.glideSec, 1e-4f)
+
+        // Mid-song live checkpoint with < 0.5 dB delta (force=false) IS suppressed
+        val tinyMidSong = com.prism.music.playback.NormalizationApplyPolicy.decide(
+            underWay = true, currentGainDb = -2.0f, targetGainDb = -2.3f, force = false, immediate = false,
+        )
+        assertFalse("Sub-0.5 dB mid-song jitter should be skipped", tinyMidSong.shouldApply)
+
+        // Mid-song live checkpoint with >= 0.5 dB delta (force=false) glides smoothly over 2.0s
+        val bigMidSong = com.prism.music.playback.NormalizationApplyPolicy.decide(
+            underWay = true, currentGainDb = -2.0f, targetGainDb = -3.5f, force = false, immediate = false,
+        )
+        assertTrue(bigMidSong.shouldApply)
+        assertEquals(2.0f, bigMidSong.glideSec, 1e-4f)
+    }
+
+    @Test
+    fun media3Processors_doNotMutateActiveFormatOrLimiterOnConfigureBeforeFlush() {
+        val fmt48 = AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT)
+        val fmt44 = AudioProcessor.AudioFormat(44_100, 2, C.ENCODING_PCM_FLOAT)
+
+        // 1. NormalizerProcessor
+        val norm = NormalizerProcessor()
+        norm.configure(fmt48)
+        norm.flush()
+        assertEquals("Limiter should be configured for 48kHz (240 frames = 5ms)", 240, norm.limiter.lookaheadFrames)
+        // Feed 48kHz frames to fill the 5ms lookahead buffer
+        norm.queueInput(pcm16Sine(512, 2, 48_000, amp = 0.5))
+        assertTrue("Output should contain 512 - 240 = 272 frames", norm.getOutput().remaining() == 272 * 4)
+
+        // Calling configure(44.1kHz FLOAT) BEFORE flush() must NOT alter active 48kHz 16-bit processing or limiter!
+        norm.configure(fmt44)
+        assertEquals("Limiter lookahead must stay at 48kHz until flush()", 240, norm.limiter.lookaheadFrames)
+        norm.queueInput(pcm16Sine(256, 2, 48_000, amp = 0.5))
+        val drainingOut = norm.getOutput()
+        assertEquals("Draining 48kHz 16-bit stream must still emit 256*4 bytes intact", 256 * 4, drainingOut.remaining())
+
+        // Now flush() promotes 44.1kHz FLOAT
+        norm.flush()
+        assertEquals("After flush(), limiter must reconfigure to 44.1kHz (~221 frames)", 221, norm.limiter.lookaheadFrames)
+
+        // 2. RawLoudnessMeterProcessor
+        val raw = RawLoudnessMeterProcessor()
+        raw.configure(fmt48)
+        raw.flush()
+        raw.configure(fmt44) // pending only; stream is still 16-bit 48kHz
+        val rawIn = pcm16Sine(128, 2, 48_000, amp = 0.4)
+        val expectedBytes = rawIn.remaining()
+        raw.queueInput(rawIn)
+        assertEquals("RawLoudnessMeterProcessor must keep draining old format before flush()", expectedBytes, raw.getOutput().remaining())
+        raw.flush()
+
+        // 3. ReactiveAudioProcessor
+        val reactive = ReactiveAudioProcessor()
+        reactive.configure(fmt48)
+        reactive.flush()
+        reactive.configure(fmt44) // pending only; must not misparse 16-bit PCM as float before flush()
+        val reactIn = pcm16Sine(128, 2, 48_000, amp = 0.4)
+        val reactExpected = reactIn.remaining()
+        reactive.queueInput(reactIn)
+        assertEquals("ReactiveAudioProcessor must keep draining 16-bit stream before flush()", reactExpected, reactive.getOutput().remaining())
+        reactive.flush()
+    }
+
+    @Test
+    fun crossfadeGains_capCombinedIncomingAndOutgoingWithinFullScale() {
+        val steps = 100
+        for (i in 0..steps) {
+            val p = i.toFloat() / steps
+            for (curve in com.prism.music.data.prefs.CrossfadeCurve.entries) {
+                val (inC, outC) = com.prism.music.playback.MixMoves.capFullScale(curve.gains(p))
+                assertTrue("capFullScale($curve, $p) exceeded 1.0: ${inC + outC}", inC + outC <= 1.0001f)
+                assertTrue(inC >= 0f && outC >= 0f)
+
+                val (inB, outB) = com.prism.music.playback.MixMoves.fullScale(com.prism.music.playback.Move.BLEND, p, curve = curve)
+                assertTrue("Move.BLEND fullScale($curve, $p) exceeded 1.0: ${inB + outB}", inB + outB <= 1.0001f)
+            }
+            for (style in com.prism.music.playback.TransitionStyle.entries) {
+                if (style.move == com.prism.music.playback.Move.ECHO_OUT) continue // echo accounts for decayed feedback
+                val (inS, outS) = com.prism.music.playback.TransitionSound.gains(style, p)
+                assertTrue("TransitionSound.gains($style, $p) exceeded 1.0: ${inS + outS}", inS + outS <= 1.0001f)
+            }
+        }
+        // Midpoint of EQUAL_POWER is normalized to 0.5 / 0.5 (preserving 1:1 balance without +3 dB AudioFlinger clipping)
+        val (midIn, midOut) = com.prism.music.playback.MixMoves.capFullScale(
+            com.prism.music.data.prefs.CrossfadeCurve.EQUAL_POWER.gains(0.5f)
+        )
+        assertEquals(0.5f, midIn, 1e-4f)
+        assertEquals(0.5f, midOut, 1e-4f)
+    }
+
+    @Test
+    fun normalizerProcessor_doesNotAllocateLiveMeterWhenUnused() {
+        val norm = NormalizerProcessor()
+        norm.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        norm.flush()
+        norm.queueInput(pcm16Sine(512, 2, 48_000, amp = 0.5))
+        norm.getOutput()
+        assertFalse("NormalizerProcessor must keep LiveLoudnessMeter unallocated when shouldLiveMeasure is null", norm.hasAllocatedLiveMeter)
+    }
 }
