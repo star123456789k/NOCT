@@ -137,6 +137,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     private val muteWatch by lazy { MuteWatch(this, player) { c.settings.current.behavior.pauseOnMute } }
     /** "Pause when face down" (1.8.5): made only while the setting is on ([faceDownSetting]); null otherwise. */
     private var faceDown: FaceDown? = null
+    private val rawLoudnessMeter = RawLoudnessMeterProcessor()
     private val normalizer = NormalizerProcessor()
     /** 1.8.8.5: how loud the main player's sound is now, and the skip-blend head's ([SkipFade]'s level match). */
     private val mainLevel = LevelMeter()
@@ -236,9 +237,9 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         effects = AudioEffects(this)
         // D62: each song's gain from its very first sample, not the last song's until the main thread catches up.
         normalizer.songGainDb = ::startingGain
-        // Real-time stereo BS.1770 metering for any song without a stored LUFS measurement (works on cellular/offline/single-song).
-        normalizer.shouldLiveMeasure = { id -> c.settings.current.normalize && c.mixTempo.loudness(id) == null }
-        normalizer.onLiveLoudness = { id, lufs, peakDb, isFinal ->
+        // Real-time stereo BS.1770 metering runs at the front of the chain (pure decoded PCM, pre-EQ/Spatial/Sing).
+        rawLoudnessMeter.shouldLiveMeasure = { id -> c.settings.current.normalize && !c.mixTempo.hasLiveLoudness(id) }
+        rawLoudnessMeter.onLiveLoudness = { id, lufs, peakDb, isFinal ->
             liveLoudness[id] = lufs to peakDb
             if (isFinal) c.mixTempo.recordLiveLoudness(id, lufs, peakDb)
             scope.launch {
@@ -260,7 +261,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                     // was left out (#210).
                     .setAudioProcessorChain(
                         EdgeSilenceProcessor.Chain(
-                            edges, listOfNotNull(vocals, edges, transitionFx, headphoneEq, spatial, normalizer, mainLevel, mainTap, reactiveAudio, androidx.media3.exoplayer.audio.TeeAudioProcessor(VisualizerTap)).toTypedArray(),
+                            edges, listOfNotNull(rawLoudnessMeter, vocals, edges, transitionFx, headphoneEq, spatial, normalizer, mainLevel, mainTap, reactiveAudio, androidx.media3.exoplayer.audio.TeeAudioProcessor(VisualizerTap)).toTypedArray(),
                         )
                     )
                     .build()
@@ -427,7 +428,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         scope.launch { c.settings.flow.map { it.spatial to it.spatialAmount }.distinctUntilChanged().collect { (on, amount) -> spatial.configure(on, amount) } }
         scope.launch {
             c.settings.flow.map { it.normalize }.distinctUntilChanged().collect { on ->
-                if (on) normalizer.requestLiveMeasureRecheck()
+                if (on) rawLoudnessMeter.requestLiveMeasureRecheck()
                 applyNormalization()
                 if (on && ::player.isInitialized && player.currentMediaItem != null) {
                     scanAhead(player.currentMediaItem, *upcoming(QUEUE_AHEAD).toTypedArray())
@@ -1664,10 +1665,10 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
      * [NormalizerProcessor.songGainDb]) and gets what [applyNormalization] sets a moment later.
      */
     private fun normalizationGain(id: String?, yt: Float?, album: Pair<Float, Float?>?): Float {
-        // The song's own measured loudness (full scan, live stereo BS.1770, or quick scan) is the real figure.
+        // Full-bandwidth 48kHz stereo BS.1770 live measurement takes precedence over the 11kHz mono offline scan.
         // YouTube's loudnessDb often returns ~0/-0.1 dB on many tracks, so it only stands in until real LUFS arrives.
-        val measured = id?.let { c.mixTempo.loudness(it) ?: liveLoudness[it]?.first ?: c.mixTempo.djLoudness(it) }
-        val peak = id?.let { c.mixTempo.peak(it) ?: liveLoudness[it]?.second }
+        val measured = id?.let { c.mixTempo.liveLoudness(it) ?: liveLoudness[it]?.first ?: c.mixTempo.loudness(it) ?: c.mixTempo.djLoudness(it) }
+        val peak = id?.let { c.mixTempo.livePeak(it) ?: liveLoudness[it]?.second ?: c.mixTempo.peak(it) }
         // The level picked (A2; -14 LUFS unless changed), and with "Albums as they are" one level for a whole album.
         val target = c.settings.current.sound.normalizeTarget.toFloat()
         return when {
@@ -1689,7 +1690,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
 
     private fun applyNormalization() {
         val id = trackedSong?.id
-        val measured = id?.let { c.mixTempo.loudness(it) ?: liveLoudness[it]?.first ?: c.mixTempo.djLoudness(it) }
+        val measured = id?.let { c.mixTempo.liveLoudness(it) ?: liveLoudness[it]?.first ?: c.mixTempo.loudness(it) ?: c.mixTempo.djLoudness(it) }
         val yt = songLoudness
         val gain = normalizationGain(id, yt, albumLoudness())
         // Once the song is under way, a better figure eases in smoothly over two seconds; tiny <0.5 dB tweaks are skipped

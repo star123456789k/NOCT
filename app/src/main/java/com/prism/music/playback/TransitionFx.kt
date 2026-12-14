@@ -249,7 +249,7 @@ class TransitionFx(private val shiftMs: () -> Long = { 0L }) : BaseAudioProcesso
                 }
                 if (wet < 1f) v = v * wet + x * (1 - wet)
                 if (float) out.putFloat(v.toFloat())
-                else out.putShort((v * 32768.0).roundToLong().coerceIn(-32768, 32767).toInt().toShort())
+                else out.putShort((softGuard16(v) * 32767.0).roundToLong().coerceIn(-32767, 32767).toInt().toShort())
             }
             if (delayFrames > 0 && ++delayAt >= delayFrames) delayAt = 0
             if (s == null && fadeLeft > 0 && --fadeLeft == 0) {
@@ -275,6 +275,16 @@ class TransitionFx(private val shiftMs: () -> Long = { 0L }) : BaseAudioProcesso
             fadeLeft = fadeLength
         }
         if (t0 != 0L) AudioDiagnostics.processed("transition effects", t0, count, rate)
+    }
+
+    /** C¹-continuous soft safety knee above -0.5 dBFS preventing 16-bit upstream hard clipping before the limiter. */
+    private fun softGuard16(x: Double): Double {
+        val a = abs(x)
+        if (a <= 0.944) return x
+        val over = a - 0.944
+        val headroom = 0.054
+        val shaped = 0.944 + headroom * (over / (over + headroom))
+        return if (x >= 0.0) shaped else -shaped
     }
 
     /** The filters as the script has them at [ms]: worked out again only when a value moved. */

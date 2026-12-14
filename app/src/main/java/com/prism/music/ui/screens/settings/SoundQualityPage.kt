@@ -261,7 +261,7 @@ private fun LoudnessSample(level: Int) {
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
     Column {
         Canvas(Modifier.fillMaxWidth().height(10.dp)) {
-            val f = if (level == Loudness.OFF) 0f else ((level + 30f) / 25f).coerceIn(0.05f, 1f)
+            val f = if (level == Loudness.OFF) 0f else ((level + 30f) / 16f).coerceIn(0.05f, 1f)
             drawRoundRect(track, cornerRadius = CornerRadius(size.height / 2))
             if (f > 0f) drawRoundRect(ink, size = size.copy(width = size.width * f), cornerRadius = CornerRadius(size.height / 2))
         }

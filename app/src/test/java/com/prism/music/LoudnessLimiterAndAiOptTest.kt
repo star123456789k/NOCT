@@ -1,5 +1,7 @@
 package com.prism.music
 
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
 import com.prism.music.custom.AiJsonUtils
 import com.prism.music.custom.AiLyricsTranslator
 import com.prism.music.custom.AiSongAnalyzer
@@ -7,6 +9,9 @@ import com.prism.music.custom.CustomMoodEffects
 import com.prism.music.custom.CustomTranslationManager
 import com.prism.music.custom.YouTubeComment
 import com.prism.music.playback.NormalizerProcessor
+import com.prism.music.playback.ParametricEqProcessor
+import com.prism.music.playback.EqFilter
+import com.prism.music.playback.EqProfile
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -16,8 +21,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 class LoudnessLimiterAndAiOptTest {
@@ -112,6 +120,113 @@ class LoudnessLimiterAndAiOptTest {
             }
         }
         assertTrue("Inter-sample peak detector should attenuate discrete 0.88 peak down, got $steadyMax", steadyMax < 0.84f)
+    }
+
+    @Test
+    fun normalizerProcessor_conservesFramesWithoutSilenceAndBridgesGapless() {
+        val sampleRate = 48_000
+        val fmt = AudioProcessor.AudioFormat(sampleRate, 2, C.ENCODING_PCM_FLOAT)
+        val processor = NormalizerProcessor()
+        processor.configure(fmt)
+        processor.flush()
+        processor.setGainDb(0f, glideSec = 0.01f)
+
+        fun drainSamples(outList: MutableList<Float>) {
+            while (true) {
+                val out = processor.getOutput()
+                if (!out.hasRemaining()) break
+                while (out.remaining() >= 4) outList += out.float
+            }
+        }
+
+        // 1. Short clip (< 240 lookahead frames): zero silence padding, exact frame count preserved on EOS
+        val shortSamples = mutableListOf<Float>()
+        val shortIn = ByteBuffer.allocate(100 * 2 * 4).order(ByteOrder.nativeOrder())
+        for (i in 0 until 100) {
+            val v = (0.3f * sin(2.0 * PI * 440.0 * i / sampleRate)).toFloat()
+            shortIn.putFloat(v); shortIn.putFloat(v)
+        }
+        shortIn.flip()
+        processor.queueInput(shortIn)
+        drainSamples(shortSamples)
+        assertEquals(0, shortSamples.size) // buffered cleanly during lookahead pre-fill
+        processor.queueEndOfStream()
+        drainSamples(shortSamples)
+        assertEquals("Short clip < lookahead must emit exact 100 stereo frames", 200, shortSamples.size)
+        assertTrue("No leading 5 ms zero padding before first non-zero sample", abs(shortSamples[2]) > 0.005f)
+
+        // 2. Gapless transition: Track A -> EOS -> flush -> Track B (zero silent gap at boundary)
+        processor.flush()
+        val trackAFrames = 4096
+        val trackOutA = mutableListOf<Float>()
+        val bufA = ByteBuffer.allocate(trackAFrames * 2 * 4).order(ByteOrder.nativeOrder())
+        for (i in 0 until trackAFrames) {
+            val v = (0.4f * sin(2.0 * PI * 440.0 * i / sampleRate)).toFloat()
+            bufA.putFloat(v); bufA.putFloat(v)
+        }
+        bufA.flip()
+        processor.queueInput(bufA)
+        drainSamples(trackOutA)
+        processor.queueEndOfStream()
+        drainSamples(trackOutA)
+        assertEquals("Track A must emit exact 4096 stereo frames", trackAFrames * 2, trackOutA.size)
+
+        // Track B starts immediately at sample offset with non-zero wave (cos/phase offset)
+        processor.flush()
+        processor.setGainDb(6f, glideSec = 0.02f) // mid-playback / new-song lift must not clip or drop frames
+        val trackBFrames = 2048
+        val trackOutB = mutableListOf<Float>()
+        val bufB = ByteBuffer.allocate(trackBFrames * 2 * 4).order(ByteOrder.nativeOrder())
+        for (i in 0 until trackBFrames) {
+            val v = (0.45f * kotlin.math.cos(2.0 * PI * 660.0 * i / sampleRate)).toFloat()
+            bufB.putFloat(v); bufB.putFloat(v)
+        }
+        bufB.flip()
+        processor.queueInput(bufB)
+        drainSamples(trackOutB)
+        processor.queueEndOfStream()
+        drainSamples(trackOutB)
+        assertEquals("Track B must emit exact 2048 stereo frames", trackBFrames * 2, trackOutB.size)
+        assertTrue("Gapless boundary must start immediately on Track B sample 0 without 5 ms silence", abs(trackOutB[0]) > 0.25f)
+        val peakB = trackOutB.maxOf { abs(it) }
+        assertTrue("Track B boosted by +6 dB must stay bounded below soft ceiling, got $peakB", peakB <= NormalizerProcessor.LookaheadLimiter.SOFT_MAX_LINEAR + 1e-4f)
+    }
+
+    @Test
+    fun parametricEqProcessor_16BitSoftGuardPreventsUpstreamHardClipping() {
+        val sampleRate = 48_000
+        val eq = ParametricEqProcessor()
+        eq.configure(
+            EqProfile(
+                name = "HotBoost",
+                preampDb = 12.0,
+                filters = listOf(EqFilter(EqFilter.Type.PEAK, 1000.0, 6.0, 0.7)),
+            ),
+            strength = 1f,
+        )
+        eq.configure(AudioProcessor.AudioFormat(sampleRate, 2, C.ENCODING_PCM_16BIT))
+        eq.flush()
+
+        val frames = 2048
+        val inBuf = ByteBuffer.allocate(frames * 2 * 2).order(ByteOrder.nativeOrder())
+        for (i in 0 until frames) {
+            val s = (26000.0 * sin(2.0 * PI * 1000.0 * i / sampleRate)).roundToInt().toShort()
+            inBuf.putShort(s); inBuf.putShort(s)
+        }
+        inBuf.flip()
+        eq.queueInput(inBuf)
+        val out = eq.getOutput()
+        assertEquals(frames * 2 * 2, out.remaining())
+
+        var maxAbsSample = 0
+        var hardClippedSamples = 0
+        while (out.remaining() >= 2) {
+            val v = abs(out.short.toInt())
+            if (v > maxAbsSample) maxAbsSample = v
+            if (v >= 32767) hardClippedSamples++
+        }
+        assertTrue("Hot EQ boost should compress smoothly instead of hard-clipping at +/-32767", hardClippedSamples == 0)
+        assertTrue("Expected boosted audible peak > 30900, got $maxAbsSample", maxAbsSample > 30_900)
     }
 
     // ---- 2. AI JSON Recovery & Optimization Tests ----

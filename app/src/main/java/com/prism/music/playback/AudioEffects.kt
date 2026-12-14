@@ -275,7 +275,8 @@ class AudioEffects(
         if (sessionId == 0 || !live) return
         val asks = Asks.of(s, normalizationDb)
         val preGain = normalizationDb + if (s.enabled) s.preampDb else 0f
-        if (!asks.equalizer && dynamics == null && equalizer == null) {
+        val dpNeeded = asks.equalizer || asks.bass
+        if (!dpNeeded && dynamics == null && equalizer == null) {
             tenBand = false
         } else if (Build.VERSION.SDK_INT >= 28) {
             val dp = dynamics ?: make("dynamics") { session ->
@@ -294,8 +295,10 @@ class AudioEffects(
                 }
                 dp.setPreEqAllChannelsTo(eq)
                 dp.setInputGainAllChannelsTo(preGain)
-                dp.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 1, 1f, 60f, 10f, -1f, 0f))
-                dp.enabled = asks.equalizer
+                val bassHeadroomDb = if (asks.bass) -(s.bassBoost.coerceIn(0, 1000) / 1000f) * 3.0f else 0f
+                val limiterThresholdDb = (-1.0f + bassHeadroomDb).coerceAtLeast(-4.5f)
+                dp.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 1, 0.5f, 60f, 100f, limiterThresholdDb, 0f))
+                dp.enabled = dpNeeded
             }.isSuccess
             if (!set) {
                 // Let go of it now rather than whenever it's collected, and fall back on the platform equalizer.

@@ -1,20 +1,27 @@
 package com.prism.music
 
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
 import com.prism.music.data.lyrics.Ttml
 import com.prism.music.data.lyrics.WordTiming
 import com.prism.music.data.lyrics.YouTubeCaptions
 import com.prism.music.data.model.ArtistRef
 import com.prism.music.data.model.Song
 import com.prism.music.playback.NormalizerProcessor
+import com.prism.music.playback.RawLoudnessMeterProcessor
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 class CaptionsAndLoudnessTest {
@@ -207,5 +214,48 @@ class CaptionsAndLoudnessTest {
         assertEquals(2f, NormalizerProcessor.gainFor(-14f, -24f, -1f), 0.01f)
         // Unknown peakDb before live BS.1770 completes -> conservatively capped at +2.5 dB to prevent hot-track clipping
         assertEquals(2.5f, NormalizerProcessor.gainFor(-14f, -24f, null), 0.01f)
+    }
+
+    @Test
+    fun rawLoudnessMeterProcessor_passes16BitPcmBitExactWhileMeasuringLufs() {
+        val sampleRate = 48_000
+        val meterTap = RawLoudnessMeterProcessor()
+        val measured = mutableListOf<Triple<String, Float, Boolean>>()
+        meterTap.shouldLiveMeasure = { it == "raw-song-1" }
+        meterTap.onLiveLoudness = { id, lufs, _, isFinal ->
+            measured += Triple(id, lufs, isFinal)
+        }
+        meterTap.configure(AudioProcessor.AudioFormat(sampleRate, 2, C.ENCODING_PCM_16BIT))
+        meterTap.flush()
+        meterTap.setSongForTest("raw-song-1")
+
+        // 16 seconds of 1 kHz stereo sine at 0.1 amplitude (-20 dBFS -> ~ -20.0 LUFS)
+        val chunkFrames = sampleRate // 1s chunks
+        val rawChunk = ByteArray(chunkFrames * 2 * 2)
+        for (sec in 0 until 16) {
+            val inBuf = ByteBuffer.allocate(rawChunk.size).order(ByteOrder.nativeOrder())
+            for (i in 0 until chunkFrames) {
+                val idx = sec * chunkFrames + i
+                val s = (3276.8 * sin(2.0 * PI * 1000.0 * idx / sampleRate)).roundToInt().toShort()
+                inBuf.putShort(s); inBuf.putShort(s)
+            }
+            inBuf.flip()
+            System.arraycopy(inBuf.array(), 0, rawChunk, 0, rawChunk.size)
+
+            meterTap.queueInput(inBuf)
+            val out = meterTap.getOutput()
+            assertEquals(rawChunk.size, out.remaining())
+            if (sec == 0) {
+                val outBytes = ByteArray(out.remaining())
+                out.get(outBytes)
+                assertArrayEquals("RawLoudnessMeterProcessor must pass PCM bytes bit-for-bit untouched", rawChunk, outBytes)
+            }
+        }
+        meterTap.queueEndOfStream()
+
+        assertTrue("Expected progressive live checkpoints (~2s, ~6s, ~15s)", measured.size >= 3)
+        assertTrue("Expected final checkpoint marked isFinal=true", measured.any { it.third })
+        val finalLufs = measured.last().second
+        assertTrue("Expected ~-20.0 LUFS from raw 16-bit PCM tap, got $finalLufs", abs(finalLufs - (-20.0f)) < 0.8f)
     }
 }

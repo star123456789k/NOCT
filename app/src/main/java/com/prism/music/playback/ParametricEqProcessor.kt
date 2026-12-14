@@ -5,6 +5,7 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
+import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -103,13 +104,23 @@ class ParametricEqProcessor : BaseAudioProcessor() {
                 val old = fading
                 if (fade > 0 && old != null) y = y * (1 - fade) + old.process(x, ch) * fade
                 if (float) out.putFloat(y.toFloat())
-                else out.putShort((y * 32767.0).roundToInt().coerceIn(-32768, 32767).toShort())
+                else out.putShort((softGuard16(y) * 32767.0).roundToInt().coerceIn(-32767, 32767).toShort())
             }
             if (fadeLeft > 0 && --fadeLeft == 0) fading = null
         }
         inputBuffer.position(inputBuffer.limit())
         out.flip()
         if (t0 != 0L) AudioDiagnostics.processed("headphone EQ", t0, frames, rate)
+    }
+
+    /** C¹-continuous soft safety knee above -0.5 dBFS preventing 16-bit upstream hard clipping before the limiter. */
+    private fun softGuard16(x: Double): Double {
+        val a = abs(x)
+        if (a <= 0.944) return x
+        val over = a - 0.944
+        val headroom = 0.054
+        val shaped = 0.944 + headroom * (over / (over + headroom))
+        return if (x >= 0.0) shaped else -shaped
     }
 
     /** The sound before the next flush was played out to its end ([onQueueEndOfStream]): what follows goes on from it. */

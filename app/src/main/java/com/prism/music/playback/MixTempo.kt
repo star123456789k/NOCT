@@ -311,10 +311,10 @@ class MixTempo(
     private val loudPrefs = context.getSharedPreferences("song_loudness", Context.MODE_PRIVATE)
     /** Song id -> its loudest sample (dBFS), measured with its loudness since 1.8.0: how far Normalize may lift it. */
     private val peakPrefs = context.getSharedPreferences("song_peak", Context.MODE_PRIVATE)
-    /** Song id -> real-time stereo BS.1770 LUFS measured directly during playback (works on cellular/offline/single-song). */
-    private val liveLoudPrefs = context.getSharedPreferences("song_live_loudness", Context.MODE_PRIVATE)
-    /** Song id -> real-time pre-gain peak (dBFS) measured directly during playback. */
-    private val livePeakPrefs = context.getSharedPreferences("song_live_peak", Context.MODE_PRIVATE)
+    /** Song id -> real-time full-bandwidth stereo BS.1770 LUFS measured from raw PCM during playback. */
+    private val liveLoudPrefs = context.getSharedPreferences("song_live_loudness_v2", Context.MODE_PRIVATE)
+    /** Song id -> real-time pre-gain peak (dBFS) measured directly from raw PCM during playback. */
+    private val livePeakPrefs = context.getSharedPreferences("song_live_peak_v2", Context.MODE_PRIVATE)
     /** Song id -> its key ([MusicKey.encode], or "none" when it has no clear one); DJ mode's harmonic ordering. */
     private val keyPrefs = context.getSharedPreferences("song_key", Context.MODE_PRIVATE)
     /** Song id -> elapsedRealtime when a full scan failed, retried after [FAILED_RETRY_MS]. */
@@ -357,15 +357,24 @@ class MixTempo(
     /** How many songs have been measured so far, whole or by a quick scan: what a calm ↔ energetic radio has to go by. */
     fun measuredCount(): Int = (loudPrefs.all.keys + quickPrefs.all.keys).size
 
-    /** The song's measured loudness (integrated LUFS): full scan first, else real-time stereo BS.1770 measurement. */
-    fun loudness(id: String): Float? =
-        loudPrefs.getFloat(id, Float.NaN).takeIf { !it.isNaN() }
-            ?: liveLoudPrefs.getFloat(id, Float.NaN).takeIf { !it.isNaN() }
+    /** Full-bandwidth stereo live BS.1770 LUFS if measured, else null. */
+    fun liveLoudness(id: String): Float? =
+        liveLoudPrefs.getFloat(id, Float.NaN).takeIf { !it.isNaN() }
 
-    /** The song's loudest sample (dBFS): full scan first, else real-time playback peak. */
+    /** Full-bandwidth stereo live true/sample peak (dBFS) if measured, else null. */
+    fun livePeak(id: String): Float? =
+        livePeakPrefs.getFloat(id, Float.NaN).takeIf { !it.isNaN() }
+
+    /** Whether [id] has a clean full-bandwidth stereo live measurement. */
+    fun hasLiveLoudness(id: String): Boolean = !liveLoudPrefs.getFloat(id, Float.NaN).isNaN()
+
+    /** The song's measured loudness (integrated LUFS): real-time 48kHz stereo first, else full mono scan. */
+    fun loudness(id: String): Float? =
+        liveLoudness(id) ?: loudPrefs.getFloat(id, Float.NaN).takeIf { !it.isNaN() }
+
+    /** The song's loudest sample (dBFS): real-time stereo playback peak first, else full scan. */
     fun peak(id: String): Float? =
-        peakPrefs.getFloat(id, Float.NaN).takeIf { !it.isNaN() }
-            ?: livePeakPrefs.getFloat(id, Float.NaN).takeIf { !it.isNaN() }
+        livePeak(id) ?: peakPrefs.getFloat(id, Float.NaN).takeIf { !it.isNaN() }
 
     /** Whether [id] already has a full-song loudness scan (distinct from live playback metering). */
     fun hasFullLoudness(id: String): Boolean = !loudPrefs.getFloat(id, Float.NaN).isNaN()
