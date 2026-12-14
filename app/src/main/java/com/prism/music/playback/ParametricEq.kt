@@ -9,57 +9,10 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** One band of a parametric EQ, in EqualizerAPO / AutoEq terms. */
+/** One filter specification used to build a [Biquad] (transition and loudness filters). */
 @Serializable
 data class EqFilter(val type: Type, val hz: Double, val gainDb: Double, val q: Double) {
     enum class Type { PEAK, LOW_SHELF, HIGH_SHELF, LOW_PASS, HIGH_PASS }
-}
-
-/**
- * A headphone's correction curve: what AutoEq's "ParametricEQ.txt" holds (a preamp and up to ten filters),
- * plus where it came from.
- */
-@Serializable
-data class EqProfile(
-    val name: String,
-    val preampDb: Double,
-    val filters: List<EqFilter>,
-    /** Who measured it ("oratory1990", "crinacle on GRAS 43AG-7"…), or "Imported". */
-    val source: String = "",
-) {
-    companion object {
-        private val FILTER = Regex(
-            """Filter\s*\d*\s*:\s*ON\s+([A-Z]+)(?:\s+\d+\s*dB)?\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s+([-+\d.]+)\s*dB)?(?:\s+Q\s+([\d.]+))?""",
-            RegexOption.IGNORE_CASE,
-        )
-        private val PREAMP = Regex("""Preamp\s*:\s*([-+\d.]+)\s*dB""", RegexOption.IGNORE_CASE)
-
-        /**
-         * Reads a ParametricEQ.txt (AutoEq) or an EqualizerAPO config: "Preamp: -6.2 dB" and lines like
-         * "Filter 1: ON PK Fc 105 Hz Gain 2.5 dB Q 0.70". Filters that are OFF, or of a kind Prism can't apply, are
-         * left out. Null when there's no filter in it at all.
-         */
-        fun parse(name: String, text: String, source: String = ""): EqProfile? {
-            val preamp = PREAMP.find(text)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
-            val filters = FILTER.findAll(text).mapNotNull { m ->
-                val type = when (m.groupValues[1].uppercase()) {
-                    "PK", "PEQ", "PEAK" -> EqFilter.Type.PEAK
-                    "LS", "LSC", "LSQ", "LOWSHELF" -> EqFilter.Type.LOW_SHELF
-                    "HS", "HSC", "HSQ", "HIGHSHELF" -> EqFilter.Type.HIGH_SHELF
-                    "LP", "LPQ" -> EqFilter.Type.LOW_PASS
-                    "HP", "HPQ" -> EqFilter.Type.HIGH_PASS
-                    else -> return@mapNotNull null
-                }
-                val hz = m.groupValues[2].toDoubleOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
-                val gain = m.groupValues[3].toDoubleOrNull() ?: 0.0
-                // Shelves without a Q are the usual gentle ones (0.707); a peak always has one.
-                val q = m.groupValues[4].toDoubleOrNull()?.takeIf { it > 0 } ?: 0.707
-                EqFilter(type, hz, gain, q)
-            }.toList()
-            if (filters.isEmpty()) return null
-            return EqProfile(name, preamp, filters, source)
-        }
-    }
 }
 
 /** A biquad's coefficients (normalized by a0), RBJ Audio EQ Cookbook. */
@@ -107,7 +60,3 @@ class Biquad(val b0: Double, val b1: Double, val b2: Double, val a1: Double, val
         private operator fun <T> List<T>.component6() = this[5]
     }
 }
-
-/** A whole profile's response in dB at [hz] (preamp included): the curve the EQ screen draws. */
-fun EqProfile.responseDb(hz: Double, rate: Int = 48_000, strength: Double = 1.0): Double =
-    preampDb * strength + filters.mapNotNull { Biquad.of(it, rate, strength) }.sumOf { it.responseDb(hz, rate) }

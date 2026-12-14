@@ -86,8 +86,6 @@ enum class MobileUse(val label: String) {
     SAVING_COVERS(tr(R.string.dd_use_saving_covers)),
     /** `mix_tempo_cellular`. Only shown with Normalize volume or Crossfade on. */
     MEASURING(tr(R.string.dd_use_measuring)),
-    /** `sing_cellular`. */
-    SING(tr(R.string.sing)),
 }
 
 /**
@@ -102,12 +100,11 @@ internal data class MobileDataStored(
     val canvasOnCellular: Boolean,
     val canvasWithDownloadsCellular: Boolean,
     val mixTempoOnCellular: Boolean,
-    val singOnCellular: Boolean,
 ) {
     companion object {
         fun of(s: AppSettings) = MobileDataStored(
             s.behavior.noVideoOnData, s.preloadCellular, s.smartDownloadsCellular, s.lyrics.onMobileData,
-            s.behavior.canvas.onCellular, s.behavior.canvas.withDownloadsCellular, s.mix.tempoOnCellular, s.singOnCellular,
+            s.behavior.canvas.onCellular, s.behavior.canvas.withDownloadsCellular, s.mix.tempoOnCellular,
         )
     }
 }
@@ -121,7 +118,6 @@ internal fun mobileDataToMerged(stored: MobileDataStored): Set<MobileUse> = buil
     if (stored.canvasOnCellular) add(MobileUse.ANIMATED_COVERS)
     if (stored.canvasWithDownloadsCellular) add(MobileUse.SAVING_COVERS)
     if (stored.mixTempoOnCellular) add(MobileUse.MEASURING)
-    if (stored.singOnCellular) add(MobileUse.SING)
 }
 
 /** The stored switches for the row's ticked chips. */
@@ -133,7 +129,6 @@ internal fun mobileDataToStored(uses: Set<MobileUse>) = MobileDataStored(
     canvasOnCellular = MobileUse.ANIMATED_COVERS in uses,
     canvasWithDownloadsCellular = MobileUse.SAVING_COVERS in uses,
     mixTempoOnCellular = MobileUse.MEASURING in uses,
-    singOnCellular = MobileUse.SING in uses,
 )
 
 /**
@@ -147,7 +142,7 @@ internal fun mobileUsesShown(s: AppSettings): List<MobileUse> = MobileUse.entrie
         MobileUse.ANIMATED_COVERS -> s.behavior.canvas.enabled
         MobileUse.SAVING_COVERS -> s.behavior.canvas.enabled && s.behavior.canvas.withDownloads
         MobileUse.MEASURING -> s.normalize || s.mix.on
-        MobileUse.LOAD_AHEAD, MobileUse.LYRICS, MobileUse.SING -> true
+        MobileUse.LOAD_AHEAD, MobileUse.LYRICS -> true
     }
 }
 
@@ -166,7 +161,6 @@ private fun usesInfo(shown: List<MobileUse>): String = tr(R.string.what_prism_ma
             MobileUse.ANIMATED_COVERS -> tr(R.string.saved_covers_play_either_way)
             MobileUse.SAVING_COVERS -> tr(R.string.otherwise_they_wait_for_wi_fi)
             MobileUse.MEASURING -> tr(R.string.normalize_volume_and_crossfade_measure_each)
-            MobileUse.SING -> tr(R.string.sing_needs_each_song_whole_on)
         },
     )
 }
@@ -245,7 +239,6 @@ fun DownloadsDataPage(bottomPadding: Dp, find: String? = null, showBack: Boolean
                 if (on) c.downloads.saveCanvases()
             }
             MobileUse.MEASURING -> prefs.setMixTempoOnCellular(on)
-            MobileUse.SING -> prefs.setSingOnCellular(on)
         }
     }
 
@@ -556,7 +549,7 @@ val downloadsDataIndex: List<SettingEntry> by lazy {
         R.string.no_videos_on_mobile_data, R.string.no_videos_on_mobile_data_keywords, R.string.load_ahead_on_mobile_data, R.string.preload_cellular,
         R.string.smart_downloads_on_mobile_data, R.string.lyrics_on_mobile_data, R.string.cellular_data_saver_metered_load_lyrics,
         R.string.animated_covers_on_mobile_data, R.string.canvas_cellular_play, R.string.save_animated_covers_on_mobile_data,
-        R.string.measure_songs_on_mobile_data, R.string.get_songs_ready_for_sing_on, R.string.karaoke_cellular_sing, R.string.dd_use_keywords,
+        R.string.measure_songs_on_mobile_data, R.string.dd_use_keywords,
     ).joinToString(" ") { tr(it) }
     with(SettingNeeds) {
         listOf(

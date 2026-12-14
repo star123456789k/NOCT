@@ -111,8 +111,8 @@ object PlaylistLyricsRefineManager {
             toast(
                 appCtx,
                 trBi(
-                    "AI API 키를 먼저 설정해 주세요 (설정 → 가사 및 노래 → AI 번역 설정)",
-                    "Set up an AI API key first (Settings → Lyrics & Sing → AI Translation)"
+                    "AI API 키를 먼저 설정해 주세요 (설정 → 가사 → AI 번역 설정)",
+                    "Set up an AI API key first (Settings → Lyrics → AI Translation)"
                 )
             )
             return false
@@ -383,8 +383,8 @@ fun PlaylistLyricsRefineSheet(
                     Text(
                         text = if (!aiConfigured) {
                             trBi(
-                                "AI API 키가 설정되지 않았습니다. 설정 → 가사 및 노래 → AI 번역 설정에서 API 키를 먼저 등록해 주세요.",
-                                "AI API key is not set. Add your API key in Settings → Lyrics & Sing → AI Translation."
+                                "AI API 키가 설정되지 않았습니다. 설정 → 가사 → AI 번역 설정에서 API 키를 먼저 등록해 주세요.",
+                                "AI API key is not set. Add your API key in Settings → Lyrics → AI Translation."
                             )
                         } else {
                             trBi(

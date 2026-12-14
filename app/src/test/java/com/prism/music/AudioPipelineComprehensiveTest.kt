@@ -5,7 +5,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Timeline
 import androidx.media3.common.audio.AudioProcessor
-import com.prism.music.playback.EdgeSilenceProcessor
 import com.prism.music.playback.FxParam
 import com.prism.music.playback.FxRamp
 import com.prism.music.playback.FxScript
@@ -182,15 +181,14 @@ class AudioPipelineComprehensiveTest {
 
         for ((rate, channels, totalFrames) in configs) {
             val rawMeter = RawLoudnessMeterProcessor()
-            val edges = EdgeSilenceProcessor().apply { enabled = false }
-            val fx = TransitionFx(shiftMs = { edges.skippedMs })
-            val normalizer = NormalizerProcessor(skippedFrames = { edges.skippedFrames }).apply {
+            val fx = TransitionFx()
+            val normalizer = NormalizerProcessor().apply {
                 setGainDb(6f, glideSec = 0.01f)
             }
             val level = LevelMeter(active = { true })
-            val reactive = ReactiveAudioProcessor(skippedFrames = { edges.skippedFrames })
+            val reactive = ReactiveAudioProcessor()
 
-            val chain = listOf(rawMeter, edges, fx, normalizer, level, reactive)
+            val chain = listOf(rawMeter, fx, normalizer, level, reactive)
             val chunkFrames = totalFrames / 4
             val chunks = List(4) { i ->
                 pcm16Sine(chunkFrames, channels, rate, freqHz = 880.0, amp = 0.7, phaseOffset = i * chunkFrames)
@@ -654,7 +652,7 @@ class AudioPipelineComprehensiveTest {
     }
 
     // -------------------------------------------------------------------------
-    // 6. ShiftProcessor & EdgeSilenceProcessor
+    // 6. ShiftProcessor
     // -------------------------------------------------------------------------
 
     @Test
@@ -689,56 +687,6 @@ class AudioPipelineComprehensiveTest {
         shift.flush(AudioProcessor.StreamMetadata.Builder().build())
         assertEquals(0L, shift.shiftedMs)
         assertEquals(0L, shift.quietMs)
-    }
-
-    @Test
-    fun edgeSilenceProcessor_trimsShortLeadingAndTrailingSilenceButPreservesLongQuietIntro() {
-        val rate = 10_000 // low rate keeps test fast while preserving exact seconds semantics
-        val durUs = 30_000_000L // 30s song so leading (0..10s) and trailing (20..30s) windows are disjoint
-        val timeline = singleSongTimeline("edge-1", durUs)
-
-        // Case A: 1s leading silence + 28s tone + 1s trailing silence -> drops 1s lead + 1s trail
-        val edges = EdgeSilenceProcessor().apply { enabled = true }
-        edges.configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_16BIT))
-        edges.flush(
-            AudioProcessor.StreamMetadata.Builder()
-                .setTimeline(timeline)
-                .setPeriodUid("uid-edge-1")
-                .setPositionOffsetUs(0L)
-                .build()
-        )
-
-        var emittedFrames = 0
-        fun feed(buf: ByteBuffer) {
-            edges.queueInput(buf)
-            val out = edges.getOutput()
-            emittedFrames += out.remaining() / 4
-        }
-
-        feed(ByteBuffer.allocate(rate * 4).order(ByteOrder.nativeOrder())) // 1s leading silence
-        assertEquals("Leading silence within EDGE_SECONDS must be held back", 0, emittedFrames)
-
-        // phaseOffset = 1 and freqHz = 441.3 so neither the first nor last frame lands on exact 0
-        feed(pcm16Sine(rate * 28, 2, rate, freqHz = 441.3, amp = 0.5, phaseOffset = 1)) // 28s audio
-        assertEquals("1s leading silence should be recorded as skipped", rate.toLong(), edges.skippedFrames)
-
-        feed(ByteBuffer.allocate(rate * 4).order(ByteOrder.nativeOrder())) // 1s trailing silence
-        edges.queueEndOfStream()
-        assertEquals("1s leading + 1s trailing silence should both be skipped", (rate * 2).toLong(), edges.skippedFrames)
-        assertEquals("28s of actual sound should pass through", rate * 28, emittedFrames)
-
-        // Case B: 11s quiet intro (> EDGE_SECONDS = 10s, < tailFrom = 20s) must be released whole, NOT dropped!
-        edges.flush(
-            AudioProcessor.StreamMetadata.Builder()
-                .setTimeline(timeline)
-                .setPeriodUid("uid-edge-1")
-                .setPositionOffsetUs(0L)
-                .build()
-        )
-        emittedFrames = 0
-        feed(ByteBuffer.allocate(rate * 11 * 4).order(ByteOrder.nativeOrder())) // 11s silence
-        assertEquals("Quiet intro longer than EDGE_SECONDS must NOT be skipped", 0L, edges.skippedFrames)
-        assertEquals("All 11s of quiet intro must be released intact", rate * 11, emittedFrames)
     }
 
     @Test

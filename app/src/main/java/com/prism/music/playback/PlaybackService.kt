@@ -121,23 +121,21 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     private val tree by lazy { MediaTree(c) }
     lateinit var effects: AudioEffects
         private set
-    /** Skip silence for songs: their start and end only (#210); episodes keep Media3's skipper. */
-    private val edges = EdgeSilenceProcessor()
     /**
-     * Automix's effects on the song playing (1.8.8, plan-mix §3.3.2): after the silence trimmer (its song time counts
-     * what that left out). With no transition under way it copies the sound through untouched.
+     * Automix's effects on the song playing (1.8.8, plan-mix §3.3.2).
+     * With no transition under way it copies the sound through untouched.
      */
-    private val transitionFx = TransitionFx(shiftMs = { edges.skippedMs })
+    private val transitionFx = TransitionFx()
     /** "Pause when muted" (#157). */
     private val muteWatch by lazy { MuteWatch(this, player) { c.settings.current.behavior.pauseOnMute } }
     /** "Pause when face down" (1.8.5): made only while the setting is on ([faceDownSetting]); null otherwise. */
     private var faceDown: FaceDown? = null
     private val rawLoudnessMeter = RawLoudnessMeterProcessor()
-    private val normalizer = NormalizerProcessor(skippedFrames = { edges.skippedFrames })
+    private val normalizer = NormalizerProcessor()
     /** 1.8.8.5: how loud the main player's sound is now, and the skip-blend head's ([SkipFade]'s level match). */
     private val mainLevel = LevelMeter(active = { c.settings.current.sound.skipBlend })
     /** 실시간 오디오 반응형 비주얼라이저용 Media3 PCM 분석 프로세서(타임스탬프 링 버퍼 동기화). */
-    private val reactiveAudio = ReactiveAudioProcessor(skippedFrames = { edges.skippedFrames })
+    private val reactiveAudio = ReactiveAudioProcessor()
     @Volatile private var headLevel: LevelMeter? = null
     private var songLoudness: Float? = null
     /** In-progress live stereo BS.1770 (lufs, peakDb) measured directly from playing PCM. */
@@ -247,19 +245,21 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         }
         // 1.8.8.1: debug builds' output recorder (OutputTap); null in release builds.
         OutputTap.installIfDebug(this)
-        val mainTap = OutputTap.recorder?.processor("main") { edges.skippedMs }
+        val mainTap = OutputTap.recorder?.processor("main") { 0L }
+        val losslessAtStart = c.settings.current.lossless
+        PlaybackServices.startedWithLossless.value = losslessAtStart
         // Lossless mode keeps hi-res files (24-bit FLAC) at full resolution instead of rounding to 16-bit.
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(c.settings.current.lossless)
+                    .setEnableFloatOutput(losslessAtStart)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     // The visualizer's tap last (1.7.4): what you hear; it passes the sound through untouched and
                     // only copies it while a visualizer is on screen. Native PCM format flows directly through
                     // the streamlined chain with no 32-bit float bus conversion overhead.
                     .setAudioProcessorChain(
-                        EdgeSilenceProcessor.Chain(
-                            edges, listOfNotNull(rawLoudnessMeter, edges, transitionFx, normalizer, mainLevel, mainTap, reactiveAudio, androidx.media3.exoplayer.audio.TeeAudioProcessor(VisualizerTap)).toTypedArray(),
+                        DefaultAudioSink.DefaultAudioProcessorChain(
+                            *listOfNotNull(rawLoudnessMeter, transitionFx, normalizer, mainLevel, mainTap, reactiveAudio, androidx.media3.exoplayer.audio.TeeAudioProcessor(VisualizerTap)).toTypedArray(),
                         )
                     )
                     .build()
@@ -316,9 +316,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         player.addAnalyticsListener(StatsListener())
         player.addAnalyticsListener(DiagnosticsListener())
         if (com.prism.music.BuildConfig.DEBUG) PlaybackServices.playerForTest = player
-        // (Its position already counts the silence left out.)
         mainTap?.let { OutputTap.recorder?.watch(it, player) { 0L } }
-        applySkipSilence()
         lockScreen = com.prism.music.ui.lockscreen.LockScreenGate(this, c.settings.flow, player, scope).also { it.start() }
         floatingLyrics = com.prism.music.custom.FloatingLyricsController(this, c, player, scope, onStateChanged = { updateButtons() }).also { it.start() }
         globalBassHaptics = com.prism.music.custom.GlobalBassHapticController(this, player, scope).also { it.start() }
@@ -390,7 +388,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             }
         })
         c.onStreamResolved = { id -> scope.launch { applyStreamStats(id) } }
-        scope.launch { c.settings.flow.map { it.skipSilence to it.sound.skipSilenceEpisodes }.distinctUntilChanged().collect { applySkipSilence() } }
         scope.launch { c.settings.flow.map { it.sound.normalizeTarget to it.sound.normalizeAlbums }.distinctUntilChanged().drop(1).collect { applyNormalization(force = true, immediate = true) } }
         sessionPlayer.gentle = ::gentle
         scope.launch { c.settings.flow.map { it.behavior.pauseOnMute }.distinctUntilChanged().collect { muteWatch.update() } }
@@ -812,7 +809,10 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         c.onStreamResolved = null
         // Cleared first: a service of another icon connected to while this one is still releasing may take over at once
         // (each session has its own id now, so the two can't collide, #569).
-        if (PlaybackServices.running == this::class.java) PlaybackServices.running = null
+        if (PlaybackServices.running == this::class.java) {
+            PlaybackServices.running = null
+            PlaybackServices.startedWithLossless.value = null
+        }
         lockScreen.stop()
         if (::floatingLyrics.isInitialized) floatingLyrics.stop()
         if (::globalBassHaptics.isInitialized) globalBassHaptics.stop()
@@ -933,7 +933,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         }
         lastWasEpisode = song.isEpisode
         applyPitch()
-        applySkipSilence()
         // Already playing: a seamless move on (gapless, or a Mix blend); nothing to time.
         startedLoading = if (player.isPlaying) null else song.id to SystemClock.elapsedRealtime()
         RetryKeys.onSongChange(retries) // every once-only retry, "file:"/"cache:" too (1.8.7)
@@ -1012,15 +1011,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         val pitch = pitchNow()
         if (player.playbackParameters.pitch != pitch) player.playbackParameters = androidx.media3.common.PlaybackParameters(player.playbackParameters.speed, pitch)
         return pitch
-    }
-
-    /**
-     * Skip silence for what's playing: songs and podcast episodes each have their own switch (1.7.8, A4). Songs only
-     * lose the silence at their start and end ([edges], #210); an episode's pauses are shortened too (Media3's skipper).
-     */
-    private fun applySkipSilence() {
-        edges.enabled = false
-        if (player.skipSilenceEnabled) player.skipSilenceEnabled = false
     }
 
     private var fadeJob: Job? = null
@@ -1166,7 +1156,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
         // The processors that follow songs across gapless moves count by the timeline as it is now (a queue change
         // doesn't flush them), and learn a song's length once it's known.
-        edges.timelineChanged(timeline)
         reactiveAudio.timelineChanged(timeline)
         rawLoudnessMeter.timelineChanged(timeline)
         normalizer.timelineChanged(timeline)
@@ -1242,7 +1231,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             c.dj.newSet()
             return
         }
-        edges.shuffle = shuffleModeEnabled
         reactiveAudio.shuffle = shuffleModeEnabled
         rawLoudnessMeter.shuffle = shuffleModeEnabled
         normalizer.shuffle = shuffleModeEnabled
@@ -1255,7 +1243,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     }
 
     override fun onRepeatModeChanged(repeatMode: Int) {
-        edges.repeatMode = repeatMode
         reactiveAudio.repeatMode = repeatMode
         rawLoudnessMeter.repeatMode = repeatMode
         normalizer.repeatMode = repeatMode

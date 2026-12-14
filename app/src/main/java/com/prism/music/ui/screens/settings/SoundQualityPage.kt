@@ -67,10 +67,26 @@ fun SoundQualityPage(bottomPadding: Dp, find: String? = null, showBack: Boolean 
     val found by c.localLossless.found.collectAsState()
     val synced by c.losslessSync.songs.collectAsState()
     val syncing by c.losslessSync.working.collectAsState()
+    val serviceLossless by com.prism.music.playback.PlaybackServices.startedWithLossless.collectAsState()
+    val ctx = LocalContext.current
+    fun notifyLosslessRestartIfNeeded(newValue: Boolean) {
+        val active = com.prism.music.playback.PlaybackServices.startedWithLossless.value
+        if (active != null && active != newValue) {
+            android.widget.Toast.makeText(
+                ctx,
+                com.prism.music.trBi(
+                    "무손실 오디오 출력 변경은 앱을 재시작하면 적용돼요.",
+                    "Restart the app to apply the lossless audio output change.",
+                ),
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
     val askFiles = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         // Lossless still works without file access; it just can't use files on the phone.
         prefs.setLossless(true)
         if (granted) prefs.setLosslessLocal(true) // lossless sync scans when this turns on
+        notifyLosslessRestartIfNeeded(true)
     }
     LaunchedEffect(s.losslessLocal) { if (s.losslessLocal && found < 0) c.losslessSync.sync() }
 
@@ -85,7 +101,10 @@ fun SoundQualityPage(bottomPadding: Dp, find: String? = null, showBack: Boolean 
     // What differs from how Prism comes, for the rows' dots and for Reset this page (top to bottom, as the page).
     val reset = ListeningResets()
     // Back on is without asking for the files again: what it may read stays as it is.
-    val losslessChanged = reset.add(tr(R.string.lossless_playback), s.lossless, d.lossless, onOff) { prefs.setLossless(it) }
+    val losslessChanged = reset.add(tr(R.string.lossless_playback), s.lossless, d.lossless, onOff) {
+        prefs.setLossless(it)
+        notifyLosslessRestartIfNeeded(it)
+    }
     val streamingChanged = reset.add(tr(R.string.sound_streaming_quality), streaming, StreamingQuality.toMerged(d.audioQuality, d.cellularQuality), { it.text }) {
         val (wifi, mobile) = StreamingQuality.toStored(it)
         prefs.setAudioQuality(wifi)
@@ -97,7 +116,6 @@ fun SoundQualityPage(bottomPadding: Dp, find: String? = null, showBack: Boolean 
         prefs.setNormalizeTarget(d.sound.normalizeTarget)
         prefs.setNormalize(d.normalize)
     }
-    val ctx = LocalContext.current
     val disableDrc = CustomSettings.rememberDisableDrc()
     val activeAudioDevice = AudioSyncPresetStore.rememberActiveDevice()
     val activeAudioSyncOffsetMs = AudioSyncPresetStore.rememberActiveOffsetMs()
@@ -123,9 +141,29 @@ fun SoundQualityPage(bottomPadding: Dp, find: String? = null, showBack: Boolean 
                 },
                 info = tr(R.string.always_plays_the_best_audio_there), changed = losslessChanged,
             ) { on ->
-                if (!on) { prefs.setLossless(false); prefs.setLosslessLocal(false) }
-                else if (c.localLossless.hasPermission()) { prefs.setLossless(true); prefs.setLosslessLocal(true) }
-                else askFiles.launch(LocalLossless.permission)
+                if (!on) {
+                    prefs.setLossless(false)
+                    prefs.setLosslessLocal(false)
+                    notifyLosslessRestartIfNeeded(false)
+                } else if (c.localLossless.hasPermission()) {
+                    prefs.setLossless(true)
+                    prefs.setLosslessLocal(true)
+                    notifyLosslessRestartIfNeeded(true)
+                } else {
+                    askFiles.launch(LocalLossless.permission)
+                }
+            }
+            if (serviceLossless != null && serviceLossless != s.lossless) {
+                LinkRow(
+                    title = com.prism.music.trBi("앱 재시작 필요", "Restart required"),
+                    value = com.prism.music.trBi(
+                        "무손실 오디오 출력 변경을 적용하려면 탭해서 재시작하세요",
+                        "Tap to restart and apply the lossless audio output change",
+                    ),
+                    action = true,
+                ) {
+                    com.prism.music.AppLanguage.restart(ctx)
+                }
             }
             if (s.lossless) {
                 if (s.losslessLocal) LinkRow(tr(R.string.scan_for_lossless_files_again), value = tr(R.string.also_checked_every_few_hours), action = true) { scope.launch { c.losslessSync.sync() } }

@@ -762,7 +762,6 @@
     <string name="change_the_color">Change the %1$s color</string>
     <string name="equalizer">Equalizer</string>
     <string name="on">On · %1$s</string>
-    <string name="t_10_band_equalizer">10-band equalizer · %1$s</string>
     <string name="custom">Custom</string>
     <string name="tone">Tone</string>
     <string name="preamp">Preamp</string>
@@ -770,19 +769,14 @@
     <string name="bass_boost">Bass boost</string>
     <string name="loudness">Loudness</string>
     <string name="t_1f_db_2" formatted="false">+%.1f dB</string>
-    <string name="prism_spatial">YT Music Spatial</string>
-    <string name="software_spatial_audio">Software spatial audio</string>
     <string name="intensity">Intensity</string>
     <string name="your_presets">Your presets</string>
-    <string name="save_the_equalizer_as_it_is">Save the equalizer as it is now under a name, send one to a friend as a code, and pick a preset for whatever is playing the music now: YT Music switches to it whenever that output plays.</string>
     <string name="share_as_a_code">Share as a code</string>
-    <string name="save_the_equalizer_as_it_is_2">Save the equalizer as it is now</string>
     <string name="save_as_a_preset">Save as a preset</string>
     <string name="keep_this_sound_under_a_name">Keep this sound under a name</string>
     <string name="hold_a_preset_to_share_or">Hold a preset to share or delete it</string>
     <string name="add_a_shared_preset">Add a shared preset</string>
     <string name="paste_a_code_someone_sent_you">Paste a code someone sent you</string>
-    <string name="copy_a_prism_equalizer_code_first">Copy a YT Music equalizer code first</string>
     <string name="added">Added \"%1$s\"</string>
     <string name="for_text">For %1$s</string>
     <string name="whenever_plays_the_music_it_plays">Whenever %1$s plays the music, it plays through the preset picked here, whatever the equalizer is set to for everything else. \"As set\" follows the equalizer above.</string>
@@ -827,12 +821,9 @@
     <string name="pick_these_headphones_from_thousands_measured">Pick these headphones from thousands measured by AutoEq, to make them sound neutral (the Harman target)</string>
     <string name="strength">Strength</string>
     <string name="import_a_parametriceq_file">Import a ParametricEQ file</string>
-    <string name="an_autoeq_or_equalizerapo_txt_preamp">An AutoEq or EqualizerAPO .txt (Preamp and Filter lines)</string>
     <string name="couldn_t_get_that_correction">Couldn\'t get that correction: %1$s</string>
-    <string name="couldn_t_load_autoeq_s_list">Couldn\'t load AutoEq\'s list: %1$s</string>
     <string name="your_headphones">Your headphones</string>
     <string name="search_headphones_e_g_sony_wh">Search headphones (e.g. Sony WH-1000XM5)</string>
-    <string name="no_headphones_match_autoeq_only_has">No headphones match \"%1$s\". AutoEq only has headphones someone has measured; you can also import a ParametricEQ file.</string>
     <string name="measured_by">Measured by %1$s</string>
     <string name="your_most_played_that_year">Your most played that year</string>
     <string name="liked_this_month">Liked this month</string>
@@ -999,10 +990,7 @@
     <string name="zxing_core_blend_s_qr_codes">ZXing core (Blend\'s QR codes)</string>
     <string name="zxing_authors">ZXing authors</string>
     <string name="camerax_scanning_a_blend_code">CameraX (scanning a Blend code)</string>
-    <string name="onnx_runtime_sing_s_engine_downloaded">ONNX Runtime (Sing\'s engine, downloaded with it)</string>
     <string name="microsoft">Microsoft</string>
-    <string name="spleeter_2_stem_model_sing_downloaded">Spleeter 2-stem model (Sing, downloaded)</string>
-    <string name="deezer_onnx_conversion_by_sherpa_onnx">Deezer; ONNX conversion by sherpa-onnx</string>
     <string name="outfit_prism_s_typeface">Outfit (YT Music\'s typeface)</string>
     <string name="the_outfit_project_authors">The Outfit Project Authors</string>
     <string name="sil_open_font_license_1_1">SIL Open Font License 1.1</string>
@@ -1791,9 +1779,7 @@
     <string name="songs_not_videos_everywhere">Songs, not videos: everywhere</string>
     <string name="keep_playing_videos">Keep playing videos</string>
     <string name="music_video_2">music video</string>
-    <string name="skip_silence">Skip silence</string>
     <string name="trim_silence_songs_gaps">trim silence songs gaps</string>
-    <string name="skip_silence_in_podcasts">Skip silence in podcasts</string>
     <string name="trim_silence_episodes_pauses_talk">trim silence episodes pauses talk</string>
     <string name="stop_when_swiped_away">Stop when swiped away</string>
     <string name="recents_background">recents background</string>
@@ -1904,10 +1890,6 @@
     <string name="albums_as_they_are">Albums as they are</string>
     <string name="album_mode_normalize_album_gain">album mode normalize album gain</string>
     <string name="measure_songs_on_mobile_data">Measure songs on mobile data</string>
-    <string name="spatial_audio_3d_surround_atmos">spatial audio 3d surround atmos</string>
-    <string name="spatial_audio_width">spatial audio width</string>
-    <string name="prism_spatial_intensity">YT Music Spatial intensity</string>
-    <string name="turn_on_prism_spatial_first">Turn on YT Music Spatial first</string>
     <string name="eq_bass_boost_treble_loudness_headphone">eq bass boost treble loudness headphone correction autoeq harman target</string>
     <string name="spectrum_line_underline_sung_lyric">spectrum line underline sung lyric</string>
     <string name="language">Language</string>
@@ -1920,16 +1902,8 @@
     <string name="japanese_kanji_readings">Japanese kanji readings</string>
     <string name="romaji_kanji_dictionary_download_kuromoji_japane">romaji kanji dictionary download kuromoji japanese reading data</string>
     <string name="sing">Sing</string>
-    <string name="sing_s_voice_separation">Sing\'s voice separation</string>
-    <string name="karaoke_vocals_remove_instrumental_download_mode">karaoke vocals remove instrumental download model</string>
-    <string name="get_songs_ready_for_sing_on">Get songs ready for Sing on mobile data</string>
-    <string name="karaoke_cellular_sing">karaoke cellular sing</string>
-    <string name="get_songs_ready_while_sing_is">Get songs ready while Sing is off</string>
-    <string name="karaoke_prepare_ahead_background_preload_vocals">karaoke prepare ahead background preload vocals always ready</string>
     <string name="room_for_sung_songs">Room for sung songs</string>
-    <string name="karaoke_storage_space">karaoke storage space</string>
     <string name="clear_sung_songs">Clear sung songs</string>
-    <string name="karaoke_storage_delete">karaoke storage delete</string>
     <string name="left_centre_center_right">left centre center right</string>
     <string name="lyrics_font_size">lyrics font size</string>
     <string name="a_song_and_its_video_as">A song and its video as one</string>
@@ -2414,10 +2388,6 @@
     <string name="couldn_t_download_it_tap_to">Couldn\'t download it · tap to try again</string>
     <string name="only_for_japanese_songs">Only for Japanese songs · %1$s</string>
     <string name="only_japanese_needs_this_its_kanji">Only Japanese needs this: its kanji have several readings, so a dictionary picks the right one for romaji (\"kimi no na wa\"). Downloaded once. Other languages (Korean, Chinese, Russian, Hindi…) romanize without a download. Without it, Google spells kanji out.</string>
-    <string name="sing_doesn_t_run_on_this">Sing\'s full separation doesn\'t run on this phone\'s kind of processor, so Sing uses the quick way: it takes out what\'s in the middle of the mix, where the voice usually is. It\'s less clean, and a mono song stays as it is.</string>
-    <string name="needed_for_sing">Needed for Sing · %1$s</string>
-    <string name="takes_the_singer_s_voice_out">Takes the singer\'s voice out of songs, on your phone, for karaoke. Downloaded once.</string>
-    <string name="so_sing_starts_at_once_when">So Sing starts at once when you turn it on</string>
     <string name="the_playing_song_and_the_next">The playing song and the next are separated in the background even with Sing off. It uses more battery while music plays; on mobile data it follows Downloads &amp; data → Mobile data.</string>
     <string name="using">Using %1$s</string>
     <string name="songs_are_worked_out_again_the">Songs are worked out again the next time you sing them.</string>
@@ -2477,7 +2447,6 @@
     <string name="for_normalize_volume_and_crossfade_1">For Normalize volume and Crossfade, 1–4 MB a song</string>
     <string name="normalize_volume_and_crossfade_measure_each">Same loudness and Crossfade measure each song once: its loudness, how its music starts and ends, its beat. Songs on your phone are measured from there. Off, the rest wait for Wi-Fi.</string>
     <string name="a_few_mb_a_song">A few MB a song</string>
-    <string name="sing_needs_each_song_whole_on">Sing needs each song whole on the phone. Off, it waits for Wi-Fi unless the song is downloaded or already played through.</string>
     <string name="sections_the_top_of_home_shortcuts">Sections, the top of Home, shortcuts</string>
     <string name="new_youtube_music_shelves_appear_on">New YouTube Music shelves appear on Home</string>
     <string name="continue_under_the_greeting">\"Continue …\" under the greeting</string>
@@ -2516,9 +2485,6 @@
     <string name="lyric_card">Lyric card</string>
     <string name="play_a_song_to_see_how">Play a song to see how its lyrics look in the car.</string>
     <string name="no_synced_lyrics_for_this_song">No synced lyrics for this song, so the car shows it as usual.</string>
-    <string name="wider_sound_for_any_headphones">Wider sound for any headphones</string>
-    <string name="software_spatial_audio_a_wider_stage">Software spatial audio: a wider stage, sound placed outside your head and a sense of room. Built into YT Music, so it needs no Dolby Atmos or spatial audio hardware.</string>
-    <string name="t_10_bands_your_presets_headphone_correction">10 bands, your presets, headphone correction</string>
     <string name="how_the_ending_song_goes_down">How the ending song goes down and the next comes up over the crossfade. The line coming up is the next song.</string>
     <string name="how_loud_normalize_volume_makes_every">How loud every song is made. Loud suits noisy places and quiet earbuds; Broadcast leaves the most room for big moments. Songs are only lifted by up to 6 dB.</string>
     <string name="like_spotify_and_youtube">, like Spotify and YouTube</string>
@@ -2694,7 +2660,6 @@
     <string name="hz">%1$s @ %2$s Hz</string>
     <string name="offload"> · offload</string>
     <string name="device">Device</string>
-    <string name="spatializer">Spatializer</string>
     <string name="t_1f_lufs" formatted="false">%.1f LUFS</string>
     <string name="t_1f_db_youtube" formatted="false">%.1f dB (YouTube)</string>
     <string name="gain_1f_db" formatted="false"> · gain %.1f dB</string>
@@ -2732,16 +2697,10 @@
     <string name="close">Close</string>
     <string name="voice_none">Voice none</string>
     <string name="voice">Voice %1$s%%</string>
-    <string name="sing_off">Sing off</string>
-    <string name="sing_getting_ready">Sing · getting ready</string>
-    <string name="turn_sing_off">Turn Sing off</string>
-    <string name="turn_sing_on">Turn Sing on</string>
     <string name="voice_2">Voice</string>
     <string name="the_song_s_own_music_with">The song\'s own music, with the voice taken out</string>
-    <string name="sing_separates_each_song_s_voice">Sing separates each song\'s voice from its music on your phone, with no server. It needs a one-time download: %1$s.</string>
     <string name="couldn_t_download_it">Couldn\'t download it: %1$s</string>
     <string name="download_and_turn_on">Download and turn on</string>
-    <string name="sing_works_with_songs_not_live">Sing works with songs, not live streams or podcasts.</string>
     <string name="off_the_song_plays_as_it">Off: the song plays as it is.</string>
     <string name="ready_the_voice_is_out">Ready: the voice is out.</string>
     <string name="getting_this_song_ready_you_can">Getting this song ready… %1$s%% (you can start singing as it goes)</string>
@@ -2913,7 +2872,6 @@
     <string name="speed_pitch_slowed_sped_up_or">Speed &amp; pitch: slowed, sped up, or any key, from the player\'s ⋯</string>
     <string name="how_songs_cross_in_a_crossfade">How songs cross in a crossfade, a mark where the next one comes in, and covers that blend</string>
     <string name="normalize_volume_s_level_and_albums">Normalize volume\'s level, and albums kept as they are</string>
-    <string name="your_own_equalizer_presets_shared_as">Your own equalizer presets, shared as codes, one for the car and one for your earbuds</string>
     <string name="fades_for_the_sleep_timer_and">Fades for the sleep timer and for pause and play</string>
     <string name="liked_how_prism_1_6_looked">Liked how YT Music 1.6 looked? It\'s back, as a choice.</string>
     <string name="the_classic_look_customize_prism_looks">The Classic Look: Settings → Looks</string>
@@ -2977,9 +2935,6 @@
     <string name="nothing_here_yet">Nothing here yet</string>
     <string name="start_radio">Start radio</string>
     <string name="radio_started">Radio started</string>
-    <string name="ls_sing_button">Show the Sing button</string>
-    <string name="ls_sing_button_info">The microphone under the open lyrics. Off, Sing is still in the player\'s ⋯ menu.</string>
-    <string name="ls_sing_button_keywords">karaoke microphone mic hide lyrics button</string>
     <string name="remove_downloads">Remove downloads</string>
     <string name="remove_download">Remove download</string>
     <string name="download_all">Download all</string>
@@ -3046,8 +3001,6 @@
     <string name="no_downloads_yet">No downloads yet</string>
     <string name="songs_you_download_in_prism_show">Songs you download in YT Music show up here too.</string>
     <string name="open_album">Open album</string>
-    <string name="karaoke_lyrics_word_by_word_from">Karaoke lyrics, word by word, from ten sources</string>
-    <string name="sing_the_song_with_its_voice">Sing: the song with its voice taken out</string>
     <string name="made_for_you_daily_mixes_release">Made for you: Daily Mixes &amp; Release Radar</string>
     <string name="dj_mode_your_songs_mixed_in">DJ mode: your songs mixed in key</string>
     <string name="name_the_song_playing_around_you">Name the song playing around you</string>
@@ -3630,7 +3583,6 @@
     <string name="needs_a_signed_in_account_age">Needs a signed-in account (age-restricted or Premium-only)</string>
     <string name="this_song_isn_t_available_to">This song isn\'t available to download</string>
     <string name="the_connection_dropped_part_way">The connection dropped part-way</string>
-    <string name="sing_s_engine">Sing\'s engine</string>
     <string name="mb_download_mb_on_the_phone">%1$s MB download, %2$s MB on the phone</string>
     <string name="download_failed">Download failed</string>
     <string name="the_download_answered_http">The download answered HTTP %1$s</string>
@@ -3847,7 +3799,6 @@
     <string name="lyrics_source_ytm">YouTube Music (LyricFind)</string>
     <string name="lyrics_source_yt_captions">YouTube Captions</string>
     <string name="lyrics_source_yt_captions_detail">Original video captions with karaoke timing</string>
-    <string name="equalizer_info">Shape the sound with presets or your own bands. It applies to everything YT Music plays.</string>
     <string name="rewind_on_december_1">Rewind, on December 1</string>
     <plurals name="buttons_and_n_more">
         <item quantity="one">%1$s and %2$d more</item>
@@ -4083,7 +4034,6 @@
     <string name="eq_bass_boost">Bass Boost</string>
     <string name="eq_bass_reducer">Bass Reducer</string>
     <string name="eq_treble_boost">Treble Boost</string>
-    <string name="eq_vocal">Vocal</string>
     <string name="eq_pop">Pop</string>
     <string name="eq_rock">Rock</string>
     <string name="eq_hip_hop">Hip-Hop</string>
@@ -4115,7 +4065,6 @@
     <string name="couldn_t_load_the_live_stream">Couldn\'t load the live stream</string>
     <string name="casting_stopped">Casting stopped</string>
     <string name="couldn_t_reach_make_sure_it">Couldn\'t reach %1$s. Make sure it\'s on and on the same Wi-Fi.</string>
-    <string name="sing_works_on_this_phone_not">Sing works on this phone, not while casting</string>
     <string name="live_streams_play_on_this_phone">Live streams play on this phone; the next song goes back to %1$s</string>
     <string name="isn_t_on_the_phone_any">%1$s isn\'t on the phone any more</string>
     <string name="can_t_open">Can\'t open %1$s</string>
@@ -4167,7 +4116,6 @@
     <string name="a_prism_listener">A YT Music listener</string>
     <string name="your_friend">Your friend</string>
     <string name="on_4">%1$s on %2$s</string>
-    <string name="autoeq_s_file_for_had_no">AutoEq\'s file for %1$s had no filters in it</string>
     <string name="wired_headphones">Wired headphones</string>
     <string name="last_fm">Last.fm: %1$s (%2$s)</string>
     <string name="last_fm_answered_http">Last.fm answered HTTP %1$s</string>
@@ -4203,13 +4151,9 @@
     <string name="build_up">Build up</string>
     <string name="wind_down">Wind down</string>
     <string name="couldn_t_reach_youtube_for_the">Couldn\'t reach YouTube for the music video. Tap to try again.</string>
-    <string name="sing_s_engine_isn_t_downloaded">Sing\'s engine isn\'t downloaded</string>
-    <string name="sing_s_engine_didn_t_start">Sing\'s engine didn\'t start on this phone</string>
-    <string name="sing_doesn_t_run_on_this_2">Sing doesn\'t run on this phone\'s processor</string>
     <string name="waiting_for_wi_fi_to_get">Waiting for Wi-Fi to get this song ready</string>
     <string name="this_song_isn_t_on_the">This song isn\'t on the phone yet</string>
     <string name="the_song_didn_t_decode">The song didn\'t decode</string>
-    <string name="sing_was_switched_off">Sing was switched off</string>
     <string name="youtube_is_limiting_playback">YouTube is limiting playback on this network right now. Try again in a while, switch networks (or turn off a VPN), or sign in.</string>
     <plurals name="downloading_n_songs">
         <item quantity="one">Downloading a song</item>
@@ -4390,7 +4334,6 @@
     <string name="flac_ogg_opus_mp3_and_m4a_their">FLAC, Ogg, Opus, MP3 and M4A files, when their tags hold lyrics. They take their place in the order under Sources: move them up to use them before the online sources.</string>
     <string name="the_lyrics_saved_inside_the_song_s_file">The lyrics saved inside the song\'s file</string>
     <string name="keep_word_timings">Keep word timings</string>
-    <string name="karaoke_lyrics_light_word_by_word">Karaoke lyrics light up word by word in other players too</string>
     <string name="saved_as_enhanced_lrc_players">Saved as enhanced LRC, which Poweramp and other karaoke-capable players read. Players that don\'t read it show the word times as text.</string>
     <string name="include_the_translation">Include the translation</string>
     <string name="under_each_line_in_your_translation_language">Under each line, in your translation language</string>
@@ -4504,7 +4447,6 @@
     <string name="autoplay_no_length_limit">No limit</string>
     <string name="longest_song_for_autoplay_info">Autoplay leaves out songs longer than this, like hour-long mixes. Songs you pick or queue yourself, and radios you start, play whatever their length.</string>
     <string name="longest_song_for_autoplay_keywords">long songs mixes compilations duration length limit</string>
-    <string name="skip_silence_choice_info">In songs, YT Music skips the quiet before the first sound and after the last. Pauses inside a song stay. In podcasts, it also shortens long pauses in the talking.</string>
     <string name="trim_silence_info">Songs: only the silence before the first sound and after the last is left out, never a pause inside a song. Podcasts: long pauses are shortened too.</string>
     <string name="automatic_plain">Automatic</string>
     <string name="fixed_length">Fixed length</string>
@@ -4661,7 +4603,6 @@
     <string name="tv_seek_line">Song position: %1$s of %2$s</string>
     <string name="tv_video_failed">The music video didn\'t load, so the song plays on</string>
     <string name="tv_playing_from">Playing from %1$s</string>
-    <string name="tv_vocals_out">Vocals out</string>
     <string name="tv_key_line">Key: %1$s</string>
     <string name="tv_search_hint">Search songs, artists, albums and lyrics</string>
     <string name="tv_voice_search">Search by voice</string>
@@ -4717,26 +4658,16 @@
     <string name="tv_same_loudness">Same loudness for every song</string>
     <string name="tv_same_loudness_info">Songs play at about the same loudness, so a quiet one doesn\'t make you reach for the remote.</string>
     <string name="tv_lyrics_size">Lyrics size</string>
-    <string name="tv_sing_on_tv">Sing on this TV</string>
-    <string name="tv_sing_info">Sing takes the voice out of a song on this TV, with no server. It needs a one-time download; the check times it with the song that\'s playing. A TV too slow to keep up gets the quick way instead: what\'s in the middle of the mix is taken out.</string>
     <string name="tv_ambient_screen">Ambient screen</string>
     <string name="tv_ambient_after">After %1$d min without the remote</string>
     <string name="tv_ambient_info">While music plays and the remote is put down, the screen dims to the song and its lyrics, slowly drifting, instead of the TV\'s screensaver.</string>
     <string name="tv_version">YT Music %1$s</string>
-    <string name="tv_sing_check">Check if this TV is fast enough</string>
-    <string name="tv_sing_checking">Play a song, then check: it takes about a minute</string>
-    <string name="tv_sing_ready">Fast enough: Sing is in the player\'s ⋯</string>
-    <string name="tv_sing_too_slow">Quick way: this TV is too slow for the full separation, so Sing takes out what\'s in the middle of the mix (less clean). Sing is in the player\'s ⋯</string>
-    <string name="tv_sing_no_cpu">Quick way: the full separation doesn\'t run on this TV\'s processor, so Sing takes out what\'s in the middle of the mix (less clean). Sing is in the player\'s ⋯</string>
     <string name="tv_link_pair_note">The code you scanned is for %1$s at %2$s on your network. Pair only if it\'s the TV in front of you.</string>
     <string name="tv_sign_in_pair_first">Pair with %1$s first, then sign it in</string>
     <string name="tv_library_signed_out">Sign in to see your playlists, albums, artists and liked songs from YouTube Music here.</string>
     <string name="tv_search_how">Press OK on the search line to type with your remote.</string>
     <string name="tv_search_voice_how">Or pick the microphone beside it and say a song, artist or album.</string>
     <string name="tv_pair_step_find">On your phone, in YT Music, tap the device line under the controls (or open Settings → Speakers, TVs &amp; browser) and pick %1$s</string>
-    <string name="sing_quick_slow">This phone is too slow for the full separation, so Sing uses the quick way: it takes out what\'s in the middle of the mix, where the voice usually is. It\'s less clean, and a mono song stays as it is.</string>
-    <string name="sing_mono_song">This song is in mono: the quick way can\'t take its voice out, so it plays as it is.</string>
-    <string name="tv_sing_measured">This TV separates songs %1$s× as fast as they play.</string>
     <string name="tv_voice_quick">Voice turned down (quick way)</string>
     <string name="harvest">Harvest</string>
     <string name="holiday">Holiday</string>
@@ -4799,10 +4730,6 @@
     <string name="holiday_new_years_eve_blurb">Anthems to count down to midnight</string>
     <string name="tv_back_to_now">Back to now</string>
     <string name="tv_timing_keys">← → 0.1 s  ·  ↑ ↓ 1 s  ·  OK: %1$s</string>
-    <string name="tv_sing_checking_now">Checking this TV… it takes about a minute</string>
-    <string name="sing_taking_voice_out">Taking the voice out… %1$s%%</string>
-    <string name="sing_quick_then_full">Voice lowered (quick) · full separation %1$s%%</string>
-    <string name="tv_sing_play_first">Play a song first, then check</string>
     <string name="tv_stop_comes_back">The music comes back to this phone</string>
     <string name="crossfade_on_the_progress_bar">Show the crossfade on the progress bar</string>
     <string name="shaped_by_the_crossfade">Shaped by the crossfade</string>
@@ -4895,9 +4822,6 @@
     <string name="imp_channel_desc">While YT Music matches the songs you brought in</string>
     <string name="imp_matching_notice">Matching your history</string>
     <string name="imp_matching_n_of_n">%1$d of %2$d songs</string>
-    <string name="sing_stopped_for_the_song">Sing stopped so the song could play: it sat loading while Sing got it ready. It plays as it is now.</string>
-    <string name="sing_engine_didn_t_start">Sing\'s engine didn\'t start on this device. The quick way takes the voice out instead.</string>
-    <string name="sing_song_plays_as_it_is">The song plays on as it is.</string>
     <string name="link_refused">%1$s answered, but YT Music there isn\'t taking connections. Open YT Music on it, then try again.</string>
     <string name="link_other_network">This phone isn\'t on the same network as %1$s. Are both on the same Wi-Fi?</string>
     <string name="link_no_answer">%1$s is on this Wi-Fi but didn\'t answer. Is YT Music open there? If it is, your Wi-Fi may keep devices from reaching each other (client isolation, common on guest networks).</string>
@@ -5489,7 +5413,6 @@
     <string name="ls_color_and_effects">Color and effects</string>
     <string name="ls_language_and_translations">Language and translations</string>
     <string name="ls_sources_and_timing">Sources and timing</string>
-    <string name="ls_sing_and_music_files">Music files</string>
     <string name="ls_two_lines">%1$s · two lines</string>
     <string name="ls_top_and_bottom">Top and bottom</string>
     <string name="ls_pick_an_animation_first">Pick an animation first</string>
@@ -5505,7 +5428,6 @@
     <string name="ls_word_timings">Word timings</string>
     <string name="ls_translation">Translation</string>
     <string name="ls_when_saving_info">What goes into your files with the lyrics. Word timings are saved as enhanced LRC, which Poweramp and other karaoke-capable players read; players that don\'t read it show the word times as text. The translation goes under each line, in your translation language.</string>
-    <string name="ls_sing_quick_way">The quick way on this phone</string>
     <string name="ls_pick_a_lyrics_font_file">Pick a font file…</string>
     <!-- model -->
     <string name="look_lock_screen_like_player">Lock screen with the player\'s look</string>
@@ -5900,7 +5822,6 @@
     <string name="tour_188_mix_coach">Pick Automix here. Blend when I skip is just below.</string>
     <string name="tour_188_also_about">A shorter tour, and a few smaller things.</string>
     <string name="tour_188_also_guide">First steps for new people, and the Guide: every tip by topic, in Settings → Backup &amp; about</string>
-    <string name="tour_188_also_sing">%1$s (Lyrics &amp; Sing): hide the microphone under the lyrics</string>
     <string name="tour_188_also_radio">\"%1$s\" says so when a radio gets going</string>
     <string name="tour_188_also_tv">On the TV, Settings → Storage → %1$s. And fixes from your reports</string>
     <!-- 1.8.8 Mix it yourself: your own transition between two songs of a playlist -->

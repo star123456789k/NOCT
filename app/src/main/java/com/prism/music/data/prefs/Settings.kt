@@ -620,11 +620,6 @@ data class LyricsPrefs(
     val progressLine: Boolean = false,
     /** A glass button beside Sing under the open lyrics: where they come from; a tap picks another source (1.7.9). */
     val sourceButton: Boolean = false,
-    /**
-     * Sing's button under the open lyrics (Reddit, 1.8.8: a switch to hide it). On as it comes: it hides a button that's
-     * there today. Sing itself stays in the player's menu and buttons.
-     */
-    val singButton: Boolean = true,
     val scale: Float = 1.0036397f,
     /** Lyrics are looked up on mobile data as each song starts; off, only once the lyrics are opened (#95). */
     val onMobileData: Boolean = true,
@@ -1754,12 +1749,6 @@ data class AppSettings(
     val romanize: RomanizeMode = RomanizeMode.OFF,
     /** Also scripts of the phone's own language (off: a Korean phone isn't shown Korean in Latin letters). */
     val romanizeAll: Boolean = false,
-    /** Sing gets songs ready (downloads them whole) on mobile data too. */
-    val singOnCellular: Boolean = false,
-    /** Settings → Lyrics → Sing: the playing and next songs are got ready even while Sing is off, so it starts at once. */
-    val singAlwaysReady: Boolean = true,
-    /** How much room Sing's separated vocals may take, in MB; [SING_ROOM_UNLIMITED] for no limit (#238). */
-    val singCacheMb: Int = 1024,
     /** DJ mode's energy curve (picked in the queue, where DJ mode is switched on for the queue playing). */
     val djFlow: com.prism.music.playback.DjFlow = com.prism.music.playback.DjFlow.STEADY,
     /** A notification when an artist the listener starred puts something out (Release Radar). */
@@ -1869,9 +1858,6 @@ data class AppSettings(
         loudnessGainMb = 39,
         preampDb = 0f,
     ),
-    /** Prism Spatial, the software spatializer. */
-    val spatial: Boolean = false,
-    val spatialAmount: Float = 0.75f,
     // Home
     val autoAddSections: Boolean = true,
     /** Search's page before you type (1.7.6): its sections, in order. */
@@ -2121,12 +2107,9 @@ class SettingsRepository(
         val canvasOnCellular = booleanPreferencesKey("canvas_on_cellular")
         val hideVolumeBar = booleanPreferencesKey("hide_volume_bar")
         val showPlayingFrom = booleanPreferencesKey("show_playing_from")
-        val spatial = booleanPreferencesKey("soft_spatial")
-        val spatialAmount = floatPreferencesKey("soft_spatial_amount")
         val lyricsBlur = booleanPreferencesKey("lyrics_blur")
         val lyricsProgressLine = booleanPreferencesKey("lyrics_progress_line")
         val lyricsSourceButton = booleanPreferencesKey("lyrics_source_button")
-        val lyricsSingButton = booleanPreferencesKey("lyrics_sing_button")
         val backdrops = stringPreferencesKey("backdrops")
         val backdropDim = floatPreferencesKey("backdrop_dim")
         val backdropMotion = booleanPreferencesKey("backdrop_motion")
@@ -2141,9 +2124,6 @@ class SettingsRepository(
         val lyricsFileTranslation = booleanPreferencesKey("lyrics_file_translation")
         val romanize = stringPreferencesKey("romanize_lyrics")
         val romanizeAll = booleanPreferencesKey("romanize_all")
-        val singOnCellular = booleanPreferencesKey("sing_cellular")
-        val singAlwaysReady = booleanPreferencesKey("sing_always_ready")
-        val singCacheMb = intPreferencesKey("sing_cache_mb")
         val djFlow = stringPreferencesKey("dj_flow")
         val releaseNotifications = booleanPreferencesKey("release_notifications")
         val rewindNotification = booleanPreferencesKey("rewind_notification")
@@ -2776,8 +2756,6 @@ class SettingsRepository(
             preloadCellular = p[K.preloadCellular] ?: d.preloadCellular,
             hideVolumeBar = p[K.hideVolumeBar] ?: d.hideVolumeBar,
             showPlayingFrom = p[K.showPlayingFrom] ?: d.showPlayingFrom,
-            spatial = false,
-            spatialAmount = d.spatialAmount,
             backdrops = p[K.backdrops]?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() } ?: d.backdrops,
             backdropDim = p[K.backdropDim] ?: d.backdropDim,
             backdropMotion = p[K.backdropMotion] ?: d.backdropMotion,
@@ -2785,9 +2763,6 @@ class SettingsRepository(
             skipCensored = p[K.skipCensored] ?: d.skipCensored,
             romanize = p.enum(K.romanize, d.romanize),
             romanizeAll = p[K.romanizeAll] ?: d.romanizeAll,
-            singOnCellular = p[K.singOnCellular] ?: d.singOnCellular,
-            singAlwaysReady = p[K.singAlwaysReady] ?: d.singAlwaysReady,
-            singCacheMb = p[K.singCacheMb] ?: d.singCacheMb,
             djFlow = p.enum(K.djFlow, d.djFlow),
             releaseNotifications = p[K.releaseNotifications] ?: d.releaseNotifications,
             rewindNotification = p[K.rewindNotification] ?: d.rewindNotification,
@@ -3081,7 +3056,6 @@ class SettingsRepository(
                 blur = p[K.lyricsBlur] ?: d.lyrics.blur,
                 progressLine = p[K.lyricsProgressLine] ?: d.lyrics.progressLine,
                 sourceButton = p[K.lyricsSourceButton] ?: d.lyrics.sourceButton,
-                singButton = p[K.lyricsSingButton] ?: d.lyrics.singButton,
                 scale = p[K.lyricsScale] ?: d.lyrics.scale,
                 onMobileData = p[K.lyricsOnMobileData] ?: d.lyrics.onMobileData,
                 align = p.enum(K.lyricsAlign, d.lyrics.align),
@@ -3553,12 +3527,9 @@ class SettingsRepository(
     fun setCanvasOnCellular(v: Boolean) = edit { it[K.canvasOnCellular] = v }
     fun setHideVolumeBar(v: Boolean) = edit { it[K.hideVolumeBar] = v }
     fun setShowPlayingFrom(v: Boolean) = edit { it[K.showPlayingFrom] = v }
-    fun setSpatial(v: Boolean) = edit { it[K.spatial] = v }
-    fun setSpatialAmount(v: Float) = edit { it[K.spatialAmount] = v }
     fun setLyricsBlur(v: Boolean) = edit { it[K.lyricsBlur] = v }
     fun setLyricsProgressLine(v: Boolean) = edit { it[K.lyricsProgressLine] = v }
     fun setLyricsSourceButton(v: Boolean) = edit { it[K.lyricsSourceButton] = v }
-    fun setLyricsSingButton(v: Boolean) = edit { it[K.lyricsSingButton] = v }
     fun setBackdrops(v: Map<String, String>) = edit { it[K.backdrops] = json.encodeToString<Map<String, String>>(v) }
     fun setBackdropDim(v: Float) = edit { it[K.backdropDim] = v }
     fun setBackdropMotion(v: Boolean) = edit { it[K.backdropMotion] = v }
@@ -3573,9 +3544,6 @@ class SettingsRepository(
     fun setLyricsFileTranslation(v: Boolean) = edit { it[K.lyricsFileTranslation] = v }
     fun setRomanize(v: RomanizeMode) = edit { it[K.romanize] = v.name }
     fun setRomanizeAll(v: Boolean) = edit { it[K.romanizeAll] = v }
-    fun setSingOnCellular(v: Boolean) = edit { it[K.singOnCellular] = v }
-    fun setSingAlwaysReady(v: Boolean) = edit { it[K.singAlwaysReady] = v }
-    fun setSingCacheMb(v: Int) = edit { it[K.singCacheMb] = v }
     fun setDjFlow(v: com.prism.music.playback.DjFlow) = edit { it[K.djFlow] = v.name }
     fun setReleaseNotifications(v: Boolean) = edit { it[K.releaseNotifications] = v }
     fun setRewindNotification(v: Boolean) = edit { it[K.rewindNotification] = v }

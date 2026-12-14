@@ -18,12 +18,12 @@ import com.prism.music.trBi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.json.JSONObject
@@ -56,10 +56,10 @@ object CustomTranslationManager {
     private const val SUMMARIES_FILE = "summaries.json"
     private const val MAX_PERSISTED_TRANSLATIONS = 400
     private const val MAX_PERSISTED_SUMMARIES = 150
+    private const val PERSIST_DEBOUNCE_MS = 1_500L
 
     private val commentCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val commentSummaryCache = java.util.concurrent.ConcurrentHashMap<String, CommentSummaryResult>()
-    private val summaryInFlightLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     private val _lyricsRetranslateFlow = MutableStateFlow(0)
     val lyricsRetranslateFlow: StateFlow<Int> get() = _lyricsRetranslateFlow
     private val _refiningSongs = MutableStateFlow<Set<String>>(emptySet())
@@ -69,6 +69,9 @@ object CustomTranslationManager {
     private val refineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val diskLock = Any()
+    private val persistLock = Any()
+    private var translationsPersistJob: Job? = null
+    private var summariesPersistJob: Job? = null
 
     @Composable
     fun rememberLyricsRetranslateVersion(): Int = _lyricsRetranslateFlow.collectAsState().value
@@ -124,8 +127,8 @@ object CustomTranslationManager {
                 Toast.makeText(
                     appCtx,
                     trBi(
-                        "AI API 키를 먼저 설정해 주세요 (설정 → 가사 및 노래 → AI 번역 설정)",
-                        "Set up an AI API key first (Settings → Lyrics & Sing → AI Translation)"
+                        "AI API 키를 먼저 설정해 주세요 (설정 → 가사 → AI 번역 설정)",
+                        "Set up an AI API key first (Settings → Lyrics → AI Translation)"
                     ),
                     Toast.LENGTH_LONG
                 ).show()
@@ -201,6 +204,13 @@ object CustomTranslationManager {
     @Volatile
     private var lastErrorToastAt = 0L
 
+    /** 앱 시작 시 백그라운드 IO 스레드에서 댓글 번역·요약 디스크 캐시를 미리 적재합니다. */
+    fun preloadAsync(context: Context) {
+        if (diskLoaded) return
+        val appCtx = context.applicationContext
+        refineScope.launch { ensureDiskCacheLoaded(appCtx) }
+    }
+
     fun ensureDiskCacheLoaded(context: Context) {
         if (diskLoaded) return
         synchronized(diskLock) {
@@ -211,6 +221,12 @@ object CustomTranslationManager {
     }
 
     fun reloadFromDisk(context: Context) {
+        synchronized(persistLock) {
+            translationsPersistJob?.cancel()
+            translationsPersistJob = null
+            summariesPersistJob?.cancel()
+            summariesPersistJob = null
+        }
         synchronized(diskLock) {
             commentCache.clear()
             commentSummaryCache.clear()
@@ -281,8 +297,36 @@ object CustomTranslationManager {
         }
     }
 
+    private fun schedulePersistTranslations(context: Context) {
+        val appCtx = context.applicationContext
+        synchronized(persistLock) {
+            translationsPersistJob?.cancel()
+            translationsPersistJob = refineScope.launch {
+                delay(PERSIST_DEBOUNCE_MS)
+                persistTranslations(appCtx)
+            }
+        }
+    }
+
+    private fun schedulePersistSummaries(context: Context) {
+        val appCtx = context.applicationContext
+        synchronized(persistLock) {
+            summariesPersistJob?.cancel()
+            summariesPersistJob = refineScope.launch {
+                delay(PERSIST_DEBOUNCE_MS)
+                persistSummaries(appCtx)
+            }
+        }
+    }
+
     /** 백업 직전 메모리상의 댓글 번역·요약 캐시를 디스크에 동기화합니다. */
     fun flushToDisk(context: Context) {
+        synchronized(persistLock) {
+            translationsPersistJob?.cancel()
+            translationsPersistJob = null
+            summariesPersistJob?.cancel()
+            summariesPersistJob = null
+        }
         if (commentCache.isNotEmpty()) persistTranslations(context)
         if (commentSummaryCache.isNotEmpty()) persistSummaries(context)
     }
@@ -309,7 +353,7 @@ object CustomTranslationManager {
     fun rememberConfigKey(): String {
         val context = LocalContext.current
         remember(context) {
-            ensureDiskCacheLoaded(context)
+            preloadAsync(context)
             AiTranslationConfigStore.getConfig(context)
         }
         val engine by AiTranslationConfigStore.engineFlow.collectAsState()
@@ -346,7 +390,7 @@ object CustomTranslationManager {
         }
 
         commentCache[commentId] = translated
-        persistTranslations(context)
+        schedulePersistTranslations(context)
         translated
     }
 
@@ -389,7 +433,7 @@ object CustomTranslationManager {
                 commentCache[id] = text
                 dirty = true
             }
-            if (dirty) persistTranslations(context)
+            if (dirty) schedulePersistTranslations(context)
         }
         result
     }
@@ -696,8 +740,8 @@ object CustomTranslationManager {
             return@withContext Result.failure(
                 IllegalStateException(
                     trBi(
-                        "AI API 키가 설정되지 않았습니다.\n설정 → 가사 및 노래 → AI 번역 설정에서 API 키를 입력해 주세요.",
-                        "AI API key is not set.\nEnter your API key in Settings → Lyrics & Sing → AI Translation."
+                        "AI API 키가 설정되지 않았습니다.\n설정 → 가사 → AI 번역 설정에서 API 키를 입력해 주세요.",
+                        "AI API key is not set.\nEnter your API key in Settings → Lyrics → AI Translation."
                     )
                 )
             )
@@ -830,7 +874,7 @@ Rules:
                     ),
                 )
                 commentSummaryCache[scopedKey] = result
-                persistSummaries(appCtx)
+                schedulePersistSummaries(appCtx)
                 Result.success(result)
             } catch (e: CancellationException) {
                 throw e

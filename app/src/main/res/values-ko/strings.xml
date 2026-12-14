@@ -716,7 +716,6 @@
     <string name="change_the_color">%1$s 색상 바꾸기</string>
     <string name="equalizer">이퀄라이저</string>
     <string name="on">사용 · %1$s</string>
-    <string name="t_10_band_equalizer">10밴드 이퀄라이저 · %1$s</string>
     <string name="custom">사용자 지정</string>
     <string name="tone">톤</string>
     <string name="preamp">프리앰프</string>
@@ -724,19 +723,14 @@
     <string name="bass_boost">저음 강화</string>
     <string name="loudness">라우드니스</string>
     <string name="t_1f_db_2" formatted="false">+%.1f dB</string>
-    <string name="prism_spatial">YT Music Spatial</string>
-    <string name="software_spatial_audio">소프트웨어 공간 음향</string>
     <string name="intensity">강도</string>
     <string name="your_presets">내 프리셋</string>
-    <string name="save_the_equalizer_as_it_is">지금 이퀄라이저 설정을 이름을 붙여 저장하고, 친구에게 코드로 보내고, 지금 음악을 재생하는 기기에 프리셋을 지정하세요. 그 기기로 재생할 때마다 YT Music이 해당 프리셋으로 전환해요.</string>
     <string name="share_as_a_code">코드로 공유</string>
-    <string name="save_the_equalizer_as_it_is_2">현재 이퀄라이저 설정 저장</string>
     <string name="save_as_a_preset">프리셋으로 저장</string>
     <string name="keep_this_sound_under_a_name">이 사운드에 이름을 붙여 저장</string>
     <string name="hold_a_preset_to_share_or">프리셋을 길게 눌러 공유하거나 삭제하세요</string>
     <string name="add_a_shared_preset">공유받은 프리셋 추가</string>
     <string name="paste_a_code_someone_sent_you">누군가 보내 준 코드를 붙여넣으세요</string>
-    <string name="copy_a_prism_equalizer_code_first">먼저 YT Music 이퀄라이저 코드를 복사하세요</string>
     <string name="added">\"%1$s\" 추가됨</string>
     <string name="for_text">%1$s용</string>
     <string name="whenever_plays_the_music_it_plays">%1$s(으)로 음악을 재생할 때는 다른 기기의 이퀄라이저 설정과 관계없이 여기서 고른 프리셋으로 재생해요. \"설정대로\"는 위의 이퀄라이저를 따라요.</string>
@@ -781,12 +775,9 @@
     <string name="pick_these_headphones_from_thousands_measured">AutoEq가 측정한 수천 개의 헤드폰 중에서 이 헤드폰을 골라 중립적인 소리로 만드세요(Harman 타깃)</string>
     <string name="strength">강도</string>
     <string name="import_a_parametriceq_file">ParametricEQ 파일 가져오기</string>
-    <string name="an_autoeq_or_equalizerapo_txt_preamp">AutoEq 또는 EqualizerAPO .txt 파일(Preamp 및 Filter 줄)</string>
     <string name="couldn_t_get_that_correction">보정을 가져올 수 없어요: %1$s</string>
-    <string name="couldn_t_load_autoeq_s_list">AutoEq 목록을 불러올 수 없어요: %1$s</string>
     <string name="your_headphones">내 헤드폰</string>
     <string name="search_headphones_e_g_sony_wh">헤드폰 검색(예: Sony WH-1000XM5)</string>
-    <string name="no_headphones_match_autoeq_only_has">\"%1$s\"과(와) 일치하는 헤드폰이 없어요. AutoEq에는 누군가 측정한 헤드폰만 있어요. ParametricEQ 파일을 가져올 수도 있어요.</string>
     <string name="measured_by">측정: %1$s</string>
     <string name="your_most_played_that_year">그해 가장 많이 들은 곡</string>
     <string name="liked_this_month">이번 달에 좋아요 표시한 곡</string>
@@ -928,10 +919,7 @@
     <string name="zxing_core_blend_s_qr_codes">ZXing core(Blend QR 코드)</string>
     <string name="zxing_authors">ZXing authors</string>
     <string name="camerax_scanning_a_blend_code">CameraX(Blend 코드 스캔)</string>
-    <string name="onnx_runtime_sing_s_engine_downloaded">ONNX Runtime(따라 부르기 엔진, 함께 다운로드)</string>
     <string name="microsoft">Microsoft</string>
-    <string name="spleeter_2_stem_model_sing_downloaded">Spleeter 2-stem 모델(따라 부르기, 다운로드)</string>
-    <string name="deezer_onnx_conversion_by_sherpa_onnx">Deezer, ONNX 변환: sherpa-onnx</string>
     <string name="outfit_prism_s_typeface">Outfit(YT Music의 서체)</string>
     <string name="the_outfit_project_authors">The Outfit Project Authors</string>
     <string name="sil_open_font_license_1_1">SIL Open Font License 1.1</string>
@@ -1613,9 +1601,7 @@
     <string name="songs_not_videos_everywhere">동영상 대신 노래: 어디서나</string>
     <string name="keep_playing_videos">동영상 계속 재생</string>
     <string name="music_video_2">뮤직비디오</string>
-    <string name="skip_silence">무음 구간 건너뛰기</string>
     <string name="trim_silence_songs_gaps">무음 자르기 곡 공백</string>
-    <string name="skip_silence_in_podcasts">팟캐스트에서 무음 구간 건너뛰기</string>
     <string name="trim_silence_episodes_pauses_talk">무음 자르기 에피소드 멈춤 말</string>
     <string name="stop_when_swiped_away">스와이프해서 닫으면 정지</string>
     <string name="recents_background">최근 앱 백그라운드</string>
@@ -1707,10 +1693,6 @@
     <string name="albums_as_they_are">앨범은 원래대로</string>
     <string name="album_mode_normalize_album_gain">앨범 모드 평준화 앨범 게인</string>
     <string name="measure_songs_on_mobile_data">모바일 데이터에서 곡 측정</string>
-    <string name="spatial_audio_3d_surround_atmos">공간 음향 3d 서라운드 애트모스 atmos</string>
-    <string name="spatial_audio_width">공간 음향 폭</string>
-    <string name="prism_spatial_intensity">YT Music Spatial 강도</string>
-    <string name="turn_on_prism_spatial_first">먼저 YT Music Spatial을 켜세요</string>
     <string name="eq_bass_boost_treble_loudness_headphone">eq 이퀄라이저 저음 강화 고음 라우드니스 헤드폰 보정 autoeq harman 타깃</string>
     <string name="spectrum_line_underline_sung_lyric">스펙트럼 선 밑줄 부르는 가사</string>
     <string name="language">언어</string>
@@ -1723,16 +1705,8 @@
     <string name="japanese_kanji_readings">일본어 한자 읽기</string>
     <string name="romaji_kanji_dictionary_download_kuromoji_japane">로마지 한자 사전 다운로드 kuromoji 일본어 읽기 데이터</string>
     <string name="sing">따라 부르기</string>
-    <string name="sing_s_voice_separation">따라 부르기 보컬 분리</string>
-    <string name="karaoke_vocals_remove_instrumental_download_mode">노래방 보컬 제거 반주 MR 다운로드 모델</string>
-    <string name="get_songs_ready_for_sing_on">모바일 데이터에서 따라 부르기용 곡 준비</string>
-    <string name="karaoke_cellular_sing">노래방 셀룰러 따라 부르기</string>
-    <string name="get_songs_ready_while_sing_is">따라 부르기가 꺼져 있어도 곡 준비</string>
-    <string name="karaoke_prepare_ahead_background_preload_vocals">노래방 미리 준비 백그라운드 미리 로드 보컬 항상 준비</string>
     <string name="room_for_sung_songs">따라 부른 곡 저장공간</string>
-    <string name="karaoke_storage_space">노래방 저장공간 용량</string>
     <string name="clear_sung_songs">따라 부른 곡 지우기</string>
-    <string name="karaoke_storage_delete">노래방 저장공간 삭제</string>
     <string name="left_centre_center_right">왼쪽 가운데 오른쪽</string>
     <string name="lyrics_font_size">가사 글꼴 크기</string>
     <string name="a_song_and_its_video_as">노래와 동영상을 하나로</string>
@@ -2147,10 +2121,6 @@
     <string name="couldn_t_download_it_tap_to">다운로드할 수 없어요 · 탭하여 다시 시도</string>
     <string name="only_for_japanese_songs">일본어 곡 전용 · %1$s</string>
     <string name="only_japanese_needs_this_its_kanji">일본어에만 필요해요. 한자는 읽는 법이 여러 가지라 로마지(\"kimi no na wa\")로 바꿀 때 사전이 올바른 읽기를 골라요. 한 번만 다운로드하면 돼요. 다른 언어(한국어, 중국어, 러시아어, 힌디어 등)는 다운로드 없이 로마자로 표기돼요. 사전이 없으면 Google이 한자를 표기해요.</string>
-    <string name="sing_doesn_t_run_on_this">따라 부르기의 전체 분리는 이 휴대전화의 프로세서에서 작동하지 않아, 따라 부르기가 빠른 방식을 사용해요: 보통 목소리가 있는 믹스 가운데의 소리를 빼요. 덜 깔끔하고, 모노 곡은 그대로 재생돼요.</string>
-    <string name="needed_for_sing">따라 부르기에 필요 · %1$s</string>
-    <string name="takes_the_singer_s_voice_out">노래방처럼 부를 수 있도록 휴대전화에서 곡의 보컬을 빼요. 한 번만 다운로드하면 돼요.</string>
-    <string name="so_sing_starts_at_once_when">켜는 즉시 따라 부르기를 시작할 수 있게</string>
     <string name="the_playing_song_and_the_next">따라 부르기가 꺼져 있어도 재생 중인 곡과 다음 곡을 백그라운드에서 분리해요. 음악을 재생하는 동안 배터리를 더 쓰며, 모바일 데이터에서는 다운로드 및 데이터 → 모바일 데이터 설정을 따라요.</string>
     <string name="using">%1$s 사용 중</string>
     <string name="songs_are_worked_out_again_the">다음에 부를 때 곡을 다시 처리해요.</string>
@@ -2210,7 +2180,6 @@
     <string name="for_normalize_volume_and_crossfade_1">볼륨 평준화와 크로스페이드용, 곡당 1–4MB</string>
     <string name="normalize_volume_and_crossfade_measure_each">같은 음량과 크로스페이드는 각 곡을 한 번 측정해요: 음량, 음악이 시작하고 끝나는 방식, 비트. 휴대전화에 있는 곡은 거기서 측정해요. 끄면 나머지는 Wi-Fi를 기다려요.</string>
     <string name="a_few_mb_a_song">곡당 몇 MB</string>
-    <string name="sing_needs_each_song_whole_on">따라 부르기는 휴대전화에 곡 전체가 있어야 해요. 끄면 곡을 다운로드했거나 이미 끝까지 들은 경우가 아니면 Wi-Fi를 기다려요.</string>
     <string name="sections_the_top_of_home_shortcuts">섹션, 홈 상단, 바로가기</string>
     <string name="new_youtube_music_shelves_appear_on">YouTube Music의 새 섹션이 홈에 표시돼요</string>
     <string name="continue_under_the_greeting">인사말 아래 \"… 이어서 듣기\"</string>
@@ -2249,9 +2218,6 @@
     <string name="lyric_card">가사 카드</string>
     <string name="play_a_song_to_see_how">곡을 재생하면 자동차에서 가사가 어떻게 보이는지 확인할 수 있어요.</string>
     <string name="no_synced_lyrics_for_this_song">이 곡에는 싱크 가사가 없어서 자동차에 평소처럼 표시돼요.</string>
-    <string name="wider_sound_for_any_headphones">어떤 헤드폰에서나 더 넓은 소리</string>
-    <string name="software_spatial_audio_a_wider_stage">소프트웨어 공간 음향: 더 넓은 무대감, 머리 바깥에서 들리는 소리, 공간감을 줘요. YT Music에 내장되어 있어서 Dolby Atmos나 공간 음향 하드웨어가 필요 없어요.</string>
-    <string name="t_10_bands_your_presets_headphone_correction">10밴드, 내 프리셋, 헤드폰 보정</string>
     <string name="how_the_ending_song_goes_down">크로스페이드 동안 끝나는 곡이 작아지고 다음 곡이 커지는 방식이에요. 올라가는 선이 다음 곡이에요.</string>
     <string name="how_loud_normalize_volume_makes_every">모든 곡을 얼마나 크게 할지 정해요. \'크게\'는 시끄러운 곳과 소리가 작은 이어폰에, \'방송\'은 큰 순간을 위한 여유를 가장 많이 남겨요. 곡은 최대 6dB까지만 키워요.</string>
     <string name="like_spotify_and_youtube">, Spotify와 YouTube처럼</string>
@@ -2426,7 +2392,6 @@
     <string name="hz">%1$s @ %2$s Hz</string>
     <string name="offload"> · 오프로드</string>
     <string name="device">기기</string>
-    <string name="spatializer">공간화</string>
     <string name="t_1f_lufs" formatted="false">%.1f LUFS</string>
     <string name="t_1f_db_youtube" formatted="false">%.1f dB (YouTube)</string>
     <string name="gain_1f_db" formatted="false"> · 게인 %.1f dB</string>
@@ -2464,16 +2429,10 @@
     <string name="close">닫기</string>
     <string name="voice_none">보컬 없음</string>
     <string name="voice">보컬 %1$s%%</string>
-    <string name="sing_off">따라 부르기 꺼짐</string>
-    <string name="sing_getting_ready">따라 부르기 · 준비 중</string>
-    <string name="turn_sing_off">따라 부르기 끄기</string>
-    <string name="turn_sing_on">따라 부르기 켜기</string>
     <string name="voice_2">보컬</string>
     <string name="the_song_s_own_music_with">보컬을 뺀 곡 본래의 반주</string>
-    <string name="sing_separates_each_song_s_voice">따라 부르기는 서버 없이 휴대전화에서 각 곡의 보컬과 반주를 분리해요. 한 번만 다운로드하면 돼요: %1$s.</string>
     <string name="couldn_t_download_it">다운로드할 수 없어요: %1$s</string>
     <string name="download_and_turn_on">다운로드하고 켜기</string>
-    <string name="sing_works_with_songs_not_live">따라 부르기는 곡에서만 작동하며, 라이브 스트림이나 팟캐스트에서는 작동하지 않아요.</string>
     <string name="off_the_song_plays_as_it">꺼짐: 곡이 원래대로 재생돼요.</string>
     <string name="ready_the_voice_is_out">준비 완료: 보컬을 뺐어요.</string>
     <string name="getting_this_song_ready_you_can">이 곡을 준비하는 중… %1$s%%(진행되는 동안 부르기 시작해도 돼요)</string>
@@ -2645,7 +2604,6 @@
     <string name="speed_pitch_slowed_sped_up_or">속도 및 음높이: 플레이어의 ⋯에서 슬로우, 스피드업, 또는 원하는 키로</string>
     <string name="how_songs_cross_in_a_crossfade">크로스페이드에서 곡이 교차하는 방식, 다음 곡이 들어오는 위치 표시, 함께 전환되는 커버</string>
     <string name="normalize_volume_s_level_and_albums">볼륨 평준화 레벨, 앨범은 원래대로 유지</string>
-    <string name="your_own_equalizer_presets_shared_as">코드로 공유하는 나만의 이퀄라이저 프리셋, 자동차용과 이어폰용 따로</string>
     <string name="fades_for_the_sleep_timer_and">취침 타이머와 일시중지·재생 시 페이드</string>
     <string name="liked_how_prism_1_6_looked">YT Music 1.6의 모양이 좋았나요? 선택할 수 있게 돌아왔어요.</string>
     <string name="the_classic_look_customize_prism_looks">클래식 룩: 설정 → 룩</string>
@@ -2774,8 +2732,6 @@
     <string name="no_downloads_yet">아직 다운로드가 없어요</string>
     <string name="songs_you_download_in_prism_show">YT Music에서 다운로드한 곡도 여기에 표시돼요.</string>
     <string name="open_album">앨범 열기</string>
-    <string name="karaoke_lyrics_word_by_word_from">10개 소스에서 가져오는 단어별 노래방 가사</string>
-    <string name="sing_the_song_with_its_voice">따라 부르기: 보컬을 뺀 곡</string>
     <string name="made_for_you_daily_mixes_release">맞춤 추천: 데일리 믹스 및 릴리즈 레이더</string>
     <string name="dj_mode_your_songs_mixed_in">DJ 모드: 키에 맞춰 믹스되는 내 곡</string>
     <string name="name_the_song_playing_around_you">주변에서 나오는 노래 알아보기</string>
@@ -3344,7 +3300,6 @@
     <string name="needs_a_signed_in_account_age">로그인한 계정이 필요해요(연령 제한 또는 Premium 전용)</string>
     <string name="this_song_isn_t_available_to">이 곡은 다운로드할 수 없어요</string>
     <string name="the_connection_dropped_part_way">도중에 연결이 끊겼어요</string>
-    <string name="sing_s_engine">따라 부르기 엔진</string>
     <string name="mb_download_mb_on_the_phone">다운로드 %1$sMB, 휴대전화에서 %2$sMB</string>
     <string name="download_failed">다운로드 실패</string>
     <string name="the_download_answered_http">다운로드 응답: HTTP %1$s</string>
@@ -3616,7 +3571,6 @@
     <string name="eq_bass_boost">저음 강화</string>
     <string name="eq_bass_reducer">저음 감소</string>
     <string name="eq_treble_boost">고음 강화</string>
-    <string name="eq_vocal">보컬</string>
     <string name="eq_pop">팝</string>
     <string name="eq_rock">록</string>
     <string name="eq_hip_hop">힙합</string>
@@ -3644,7 +3598,6 @@
     <string name="couldn_t_load_the_live_stream">라이브 스트림을 불러올 수 없어요</string>
     <string name="casting_stopped">전송이 중지됐어요</string>
     <string name="couldn_t_reach_make_sure_it">%1$s에 연결할 수 없어요. 켜져 있고 같은 Wi-Fi에 있는지 확인하세요.</string>
-    <string name="sing_works_on_this_phone_not">따라 부르기는 이 휴대전화에서만 작동하고, 전송 중에는 작동하지 않아요</string>
     <string name="live_streams_play_on_this_phone">라이브 스트림은 이 휴대전화에서 재생돼요. 다음 곡은 다시 %1$s에서 재생돼요</string>
     <string name="isn_t_on_the_phone_any">%1$s이(가) 더 이상 휴대전화에 없어요</string>
     <string name="can_t_open">%1$s을(를) 열 수 없어요</string>
@@ -3696,7 +3649,6 @@
     <string name="a_prism_listener">YT Music 리스너</string>
     <string name="your_friend">내 친구</string>
     <string name="on_4">%2$s의 %1$s</string>
-    <string name="autoeq_s_file_for_had_no">AutoEq의 %1$s 파일에 필터가 없어요</string>
     <string name="wired_headphones">유선 헤드폰</string>
     <string name="last_fm">Last.fm: %1$s(%2$s)</string>
     <string name="last_fm_answered_http">Last.fm 응답: HTTP %1$s</string>
@@ -3732,13 +3684,9 @@
     <string name="build_up">점점 고조</string>
     <string name="wind_down">점점 차분하게</string>
     <string name="couldn_t_reach_youtube_for_the">뮤직비디오를 가져오려고 YouTube에 연결했지만 실패했어요. 탭하여 다시 시도하세요.</string>
-    <string name="sing_s_engine_isn_t_downloaded">따라 부르기 엔진이 다운로드되지 않았어요</string>
-    <string name="sing_s_engine_didn_t_start">이 휴대전화에서 따라 부르기 엔진이 시작되지 않았어요</string>
-    <string name="sing_doesn_t_run_on_this_2">따라 부르기는 이 휴대전화의 프로세서에서 작동하지 않아요</string>
     <string name="waiting_for_wi_fi_to_get">이 곡을 준비하려고 Wi-Fi를 기다리는 중</string>
     <string name="this_song_isn_t_on_the">이 곡이 아직 휴대전화에 없어요</string>
     <string name="the_song_didn_t_decode">곡을 디코딩하지 못했어요</string>
-    <string name="sing_was_switched_off">따라 부르기가 꺼졌어요</string>
     <string name="youtube_is_limiting_playback">지금 YouTube가 이 네트워크에서 재생을 제한하고 있어요. 잠시 후 다시 시도하거나, 네트워크를 바꾸거나(또는 VPN을 끄거나), 로그인하세요.</string>
     <plurals name="downloading_n_songs">
         <item quantity="other">%s곡 다운로드 중</item>
@@ -3882,7 +3830,6 @@
     <string name="keep_albums_keywords">앨범 갭리스 끊김없는 전환 크로스페이드 끄기</string>
     <string name="grid_3x3">3 × 3</string>
     <string name="keep_word_timings">단어별 타이밍 유지</string>
-    <string name="karaoke_lyrics_light_word_by_word">다른 플레이어에서도 노래방 가사가 단어별로 켜집니다</string>
     <string name="saved_as_enhanced_lrc_players">확장 LRC로 저장되며, Poweramp 등 노래방 기능이 있는 플레이어가 읽습니다. 읽지 못하는 플레이어는 단어 시간을 글자로 표시합니다.</string>
     <string name="include_the_translation">번역 포함</string>
     <string name="under_each_line_in_your_translation_language">각 줄 아래에, 번역 언어로</string>
@@ -4017,7 +3964,6 @@
     <string name="tv_seek_line">노래 위치: %1$s / %2$s</string>
     <string name="tv_video_failed">뮤직비디오를 불러오지 못해서 노래를 계속 재생해요</string>
     <string name="tv_playing_from">%1$s에서 재생 중</string>
-    <string name="tv_vocals_out">보컬 제거</string>
     <string name="tv_key_line">키: %1$s</string>
     <string name="tv_search_hint">노래, 아티스트, 앨범, 가사 검색</string>
     <string name="tv_voice_search">음성으로 검색</string>
@@ -4069,17 +4015,10 @@
     <string name="tv_same_loudness">모든 곡을 같은 볼륨으로</string>
     <string name="tv_same_loudness_info">곡들이 비슷한 볼륨으로 재생되어, 조용한 곡 때문에 리모컨을 찾을 필요가 없습니다.</string>
     <string name="tv_lyrics_size">가사 크기</string>
-    <string name="tv_sing_on_tv">이 TV에서 노래하기</string>
-    <string name="tv_sing_info">노래하기는 서버 없이 이 TV에서 곡의 목소리를 뺍니다. 한 번 다운로드가 필요하며, 확인은 재생 중인 곡으로 속도를 잽니다. 곡을 따라가지 못할 만큼 느린 TV에서는 대신 빠른 방식을 씁니다: 믹스 가운데의 소리를 뺍니다.</string>
     <string name="tv_ambient_screen">앰비언트 화면</string>
     <string name="tv_ambient_after">리모컨 없이 %1$d분 후</string>
     <string name="tv_ambient_info">음악이 재생되고 리모컨을 내려놓으면, TV 화면 보호기 대신 곡과 가사가 천천히 움직이는 어두운 화면이 됩니다.</string>
     <string name="tv_version">YT Music %1$s</string>
-    <string name="tv_sing_check">이 TV가 충분히 빠른지 확인</string>
-    <string name="tv_sing_checking">곡을 재생한 뒤 확인하세요: 약 1분 걸립니다</string>
-    <string name="tv_sing_ready">충분히 빠름: 노래하기는 플레이어의 ⋯에 있습니다</string>
-    <string name="tv_sing_too_slow">빠른 방식: 이 TV는 전체 분리를 하기에 너무 느려서, 노래하기가 믹스 가운데의 소리를 뺍니다(덜 깔끔함). 노래하기는 플레이어의 ⋯에 있습니다</string>
-    <string name="tv_sing_no_cpu">빠른 방식: 이 TV의 프로세서에서는 전체 분리가 실행되지 않아, 노래하기가 믹스 가운데의 소리를 뺍니다(덜 깔끔함). 노래하기는 플레이어의 ⋯에 있습니다</string>
     <string name="tv_link_pair_note">스캔한 코드는 네트워크의 %2$s에 있는 %1$s의 코드예요. 눈앞의 TV일 때만 페어링하세요.</string>
     <string name="tv_sign_in_pair_first">먼저 %1$s와 페어링한 다음 로그인하세요</string>
     <!-- 1.8.0 desk mode and the tour -->
@@ -4114,9 +4053,6 @@
     <string name="tv_search_how">검색 줄에서 OK를 누르면 리모컨으로 입력할 수 있어요.</string>
     <string name="tv_search_voice_how">또는 옆의 마이크를 고르고 노래, 아티스트, 앨범을 말하세요.</string>
     <string name="tv_pair_step_find">휴대전화의 YT Music에서 컨트롤 아래의 기기 줄을 탭하고(또는 설정 → 스피커, TV, 브라우저를 열고) %1$s을(를) 고르세요</string>
-    <string name="sing_quick_slow">이 휴대전화는 전체 분리를 하기에 너무 느려서, 따라 부르기가 빠른 방식을 사용해요: 보통 목소리가 있는 믹스 가운데의 소리를 빼요. 덜 깔끔하고, 모노 곡은 그대로 재생돼요.</string>
-    <string name="sing_mono_song">이 곡은 모노예요: 빠른 방식으로는 목소리를 뺄 수 없어서 그대로 재생돼요.</string>
-    <string name="tv_sing_measured">이 TV는 곡이 재생되는 속도의 %1$s배로 곡을 분리합니다.</string>
     <string name="tv_voice_quick">목소리 줄임(빠른 방식)</string>
     <string name="harvest">수확</string>
     <string name="holiday">홀리데이</string>
@@ -4179,10 +4115,6 @@
     <string name="holiday_new_years_eve_blurb">자정 카운트다운을 위한 앤섬</string>
     <string name="tv_back_to_now">지금 부분으로 돌아가기</string>
     <string name="tv_timing_keys">← → 0.1초  ·  ↑ ↓ 1초  ·  OK: %1$s</string>
-    <string name="tv_sing_checking_now">이 TV를 확인하는 중… 1분 정도 걸립니다</string>
-    <string name="sing_taking_voice_out">목소리를 빼는 중… %1$s%%</string>
-    <string name="sing_quick_then_full">목소리 줄임(빠름) · 전체 분리 %1$s%%</string>
-    <string name="tv_sing_play_first">먼저 곡을 재생한 다음 확인하세요</string>
     <string name="tv_stop_comes_back">음악이 이 휴대전화로 돌아옵니다</string>
     <!-- 1.8.1 history imports, own song files, crossfade bar -->
     <string name="performance_mode_is_on_so_it_stays_still">성능 모드가 켜져 있어서 움직이지 않아요.</string>
@@ -4271,9 +4203,6 @@
     <string name="imp_channel_desc">YT Music이 가져온 곡을 매칭하는 동안</string>
     <string name="imp_matching_notice">기록 매칭 중</string>
     <string name="imp_matching_n_of_n">%2$d곡 중 %1$d곡</string>
-    <string name="sing_stopped_for_the_song">노래가 재생되도록 Sing을 멈췄어요: Sing이 준비하는 동안 노래가 계속 로딩 중이었어요. 이제 원래대로 재생돼요.</string>
-    <string name="sing_engine_didn_t_start">이 기기에서 Sing 엔진이 시작되지 않았어요. 대신 빠른 방식으로 목소리를 뺍니다.</string>
-    <string name="sing_song_plays_as_it_is">노래는 원래대로 계속 재생돼요.</string>
     <string name="link_refused">%1$s이(가) 응답했지만 그곳의 YT Music이 연결을 받지 않고 있어요. 그 기기에서 YT Music을 연 다음 다시 시도하세요.</string>
     <string name="link_other_network">이 휴대전화는 %1$s와(과) 같은 네트워크에 있지 않아요. 둘 다 같은 Wi-Fi에 있나요?</string>
     <string name="link_no_answer">%1$s이(가) 이 Wi-Fi에 있지만 응답하지 않았어요. 그곳에서 YT Music이 열려 있나요? 열려 있다면 Wi-Fi가 기기끼리 연결되지 못하게 막고 있을 수 있어요(클라이언트 격리, 게스트 네트워크에서 흔함).</string>
@@ -4719,7 +4648,6 @@
     <string name="autoplay_no_length_limit">제한 없음</string>
     <string name="longest_song_for_autoplay_info">자동재생은 한 시간짜리 믹스처럼 이보다 긴 곡을 건너뛰어요. 직접 고르거나 대기열에 넣은 곡, 직접 시작한 라디오는 길이와 관계없이 재생돼요.</string>
     <string name="longest_song_for_autoplay_keywords">긴 곡 믹스 모음 길이 시간 제한</string>
-    <string name="skip_silence_choice_info">곡에서는 첫 소리 앞과 마지막 소리 뒤의 무음을 건너뛰어요. 곡 중간의 쉼은 그대로예요. 팟캐스트에서는 말 중간의 긴 쉼도 줄여요.</string>
     <string name="lock_screen_title">잠금 화면 플레이어</string>
     <string name="lock_screen_detail">음악을 재생하는 동안 잠금 화면에 YT Music 자체 플레이어를 표시해요</string>
     <string name="lock_screen_info">잠금 상태에서 보이는 화면을 대체하며, 재생 중일 때만 표시되고 재생 중인 곡만 제어할 수 있어요. 여기서는 보관함, 검색, 설정을 열 수 없어요. 잠금을 해제하면 닫히고 원래 있던 곳으로 돌아가요. Android 기본 미디어 컨트롤은 그대로예요. 전화와 알람은 그 위에 표시돼요.</string>
@@ -5065,7 +4993,6 @@
     <string name="ls_color_and_effects">색상 및 효과</string>
     <string name="ls_language_and_translations">언어 및 번역</string>
     <string name="ls_sources_and_timing">소스 및 타이밍</string>
-    <string name="ls_sing_and_music_files">음악 파일</string>
     <string name="ls_two_lines">%1$s · 두 줄</string>
     <string name="ls_top_and_bottom">위와 아래</string>
     <string name="ls_pick_an_animation_first">먼저 애니메이션을 선택하세요</string>
@@ -5081,7 +5008,6 @@
     <string name="ls_word_timings">단어 타이밍</string>
     <string name="ls_translation">번역</string>
     <string name="ls_when_saving_info">가사와 함께 파일에 들어가는 항목이에요. 단어 타이밍은 enhanced LRC로 저장되고, Poweramp 같은 노래방 기능이 있는 플레이어에서 읽을 수 있어요. 이 형식을 읽지 못하는 플레이어에서는 단어 시간이 글자로 보여요. 번역은 각 줄 아래에 번역 언어로 들어가요.</string>
-    <string name="ls_sing_quick_way">이 휴대전화에서 빠르게 하는 방법</string>
     <string name="ls_pick_a_lyrics_font_file">글꼴 파일 선택…</string>
     <string name="look_lock_screen_like_player">플레이어와 같은 룩의 잠금 화면</string>
     <string name="look_album_picture">앨범 사진</string>
@@ -5543,9 +5469,6 @@
     <string name="spot_canvas_offer_text">Spotify가 노래와 함께 보여주는 짧은 반복 영상이 있으면 YT Music에서 재생할 수 있어요. 비공식이며 Spotify 로그인을 사용해요. 그 밖의 노래는 YT Music Canvas가 보여줘요. 나중에 플레이어의 Canvas에서 바꿀 수 있어요.</string>
     <!-- 1.8.8 tour and fixes -->
     <string name="radio_started">라디오를 시작했어요</string>
-    <string name="ls_sing_button">따라 부르기 버튼 표시</string>
-    <string name="ls_sing_button_info">가사를 열었을 때 아래에 나오는 마이크예요. 끄면 따라 부르기는 플레이어의 ⋯ 메뉴에 남아 있어요.</string>
-    <string name="ls_sing_button_keywords">노래방 마이크 숨기기 가사 버튼 따라부르기</string>
     <string name="tv_storage">저장공간</string>
     <string name="clear_cache">캐시 삭제</string>
     <string name="clear_cache_info">스트리밍하면서 YT Music이 저장해 둔 노래, 이미지, 애니메이션 커버를 삭제해 공간을 확보해요. 재생할 때 다시 불러와요. 다운로드, 좋아요, 기록, 설정, 로그인은 그대로 유지돼요.</string>
@@ -5606,7 +5529,6 @@
     <string name="guide_how_library">좋아요 표시한 노래는 여기에 저장돼요.</string>
     <string name="tour_188_also_about">더 짧아진 둘러보기와 몇 가지 작은 변화.</string>
     <string name="tour_188_also_guide">처음 쓰는 분을 위한 첫걸음, 그리고 주제별 팁이 모인 가이드: 설정 → 백업 및 정보</string>
-    <string name="tour_188_also_sing">%1$s(가사 및 따라 부르기): 가사 아래 마이크 숨기기</string>
     <string name="tour_188_also_radio">라디오가 시작되면 \"%1$s\"로 알려줘요</string>
     <string name="tour_188_also_tv">TV에서는 설정 → 저장공간 → %1$s. 제보해 주신 문제 수정도 있어요</string>
     <!-- 1.8.8 tour and fixes -->
@@ -5673,7 +5595,6 @@
     <string name="lyrics_source_ytm">YouTube Music(LyricFind)</string>
     <string name="lyrics_source_yt_captions">YouTube 동영상 자막</string>
     <string name="lyrics_source_yt_captions_detail">동영상 내부 공식 자막의 타임스탬프를 노래방 싱크 가사로 가져옵니다</string>
-    <string name="equalizer_info">프리셋이나 직접 조절한 밴드로 소리를 다듬어 보세요. YT Music이 재생하는 모든 소리에 적용돼요.</string>
     <string name="rewind_on_december_1">Rewind, 12월 1일</string>
     <plurals name="buttons_and_n_more">
         <item quantity="other">%1$s 외 %2$d개</item>

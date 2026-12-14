@@ -243,7 +243,7 @@ object FirstSteps {
                 title = com.prism.music.trBi("AI API 키 연동으로 AI 기능 열기", "Unlock AI Features with Your API Key"),
                 caption = com.prism.music.trBi("Google Gemini 또는 OpenAI 호환 API 키를 한 번만 입력해 두면, 고품질 AI 번역·곡 종합 해석·정밀 분위기 분석이 모두 활성화돼요.", "Enter a Google Gemini or OpenAI-compatible API key once to enable poetic AI translation, song analysis, and mood matching."),
                 tips = listOf(
-                    com.prism.music.trBi("설정 경로: 설정 → 가사 및 노래 → 번역 엔진에서 'AI 번역'을 선택하세요.", "Go to Settings → Lyrics & Sing → Translation Engine and select AI Translation."),
+                    com.prism.music.trBi("설정 경로: 설정 → 가사 → 번역 엔진에서 'AI 번역'을 선택하세요.", "Go to Settings → Lyrics → Translation Engine and select AI Translation."),
                     com.prism.music.trBi("Google Gemini(AIzaSy...)와 OpenAI 호환 API(sk-... · Base URL·모델·커스텀 프롬프트)를 모두 지원해요.", "Supports both Google Gemini and OpenAI-compatible endpoints with custom base URLs, models, and prompts."),
                     com.prism.music.trBi("API 키를 입력한 뒤 '연결 테스트' 버튼으로 정상 동작 여부를 바로 확인할 수 있어요.", "Tap Test Connection after entering your key to verify it works immediately."),
                     com.prism.music.trBi("API 키를 넣지 않아도 기본 Google 웹 번역과 로컬 가사 분석으로 바로 감상할 수 있어요.", "Without an API key, built-in Google Translate and local mood detection still work out of the box."),
@@ -336,7 +336,7 @@ object FirstSteps {
                 tips = listOf(
                     com.prism.music.trBi("다이나믹 아일랜드 플로팅 가사: 상단 캡슐에 실시간 가사·번역·분위기 입자가 떠 있어요.", "Dynamic Island Floating Lyrics displays live lyrics, translations, and particles in a floating capsule."),
                     com.prism.music.trBi("전역 가장자리 링: 화면 테두리를 따라 음악과 분위기에 반응하는 은은한 빛의 링이 흐릅니다.", "Global Edge Mood Ring traces a soft audio-reactive glow along your screen borders."),
-                    com.prism.music.trBi("설정 → 가사 및 번역 / 재생 화면에서 권한 허용 후 바로 켤 수 있어요.", "Enable either overlay under Settings → Lyrics & Sing or Player after granting overlay permission."),
+                    com.prism.music.trBi("설정 → 가사 / 재생 화면에서 권한 허용 후 바로 켤 수 있어요.", "Enable either overlay under Settings → Lyrics or Player after granting overlay permission."),
                 ),
                 done = { false },
                 prep = { setPlayerOpen(false) },

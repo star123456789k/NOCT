@@ -174,6 +174,8 @@ class PrismApp : Application(), coil3.SingletonImageLoader.Factory {
         container.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { com.prism.music.custom.CustomSongStats.preloadAsync(this@PrismApp) }
             runCatching { com.prism.music.custom.CustomTitleTranslator.preloadAsync(this@PrismApp) }
+            runCatching { com.prism.music.custom.CustomTranslationManager.preloadAsync(this@PrismApp) }
+            runCatching { com.prism.music.custom.CustomMoodEffects.preloadAsync(this@PrismApp) }
             runCatching { com.prism.music.data.foryou.ReleaseRadar.schedule(this@PrismApp) }
             // Rewind: the 1 December notification, and last year kept once it's over (after start-up has settled).
             runCatching { com.prism.music.data.Rewinds.schedule(this@PrismApp) }

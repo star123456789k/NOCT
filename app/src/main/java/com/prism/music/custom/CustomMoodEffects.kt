@@ -34,10 +34,16 @@ import com.prism.music.ui.player.onDark
 import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.LocalIsDark
+import android.os.Looper
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -193,6 +199,10 @@ object CustomMoodEffects {
         }
     }
 
+    private const val INDEX_PERSIST_DEBOUNCE_MS = 1_500L
+    private val indexIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val indexPersistLock = Any()
+    private var indexPersistJob: Job? = null
     private val indexLock = Any()
     private val resolvedIndex = LinkedHashMap<String, MoodCollectionEntry>()
     @Volatile private var indexLoaded = false
@@ -744,8 +754,38 @@ object CustomMoodEffects {
         }
     }
 
+    /** 앱 시작 시 백그라운드 IO 스레드에서 무드 컬렉션 인덱스를 미리 적재합니다. */
+    fun preloadAsync(context: Context) {
+        if (indexLoaded) return
+        val appCtx = context.applicationContext
+        indexIoScope.launch {
+            val wasLoaded = indexLoaded
+            ensureIndexLoaded(appCtx)
+            if (!wasLoaded && synchronized(indexLock) { resolvedIndex.isNotEmpty() }) {
+                _moodCollectionsVersion.value = _moodCollectionsVersion.value + 1
+            }
+        }
+    }
+
+    private fun schedulePersistIndex(context: Context) {
+        val appCtx = context.applicationContext
+        synchronized(indexPersistLock) {
+            indexPersistJob?.cancel()
+            indexPersistJob = indexIoScope.launch {
+                delay(INDEX_PERSIST_DEBOUNCE_MS)
+                synchronized(indexLock) {
+                    writeIndexLocked(appCtx)
+                }
+            }
+        }
+    }
+
     fun flushToDisk(context: Context) {
         val appCtx = context.applicationContext
+        synchronized(indexPersistLock) {
+            indexPersistJob?.cancel()
+            indexPersistJob = null
+        }
         ensureIndexLoaded(appCtx)
         val dir = cacheDir(appCtx)
         val files = dir.listFiles { f -> f.isFile && f.name.startsWith("${CACHE_VERSION}_") && f.name.endsWith(".json") }
@@ -778,6 +818,10 @@ object CustomMoodEffects {
 
     fun reloadFromDisk(context: Context) {
         val appCtx = context.applicationContext
+        synchronized(indexPersistLock) {
+            indexPersistJob?.cancel()
+            indexPersistJob = null
+        }
         synchronized(indexLock) {
             resolvedIndex.clear()
             indexLoaded = false
@@ -819,11 +863,11 @@ object CustomMoodEffects {
                 existing.thumbnail != next.thumbnail
             resolvedIndex[song.id] = next
             if (metaChanged) {
-                writeIndexLocked(appCtx)
                 changed = true
             }
         }
         if (changed) {
+            schedulePersistIndex(appCtx)
             _moodCollectionsVersion.value = _moodCollectionsVersion.value + 1
         }
     }
@@ -833,17 +877,23 @@ object CustomMoodEffects {
         ensureIndexLoaded(appCtx)
         val removed = synchronized(indexLock) {
             val prev = resolvedIndex.remove(songId)
-            if (prev != null) writeIndexLocked(appCtx)
             prev != null
         }
         if (removed) {
+            schedulePersistIndex(appCtx)
             _moodCollectionsVersion.value = _moodCollectionsVersion.value + 1
         }
     }
 
     fun getMoodCollectionSummaries(context: Context): List<Pair<MoodEffectTheme, List<MoodCollectionEntry>>> {
         val appCtx = context.applicationContext
-        ensureIndexLoaded(appCtx)
+        if (!indexLoaded) {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                preloadAsync(appCtx)
+            } else {
+                ensureIndexLoaded(appCtx)
+            }
+        }
         val snapshot = synchronized(indexLock) { resolvedIndex.values.toList() }
         if (snapshot.isEmpty()) return emptyList()
         return snapshot

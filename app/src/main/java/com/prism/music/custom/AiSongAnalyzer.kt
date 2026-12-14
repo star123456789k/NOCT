@@ -582,8 +582,8 @@ object AiSongAnalyzer {
             return@withContext Result.failure(
                 IllegalStateException(
                     trBi(
-                        "AI API 키가 설정되지 않았습니다.\n설정 → 가사 및 노래 → 번역 엔진(AI 번역)에서 API 키를 입력해 주세요.",
-                        "AI API key is not configured.\nGo to Settings → Lyrics & Sing → Translation engine (AI Translate) to enter your API key."
+                        "AI API 키가 설정되지 않았습니다.\n설정 → 가사 → 번역 엔진(AI 번역)에서 API 키를 입력해 주세요.",
+                        "AI API key is not configured.\nGo to Settings → Lyrics → Translation engine (AI Translate) to enter your API key."
                     )
                 )
             )

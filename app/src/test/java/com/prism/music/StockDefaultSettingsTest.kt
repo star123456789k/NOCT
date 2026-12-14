@@ -114,7 +114,6 @@ class StockDefaultSettingsTest {
         // Lyrics
         assertTrue(d.lyrics.translate)
         assertEquals(RomanizeMode.OFF, d.romanize)
-        assertTrue(d.singAlwaysReady)
         assertFalse(d.lyrics.blur)
         assertFalse(d.lyrics.progressLine)
         assertEquals(1.0036397f, d.lyrics.scale, 1e-5f)

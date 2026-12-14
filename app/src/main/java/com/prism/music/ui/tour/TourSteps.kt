@@ -961,7 +961,6 @@ const val V1_8_8_5 = 70
             tr(R.string.tour_188_also_about),
             listOf(
                 tr(R.string.tour_188_also_guide),
-                tr(R.string.tour_188_also_sing, tr(R.string.ls_sing_button)),
                 tr(R.string.tour_188_also_radio, tr(R.string.radio_started)),
                 tr(R.string.tour_188_also_tv, tr(R.string.clear_cache)),
             ),
@@ -977,8 +976,8 @@ const val V1_8_8_5 = 70
             ),
             listOf(
                 com.prism.music.trBi(
-                    "설정 › 가사 및 싱에서 Google 번역 또는 AI 번역(Gemini · OpenAI)을 선택하고 곡명 번역을 켜세요.",
-                    "Choose Google Translate or AI translation (Gemini · OpenAI) in Settings › Lyrics & Sing and enable title translation.",
+                    "설정 › 가사에서 Google 번역 또는 AI 번역(Gemini · OpenAI)을 선택하고 곡명 번역을 켜세요.",
+                    "Choose Google Translate or AI translation (Gemini · OpenAI) in Settings › Lyrics and enable title translation.",
                 ),
                 com.prism.music.trBi(
                     "재생 화면 메뉴의 AI 곡 분석으로 곡 분위기·배경·핵심 가사 해설을 확인하고, 번역 제목 직접 입력 및 다시 번역도 할 수 있습니다.",
@@ -1006,8 +1005,8 @@ const val V1_8_8_5 = 70
             ),
             listOf(
                 com.prism.music.trBi(
-                    "설정 › 가사 및 싱에서 다이나믹 아일랜드 플로팅 가사를 켜면 원문·번역 가사와 실시간 파형을 화면 상단에 띄워 줍니다.",
-                    "Enable Dynamic Island Floating Lyrics in Settings › Lyrics & Sing for live original + translated lyrics and waveforms at the top of your screen.",
+                    "설정 › 가사에서 다이나믹 아일랜드 플로팅 가사를 켜면 원문·번역 가사와 실시간 파형을 화면 상단에 띄워 줍니다.",
+                    "Enable Dynamic Island Floating Lyrics in Settings › Lyrics for live original + translated lyrics and waveforms at the top of your screen.",
                 ),
                 com.prism.music.trBi(
                     "스타일, 배경 투명도, 크기, 터치 통과(위치 잠금), 일시정지 시 자동 숨김, 알림창 빠른 토글을 지원합니다.",

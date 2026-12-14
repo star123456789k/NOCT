@@ -129,7 +129,7 @@ enum class SettingsSection(val key: String, private val titleProvider: () -> Str
         INTERFACE -> listOf(tr(R.string.nav_bar_x, s.navStyle.label), com.prism.music.trp(R.plurals.n_tabs, s.navTabs.size), tr(R.string.mini_player_x, s.miniPlayerStyle.label)).joinToString(" · ")
         PLAYER -> com.prism.music.ui.screens.settings.playerValue(s, dark)
         SOUND -> listOfNotNull(if (s.lossless) tr(R.string.lossless) else tr(R.string.audio_quality_x, s.audioQuality.label), if (s.mix.on) tr(R.string.crossfade) else null, if (s.normalize) tr(R.string.normalized) else null).joinToString(" · ")
-        LYRICS -> listOfNotNull(tr(R.string.first, s.lyricsSources.first().label), if (s.lyrics.translate) tr(R.string.translated) else null, tr(R.string.sing)).joinToString(" · ")
+        LYRICS -> listOfNotNull(tr(R.string.first, s.lyricsSources.first().label), if (s.lyrics.translate) tr(R.string.translated) else null).joinToString(" · ")
         LYRICS_LOOK -> tr(R.string.style_2, s.lyricsStyle.label, s.lyricsPosition.label)
         CONTROLS -> tr(R.string.swipes_and_taps_on_the_player)
         // Smart Downloads named only while it's on (a new install has it off: "5 GB" read as if it were on).
