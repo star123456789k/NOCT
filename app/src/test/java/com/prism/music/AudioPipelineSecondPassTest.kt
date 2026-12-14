@@ -252,7 +252,7 @@ class AudioPipelineSecondPassTest {
         val fmtOut = normalizer.configure(fmt3)
         assertEquals(C.ENCODING_PCM_16BIT, fmtOut.encoding)
 
-        listOf(floatBus, eq, spatial, normalizer).forEach { it.flush(AudioProcessor.StreamMetadata.EMPTY) }
+        listOf(floatBus, eq, spatial, normalizer).forEach { it.flush(AudioProcessor.StreamMetadata.Builder().build()) }
 
         // Input amplitude 0.65 (21299) + 12 dB EQ boost (= 2.59x, > 0 dBFS in 16-bit) - 12 dB normalizer cut (= 0.65x)
         val frames = 4800
@@ -346,7 +346,7 @@ class AudioPipelineSecondPassTest {
         var isActive = false
         val meter = LevelMeter(active = { isActive })
         meter.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
-        meter.flush()
+        meter.flush(AudioProcessor.StreamMetadata.Builder().build())
 
         val bufInactive = stereoSine16Buffer(9600, amp = 0.5) // 200 ms (> 150 ms READY_S)
         val originalBytes = ByteArray(bufInactive.remaining()).also {
