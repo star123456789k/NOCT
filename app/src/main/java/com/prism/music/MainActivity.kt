@@ -970,6 +970,10 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     val showAnyBottomBar = !hideBottomTabBar || showMiniPlayer || (inSession && !playerOpen && !inSettingsScreen && route != Routes.TOGETHER)
                     if (showAnyBottomBar && !playerOpen) {
                         val scrimColor = if (dark) Color(0xFF0B0B0F) else MaterialTheme.colorScheme.surface
+                        val isCrystalCut = com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut
+                        val midA = if (isCrystalCut) 0.24f else if (dark) 0.42f else 0.46f
+                        val deepA = if (isCrystalCut) 0.46f else if (dark) 0.76f else 0.78f
+                        val edgeA = if (isCrystalCut) 0.56f else if (dark) 0.82f else 0.86f
                         Box(
                             Modifier
                                 .align(Alignment.BottomCenter)
@@ -980,9 +984,9 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 .background(
                                     androidx.compose.ui.graphics.Brush.verticalGradient(
                                         0.0f to Color.Transparent,
-                                        0.34f to scrimColor.copy(alpha = if (dark) 0.42f else 0.46f),
-                                        0.72f to scrimColor.copy(alpha = if (dark) 0.76f else 0.78f),
-                                        1.0f to scrimColor.copy(alpha = if (dark) 0.82f else 0.86f),
+                                        0.34f to scrimColor.copy(alpha = midA),
+                                        0.72f to scrimColor.copy(alpha = deepA),
+                                        1.0f to scrimColor.copy(alpha = edgeA),
                                     ),
                                 ),
                         )

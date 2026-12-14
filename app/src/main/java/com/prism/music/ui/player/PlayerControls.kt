@@ -219,9 +219,9 @@ fun ThinSlider(
     val onFinished by androidx.compose.runtime.rememberUpdatedState(onValueChangeFinished)
     val liquidGlassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
     val glassScale = com.prism.music.custom.CustomLiquidGlass.intensityScale()
-    val crystalGlassOn = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
     val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
     val prismSynthOn = prismTokens.isPrismSynth
+    val crystalGlassOn = com.prism.music.custom.CustomLiquidGlass.isCrystalTone() || prismTokens.isCrystalCut
     val reduceMotion = LocalAppSettings.current.reduceMotion
     val scheme = MaterialTheme.colorScheme
     val harmonizedPrimary = remember(scheme.primary) {
@@ -1888,9 +1888,7 @@ fun CircleGlyph(icon: ImageVector, description: String, active: Boolean = false,
     val synthRipple = if (prismTokens.isPrismSynth) com.prism.music.custom.rememberRefractiveRipple(bounded = true) else null
     com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
         modifier = modifier.size(40.dp)
-            .then(if (prismTokens.isPrismSynth) Modifier else Modifier.liquidGlassPress(interaction, scaleDown = 0.92f))
-            .clip(CircleShape)
-            .clickable(interaction, indication = synthRipple, onClickLabel = description) { haptics.click(); onClick() },
+            .then(if (prismTokens.isPrismSynth) Modifier else Modifier.liquidGlassPress(interaction, scaleDown = 0.92f)),
         shape = CircleShape,
         active = active,
         pressed = isPressed,
@@ -1898,8 +1896,15 @@ fun CircleGlyph(icon: ImageVector, description: String, active: Boolean = false,
         fallbackBg = Color.White.copy(alpha = if (active) 0.22f else 0.13f),
         fallbackBorder = Color.White.copy(alpha = 0.16f),
     ) {
-        Crossfade(icon, animationSpec = tween(180), label = "glyph") {
-            Icon(it, description, tint = Color.White.copy(alpha = ink), modifier = Modifier.size(20.dp).crystalReadabilityIconShadow())
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clickable(interaction, indication = synthRipple, onClickLabel = description) { haptics.click(); onClick() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Crossfade(icon, animationSpec = tween(180), label = "glyph") {
+                Icon(it, description, tint = Color.White.copy(alpha = ink), modifier = Modifier.size(20.dp).crystalReadabilityIconShadow())
+            }
         }
     }
 }
@@ -1968,7 +1973,6 @@ fun OutputCaption() {
     }
     if (prismTokens.isPrismSynth || glassOn) {
         com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
-            modifier = Modifier.clip(CircleShape).then(outputClick),
             shape = CircleShape,
             active = away,
             pressed = outputPressed,
@@ -1976,7 +1980,9 @@ fun OutputCaption() {
             accentTint = if (away) Color(0xFF5CEBFF) else Color.Unspecified,
             fallbackBg = Color.White.copy(alpha = if (away) 0.14f else 0.08f),
             fallbackBorder = Color.White.copy(alpha = 0.14f),
-        ) { outputContent() }
+        ) {
+            Box(outputClick, contentAlignment = Alignment.Center) { outputContent() }
+        }
     } else {
         val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismTokens.isPrismSynth
         Box(
@@ -2044,14 +2050,16 @@ fun SleepBadge(modifier: Modifier = Modifier) {
     }
     if (prismTokens.isPrismSynth || glassOn) {
         com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
-            modifier = modifier.clip(CircleShape).then(sleepClick),
+            modifier = modifier,
             shape = CircleShape,
             active = true,
             pressed = sleepPressed,
             elevation = 4.dp,
             fallbackBg = Color.White.copy(alpha = 0.10f),
             fallbackBorder = Color.White.copy(alpha = 0.14f),
-        ) { sleepContent() }
+        ) {
+            Box(sleepClick, contentAlignment = Alignment.Center) { sleepContent() }
+        }
     } else {
         val settings = LocalAppSettings.current
         val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismTokens.isPrismSynth

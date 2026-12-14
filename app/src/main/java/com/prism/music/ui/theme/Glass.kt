@@ -286,13 +286,14 @@ fun GlassSurface(
                     chromaMultiplier(v.chroma)
                 }
                 if (crystalCutOn) {
-                    // Cut Crystal: keep Haze glass crisp & clear with zero milky gray fog
+                    // Cut Crystal: ultra-clear high-gloss optical lens matching the Home bottom bar across all surfaces
                     val boost = scale.coerceAtLeast(0.95f)
-                    specularIntensity((baseVals.specular * (1.20f * boost)).coerceIn(0.42f, 0.72f))
-                    ambientResponse((baseVals.ambient * 0.65f).coerceIn(0.10f, 0.24f))
-                    chromaMultiplier((baseVals.chroma * 1.24f).coerceIn(1.12f, 1.65f))
-                    contrast((baseVals.contrast + 0.08f).coerceIn(0f, 0.28f))
-                    whitePoint(-0.08f)
+                    specularIntensity((baseVals.specular * (1.72f * boost)).coerceIn(0.68f, 0.98f))
+                    edgeShadow(Color.Black.copy(alpha = 0.14f))
+                    ambientResponse((baseVals.ambient * 1.45f).coerceIn(0.24f, 0.62f))
+                    chromaMultiplier((baseVals.chroma * 1.38f).coerceIn(1.20f, 1.85f))
+                    contrast((baseVals.contrast + 0.06f).coerceIn(0f, 0.26f))
+                    whitePoint(-0.02f)
                 } else if (crystalAny) {
                     val boost = scale.coerceAtLeast(0.95f)
                     specularIntensity((baseVals.specular * (1.65f * boost)).coerceIn(0.62f, 0.98f))

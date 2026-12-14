@@ -313,19 +313,32 @@ class PrismSynthTokensTest {
     }
 
     @Test
-    fun crystalCutOptics_enforcesCleanDarkTintLowWhiteWashBackdropScrimBlurAndLiftedAurora() {
-        // 1. Glass interior fill: clean dark tint 38~58% + white wash <= 5% (no milky gray haze)
+    fun crystalCutOptics_enforcesUltraClearHighGlossTintLowWhiteWashBackdropScrimBlurAndLiftedAurora() {
+        // 1. Glass interior fill: ultra-clear dark optical tint 5~22% + white wash <= 5% (no muddy dark slab or milky gray haze)
         for ((active, pressed) in listOf(false to false, true to false, false to true, true to true)) {
             val darkA = PrismShaderGuardrail.crystalClearDarkAlpha(active = active, pressed = pressed, scrimFloor = false)
             val whiteA = PrismShaderGuardrail.crystalClearWhiteWashAlpha(active = active, pressed = pressed)
-            assertTrue("Standard crystal dark alpha $darkA out of [0.38, 0.58]", darkA in 0.38f..0.58f)
+            assertTrue("Standard crystal dark alpha $darkA out of [0.05, 0.16]", darkA in 0.05f..0.16f)
             assertTrue("Crystal white wash alpha $whiteA exceeds 5%", whiteA in 0.0f..0.05f)
 
-            // Scrim Floor (bottom floating nav bar & mini player): clean dark tint 38~58%
+            // Scrim Floor (bottom floating nav bar & mini player): ultra-clear dark optical tint 10~22%
             val floorA = PrismShaderGuardrail.crystalClearDarkAlpha(active = active, pressed = pressed, scrimFloor = true)
-            assertTrue("Scrim floor alpha $floorA out of [0.38, 0.58]", floorA in 0.38f..0.58f)
+            assertTrue("Scrim floor alpha $floorA out of [0.10, 0.22]", floorA in 0.10f..0.22f)
             assertTrue("Scrim floor alpha $floorA should be >= standard $darkA", floorA >= darkA)
         }
+
+        // 1a. Active song thumbnail underglow strictly uses the provided accent hue (no hardcoded neon cyan/magenta)
+        val limeAccent = Color(0xFF9BE870)
+        val stops = com.prism.music.custom.prismThumbnailUnderglowStops(accent = limeAccent, glowGain = 1.0f)
+        assertEquals(4, stops.size)
+        val (accentHue, _, _) = PrismSynthPalette.toHsl(limeAccent)
+        for (i in 0..2) {
+            val stopColor = stops[i].second
+            val (stopHue, _, _) = PrismSynthPalette.toHsl(stopColor)
+            val diff = kotlin.math.abs(stopHue - accentHue).let { if (it > 180f) 360f - it else it }
+            assertTrue("Stop $i hue ($stopHue) drifted from accent hue ($accentHue)", diff < 3f)
+        }
+        assertEquals(0f, stops[3].second.alpha, 1e-4f)
 
         // 1b. Bottom sheet backdrop: Black 50% scrim + 28dp blur
         assertEquals(28f, CustomLiquidGlass.CRYSTAL_MODAL_BACKDROP_BLUR_DP, 1e-4f)

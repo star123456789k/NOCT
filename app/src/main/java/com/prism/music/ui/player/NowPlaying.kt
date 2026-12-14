@@ -2099,15 +2099,22 @@ private fun VideoChip(icon: androidx.compose.ui.graphics.vector.ImageVector, des
     com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
         modifier = Modifier
             .size(36.dp)
-            .liquidGlassPress(interaction, scaleDown = 0.93f)
-            .clip(CircleShape)
-            .clickable(interactionSource = interaction, indication = null, onClickLabel = description, onClick = onClick),
+            .liquidGlassPress(interaction, scaleDown = 0.93f),
         shape = CircleShape,
         pressed = pressed,
         elevation = 6.dp,
         fallbackBg = Color.Black.copy(alpha = 0.45f),
         fallbackBorder = Color.White.copy(alpha = 0.16f),
-    ) { Icon(icon, description, tint = Color.White, modifier = Modifier.size(20.dp)) }
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clickable(interactionSource = interaction, indication = null, onClickLabel = description, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, description, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+    }
 }
 
 /** MV 화면 채우기(확대) 아이콘: 바깥쪽으로 뻗는 대각선 화살표 */
@@ -2735,12 +2742,7 @@ internal fun PlayerQuickPill(
     com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
         modifier = modifier
             .height(36.dp)
-            .then(if (prismTokens.isPrismSynth) Modifier else Modifier.liquidGlassPress(interaction, scaleDown = 0.95f))
-            .clip(CircleShape)
-            .clickable(interaction, indication = synthRipple, onClickLabel = contentDescription) {
-                haptics.click()
-                onClick()
-            },
+            .then(if (prismTokens.isPrismSynth) Modifier else Modifier.liquidGlassPress(interaction, scaleDown = 0.95f)),
         shape = CircleShape,
         active = active,
         pressed = isPressed,
@@ -2749,7 +2751,13 @@ internal fun PlayerQuickPill(
         fallbackBorder = Color.White.copy(alpha = if (active) 0.24f else 0.14f),
     ) {
         Row(
-            Modifier.padding(horizontal = 8.dp),
+            Modifier
+                .fillMaxSize()
+                .clickable(interaction, indication = synthRipple, onClickLabel = contentDescription) {
+                    haptics.click()
+                    onClick()
+                }
+                .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -294,49 +294,13 @@ fun Modifier.liquidSlidingCapsule(
     }
 
 /**
- * Draw-phase-only momentary chromatic prism dispersion afterimage on the sliding glass
- * capsule's leading/trailing lens edges while traveling between tabs in PRISM SYNTH.
- * Completely vanishes at rest and incurs zero recompositions.
+ * Retained as a source-compatible no-op: sliding glass capsules move cleanly in PRISM SYNTH
+ * without flashing a neon cyan/magenta chromatic afterimage during travel.
  */
+@Suppress("UNUSED_PARAMETER")
 fun Modifier.prismCapsuleTravelDispersion(
     state: LiquidCapsuleState,
     shape: Shape,
     reduceMotion: Boolean = false,
-): Modifier = composed {
-    val tokens = LocalPrismDesignTokens.current
-    if (!tokens.isPrismSynth || reduceMotion) return@composed this
-    val dispScale = tokens.prismDispersionScale.coerceIn(0.75f, 1.45f)
-    this.drawWithContent {
-        drawContent()
-        if (!state.hasPlaced || size.width <= 2f || size.height <= 2f) return@drawWithContent
-        val (intensity, dir) = LiquidCapsuleMotion.computeTravelDispersion(
-            currentX = state.offsetX.value,
-            targetX = state.targetX,
-            capsuleWidthPx = state.widthPx.value,
-            reduceMotion = reduceMotion,
-        )
-        if (intensity <= 0.02f) return@drawWithContent
-        val outline = shape.createOutline(size, layoutDirection, this)
-        val a = (intensity * 0.72f * dispScale).coerceIn(0f, 0.92f)
-        val leadingColor = Color(0xFF28F3FF)
-        val trailingColor = Color(0xFFFF4FD8)
-        val leftColor = if (dir >= 0f) trailingColor else leadingColor
-        val rightColor = if (dir >= 0f) leadingColor else trailingColor
-        val afterimageRim = Brush.horizontalGradient(
-            0.00f to leftColor.copy(alpha = a),
-            0.26f to leftColor.copy(alpha = a * 0.25f),
-            0.50f to Color.White.copy(alpha = a * 0.35f),
-            0.74f to rightColor.copy(alpha = a * 0.25f),
-            1.00f to rightColor.copy(alpha = a),
-            startX = 0f,
-            endX = size.width,
-        )
-        drawOutline(
-            outline = outline,
-            brush = afterimageRim,
-            style = Stroke(width = (1.8f + 1.2f * intensity).dp.toPx()),
-            blendMode = BlendMode.Screen,
-        )
-    }
-}
+): Modifier = this
 

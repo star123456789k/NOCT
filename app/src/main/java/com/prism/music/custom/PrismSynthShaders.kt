@@ -112,10 +112,10 @@ object PrismShaderGuardrail {
     }
 
     /**
-     * Resolves clean deep dark glass tint alpha for Cut Crystal (`38%..58%` clear dark tint
-     * without milky gray haze):
-     * - Standard surfaces: `40%..50%` (`0.40f..0.50f`)
-     * - Bottom floating nav bar / mini player (`scrimFloor = true`): `50%..58%` (`0.50f..0.58f`)
+     * Resolves ultra-clear dark optical tint alpha for Cut Crystal (`6%..20%` crystal transparency
+     * with zero muddy dark-slab occlusion and zero milky gray haze):
+     * - Standard surfaces (player pills, mini lyrics, chips, cards): `6%..14%` (`0.06f..0.14f`)
+     * - Bottom floating nav bar / mini player (`scrimFloor = true`): `12%..20%` (`0.12f..0.20f`)
      */
     fun crystalClearDarkAlpha(
         active: Boolean,
@@ -123,26 +123,26 @@ object PrismShaderGuardrail {
         scrimFloor: Boolean = false,
     ): Float = if (scrimFloor) {
         when {
-            pressed -> 0.58f
-            active -> 0.54f
-            else -> 0.50f
+            pressed -> 0.20f
+            active -> 0.16f
+            else -> 0.12f
         }
     } else {
         when {
-            pressed -> 0.50f
-            active -> 0.46f
-            else -> 0.40f
+            pressed -> 0.14f
+            active -> 0.10f
+            else -> 0.06f
         }
     }
 
     /**
      * Resolves Cut Crystal white wash alpha strictly at or below `5%` (`<= 0.05f`)
-     * to prevent milky gray fog over dark glass.
+     * to prevent milky gray fog over ultra-clear crystal glass.
      */
     fun crystalClearWhiteWashAlpha(active: Boolean, pressed: Boolean): Float = when {
-        pressed -> 0.05f
-        active -> 0.035f
-        else -> 0.02f
+        pressed -> 0.045f
+        active -> 0.03f
+        else -> 0.015f
     }
 
     /**
@@ -801,7 +801,7 @@ fun Modifier.chromaticPrismOverlay(
 
         val skipCrystalDarkFill = obsidianAlpha != null && obsidianAlpha <= 0.001f
 
-        // Cut Crystal ('크리스탈 톤 확장'): clean dark tint (38~58%) + ultra-low white wash (<= 5%) + inner bevel
+        // Cut Crystal ('크리스탈 톤 확장'): ultra-clear optical tint (6~20%) + ultra-low white wash (<= 5%) + high-gloss inner bevel
         val crystalDarkFill = obsidianColor.copy(
             alpha = PrismShaderGuardrail.crystalClearDarkAlpha(
                 active = active,
@@ -816,11 +816,11 @@ fun Modifier.chromaticPrismOverlay(
             ),
         )
         val innerBevelBrush = Brush.linearGradient(
-            0.00f to Color.White.copy(alpha = (0.48f * dispersionIntensity.coerceIn(0.75f, 1.25f)).coerceAtMost(0.62f)),
-            0.28f to Color(0xFF9BF2FF).copy(alpha = 0.28f),
-            0.55f to Color.White.copy(alpha = 0.06f),
-            0.84f to resolvedAccent.copy(alpha = 0.22f),
-            1.00f to Color.White.copy(alpha = 0.36f),
+            0.00f to Color.White.copy(alpha = (0.72f * dispersionIntensity.coerceIn(0.80f, 1.25f)).coerceAtMost(0.86f)),
+            0.24f to Color(0xFFC2F7FF).copy(alpha = 0.42f),
+            0.52f to Color.White.copy(alpha = 0.14f),
+            0.82f to resolvedAccent.copy(alpha = 0.32f),
+            1.00f to Color.White.copy(alpha = 0.54f),
             start = Offset.Zero,
             end = Offset(w.coerceAtLeast(1f), h.coerceAtLeast(1f)),
         )
@@ -828,64 +828,64 @@ fun Modifier.chromaticPrismOverlay(
         val safeW = w.coerceAtLeast(1f)
         val safeH = h.coerceAtLeast(1f)
         val diag = kotlin.math.hypot(safeW, safeH).coerceAtLeast(1f)
-        val facetStrength = (0.82f + 0.18f * dispersionIntensity).coerceIn(0.68f, 1.12f)
+        val facetStrength = (0.86f + 0.18f * dispersionIntensity).coerceIn(0.74f, 1.18f)
         val activeGlossBoost = when {
-            pressed -> 1.18f
-            active -> 1.10f
+            pressed -> 1.22f
+            active -> 1.12f
             else -> 1.0f
         }
-        val domeH = (safeH * 0.36f).coerceAtLeast(1f)
-        val domeAlpha = (0.065f * facetStrength * activeGlossBoost).coerceAtMost(0.085f)
+        val domeH = (safeH * 0.42f).coerceAtLeast(1f)
+        val domeAlpha = (0.20f * facetStrength * activeGlossBoost).coerceAtMost(0.28f)
         val topDomeBrush = Brush.verticalGradient(
             0.00f to Color.White.copy(alpha = domeAlpha),
-            0.28f to Color(0xFFD8FAFF).copy(alpha = domeAlpha * 0.45f),
-            0.62f to Color.White.copy(alpha = domeAlpha * 0.12f),
+            0.18f to Color(0xFFE0FBFF).copy(alpha = domeAlpha * 0.56f),
+            0.48f to Color.White.copy(alpha = domeAlpha * 0.16f),
             1.00f to Color.Transparent,
             startY = 0f,
             endY = domeH,
         )
-        val hotR = max(safeW * 0.36f, safeH * 0.56f).coerceAtLeast(1f)
+        val hotR = max(safeW * 0.34f, safeH * 0.54f).coerceAtLeast(1f)
         val zenithGlintBrush = Brush.radialGradient(
-            0.00f to Color.White.copy(alpha = (0.06f * activeGlossBoost).coerceAtMost(0.075f)),
-            0.42f to Color(0xFFBDF7FF).copy(alpha = (0.032f * activeGlossBoost).coerceAtMost(0.045f)),
+            0.00f to Color.White.copy(alpha = (0.16f * activeGlossBoost).coerceAtMost(0.22f)),
+            0.38f to Color(0xFFD0F9FF).copy(alpha = (0.085f * activeGlossBoost).coerceAtMost(0.12f)),
             1.00f to Color.Transparent,
             center = Offset.Zero,
             radius = hotR,
         )
-        val bandHalf = max(diag * 0.58f, min(safeW, safeH) * 0.84f)
+        val bandHalf = max(diag * 0.56f, min(safeW, safeH) * 0.80f)
         val proj = bandHalf * 0.7071f
-        val facetPeak = (0.065f * facetStrength).coerceAtMost(0.08f)
-        val cyanTint = Color(0xFF94F6FF)
+        val facetPeak = (0.14f * facetStrength).coerceAtMost(0.20f)
+        val cyanTint = Color(0xFFAEF8FF)
         val cutFacetBrush = Brush.linearGradient(
             0.00f to Color.Transparent,
-            0.16f to Color.White.copy(alpha = facetPeak * 0.08f),
-            0.30f to Color.White.copy(alpha = facetPeak * 0.28f),
-            0.41f to cyanTint.copy(alpha = facetPeak * 0.64f),
+            0.22f to Color.White.copy(alpha = facetPeak * 0.10f),
+            0.34f to Color.White.copy(alpha = facetPeak * 0.36f),
+            0.43f to cyanTint.copy(alpha = facetPeak * 0.70f),
             0.50f to Color.White.copy(alpha = facetPeak),
-            0.59f to resolvedAccent.copy(alpha = facetPeak * 0.50f),
-            0.72f to Color.White.copy(alpha = facetPeak * 0.22f),
-            0.86f to Color.White.copy(alpha = facetPeak * 0.06f),
+            0.57f to resolvedAccent.copy(alpha = facetPeak * 0.56f),
+            0.68f to Color.White.copy(alpha = facetPeak * 0.28f),
+            0.82f to Color.White.copy(alpha = facetPeak * 0.08f),
             1.00f to Color.Transparent,
             start = Offset(-proj, -proj),
             end = Offset(proj, proj),
         )
-        val bounceTop = safeH * 0.70f
-        val bounceAlpha = (0.068f * facetStrength * activeGlossBoost).coerceAtMost(0.085f)
+        val bounceTop = safeH * 0.72f
+        val bounceAlpha = (0.15f * facetStrength * activeGlossBoost).coerceAtMost(0.22f)
         val bottomBounceBrush = Brush.verticalGradient(
             0.00f to Color.Transparent,
-            0.52f to resolvedAccent.copy(alpha = bounceAlpha * 0.42f),
-            0.84f to Color(0xFFA8F5FF).copy(alpha = bounceAlpha * 0.74f),
+            0.48f to resolvedAccent.copy(alpha = bounceAlpha * 0.40f),
+            0.80f to Color(0xFFC0F7FF).copy(alpha = bounceAlpha * 0.76f),
             1.00f to Color.White.copy(alpha = bounceAlpha),
             startY = bounceTop,
             endY = safeH,
         )
-        val lipStrokePx = 1.0.dp.toPx().coerceAtLeast(1.1f)
+        val lipStrokePx = 1.15.dp.toPx().coerceAtLeast(1.25f)
         val lipBrush = Brush.verticalGradient(
-            0.00f to Color.White.copy(alpha = (0.58f * dispersionIntensity.coerceIn(0.80f, 1.20f)).coerceAtMost(0.70f)),
-            0.18f to Color(0xFFC2F8FF).copy(alpha = 0.22f),
-            0.38f to Color.Transparent,
-            0.84f to Color.Transparent,
-            1.00f to Color.White.copy(alpha = 0.26f),
+            0.00f to Color.White.copy(alpha = (0.82f * dispersionIntensity.coerceIn(0.85f, 1.15f)).coerceAtMost(0.92f)),
+            0.16f to Color(0xFFD6FAFF).copy(alpha = 0.36f),
+            0.36f to Color.Transparent,
+            0.80f to Color.Transparent,
+            1.00f to Color.White.copy(alpha = 0.44f),
             startY = 0f,
             endY = safeH,
         )
@@ -907,13 +907,13 @@ fun Modifier.chromaticPrismOverlay(
             1f,
             0f,
             intArrayOf(
-                Color.White.copy(alpha = (0.54f * dispersionIntensity.coerceIn(0.75f, 1.25f)).coerceAtMost(0.68f)).toArgb(),
-                Color(0xFF9BF2FF).copy(alpha = 0.32f).toArgb(),
-                Color.White.copy(alpha = 0.08f).toArgb(),
-                resolvedAccent.copy(alpha = 0.26f).toArgb(),
-                Color.White.copy(alpha = 0.42f).toArgb(),
+                Color.White.copy(alpha = (0.78f * dispersionIntensity.coerceIn(0.80f, 1.25f)).coerceAtMost(0.90f)).toArgb(),
+                Color(0xFFB4F5FF).copy(alpha = 0.46f).toArgb(),
+                Color.White.copy(alpha = 0.16f).toArgb(),
+                resolvedAccent.copy(alpha = 0.34f).toArgb(),
+                Color.White.copy(alpha = 0.60f).toArgb(),
             ),
-            floatArrayOf(0.00f, 0.28f, 0.55f, 0.84f, 1.00f),
+            floatArrayOf(0.00f, 0.26f, 0.54f, 0.82f, 1.00f),
             Shader.TileMode.CLAMP,
         )
         val dynamicInnerMatrix = Matrix()

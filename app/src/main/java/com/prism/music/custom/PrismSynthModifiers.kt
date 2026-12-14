@@ -333,15 +333,13 @@ fun Modifier.prismListRowPressCapsule(
             val innerBevelPx = 0.5.dp.toPx().coerceAtLeast(1f)
             val innerInsetPx = strokePx + 1.0.dp.toPx()
             val topGloss = if (isCrystalCut) {
-                val diag = max(size.width, size.height).coerceAtLeast(1f)
-                Brush.linearGradient(
-                    0.00f to Color.Transparent,
-                    0.38f to Color.White.copy(alpha = 0.05f),
-                    0.42f to Color.White.copy(alpha = 0.02f),
-                    0.48f to Color.Transparent,
-                    1.00f to Color.Transparent,
-                    start = Offset.Zero,
-                    end = Offset(diag, diag),
+                Brush.verticalGradient(
+                    0.00f to Color.White.copy(alpha = (0.20f * disp).coerceAtMost(0.28f)),
+                    0.28f to Color.White.copy(alpha = (0.06f * disp).coerceAtMost(0.09f)),
+                    0.56f to Color.Transparent,
+                    1.00f to Color.White.copy(alpha = (0.08f * disp).coerceAtMost(0.12f)),
+                    startY = 0f,
+                    endY = size.height.coerceAtLeast(1f),
                 )
             } else {
                 Brush.verticalGradient(
@@ -353,17 +351,18 @@ fun Modifier.prismListRowPressCapsule(
                 )
             }
             val rimAlpha = if (isCrystalCut) PrismShaderGuardrail.crystalPrismRimAlpha(1f, disp) else (0.52f * disp).coerceAtMost(0.72f)
+            val rimHighlight = lerp(resolvedAccent, Color.White, 0.42f)
             val rimBrush = Brush.linearGradient(
-                0.00f to Color(0xFF28F3FF).copy(alpha = rimAlpha),
+                0.00f to rimHighlight.copy(alpha = rimAlpha),
                 0.35f to Color.White.copy(alpha = (rimAlpha * 1.04f).coerceAtMost(0.84f)),
                 0.68f to resolvedAccent.copy(alpha = (rimAlpha * 0.92f).coerceAtMost(0.80f)),
-                1.00f to Color(0xFFB388FF).copy(alpha = (rimAlpha * 0.88f).coerceAtMost(0.78f)),
+                1.00f to rimHighlight.copy(alpha = (rimAlpha * 0.84f).coerceAtMost(0.76f)),
                 start = Offset.Zero,
                 end = Offset(size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f)),
             )
             val innerBevelBrush = Brush.linearGradient(
-                0.0f to Color.White.copy(alpha = 0.54f),
-                1.0f to Color.White.copy(alpha = 0.22f),
+                0.0f to Color.White.copy(alpha = 0.68f),
+                1.0f to Color.White.copy(alpha = 0.30f),
                 start = Offset.Zero,
                 end = Offset(size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f)),
             )
@@ -399,8 +398,8 @@ fun Modifier.crystalReadabilityIconShadow(): Modifier = this
 
 /**
  * Spotlight treatment reserved EXCLUSIVELY for the single currently playing row in a list/queue:
- * - Floating high-gloss obsidian prism glass capsule (`ChromaticPrismOverlay`)
- * - Left `2.dp` luminous optical filament bar (`Transparent -> Accent -> White -> Accent -> Transparent`)
+ * - Floating high-gloss prism glass capsule (`ChromaticPrismOverlay`)
+ * - Left `2.4.dp` luminous optical filament bar strictly matching the song/theme accent color
  */
 fun Modifier.prismNowPlayingSpotlight(
     shape: Shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
@@ -430,20 +429,19 @@ fun Modifier.prismNowPlayingSpotlight(
             val capR = filamentW * 0.5f
             val centerX = 3.5.dp.toPx() + capR
             val centerY = size.height * 0.5f
-            // 앨범 강조색 60% + 시안 프리즘 40% 블렌딩으로 따뜻한 커버와 홈 미니 플레이어 바 색감 통일
-            val blendedPrism = lerp(resolvedAccent, Color(0xFF28F3FF), 0.40f)
+            val accentSoft = lerp(resolvedAccent, Color.White, 0.24f)
             val filamentBrush = Brush.verticalGradient(
-                0.00f to blendedPrism.copy(alpha = (0.76f * disp).coerceIn(0.45f, 0.92f)),
+                0.00f to resolvedAccent.copy(alpha = (0.78f * disp).coerceIn(0.45f, 0.94f)),
                 0.35f to Color.White.copy(alpha = (0.94f * disp).coerceIn(0.75f, 1.0f)),
-                0.65f to resolvedAccent.copy(alpha = (0.92f * disp).coerceIn(0.68f, 1.0f)),
-                1.00f to blendedPrism.copy(alpha = (0.78f * disp).coerceIn(0.48f, 0.94f)),
+                0.65f to accentSoft.copy(alpha = (0.92f * disp).coerceIn(0.68f, 1.0f)),
+                1.00f to resolvedAccent.copy(alpha = (0.80f * disp).coerceIn(0.48f, 0.94f)),
                 startY = startY,
                 endY = endY,
             )
             val glowRadius = (barH * 0.68f).coerceAtLeast(14.dp.toPx())
             val glowBrush = Brush.radialGradient(
                 0.0f to resolvedAccent.copy(alpha = (0.34f * disp).coerceAtMost(0.50f)),
-                0.55f to blendedPrism.copy(alpha = (0.16f * disp).coerceAtMost(0.26f)),
+                0.55f to accentSoft.copy(alpha = (0.14f * disp).coerceAtMost(0.24f)),
                 1.0f to Color.Transparent,
                 center = Offset(centerX, centerY),
                 radius = glowRadius,
@@ -470,7 +468,25 @@ fun Modifier.prismNowPlayingSpotlight(
 }
 
 /**
- * Full-power radial color underglow reserved EXCLUSIVELY for the 1 currently playing row's thumbnail.
+ * Computes pure accent-toned radial underglow stops for the active playing row's thumbnail
+ * (zero hardcoded neon cyan/magenta hues).
+ */
+internal fun prismThumbnailUnderglowStops(
+    accent: Color,
+    glowGain: Float,
+): Array<Pair<Float, Color>> {
+    val g = glowGain.coerceIn(0.75f, 1.45f)
+    val core = lerp(accent, Color.White, 0.18f)
+    return arrayOf(
+        0.00f to core.copy(alpha = (0.56f * g).coerceAtMost(0.78f)),
+        0.46f to accent.copy(alpha = (0.30f * g).coerceAtMost(0.46f)),
+        0.78f to accent.copy(alpha = (0.12f * g).coerceAtMost(0.22f)),
+        1.00f to Color.Transparent,
+    )
+}
+
+/**
+ * Accent-matched radial color underglow reserved EXCLUSIVELY for the 1 currently playing row's thumbnail.
  */
 fun Modifier.prismThumbnailUnderglow(
     accentColor: Color = Color.Unspecified,
@@ -483,14 +499,14 @@ fun Modifier.prismThumbnailUnderglow(
         PrismSynthPalette.clampFiberAccentColor(raw, intensityLevel = tokens.intensityLevel)
     }
     val glowGain = tokens.auraGlowScale.coerceIn(0.75f, 1.45f)
+    val stops = remember(resolvedAccent, glowGain) {
+        prismThumbnailUnderglowStops(resolvedAccent, glowGain)
+    }
     this.drawBehind {
         if (size.width <= 1f || size.height <= 1f) return@drawBehind
         val radius = max(size.width, size.height) * 0.96f
         val glowBrush = Brush.radialGradient(
-            0.00f to resolvedAccent.copy(alpha = (0.58f * glowGain).coerceAtMost(0.80f)),
-            0.46f to Color(0xFF28F3FF).copy(alpha = (0.28f * glowGain).coerceAtMost(0.42f)),
-            0.78f to Color(0xFFFF4FD8).copy(alpha = (0.12f * glowGain).coerceAtMost(0.22f)),
-            1.00f to Color.Transparent,
+            colorStops = stops,
             center = center,
             radius = radius,
         )

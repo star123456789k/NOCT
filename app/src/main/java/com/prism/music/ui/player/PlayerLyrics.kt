@@ -1270,12 +1270,7 @@ private fun StripRow(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .then(if (prismTokens.isPrismSynth) Modifier else Modifier.liquidGlassPress(interaction, scaleDown = 0.985f))
-            .clip(shape)
-            .clickable(interaction, indication = stripIndication, onClickLabel = tr(R.string.open_lyrics)) {
-                haptics.click()
-                onClick()
-            },
+            .then(if (prismTokens.isPrismSynth) Modifier else Modifier.liquidGlassPress(interaction, scaleDown = 0.985f)),
         shape = shape,
         pressed = isPressed,
         elevation = 6.dp,
@@ -1287,7 +1282,13 @@ private fun StripRow(
         // its arrow (mirrored) follows it on the left.
         CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                Modifier
+                    .fillMaxSize()
+                    .clickable(interaction, indication = stripIndication, onClickLabel = tr(R.string.open_lyrics)) {
+                        haptics.click()
+                        onClick()
+                    }
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
                 horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
