@@ -136,7 +136,7 @@ class StockDefaultSettingsTest {
         assertFalse(d.lossless)
         assertFalse(d.autoplay)
         assertEquals(-14, d.sound.normalizeTarget)
-        assertEquals(listOf(-14, -16, -23), com.prism.music.data.prefs.NORMALIZE_TARGETS.map { it.first })
+        assertEquals(listOf(-11, -14, -16, -23), com.prism.music.data.prefs.NORMALIZE_TARGETS.map { it.first })
         assertTrue(d.sound.pauseFade)
         assertEquals("사용자 지정", d.eq.preset)
         assertEquals(listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, -3f, 0f, 0f), d.eq.bands)

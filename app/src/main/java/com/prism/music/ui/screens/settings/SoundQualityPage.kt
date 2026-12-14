@@ -282,6 +282,7 @@ object Loudness {
 
     /** "As each song was mastered", "−14 LUFS, like Spotify and YouTube". */
     fun detail(merged: Int): String = if (merged == OFF) tr(R.string.as_each_song_was_mastered) else lufs(merged) + when (merged) {
+        -11 -> tr(R.string.like_spotify_loud)
         -14 -> tr(R.string.like_spotify_and_youtube)
         -16 -> tr(R.string.like_apple_music)
         -23 -> tr(R.string.like_tv_and_radio)
@@ -298,7 +299,7 @@ private fun LoudnessSample(level: Int) {
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
     Column {
         Canvas(Modifier.fillMaxWidth().height(10.dp)) {
-            val f = if (level == Loudness.OFF) 0f else ((level + 30f) / 16f).coerceIn(0.05f, 1f)
+            val f = if (level == Loudness.OFF) 0f else ((level + 30f) / 19f).coerceIn(0.05f, 1f)
             drawRoundRect(track, cornerRadius = CornerRadius(size.height / 2))
             if (f > 0f) drawRoundRect(ink, size = size.copy(width = size.width * f), cornerRadius = CornerRadius(size.height / 2))
         }

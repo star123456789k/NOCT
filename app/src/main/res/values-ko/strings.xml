@@ -2219,7 +2219,8 @@
     <string name="play_a_song_to_see_how">곡을 재생하면 자동차에서 가사가 어떻게 보이는지 확인할 수 있어요.</string>
     <string name="no_synced_lyrics_for_this_song">이 곡에는 싱크 가사가 없어서 자동차에 평소처럼 표시돼요.</string>
     <string name="how_the_ending_song_goes_down">크로스페이드 동안 끝나는 곡이 작아지고 다음 곡이 커지는 방식이에요. 올라가는 선이 다음 곡이에요.</string>
-    <string name="how_loud_normalize_volume_makes_every">모든 곡을 얼마나 크게 할지 정해요. \'크게\'는 시끄러운 곳과 소리가 작은 이어폰에, \'방송\'은 큰 순간을 위한 여유를 가장 많이 남겨요. 곡은 최대 6dB까지만 키워요.</string>
+    <string name="how_loud_normalize_volume_makes_every">모든 곡을 얼마나 크게 맞출지 정해요. \'더 크게\'(−11 LUFS)는 시끄러운 곳이나 출력이 작은 이어폰에 적합하며, 트루피크 보호 리미터로 클리핑과 음질 손실을 방지해요. \'방송\'은 큰 순간을 위한 여유를 가장 많이 남겨요.</string>
+    <string name="like_spotify_loud">, Spotify \'크게\'처럼</string>
     <string name="like_spotify_and_youtube">, Spotify와 YouTube처럼</string>
     <string name="like_apple_music">, Apple Music처럼</string>
     <string name="like_tv_and_radio">, TV와 라디오처럼</string>

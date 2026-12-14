@@ -842,4 +842,183 @@ class AudioPipelineComprehensiveTest {
         norm.getOutput()
         assertFalse("NormalizerProcessor must keep LiveLoudnessMeter unallocated when shouldLiveMeasure is null", norm.hasAllocatedLiveMeter)
     }
+
+    // -------------------------------------------------------------------------
+    // 7. -11 LUFS ("Louder") Normalization & Full Audio Pipeline Fidelity
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun louderTargetMinus11Lufs_gainForAndSettingsMappingPreserveHeadroom() {
+        // Louder (-11 LUFS) is listed first in Loudness.options right after OFF
+        assertEquals(
+            listOf(com.prism.music.ui.screens.settings.Loudness.OFF, -11, -14, -16, -23),
+            com.prism.music.ui.screens.settings.Loudness.options,
+        )
+        assertEquals(-11, com.prism.music.ui.screens.settings.Loudness.toMerged(normalize = true, normalizeTarget = -11))
+        assertEquals(true to -11, com.prism.music.ui.screens.settings.Loudness.toStored(-11, -14))
+
+        // 1. Hot modern master (-8 LUFS, -0.3 dBFS peak): clean -3 dB linear cut (+3 dB louder than -14)
+        assertEquals(-3f, NormalizerProcessor.gainFor(-11f, -8f, -0.3f), 0.01f)
+        // 2. Quiet track with real headroom (-17 LUFS, -5.0 dBFS peak): full +6 dB lift right up to -11 LUFS
+        assertEquals(6f, NormalizerProcessor.gainFor(-11f, -17f, -5.0f), 0.01f)
+        // 3. Dynamic track near 0 dBFS (-14 LUFS, -1.0 dBFS peak): headroom-bounded to +2 dB (no pumping/clipping)
+        assertEquals(2f, NormalizerProcessor.gainFor(-11f, -14f, -1.0f), 0.01f)
+        // 4. Unknown peak before live BS.1770 completes: capped at +2.5 dB safe lift
+        assertEquals(2.5f, NormalizerProcessor.gainFor(-11f, -20f, null), 0.01f)
+    }
+
+    @Test
+    fun fullAudioPipeline_minus11Lufs_normalizesAccuratelyWithZeroClippingAndLowDistortion() {
+        val rate = 48_000
+        val channels = 2
+        val totalFrames = rate * 2 // 2 seconds of stereo audio
+        val chunkFrames = 4_800
+        val numChunks = totalFrames / chunkFrames
+
+        // Scenario A: Quiet stereo 1 kHz sine (~ -17.3 LUFS, amp = 0.14 => peak ~ -17.1 dBFS)
+        // Measure exact raw LUFS first, then normalize to -11 LUFS through the entire real main chain
+        // in BOTH 16-bit PCM (Standard) and 32-bit Float (Lossless).
+        val quietAmp = 0.14
+        val rawPeakDb = (20.0 * kotlin.math.log10(quietAmp)).toFloat()
+
+        // A1: Full chain in native 16-bit PCM
+        run {
+            val rawSine16 = List(numChunks) { i ->
+                pcm16Sine(chunkFrames, channels, rate, freqHz = 1_000.0, amp = quietAmp, phaseOffset = i * chunkFrames)
+            }
+            val refMeter16 = NormalizerProcessor.LiveLoudnessMeter().apply { configure(rate, channels) }
+            for (chunk in rawSine16) {
+                val dup = chunk.duplicate().order(ByteOrder.nativeOrder()).asShortBuffer()
+                for (f in 0 until chunkFrames) {
+                    refMeter16.feedStereo(dup.get(f * 2) / 32768f, dup.get(f * 2 + 1) / 32768f, "quiet-16", null)
+                }
+            }
+            val rawLufs16 = refMeter16.computeGatedLufs()!!
+            val targetGainDb16 = NormalizerProcessor.gainFor(-11f, rawLufs16, rawPeakDb)
+            assertTrue("Quiet 16-bit track should be lifted cleanly (>6 dB) to reach -11 LUFS (gain=$targetGainDb16 dB)", targetGainDb16 > 6f)
+
+            val rawMeter = RawLoudnessMeterProcessor()
+            val fx = TransitionFx()
+            val norm = NormalizerProcessor().apply { setGainDb(targetGainDb16, glideSec = 0.01f) }
+            val level = LevelMeter(active = { true })
+            val reactive = ReactiveAudioProcessor()
+            val (outFmt, outBytes) = runChain(
+                processors = listOf(rawMeter, fx, norm, level, reactive),
+                inFormat = AudioProcessor.AudioFormat(rate, channels, C.ENCODING_PCM_16BIT),
+                chunks = rawSine16,
+            )
+            assertEquals(C.ENCODING_PCM_16BIT, outFmt.encoding)
+            assertEquals(totalFrames * channels * 2, outBytes.size)
+
+            val sb = ByteBuffer.wrap(outBytes).order(ByteOrder.nativeOrder()).asShortBuffer()
+            val outMeter = NormalizerProcessor.LiveLoudnessMeter().apply { configure(rate, channels) }
+            var hardClips = 0
+            // Measure output loudness and harmonic purity (THD) on steady-state second half
+            val steadyStart = totalFrames / 2
+            val steadyLen = totalFrames / 2
+            var fundCos = 0.0
+            var fundSin = 0.0
+            var totalPower = 0.0
+            for (f in 0 until totalFrames) {
+                val lShort = sb.get(f * 2)
+                val rShort = sb.get(f * 2 + 1)
+                if (kotlin.math.abs(lShort.toInt()) >= 32767 || kotlin.math.abs(rShort.toInt()) >= 32767) hardClips++
+                val l = lShort / 32768f
+                val r = rShort / 32768f
+                if (f >= steadyStart) {
+                    outMeter.feedStereo(l, r, "out-16", null)
+                    val angle = 2.0 * Math.PI * 1_000.0 * f / rate
+                    fundCos += l * kotlin.math.cos(angle)
+                    fundSin += l * kotlin.math.sin(angle)
+                    totalPower += l.toDouble() * l.toDouble()
+                }
+            }
+            assertEquals("Zero hard clips allowed at -11 LUFS (16-bit)", 0, hardClips)
+            val measuredOutLufs = outMeter.computeGatedLufs()!!
+            assertEquals("16-bit output must hit -11.0 LUFS target accurately", -11.0f, measuredOutLufs, 0.15f)
+            // Verify pure sinusoidal fidelity (SNR / THD+N > 60 dB => transparent lossless quality)
+            val fundMag = 2.0 * kotlin.math.hypot(fundCos, fundSin) / steadyLen
+            val fundPower = 0.5 * fundMag * fundMag
+            val meanTotalPower = totalPower / steadyLen
+            val noisePower = (meanTotalPower - fundPower).coerceAtLeast(1e-12)
+            val sinadDb = 10.0 * kotlin.math.log10(fundPower / noisePower)
+            assertTrue("16-bit -11 LUFS output must keep >60 dB SINAD (got $sinadDb dB)", sinadDb > 60.0)
+        }
+
+        // A2: Full chain in native 32-bit Float (Lossless mode)
+        run {
+            val rawFloatChunks = List(numChunks) { i ->
+                pcmFloatSine(chunkFrames, channels, rate, freqHz = 1_000.0, amp = quietAmp.toFloat(), phaseOffset = i * chunkFrames)
+            }
+            val refMeterF32 = NormalizerProcessor.LiveLoudnessMeter().apply { configure(rate, channels) }
+            for (chunk in rawFloatChunks) {
+                val dup = chunk.duplicate().order(ByteOrder.nativeOrder()).asFloatBuffer()
+                for (f in 0 until chunkFrames) {
+                    refMeterF32.feedStereo(dup.get(f * 2), dup.get(f * 2 + 1), "quiet-f32", null)
+                }
+            }
+            val rawLufsF32 = refMeterF32.computeGatedLufs()!!
+            val targetGainDbF32 = NormalizerProcessor.gainFor(-11f, rawLufsF32, rawPeakDb)
+            assertTrue("Quiet float track should be lifted cleanly (>6 dB) to reach -11 LUFS (gain=$targetGainDbF32 dB)", targetGainDbF32 > 6f)
+
+            val rawMeter = RawLoudnessMeterProcessor()
+            val fx = TransitionFx()
+            val norm = NormalizerProcessor().apply { setGainDb(targetGainDbF32, glideSec = 0.01f) }
+            val level = LevelMeter(active = { true })
+            val reactive = ReactiveAudioProcessor()
+            val (outFmt, outBytes) = runChain(
+                processors = listOf(rawMeter, fx, norm, level, reactive),
+                inFormat = AudioProcessor.AudioFormat(rate, channels, C.ENCODING_PCM_FLOAT),
+                chunks = rawFloatChunks,
+            )
+            assertEquals(C.ENCODING_PCM_FLOAT, outFmt.encoding)
+            assertEquals(totalFrames * channels * 4, outBytes.size)
+
+            val fb = ByteBuffer.wrap(outBytes).order(ByteOrder.nativeOrder()).asFloatBuffer()
+            val outMeter = NormalizerProcessor.LiveLoudnessMeter().apply { configure(rate, channels) }
+            var maxAbs = 0f
+            for (f in 0 until totalFrames) {
+                val l = fb.get(f * 2)
+                val r = fb.get(f * 2 + 1)
+                assertTrue("Float output must be finite", l.isFinite() && r.isFinite())
+                maxAbs = maxOf(maxAbs, kotlin.math.abs(l), kotlin.math.abs(r))
+                if (f >= totalFrames / 2) outMeter.feedStereo(l, r, "out-f32", null)
+            }
+            assertTrue("Float peak must stay under soft ceiling (got $maxAbs)", maxAbs <= NormalizerProcessor.LookaheadLimiter.SOFT_MAX_LINEAR + 1e-4f)
+            assertEquals("Float output must hit -11.0 LUFS accurately", -11.0f, outMeter.computeGatedLufs()!!, 0.15f)
+        }
+
+        // Scenario B: Hot peak-limited track (-14 LUFS, -0.5 dBFS peak) boosted toward -11 LUFS
+        // Verifies true-peak soft-knee limiter prevents any hard clipping or harsh distortion
+        run {
+            val hotGainDb = NormalizerProcessor.gainFor(-11f, -14f, -0.5f) // +1.5 dB (headroom-protected)
+            assertEquals(1.5f, hotGainDb, 0.01f)
+            val hotChunks = List(numChunks) { i ->
+                pcm16Sine(chunkFrames, channels, rate, freqHz = 880.0, amp = 0.944, phaseOffset = i * chunkFrames) // -0.5 dBFS
+            }
+            val rawMeter = RawLoudnessMeterProcessor()
+            val fx = TransitionFx()
+            val norm = NormalizerProcessor().apply { setGainDb(hotGainDb, glideSec = 0.01f) }
+            val level = LevelMeter(active = { true })
+            val reactive = ReactiveAudioProcessor()
+            val (_, outBytes) = runChain(
+                processors = listOf(rawMeter, fx, norm, level, reactive),
+                inFormat = AudioProcessor.AudioFormat(rate, channels, C.ENCODING_PCM_16BIT),
+                chunks = hotChunks,
+            )
+            val sb = ByteBuffer.wrap(outBytes).order(ByteOrder.nativeOrder()).asShortBuffer()
+            var maxAbsSample = 0
+            var hardClips = 0
+            for (i in 0 until sb.limit()) {
+                val a = kotlin.math.abs(sb.get(i).toInt())
+                if (a > maxAbsSample) maxAbsSample = a
+                if (a >= 32767) hardClips++
+            }
+            assertEquals("Hot track at -11 LUFS must have zero hard clips", 0, hardClips)
+            assertTrue(
+                "Hot track peak must be bounded cleanly by true-peak soft ceiling (got $maxAbsSample)",
+                maxAbsSample <= (32767f * NormalizerProcessor.LookaheadLimiter.SOFT_MAX_LINEAR).toInt() + 16,
+            )
+        }
+    }
 }

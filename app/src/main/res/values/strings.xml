@@ -2486,7 +2486,8 @@
     <string name="play_a_song_to_see_how">Play a song to see how its lyrics look in the car.</string>
     <string name="no_synced_lyrics_for_this_song">No synced lyrics for this song, so the car shows it as usual.</string>
     <string name="how_the_ending_song_goes_down">How the ending song goes down and the next comes up over the crossfade. The line coming up is the next song.</string>
-    <string name="how_loud_normalize_volume_makes_every">How loud every song is made. Loud suits noisy places and quiet earbuds; Broadcast leaves the most room for big moments. Songs are only lifted by up to 6 dB.</string>
+    <string name="how_loud_normalize_volume_makes_every">How loud every song is made. Louder (−11 LUFS) suits noisy places and quiet earbuds while keeping true-peak headroom so nothing clips; Broadcast leaves the most room for big moments.</string>
+    <string name="like_spotify_loud">, like Spotify Loud</string>
     <string name="like_spotify_and_youtube">, like Spotify and YouTube</string>
     <string name="like_apple_music">, like Apple Music</string>
     <string name="like_tv_and_radio">, like TV and radio</string>

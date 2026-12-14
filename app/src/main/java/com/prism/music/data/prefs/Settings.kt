@@ -1175,7 +1175,7 @@ enum class CrossfadeCurve(val label: String, val detail: String) {
 }
 
 /** Normalize volume's levels (A2): the loudness each one brings songs to. */
-val NORMALIZE_TARGETS = listOf(-14 to tr(R.string.standard), -16 to tr(R.string.quieter), -23 to tr(R.string.broadcast))
+val NORMALIZE_TARGETS = listOf(-11 to tr(R.string.louder), -14 to tr(R.string.standard), -16 to tr(R.string.quieter), -23 to tr(R.string.broadcast))
 
 /** The player's controls over the lyrics and the queue (1.7.8). */
 enum class PanelPlayer(val label: String, val detail: String) {
@@ -2888,7 +2888,7 @@ class SettingsRepository(
             ),
             sound = SoundPrefs(
                 crossfadeCurve = p.enum(K.crossfadeCurve, d.sound.crossfadeCurve),
-                normalizeTarget = (p[K.normalizeTarget] ?: d.sound.normalizeTarget).coerceIn(-30, -14),
+                normalizeTarget = (p[K.normalizeTarget] ?: d.sound.normalizeTarget).coerceIn(-30, -11),
                 normalizeAlbums = p[K.normalizeAlbums] ?: d.sound.normalizeAlbums,
                 musicSpeed = (p[K.musicSpeedDefault] ?: d.sound.musicSpeed).coerceIn(0.5f, 2f),
                 musicPitch = (p[K.musicPitchDefault] ?: d.sound.musicPitch).coerceIn(-12, 12),
@@ -3965,7 +3965,7 @@ class SettingsRepository(
     fun resetMenu() = edit { it.remove(K.playerMenuHidden); it.remove(K.playerMenuTiles) }
 
     fun setCrossfadeCurve(v: CrossfadeCurve) = edit { it[K.crossfadeCurve] = v.name }
-    fun setNormalizeTarget(v: Int) = edit { it[K.normalizeTarget] = v.coerceIn(-30, -14) }
+    fun setNormalizeTarget(v: Int) = edit { it[K.normalizeTarget] = v.coerceIn(-30, -11) }
     fun setNormalizeAlbums(v: Boolean) = edit { it[K.normalizeAlbums] = v }
     fun setMusicDefaults(speed: Float, pitch: Int) = edit {
         it[K.musicSpeedDefault] = speed.coerceIn(0.5f, 2f); it[K.musicPitchDefault] = pitch.coerceIn(-12, 12)
