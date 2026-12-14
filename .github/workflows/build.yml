@@ -5,6 +5,11 @@ on:
     branches:
       - main
       - master
+    paths-ignore:
+      - 'public/**'
+      - 'design/**'
+      - 'README.md'
+      - '**/*.md'
   workflow_dispatch:
 
 permissions:
@@ -67,6 +72,9 @@ jobs:
           fi
 
           echo "Fixed release keystore verified (size=$(wc -c < release.jks) bytes, alias=${KEY_ALIAS})."
+
+      - name: Run Unit Tests
+        run: ./gradlew :app:testDebugUnitTest
 
       - name: Build Signed Release APK
         env:
