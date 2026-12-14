@@ -32,7 +32,6 @@ import com.prism.music.data.prefs.AppSettings
 import com.prism.music.data.prefs.AudioQuality
 import com.prism.music.data.prefs.NORMALIZE_TARGETS
 import com.prism.music.data.stream.StreamResolver
-import com.prism.music.playback.EqPresets
 import com.prism.music.tr
 import com.prism.music.ui.LocalNavigator
 import com.prism.music.ui.Routes

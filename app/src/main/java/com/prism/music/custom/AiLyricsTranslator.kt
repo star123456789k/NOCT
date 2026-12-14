@@ -216,6 +216,8 @@ object AiLyricsTranslator {
         return null
     }
 
+    private val legacyWriteCounter = java.util.concurrent.atomic.AtomicInteger(0)
+
     private fun saveToLegacyCache(
         context: Context,
         key: String,
@@ -225,7 +227,13 @@ object AiLyricsTranslator {
         synchronized(memCache) { memCache[key] = translation }
         runCatching {
             val serialized = serializeCachedTranslationJson(translation, refined)
-            getLegacyCacheFile(context, key).writeText(serialized, Charsets.UTF_8)
+            val file = getLegacyCacheFile(context, key)
+            CustomDiskIo.writeTextAtomic(file, serialized)
+            if ((legacyWriteCounter.incrementAndGet() and 0x1F) == 0) {
+                file.parentFile?.let { dir ->
+                    CustomDiskIo.pruneCacheDirectory(dir, maxFiles = 500, maxTotalBytes = 12L * 1024L * 1024L)
+                }
+            }
         }
     }
 

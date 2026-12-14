@@ -399,17 +399,22 @@ class FloatingLyricsController(
         if (playing) {
             pausedHidden = false
             updateVisibility()
-        } else if (config.hideWhenPaused) {
-            pauseHideJob = scope.launch(Dispatchers.Main) {
-                delay(3000L)
-                if (!player.isPlaying) {
-                    pausedHidden = true
-                    updateVisibility()
-                }
-            }
         } else {
-            pausedHidden = false
-            updateVisibility()
+            tickJob?.cancel()
+            tickJob = null
+            if (config.hideWhenPaused) {
+                pauseHideJob = scope.launch(Dispatchers.Main) {
+                    delay(3000L)
+                    if (!player.isPlaying) {
+                        pausedHidden = true
+                        updateVisibility()
+                    }
+                }
+            } else {
+                pausedHidden = false
+                updateVisibility()
+            }
+            if (overlayView != null) runCatching { tickOnce() }
         }
     }
 
@@ -858,11 +863,20 @@ class FloatingLyricsController(
     }
 
     private fun startTickerIfNeeded() {
+        if (!player.isPlaying) {
+            tickJob?.cancel()
+            tickJob = null
+            return
+        }
         if (tickJob?.isActive == true) return
         tickJob = scope.launch(Dispatchers.Main) {
-            while (isActive) {
-                runCatching { tickOnce() }
-                delay(if (player.isPlaying) 140L else 600L)
+            try {
+                while (isActive && player.isPlaying) {
+                    runCatching { tickOnce() }
+                    delay(140L)
+                }
+            } finally {
+                if (tickJob == coroutineContext[Job]) tickJob = null
             }
         }
     }

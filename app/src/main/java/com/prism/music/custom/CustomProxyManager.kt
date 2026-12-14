@@ -54,6 +54,7 @@ object CustomProxyManager {
     private const val KEY_PORT = "proxy_port"
     private const val KEY_USERNAME = "proxy_username"
     private const val KEY_PASSWORD = "proxy_password"
+    private const val PROXY_PASSWORD_SECRET_SLOT = "__proxy_password__"
 
     private const val TEST_URL = "https://music.youtube.com/generate_204"
     private const val TEST_USER_AGENT =
@@ -160,13 +161,27 @@ object CustomProxyManager {
     private fun loadFromPrefs(context: Context): ProxyConfig {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val protocol = ProxyProtocol.fromName(prefs.getString(KEY_PROTOCOL, ProxyProtocol.HTTP.name))
+        val secretPw = AiSecretStore.getApiKey(context, PROXY_PASSWORD_SECRET_SLOT)
+        val legacyPw = prefs.getString(KEY_PASSWORD, "").orEmpty()
+        val resolvedPw = when {
+            secretPw.isNotBlank() -> {
+                if (legacyPw.isNotEmpty()) prefs.edit().remove(KEY_PASSWORD).apply()
+                secretPw
+            }
+            legacyPw.isNotBlank() -> {
+                AiSecretStore.setApiKey(context, PROXY_PASSWORD_SECRET_SLOT, legacyPw)
+                prefs.edit().remove(KEY_PASSWORD).apply()
+                legacyPw
+            }
+            else -> ""
+        }
         return ProxyConfig(
             enabled = prefs.getBoolean(KEY_ENABLED, false),
             protocol = protocol,
             host = prefs.getString(KEY_HOST, "").orEmpty(),
             port = prefs.getInt(KEY_PORT, protocol.defaultPort).coerceIn(1, 65535),
             username = prefs.getString(KEY_USERNAME, "").orEmpty(),
-            password = prefs.getString(KEY_PASSWORD, "").orEmpty(),
+            password = resolvedPw,
         )
     }
 
@@ -188,6 +203,7 @@ object CustomProxyManager {
             username = config.username.trim(),
         )
         val appCtx = context.applicationContext
+        AiSecretStore.setApiKey(appCtx, PROXY_PASSWORD_SECRET_SLOT, sanitized.password)
         appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_ENABLED, sanitized.enabled)
@@ -195,7 +211,7 @@ object CustomProxyManager {
             .putString(KEY_HOST, sanitized.host)
             .putInt(KEY_PORT, sanitized.port)
             .putString(KEY_USERNAME, sanitized.username)
-            .putString(KEY_PASSWORD, sanitized.password)
+            .remove(KEY_PASSWORD)
             .apply()
         getOrCreateFlow(appCtx).value = sanitized
         syncSocksAuthenticator(sanitized)

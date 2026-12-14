@@ -116,8 +116,6 @@ internal fun WidePlayerContent(
     onMore: () -> Unit,
     onLyricsSource: () -> Unit,
     onCollapse: () -> Unit,
-    onSing: () -> Unit = {},
-    onSingNeedsDownload: () -> Unit = onSing,
     onComments: () -> Unit = {},
     onAnalyze: () -> Unit = {},
     onLyricsSize: () -> Unit = {},
@@ -236,7 +234,7 @@ internal fun WidePlayerContent(
                 when (p) {
                     PlayerPane.LYRICS -> Column(Modifier.fillMaxSize()) {
                         LyricsPanel(lyricsState, isPlaying && !covered, controlsOpen = true, onRevealControls = {}, onHideControls = {}, modifier = Modifier.weight(1f).fillMaxWidth(), lyricsGround = false, onChangeSource = onLyricsSource, vocalEnergy = vocalEnergy)
-                        LyricsButtonsRow(song, lyricsState, onChangeSource = onLyricsSource, onNeedsDownload = onSingNeedsDownload, onAnalyze = onAnalyze)
+                        LyricsButtonsRow(song, lyricsState, onChangeSource = onLyricsSource, onAnalyze = onAnalyze)
                         Spacer(Modifier.height(10.dp))
                     }
                     PlayerPane.QUEUE -> InlineQueue(onRevealPlayer = {}, onHidePlayer = {}, modifier = Modifier.fillMaxSize())

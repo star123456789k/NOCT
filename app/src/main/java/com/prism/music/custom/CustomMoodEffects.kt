@@ -246,7 +246,7 @@ object CustomMoodEffects {
     private val memCache = object : LinkedHashMap<String, MoodMatchResult>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MoodMatchResult>?) = size > 96
     }
-    private val inFlightLocks = ConcurrentHashMap<String, Mutex>()
+    private val cacheWriteCounter = java.util.concurrent.atomic.AtomicInteger(0)
 
     private data class KeywordRule(
         val theme: MoodEffectTheme,
@@ -678,7 +678,16 @@ object CustomMoodEffects {
                 put("durationSec", song.durationSec)
                 put("savedAt", System.currentTimeMillis())
             }
-            File(cacheDir(context), "$key.json").writeText(obj.toString(), Charsets.UTF_8)
+            val dir = cacheDir(context)
+            CustomDiskIo.writeTextAtomic(File(dir, "$key.json"), obj.toString())
+            if ((cacheWriteCounter.incrementAndGet() and 0x1F) == 0) {
+                CustomDiskIo.pruneCacheDirectory(
+                    dir = dir,
+                    maxFiles = 600,
+                    maxTotalBytes = 8L * 1024L * 1024L,
+                    fileFilter = { it.isFile && it.name.endsWith(".json") && it.name != RESOLVED_INDEX_FILE },
+                )
+            }
         }
         recordResolvedMood(context, song, result)
     }
@@ -731,8 +740,7 @@ object CustomMoodEffects {
                     put("updatedAt", e.updatedAt)
                 })
             }
-            File(cacheDir(context.applicationContext), RESOLVED_INDEX_FILE)
-                .writeText(arr.toString(), Charsets.UTF_8)
+            CustomDiskIo.writeTextAtomic(File(cacheDir(context.applicationContext), RESOLVED_INDEX_FILE), arr.toString())
         }
     }
 

@@ -34,7 +34,6 @@ import kotlin.math.sqrt
 @UnstableApi
 class NormalizerProcessor(
     private val skippedFrames: () -> Long = { 0L },
-    private val outputPcm16: Boolean = false,
 ) : BaseAudioProcessor() {
     /** The gain gone to (audio thread). */
     private var targetGain = 1f
@@ -100,7 +99,8 @@ class NormalizerProcessor(
      * taken from the next sound on, while that song is the one playing.
      */
     fun setGainDb(db: Float, glideSec: Float = 0.1f, songId: String? = null) {
-        ask = Ask(songId, 10f.pow(db / 20f), glideSec.coerceAtLeast(0.01f))
+        val safeDb = if (db.isFinite()) db.coerceIn(-96f, 36f) else 0f
+        ask = Ask(songId, 10f.pow(safeDb / 20f), glideSec.coerceAtLeast(0.01f))
     }
 
     /**
@@ -190,10 +190,13 @@ class NormalizerProcessor(
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val enc = inputAudioFormat.encoding
         if (enc != C.ENCODING_PCM_16BIT && enc != C.ENCODING_PCM_FLOAT) return AudioProcessor.AudioFormat.NOT_SET
+        if (inputAudioFormat == this.inputAudioFormat && this.outputAudioFormat != AudioProcessor.AudioFormat.NOT_SET) {
+            return this.outputAudioFormat
+        }
         rate = inputAudioFormat.sampleRate
         channels = inputAudioFormat.channelCount.coerceAtLeast(1)
         inputFloat = enc == C.ENCODING_PCM_FLOAT
-        outputFloat = inputFloat && !outputPcm16
+        outputFloat = inputFloat
         limiter.configure(rate, channels)
         pendingPreFill = limiter.lookaheadFrames
         liveMeter.configure(rate, channels)
@@ -242,7 +245,8 @@ class NormalizerProcessor(
             liveMeasureActive = nextId != null && (shouldLiveMeasure?.invoke(nextId) == true)
             val gainOf = songGainDb
             if (gainOf != null) {
-                val db = item?.let { runCatching { gainOf(it, tl) }.getOrNull() } ?: 0f
+                val rawDb = item?.let { runCatching { gainOf(it, tl) }.getOrNull() } ?: 0f
+                val db = if (rawDb.isFinite()) rawDb.coerceIn(-96f, 36f) else 0f
                 targetGain = 10f.pow(db / 20f)
                 glideSec = 0.08f
                 ask?.let { if (nextId == null || it.songId != nextId) taken = it }
@@ -272,7 +276,7 @@ class NormalizerProcessor(
             return
         }
         val t0 = if (AudioDiagnostics.enabled) System.nanoTime() else 0L
-        val volTarget = appVolume * fadeVolume
+        val volTarget = (appVolume * fadeVolume).let { if (it.isFinite()) it.coerceIn(0f, 1f) else 1f }
         val outFrames = (frames - pendingPreFill).coerceAtLeast(0)
         val out = if (outFrames > 0) replaceOutputBuffer(outFrames * outBytesPerSample * ch) else null
         val volGlide = 1f - exp(-1f / (0.03f * rate))
@@ -300,8 +304,8 @@ class NormalizerProcessor(
                 for (f in 0 until chunkFrames) {
                     gain += (target - gain) * glide
                     vol += (volTarget - vol) * volGlide
-                    val rawL = if (inputFloat) inputBuffer.float else inputBuffer.short / 32768f
-                    val rawR = if (inputFloat) inputBuffer.float else inputBuffer.short / 32768f
+                    val rawL = if (inputFloat) inputBuffer.float.let { if (it.isFinite()) it else 0f } else inputBuffer.short / 32768f
+                    val rawR = if (inputFloat) inputBuffer.float.let { if (it.isFinite()) it else 0f } else inputBuffer.short / 32768f
                     if (meterOn && sid != null) {
                         liveMeter.feedStereo(rawL, rawR, sid, onLiveLoudness)
                     }
@@ -335,7 +339,7 @@ class NormalizerProcessor(
                     var rawL = 0f
                     var rawR = 0f
                     for (c in 0 until ch) {
-                        val raw = if (inputFloat) inputBuffer.float else inputBuffer.short / 32768f
+                        val raw = if (inputFloat) inputBuffer.float.let { if (it.isFinite()) it else 0f } else inputBuffer.short / 32768f
                         if (c == 0) rawL = raw else if (c == 1) rawR = raw
                         frameIn[c] = raw * totalGain
                     }
@@ -384,7 +388,8 @@ class NormalizerProcessor(
             val id = item?.mediaId?.takeIf { it.isNotEmpty() }
             val gainOf = songGainDb
             if (gainOf != null && (id == null || id != songId)) {
-                val db = item?.let { runCatching { gainOf(it, streamMetadata.timeline) }.getOrNull() } ?: 0f
+                val rawDb = item?.let { runCatching { gainOf(it, streamMetadata.timeline) }.getOrNull() } ?: 0f
+                val db = if (rawDb.isFinite()) rawDb.coerceIn(-96f, 36f) else 0f
                 targetGain = 10f.pow(db / 20f)
                 glideSec = 0.1f
                 ask?.let { if (id == null || it.songId != id) taken = it }
@@ -400,6 +405,7 @@ class NormalizerProcessor(
             }
             songId = id
         } else {
+            if (uid == null && prevUid != null) songId = null
             periodFrames = if (uid != null) identifyPeriodMetadata().second else -1L
             // Same period (seek within current song): keep accumulated loudness blocks, only clear transient filter state.
             liveMeter.resetFiltersOnSeek()
@@ -411,6 +417,7 @@ class NormalizerProcessor(
         takeAsk()
         gain = targetGain
         if (!drained) {
+            vol = (appVolume * fadeVolume).let { if (it.isFinite()) it.coerceIn(0f, 1f) else 1f }
             limiter.reset()
             pendingPreFill = limiter.lookaheadFrames
         }
@@ -481,6 +488,7 @@ class NormalizerProcessor(
         }
         limiter.reset()
         pendingPreFill = limiter.lookaheadFrames
+        vol = (appVolume * fadeVolume).let { if (it.isFinite()) it.coerceIn(0f, 1f) else 1f }
         playedOut.clear()
         timeline = null
         newTimeline = null
@@ -602,9 +610,11 @@ class NormalizerProcessor(
         }
 
         fun processStereo(xL: Float, xR: Float) {
+            val sL = if (xL.isFinite()) xL.coerceIn(-MAX_SAFE_INPUT, MAX_SAFE_INPUT) else 0f
+            val sR = if (xR.isFinite()) xR.coerceIn(-MAX_SAFE_INPUT, MAX_SAFE_INPUT) else 0f
             // 1. Estimate 4x inter-sample true peak on incoming stereo frame
-            val tpL = truePeakChannel(0, xL)
-            val tpR = truePeakChannel(1, xR)
+            val tpL = truePeakChannel(0, sL)
+            val tpR = truePeakChannel(1, sR)
             val framePeak = if (tpL >= tpR) tpL else tpR
 
             // 2. Push incoming peak into O(1) sliding-window max deque covering next 5 ms
@@ -617,8 +627,8 @@ class NormalizerProcessor(
             val idx = delayPos * 2
             val dL = delayBuf[idx]
             val dR = delayBuf[idx + 1]
-            delayBuf[idx] = xL
-            delayBuf[idx + 1] = xR
+            delayBuf[idx] = sL
+            delayBuf[idx + 1] = sR
             if (++delayPos >= lookaheadFrames) delayPos = 0
 
             // 5. Apply smooth gain + C¹ rational soft-ceiling safety guard
@@ -629,7 +639,9 @@ class NormalizerProcessor(
         fun processMulti(frameIn: FloatArray, ch: Int) {
             var framePeak = 0f
             for (c in 0 until ch) {
-                val tp = truePeakChannel(c, frameIn[c])
+                val s = frameIn[c].let { if (it.isFinite()) it.coerceIn(-MAX_SAFE_INPUT, MAX_SAFE_INPUT) else 0f }
+                frameIn[c] = s
+                val tp = truePeakChannel(c, s)
                 if (tp > framePeak) framePeak = tp
             }
             val windowPeak = pushWindowMax(framePeak)
@@ -702,6 +714,8 @@ class NormalizerProcessor(
 
         companion object {
             private const val LOOKAHEAD_SEC = 0.005f // 5 ms lookahead
+            /** Upper bound (+60 dBFS) for sanitized float inputs so 4x Catmull-Rom interpolation never overflows to Inf/NaN. */
+            private const val MAX_SAFE_INPUT = 1024f
             internal const val CEILING_LINEAR = 0.8912509f // -1.0 dBTP
             internal const val SOFT_MAX_LINEAR = 0.9549926f // -0.4 dBFS asymptotic safety ceiling
             private const val KNEE_THRESHOLD_DB = -1.0f
@@ -715,7 +729,7 @@ class NormalizerProcessor(
              * - >= +1.0 dBFS: exact -1.0 dBTP ceiling tracking
              */
             internal fun softKneeTargetGain(peak: Float): Float {
-                if (peak <= KNEE_START_LINEAR) return 1f
+                if (!peak.isFinite() || peak <= KNEE_START_LINEAR) return 1f
                 val xDb = (20.0 * log10(peak.toDouble())).toFloat()
                 val lower = KNEE_THRESHOLD_DB - KNEE_WIDTH_DB * 0.5f // -3.0 dB
                 val upper = KNEE_THRESHOLD_DB + KNEE_WIDTH_DB * 0.5f // +1.0 dB
@@ -735,6 +749,7 @@ class NormalizerProcessor(
              * extreme instantaneous overshoot asymptotically toward -0.4 dBFS (zero hard clipping).
              */
             internal fun softCeiling(x: Float): Float {
+                if (!x.isFinite()) return 0f
                 val a = abs(x)
                 if (a <= CEILING_LINEAR) return x
                 val excess = a - CEILING_LINEAR
@@ -814,13 +829,15 @@ class NormalizerProcessor(
             songId: String,
             cb: ((String, Float, Float?, Boolean) -> Unit)?,
         ) {
-            val aL = abs(l)
-            val aR = abs(r)
+            val sL = if (l.isFinite()) l else 0f
+            val sR = if (r.isFinite()) r else 0f
+            val aL = abs(sL)
+            val aR = abs(sR)
             if (aL > peakLinear) peakLinear = aL
             if (aR > peakLinear) peakLinear = aR
 
             // Channel L K-weighting
-            val xl = l.toDouble()
+            val xl = sL.toDouble()
             val yl1 = shB0 * xl + ls1
             ls1 = shB1 * xl - shA1 * yl1 + ls2
             ls2 = shB2 * xl - shA2 * yl1
@@ -829,7 +846,7 @@ class NormalizerProcessor(
             lp2 = hpB2 * yl1 - hpA2 * yl2
 
             // Channel R K-weighting
-            val xr = r.toDouble()
+            val xr = sR.toDouble()
             val yr1 = shB0 * xr + rs1
             rs1 = shB1 * xr - shA1 * yr1 + rs2
             rs2 = shB2 * xr - shA2 * yr1
@@ -849,9 +866,10 @@ class NormalizerProcessor(
             songId: String,
             cb: ((String, Float, Float?, Boolean) -> Unit)?,
         ) {
-            val a = abs(m)
+            val s = if (m.isFinite()) m else 0f
+            val a = abs(s)
             if (a > peakLinear) peakLinear = a
-            val x = m.toDouble()
+            val x = s.toDouble()
             val y1 = shB0 * x + ls1
             ls1 = shB1 * x - shA1 * y1 + ls2
             ls2 = shB2 * x - shA2 * y1
@@ -967,7 +985,7 @@ class NormalizerProcessor(
 
 /**
  * Zero-latency pass-through ITU-R BS.1770 / EBU R128 integrated loudness & peak tap placed
- * at the very front of the audio chain so AutoEQ, Spatial, and Sing never skew measured LUFS.
+ * at the very front of the audio chain so raw decoded PCM is measured accurately.
  */
 @UnstableApi
 class RawLoudnessMeterProcessor : BaseAudioProcessor() {
@@ -1002,6 +1020,9 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val enc = inputAudioFormat.encoding
         if (enc != C.ENCODING_PCM_16BIT && enc != C.ENCODING_PCM_FLOAT) return AudioProcessor.AudioFormat.NOT_SET
+        if (inputAudioFormat == this.inputAudioFormat && this.outputAudioFormat != AudioProcessor.AudioFormat.NOT_SET) {
+            return inputAudioFormat
+        }
         rate = inputAudioFormat.sampleRate
         channels = inputAudioFormat.channelCount.coerceAtLeast(1)
         float = enc == C.ENCODING_PCM_FLOAT
@@ -1138,6 +1159,12 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
                 meter.resetFiltersOnSeek()
             }
             songId = id
+        } else if (uid == null && prevUid != null) {
+            if (active && prevId != null) meter.emitFinalIfReady(prevId, onLiveLoudness)
+            periodFrames = -1L
+            songId = null
+            active = false
+            meter.resetForNewSong()
         } else {
             periodFrames = if (uid != null) identifyPeriod().second else -1L
             meter.resetFiltersOnSeek()
@@ -1172,37 +1199,5 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
         active = false
         recheck = false
         meter.resetForNewSong()
-    }
-}
-
-/**
- * Zero-GC pass-through converter lifting decoded 16-bit PCM into a 32-bit float internal DSP bus
- * ([TransitionFx], [ParametricEqProcessor], [SpatialAudioProcessor]) so upstream EQ boosts and
- * spatial reverb maintain full headroom until [NormalizerProcessor] limits and dithers back to 16-bit.
- */
-@UnstableApi
-class Pcm16ToFloatProcessor : BaseAudioProcessor() {
-    override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) return AudioProcessor.AudioFormat.NOT_SET
-        return AudioProcessor.AudioFormat(inputAudioFormat.sampleRate, inputAudioFormat.channelCount, C.ENCODING_PCM_FLOAT)
-    }
-
-    override fun queueInput(inputBuffer: ByteBuffer) {
-        val bytes = inputBuffer.remaining()
-        if (bytes < 2) {
-            inputBuffer.position(inputBuffer.limit())
-            return
-        }
-        val samples = bytes / 2
-        val out = replaceOutputBuffer(samples * 4)
-        var pos = inputBuffer.position()
-        val end = pos + samples * 2
-        val scale = 1f / 32768f
-        while (pos < end) {
-            out.putFloat(inputBuffer.getShort(pos) * scale)
-            pos += 2
-        }
-        inputBuffer.position(end)
-        out.flip()
     }
 }

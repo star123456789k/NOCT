@@ -182,7 +182,7 @@ internal fun RowButtons() {
     val s = LocalAppSettings.current
     val c = LocalContainer.current
     val prefs = c.settings
-    val chosen = s.player.buttons
+    val chosen = s.player.buttons.filter { it != PlayerButton.SING && it != PlayerButton.EQUALIZER }
     // The Video button also needs the music video on (the old "Song / Video" switch: off, audio only).
     fun on(b: PlayerButton) = b != PlayerButton.VIDEO || s.showVideoSwitch
     Label(tr(R.string.buttons_in_the_row), info = tr(R.string.pick_to_for_the_row_under, PlayerButton.MIN, PlayerButton.MAX))
@@ -202,7 +202,7 @@ internal fun RowButtons() {
             modifier = mod, grip = Modifier.dragHandle(),
         )
     }
-    val rest = PlayerButton.entries.filter { it !in chosen && it != PlayerButton.SING }
+    val rest = PlayerButton.entries.filter { it !in chosen && it != PlayerButton.SING && it != PlayerButton.EQUALIZER }
     if (rest.isNotEmpty() && chosen.size < PlayerButton.MAX) {
         Label(tr(R.string.add_a_button))
         androidx.compose.foundation.layout.FlowRow(
@@ -335,7 +335,7 @@ fun PlayerPartsPreview(s: com.prism.music.data.prefs.AppSettings, modifier: Modi
                                 if (pill) Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.10f)).border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape).padding(horizontal = 10.dp, vertical = 5.dp)
                                 else Modifier.padding(vertical = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(if (pill) 10.dp else 18.dp), verticalAlignment = Alignment.CenterVertically,
-                            ) { s.player.buttons.filter { it != PlayerButton.VIDEO || s.showVideoSwitch }.forEach { Icon(buttonIcon(it), null, Modifier.size(16.dp), tint = Ink) } }
+                            ) { s.player.buttons.filter { it != PlayerButton.SING && it != PlayerButton.EQUALIZER && (it != PlayerButton.VIDEO || s.showVideoSwitch) }.forEach { Icon(buttonIcon(it), null, Modifier.size(16.dp), tint = Ink) } }
                         }
                     }
                 }

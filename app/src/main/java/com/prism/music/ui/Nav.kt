@@ -27,7 +27,6 @@ object Routes {
     const val LIBRARY = "library"
     const val REPLAY = "replay"
     const val SETTINGS = "settings"
-    const val EQ = "eq"
     const val CATALOGUE = "catalogue"
     const val LOGIN = "login"
     /** Signs another Google account in beside the current one (to switch between them). */

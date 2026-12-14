@@ -60,7 +60,6 @@ sealed interface TvRoute {
     data class Artist(val id: String) : TvRoute { override val key = "artist:$id" }
     /** Pairing a phone: to sign in with it ([signIn]), or as a remote. */
     data class Pair(val signIn: Boolean, val firstRun: Boolean = false) : TvRoute { override val key = "pair:$signIn" }
-    data object Sing : TvRoute { override val key = "sing" }
     /** The first run's welcome. */
     data object Welcome : TvRoute { override val key = "welcome" }
     /** Customize Home: which rows show, in what order. */
@@ -166,7 +165,6 @@ fun TvRoot(link: kotlinx.coroutines.flow.MutableStateFlow<android.net.Uri?> = re
                         is TvRoute.Collection -> TvCollectionPage(top.item, nav)
                         is TvRoute.Artist -> TvArtistPage(top.id, nav)
                         is TvRoute.Pair -> if (top.firstRun) TvPairPage(top.signIn, nav) { nav.firstRunDone() } else TvPairPage(top.signIn, nav)
-                        TvRoute.Sing -> TvSingPage(nav)
                         TvRoute.Welcome -> TvWelcomePage(nav)
                         TvRoute.HomeEditor -> TvHomeEditorPage(nav)
                         is TvRoute.Mood -> TvMoodPage(top.item, nav)

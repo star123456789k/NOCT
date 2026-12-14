@@ -266,9 +266,6 @@ fun TvPlayerPage(nav: TvNav) {
     val accent = rememberTvAccent(now.art)
     val song by c.player.currentSong.collectAsState()
     var panel by rememberSaveable { mutableStateOf(Panel.NONE) }
-    val context = LocalContext.current
-    LaunchedEffect(Unit) { TvSing.load(context) }
-    val singReady = TvSing.state.collectAsState().value.sings
     // Each time a panel closes the controls are drawn anew, so the button that opened it takes focus back.
     var returns by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     val screen = LocalTvScreen.current
@@ -296,7 +293,7 @@ fun TvPlayerPage(nav: TvNav) {
         when (panel) {
             Panel.NONE -> Unit
             Panel.QUEUE -> TvPanel("queue", close) { TvQueuePlace() }
-            Panel.MORE -> TvPanel("more", close) { TvActionPanel(song?.title ?: "", songActions(c, nav, song, singReady, close)) }
+            Panel.MORE -> TvPanel("more", close) { TvActionPanel(song?.title ?: "", songActions(nav, song, close)) }
         }
     }
 }
@@ -347,14 +344,11 @@ internal fun androidx.compose.foundation.layout.BoxScope.TvQueuePlace(onPicked: 
 fun TvLyricsPage(nav: TvNav) = TvSongLyrics({ nav.back() })
 
 /**
- * The ⋯ of a song (the player's and the video's): its album, its artists, and Sing once this TV passed Sing's speed
- * check. [close] puts the panel away first.
+ * The ⋯ of a song (the player's and the video's): its album and its artists. [close] puts the panel away first.
  */
-internal fun songActions(c: AppContainer, nav: TvNav, s: com.prism.music.data.model.Song?, singReady: Boolean, close: () -> Unit): List<TvAction> = buildList {
+internal fun songActions(nav: TvNav, s: com.prism.music.data.model.Song?, close: () -> Unit): List<TvAction> = buildList {
     s?.album?.id?.let { id -> add(TvAction(tr(R.string.go_to_album), com.prism.music.ui.theme.PrismIcons.Album) { close(); nav.go(TvRoute.Collection(AlbumItem(id, s.album.title, s.primaryArtist, s.thumbnail))) }) }
     s?.artists?.filter { it.id != null }?.forEach { a -> add(TvAction(a.name, com.prism.music.ui.theme.PrismIcons.Person) { close(); nav.go(TvRoute.Artist(a.id!!)) }) }
-    // Sing, once this TV passed its speed check (Settings → Sing).
-    if (singReady && s != null && c.sing.canSing(s)) add(TvAction(tr(R.string.sing), com.prism.music.ui.theme.PrismIcons.Mic) { close(); nav.go(TvRoute.Sing) })
 }
 
 /** An album or playlist: its songs from YouTube (or Prism's own list), Play and Shuffle, a song plays from there. */

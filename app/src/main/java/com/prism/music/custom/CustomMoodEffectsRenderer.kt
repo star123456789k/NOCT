@@ -713,8 +713,24 @@ private val SOFT_ORB_GRADIENT by lazy {
         android.graphics.Shader.TileMode.CLAMP,
     )
 }
+internal const val MAX_SOFT_ORB_FILTERS = 128
 private val SOFT_ORB_MATRIX = android.graphics.Matrix()
-private val SOFT_ORB_FILTERS = HashMap<Int, android.graphics.ColorFilter>(32)
+private val SOFT_ORB_FILTERS = object : LinkedHashMap<Int, android.graphics.ColorFilter>(32, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, android.graphics.ColorFilter>?) =
+        size > MAX_SOFT_ORB_FILTERS
+}
+
+internal fun getOrCreateSoftOrbFilter(rgb: Int): android.graphics.ColorFilter {
+    val key = rgb and 0xFFFFFF
+    return synchronized(SOFT_ORB_FILTERS) {
+        SOFT_ORB_FILTERS[key] ?: android.graphics.PorterDuffColorFilter(
+            argb(key, 1f),
+            android.graphics.PorterDuff.Mode.SRC_IN,
+        ).also { SOFT_ORB_FILTERS[key] = it }
+    }
+}
+
+internal fun softOrbFilterCacheSize(): Int = synchronized(SOFT_ORB_FILTERS) { SOFT_ORB_FILTERS.size }
 
 internal fun drawNativeSoftOrb(
     nc: AndroidCanvas,
@@ -730,9 +746,7 @@ internal fun drawNativeSoftOrb(
     SOFT_ORB_MATRIX.setScale(radius, radius)
     SOFT_ORB_MATRIX.postTranslate(cx, cy)
     SOFT_ORB_GRADIENT.setLocalMatrix(SOFT_ORB_MATRIX)
-    val filter = SOFT_ORB_FILTERS.getOrPut(rgb and 0xFFFFFF) {
-        android.graphics.PorterDuffColorFilter(argb(rgb, 1f), android.graphics.PorterDuff.Mode.SRC_IN)
-    }
+    val filter = getOrCreateSoftOrbFilter(rgb)
     val prevShader = paint.shader
     val prevFilter = paint.colorFilter
     val prevAlpha = paint.alpha

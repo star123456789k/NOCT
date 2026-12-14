@@ -1,6 +1,13 @@
 package com.prism.music.custom
 
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint as AndroidPaint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
 import android.graphics.RuntimeShader
+import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.animateColorAsState
@@ -25,7 +32,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import com.prism.music.data.prefs.LightStyle
@@ -489,6 +498,7 @@ private fun LiquidOpticsSurface(
     val shader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) LiquidBackdropShader() else null
     }
+    val canvasCache = remember { LiquidBackdropCanvasCache() }
 
     Canvas(modifier.fillMaxSize().background(base)) {
         val phase = clock.value
@@ -511,7 +521,8 @@ private fun LiquidOpticsSurface(
         if (br != null) {
             drawRect(brush = br)
         } else {
-            drawLiquidBackdropCanvas(
+            canvasCache.draw(
+                scope = this,
                 mode = mode,
                 base = base,
                 c0 = c0,
@@ -526,65 +537,193 @@ private fun LiquidOpticsSurface(
     }
 }
 
-private fun DrawScope.drawLiquidBackdropCanvas(
-    mode: Int,
-    base: Color,
-    c0: Color,
-    c1: Color,
-    c2: Color,
-    phase: Float,
-    dark: Boolean,
-    strength: Float,
-    crystal: Float,
-) {
-    drawRect(base)
-    val w = size.width
-    val h = size.height
-    val a = phase * (2f * PI.toFloat())
-    val maxD = max(w, h)
-    val minD = min(w, h)
-    val pcDarkMul = if (mode == 6) (if (crystal < 0.5f) 0.56f else 0.88f) else 1f
-    val baseA = ((if (dark) 0.28f else 0.24f) + 0.08f * crystal) * strength * pcDarkMul
+/**
+ * API 26–32 (또는 AGSL 실패) 폴백 렌더러용 셰이더·행렬·Paint 재사용 캐시.
+ * 매 프레임 Brush/RadialGradient/LinearGradient 객체를 새로 생성하지 않고 Matrix 이동만 수행합니다.
+ */
+private class LiquidBackdropCanvasCache {
+    private var cachedW = -1f
+    private var cachedH = -1f
+    private var cachedMode = -1
+    private var cachedDark = false
+    private var cachedStrengthBits = 0
+    private var cachedCrystalBits = 0
+    private var cachedBaseArgb = 0
+    private var cachedC0Argb = 0
+    private var cachedC1Argb = 0
+    private var cachedC2Argb = 0
 
-    fun orb(col: Color, cx: Float, cy: Float, r: Float, alpha: Float) {
-        drawCircle(
-            brush = Brush.radialGradient(
-                0f to col.copy(alpha = alpha.coerceIn(0f, 0.55f)),
-                0.55f to col.copy(alpha = (alpha * 0.35f).coerceIn(0f, 0.30f)),
-                1f to Color.Transparent,
-                center = Offset(cx, cy),
-                radius = r,
+    private var r0 = 1f
+    private var r1 = 1f
+    private var r2 = 1f
+    private var orbShader0: RadialGradient? = null
+    private var orbShader1: RadialGradient? = null
+    private var orbShader2: RadialGradient? = null
+    private var crystalShader: LinearGradient? = null
+    private var vignetteShader: LinearGradient? = null
+
+    private val orbMatrix0 = Matrix()
+    private val orbMatrix1 = Matrix()
+    private val orbMatrix2 = Matrix()
+    private val orbPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG)
+    private val vignettePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG)
+    private val screenXfer = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+
+    private fun ensureShaders(
+        w: Float,
+        h: Float,
+        mode: Int,
+        base: Color,
+        c0: Color,
+        c1: Color,
+        c2: Color,
+        dark: Boolean,
+        strength: Float,
+        crystal: Float,
+    ) {
+        val baseArgb = base.toArgb()
+        val c0Argb = c0.toArgb()
+        val c1Argb = c1.toArgb()
+        val c2Argb = c2.toArgb()
+        val strengthBits = (strength * 100f).toInt()
+        val crystalBits = (crystal * 100f).toInt()
+        if (
+            orbShader0 != null &&
+            cachedW == w && cachedH == h &&
+            cachedMode == mode && cachedDark == dark &&
+            cachedStrengthBits == strengthBits && cachedCrystalBits == crystalBits &&
+            cachedBaseArgb == baseArgb && cachedC0Argb == c0Argb &&
+            cachedC1Argb == c1Argb && cachedC2Argb == c2Argb
+        ) {
+            return
+        }
+        cachedW = w
+        cachedH = h
+        cachedMode = mode
+        cachedDark = dark
+        cachedStrengthBits = strengthBits
+        cachedCrystalBits = crystalBits
+        cachedBaseArgb = baseArgb
+        cachedC0Argb = c0Argb
+        cachedC1Argb = c1Argb
+        cachedC2Argb = c2Argb
+
+        val maxD = max(w, h).coerceAtLeast(1f)
+        val minD = min(w, h).coerceAtLeast(1f)
+        val pcDarkMul = if (mode == 6) (if (crystal < 0.5f) 0.56f else 0.88f) else 1f
+        val baseA = ((if (dark) 0.28f else 0.24f) + 0.08f * crystal) * strength * pcDarkMul
+
+        fun buildOrbShader(col: Color, radius: Float, alpha: Float): RadialGradient {
+            val a0 = alpha.coerceIn(0f, 0.55f)
+            val a1 = (alpha * 0.35f).coerceIn(0f, 0.30f)
+            return RadialGradient(
+                0f, 0f, radius.coerceAtLeast(1f),
+                intArrayOf(
+                    col.copy(alpha = a0).toArgb(),
+                    col.copy(alpha = a1).toArgb(),
+                    android.graphics.Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+
+        r0 = maxD * 0.62f
+        r1 = maxD * 0.58f
+        r2 = maxD * 0.55f
+        orbShader0 = buildOrbShader(c0, r0, baseA)
+        orbShader1 = buildOrbShader(c1, r1, baseA * 0.88f)
+        orbShader2 = buildOrbShader(c2, r2, baseA * 0.72f)
+
+        crystalShader = if (crystal > 0.05f) {
+            LinearGradient(
+                0f, 0f, minD, minD,
+                intArrayOf(
+                    android.graphics.Color.TRANSPARENT,
+                    c0.copy(alpha = (0.10f * strength * crystal).coerceIn(0f, 0.20f)).toArgb(),
+                    Color.White.copy(alpha = ((if (dark) 0.05f else 0.14f) * strength * crystal).coerceIn(0f, 0.22f)).toArgb(),
+                    android.graphics.Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 0.42f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        } else {
+            null
+        }
+
+        vignetteShader = LinearGradient(
+            0f, 0f, 0f, h.coerceAtLeast(1f),
+            intArrayOf(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+                base.copy(alpha = if (dark) 0.42f else 0.36f).toArgb(),
             ),
-            radius = r,
-            center = Offset(cx, cy),
-            blendMode = if (dark) BlendMode.Screen else BlendMode.SrcOver,
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP,
         )
     }
 
-    orb(c0, w * (0.20f + 0.18f * sin(a)), h * (0.16f + 0.08f * cos(a)), maxD * 0.62f, baseA)
-    orb(c1, w * (0.82f + 0.14f * cos(a * 2f)), h * (0.44f + 0.10f * sin(a)), maxD * 0.58f, baseA * 0.88f)
-    orb(c2, w * (0.36f + 0.16f * cos(a)), h * (0.84f + 0.06f * sin(a * 2f)), maxD * 0.55f, baseA * 0.72f)
+    fun draw(
+        scope: DrawScope,
+        mode: Int,
+        base: Color,
+        c0: Color,
+        c1: Color,
+        c2: Color,
+        phase: Float,
+        dark: Boolean,
+        strength: Float,
+        crystal: Float,
+    ) {
+        val w = scope.size.width
+        val h = scope.size.height
+        scope.drawRect(base)
+        if (w <= 1f || h <= 1f) return
 
-    if (crystal > 0.05f) {
-        drawRect(
-            brush = Brush.linearGradient(
-                0f to Color.Transparent,
-                0.42f to c0.copy(alpha = (0.10f * strength * crystal).coerceIn(0f, 0.20f)),
-                0.55f to Color.White.copy(alpha = ((if (dark) 0.05f else 0.14f) * strength * crystal).coerceIn(0f, 0.22f)),
-                1f to Color.Transparent,
-                start = Offset(0f, 0f),
-                end = Offset(minD, minD),
-            ),
-            blendMode = if (dark) BlendMode.Screen else BlendMode.SrcOver,
-        )
+        ensureShaders(w, h, mode, base, c0, c1, c2, dark, strength, crystal)
+        val a = phase * (2f * PI.toFloat())
+        val cx0 = w * (0.20f + 0.18f * sin(a))
+        val cy0 = h * (0.16f + 0.08f * cos(a))
+        val cx1 = w * (0.82f + 0.14f * cos(a * 2f))
+        val cy1 = h * (0.44f + 0.10f * sin(a))
+        val cx2 = w * (0.36f + 0.16f * cos(a))
+        val cy2 = h * (0.84f + 0.06f * sin(a * 2f))
+
+        scope.drawIntoCanvas { canvas ->
+            val nc = canvas.nativeCanvas
+            orbPaint.xfermode = if (dark) screenXfer else null
+
+            orbShader0?.let { sh ->
+                orbMatrix0.setTranslate(cx0, cy0)
+                sh.setLocalMatrix(orbMatrix0)
+                orbPaint.shader = sh
+                nc.drawCircle(cx0, cy0, r0, orbPaint)
+            }
+            orbShader1?.let { sh ->
+                orbMatrix1.setTranslate(cx1, cy1)
+                sh.setLocalMatrix(orbMatrix1)
+                orbPaint.shader = sh
+                nc.drawCircle(cx1, cy1, r1, orbPaint)
+            }
+            orbShader2?.let { sh ->
+                orbMatrix2.setTranslate(cx2, cy2)
+                sh.setLocalMatrix(orbMatrix2)
+                orbPaint.shader = sh
+                nc.drawCircle(cx2, cy2, r2, orbPaint)
+            }
+            crystalShader?.let { sh ->
+                orbPaint.shader = sh
+                nc.drawRect(0f, 0f, w, h, orbPaint)
+            }
+            orbPaint.shader = null
+            orbPaint.xfermode = null
+
+            // 하단 가독성 정착 비네트
+            vignetteShader?.let { sh ->
+                vignettePaint.shader = sh
+                nc.drawRect(0f, 0f, w, h, vignettePaint)
+                vignettePaint.shader = null
+            }
+        }
     }
-
-    // 하단 가독성 정착 비네트
-    drawRect(
-        brush = Brush.verticalGradient(
-            0f to Color.Transparent,
-            0.55f to Color.Transparent,
-            1f to base.copy(alpha = if (dark) 0.42f else 0.36f),
-        ),
-    )
 }

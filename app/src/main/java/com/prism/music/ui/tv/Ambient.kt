@@ -116,16 +116,15 @@ fun AmbientHost(onTv: Boolean, content: (@Composable () -> Unit)? = null) {
     val settings by c.settings.flow.collectAsState()
     val playing by c.player.isPlaying.collectAsState()
     val video by c.player.videoMode.collectAsState()
-    val singing by c.sing.on.collectAsState()
     // A phone asks about charging only while desk mode is on (off, this costs nothing).
     val desk = !onTv && settings.tv.deskMode
     val charging by produceState(false, desk) {
         while (desk) { value = isCharging(context); delay(CHECK_MS * 6) }
     }
-    val allowed = ambientAllowed(onTv, settings.tv.ambientMinutes, settings.tv.deskMode, charging, video, singing)
+    val allowed = ambientAllowed(onTv, settings.tv.ambientMinutes, settings.tv.deskMode, charging, video, singing = false)
     // The window's own flag (the player sets the view's for videos, #169): neither turns the other off. Held by name
     // (#616): the car's "Keep the screen on" holds the same flag, and neither lets go of the other's.
-    com.prism.music.ui.KeepScreenOnWhile(keepScreenOn(playing, allowed, onTv, video, singing), "ambient")
+    com.prism.music.ui.KeepScreenOnWhile(keepScreenOn(playing, allowed, onTv, video, singing = false), "ambient")
     var shown by remember { mutableStateOf(false) }
     var input by remember { mutableLongStateOf(Idle.lastInput) }
     androidx.compose.runtime.DisposableEffect(Unit) {

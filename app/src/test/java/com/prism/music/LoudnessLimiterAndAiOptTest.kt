@@ -9,9 +9,6 @@ import com.prism.music.custom.CustomMoodEffects
 import com.prism.music.custom.CustomTranslationManager
 import com.prism.music.custom.YouTubeComment
 import com.prism.music.playback.NormalizerProcessor
-import com.prism.music.playback.ParametricEqProcessor
-import com.prism.music.playback.EqFilter
-import com.prism.music.playback.EqProfile
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -193,19 +190,13 @@ class LoudnessLimiterAndAiOptTest {
     }
 
     @Test
-    fun parametricEqProcessor_16BitSoftGuardPreventsUpstreamHardClipping() {
+    fun normalizerProcessor_16BitNativePathPreventsHardClippingAndConservesFrames() {
         val sampleRate = 48_000
-        val eq = ParametricEqProcessor()
-        eq.configure(
-            EqProfile(
-                name = "HotBoost",
-                preampDb = 12.0,
-                filters = listOf(EqFilter(EqFilter.Type.PEAK, 1000.0, 6.0, 0.7)),
-            ),
-            strength = 1f,
-        )
-        eq.configure(AudioProcessor.AudioFormat(sampleRate, 2, C.ENCODING_PCM_16BIT))
-        eq.flush()
+        val norm = NormalizerProcessor()
+        val outFmt = norm.configure(AudioProcessor.AudioFormat(sampleRate, 2, C.ENCODING_PCM_16BIT))
+        assertEquals("16-bit input must stay 16-bit without forced float bus", C.ENCODING_PCM_16BIT, outFmt.encoding)
+        norm.flush()
+        norm.setGainDb(12f, glideSec = 0.01f)
 
         val frames = 2048
         val inBuf = ByteBuffer.allocate(frames * 2 * 2).order(ByteOrder.nativeOrder())
@@ -214,19 +205,24 @@ class LoudnessLimiterAndAiOptTest {
             inBuf.putShort(s); inBuf.putShort(s)
         }
         inBuf.flip()
-        eq.queueInput(inBuf)
-        val out = eq.getOutput()
-        assertEquals(frames * 2 * 2, out.remaining())
-
-        var maxAbsSample = 0
-        var hardClippedSamples = 0
-        while (out.remaining() >= 2) {
-            val v = abs(out.short.toInt())
-            if (v > maxAbsSample) maxAbsSample = v
-            if (v >= 32767) hardClippedSamples++
+        val outShorts = mutableListOf<Short>()
+        fun drain() {
+            while (true) {
+                val out = norm.getOutput()
+                if (!out.hasRemaining()) break
+                while (out.remaining() >= 2) outShorts += out.short
+            }
         }
-        assertTrue("Hot EQ boost should compress smoothly instead of hard-clipping at +/-32767", hardClippedSamples == 0)
-        assertTrue("Expected boosted audible peak > 30900, got $maxAbsSample", maxAbsSample > 30_900)
+        norm.queueInput(inBuf)
+        drain()
+        norm.queueEndOfStream()
+        drain()
+        assertEquals(frames * 2, outShorts.size)
+
+        val maxAbsSample = outShorts.maxOf { abs(it.toInt()) }
+        val hardClippedSamples = outShorts.count { abs(it.toInt()) >= 32767 }
+        assertTrue("Hot +12 dB boost in 16-bit native mode must never hard-clip at +/-32767", hardClippedSamples == 0)
+        assertTrue("Expected boosted audible peak > 27000, got $maxAbsSample", maxAbsSample > 27_000)
     }
 
     // ---- 2. AI JSON Recovery & Optimization Tests ----

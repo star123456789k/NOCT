@@ -65,7 +65,7 @@ internal object LsGroups {
     val color get() = tr(R.string.ls_color_and_effects)
     val language get() = tr(R.string.ls_language_and_translations)
     val sources get() = tr(R.string.ls_sources_and_timing)
-    val sing get() = tr(R.string.ls_sing_and_music_files)
+    val sing get() = tr(R.string.your_music_files)
 }
 
 /** The root's line for Lyrics & Sing: the style and where the sung line sits, and "Translated" when lyrics are. */
@@ -265,11 +265,6 @@ internal fun lsBlurText(v: Float) = if (v < 0.05f) tr(R.string.off) else lsPerce
 internal fun lsBackingText(v: Float) = tr(R.string.of_the_line, (v * 100).roundToInt())
 internal fun lsOnOff(on: Boolean) = if (on) tr(R.string.on_2) else tr(R.string.off)
 
-/** One step past 4 GB is "Unlimited" (#238). */
-internal const val LS_SING_ROOM_TOP = 4096f + 256f
-internal fun lsSingRoomText(mb: Float): String =
-    if (mb >= LS_SING_ROOM_TOP - 1f) tr(R.string.unlimited) else (mb / 1024f).let { gb -> if (gb >= 1) tr(R.string.t_1f_gb).format(gb) else "${mb.roundToInt()} MB" }
-
 /** A lyrics color in words; your own with its code, so two of them read apart. */
 internal fun lsColorText(color: LyricsColor, custom: Int) =
     if (color == LyricsColor.CUSTOM) color.label + " " + com.prism.music.ui.theme.ColorMath.toHex(custom) else color.label
@@ -350,10 +345,7 @@ internal fun lyricsSingChanges(s: AppSettings, d: AppSettings): List<String> = b
     line(R.string.ls_source_order, order(s), order(d))
     line(R.string.lyrics_source_button, lsOnOff(s.lyrics.sourceButton), lsOnOff(d.lyrics.sourceButton))
     line(R.string.ls_offset, lyricsOffsetText(s.behavior.lyricsOffsetMs), lyricsOffsetText(d.behavior.lyricsOffsetMs))
-    // Sing and music files
-    line(R.string.ls_sing_button, lsOnOff(s.lyrics.singButton), lsOnOff(d.lyrics.singButton))
-    line(R.string.get_songs_ready_while_sing_is, lsOnOff(s.singAlwaysReady), lsOnOff(d.singAlwaysReady))
-    line(R.string.room_for_sung_songs, lsSingRoomText(s.singCacheMb.toFloat().coerceAtMost(LS_SING_ROOM_TOP)), lsSingRoomText(d.singCacheMb.toFloat().coerceAtMost(LS_SING_ROOM_TOP)))
+    // Music files
     line(R.string.ls_when_saving, saved(s), saved(d))
 }
 
@@ -375,9 +367,6 @@ internal fun resetLyricsSing(prefs: SettingsRepository, d: AppSettings) {
     prefs.setEmbeddedLyrics(d.behavior.embeddedLyrics)
     prefs.setLyricsSourceButton(d.lyrics.sourceButton)
     prefs.setLyricsOffsetMs(d.behavior.lyricsOffsetMs)
-    prefs.setLyricsSingButton(d.lyrics.singButton)
-    prefs.setSingAlwaysReady(d.singAlwaysReady)
-    prefs.setSingCacheMb(d.singCacheMb)
     prefs.setLyricsFileWords(d.lyrics.fileWords)
     prefs.setLyricsFileTranslation(d.lyrics.fileTranslation)
 }

@@ -122,8 +122,6 @@ fun TvSettingsPlace(nav: TvNav) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by c.settings.flow.collectAsState()
-    val sing by TvSing.state.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(Unit) { TvSing.load(context) }
     var group by rememberSaveable { mutableIntStateOf(0) }
     var choosing by remember { mutableStateOf<Pair<String, List<Pair<String, () -> Unit>>>?>(null) }
     var info by remember { mutableStateOf<TvSetting?>(null) }
@@ -173,13 +171,6 @@ fun TvSettingsPlace(nav: TvNav) {
                 TvSettingAction.Choose(settings.lyricsSources.map { s -> s.label to { c.settings.setLyricsOrder(listOf(s) + settings.lyrics.order.filter { it != s }) } }),
             ),
             tvTranslateRow(settings, c.settings),
-        ),
-        TvSettingGroup(tr(R.string.sing), PrismIcons.Mic, emptyList()) to listOf(
-            TvSettingRow(
-                TvSetting(tr(R.string.tv_sing_on_tv), sing.label(), info = tr(R.string.tv_sing_info)),
-                // On the app's scope: leaving Settings doesn't cut the check short (it switches Sing back off itself).
-                TvSettingAction.Run { c.scope.launch(kotlinx.coroutines.Dispatchers.Main) { sayLater(TvSing.check(c)) } },
-            ),
         ),
         TvSettingGroup(tr(R.string.tv_ambient_screen), PrismIcons.Moon, emptyList()) to listOf(
             TvSettingRow(

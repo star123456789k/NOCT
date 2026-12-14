@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -249,11 +250,37 @@ object CustomLiquidGlass {
             val h = size.height
             val strokePx = width.toPx()
             val outline = shape.createOutline(size, layoutDirection, this)
+            val baseStroke = Stroke(width = strokePx)
             val staticBrush = Brush.linearGradient(
                 colorStops = stops,
                 start = Offset.Zero,
                 end = Offset(w.coerceAtLeast(1f), h.coerceAtLeast(1f)),
             )
+            val androidPath = Path().apply { addOutline(outline) }.asAndroidPath()
+            val stopColors = IntArray(stops.size) { stops[it].second.toArgb() }
+            val stopPositions = FloatArray(stops.size) { stops[it].first }
+            val tiltRimShader = LinearGradient(0f, 0f, 1f, 0f, stopColors, stopPositions, Shader.TileMode.CLAMP)
+            val tiltGlintShader = LinearGradient(
+                0f, 0f, 1f, 0f,
+                intArrayOf(0xFFFFFFFF.toInt(), 0x40FFFFFF, 0x00FFFFFF, 0x6BFFFFFF),
+                floatArrayOf(0f, 0.34f, 0.72f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            val tiltRimPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                style = AndroidPaint.Style.STROKE
+                strokeWidth = strokePx
+                shader = tiltRimShader
+            }
+            val tiltGlintPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                style = AndroidPaint.Style.STROKE
+                strokeWidth = strokePx * 1.15f
+                shader = tiltGlintShader
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+            }
+            val gradMatrix = Matrix()
+            val srcPts = floatArrayOf(0f, 0f, 1f, 0f)
+            val dstPts = FloatArray(4)
+
             onDrawWithContent {
                 drawContent()
                 if (w > 2f && h > 2f) {
@@ -262,32 +289,25 @@ object CustomLiquidGlass {
                         drawOutline(
                             outline = outline,
                             brush = staticBrush,
-                            style = Stroke(width = strokePx),
+                            style = baseStroke,
                         )
                     } else {
                         val (start, end) = GlassTiltReflection.computeSpecularGradientEndpoints(w, h, tilt)
-                        val brush = Brush.linearGradient(colorStops = stops, start = start, end = end)
-                        drawOutline(
-                            outline = outline,
-                            brush = brush,
-                            style = Stroke(width = strokePx),
-                        )
+                        dstPts[0] = start.x
+                        dstPts[1] = start.y
+                        dstPts[2] = end.x
+                        dstPts[3] = end.y
+                        gradMatrix.setPolyToPoly(srcPts, 0, dstPts, 0, 2)
+                        tiltRimShader.setLocalMatrix(gradMatrix)
                         val sheen = GlassTiltReflection.computeGlassTiltSheen(tilt = tilt, dark = dark)
-                        if (sheen.rimBoostAlpha > 0.01f) {
-                            val glintBrush = Brush.linearGradient(
-                                0.00f to Color.White.copy(alpha = sheen.rimBoostAlpha),
-                                0.34f to Color.White.copy(alpha = sheen.rimBoostAlpha * 0.25f),
-                                0.72f to Color.Transparent,
-                                1.00f to Color.White.copy(alpha = sheen.rimBoostAlpha * 0.42f),
-                                start = start,
-                                end = end,
-                            )
-                            drawOutline(
-                                outline = outline,
-                                brush = glintBrush,
-                                style = Stroke(width = strokePx * 1.15f),
-                                blendMode = BlendMode.Screen,
-                            )
+                        drawIntoCanvas { canvas ->
+                            val nc = canvas.nativeCanvas
+                            nc.drawPath(androidPath, tiltRimPaint)
+                            if (sheen.rimBoostAlpha > 0.01f) {
+                                tiltGlintShader.setLocalMatrix(gradMatrix)
+                                tiltGlintPaint.alpha = (sheen.rimBoostAlpha * 255f).roundToInt().coerceIn(0, 255)
+                                nc.drawPath(androidPath, tiltGlintPaint)
+                            }
                         }
                     }
                 }
@@ -1256,11 +1276,37 @@ object CustomLiquidGlass {
             val h = size.height
             val strokePx = strokeDp.toPx()
             val outline = shape.createOutline(size, layoutDirection, this)
+            val baseStroke = Stroke(width = strokePx)
             val staticBrush = Brush.linearGradient(
                 colorStops = stops,
                 start = Offset.Zero,
                 end = Offset(w.coerceAtLeast(1f), h.coerceAtLeast(1f)),
             )
+            val androidPath = Path().apply { addOutline(outline) }.asAndroidPath()
+            val stopColors = IntArray(stops.size) { stops[it].second.toArgb() }
+            val stopPositions = FloatArray(stops.size) { stops[it].first }
+            val tiltRimShader = LinearGradient(0f, 0f, 1f, 0f, stopColors, stopPositions, Shader.TileMode.CLAMP)
+            val tiltGlintShader = LinearGradient(
+                0f, 0f, 1f, 0f,
+                intArrayOf(0xFFFFFFFF.toInt(), 0x40FFFFFF, 0x00FFFFFF, 0x6BFFFFFF),
+                floatArrayOf(0f, 0.34f, 0.72f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            val tiltRimPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                style = AndroidPaint.Style.STROKE
+                strokeWidth = strokePx
+                shader = tiltRimShader
+            }
+            val tiltGlintPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                style = AndroidPaint.Style.STROKE
+                strokeWidth = strokePx * 1.15f
+                shader = tiltGlintShader
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+            }
+            val gradMatrix = Matrix()
+            val srcPts = floatArrayOf(0f, 0f, 1f, 0f)
+            val dstPts = FloatArray(4)
+
             onDrawWithContent {
                 drawContent()
                 if (w > 2f && h > 2f) {
@@ -1269,32 +1315,25 @@ object CustomLiquidGlass {
                         drawOutline(
                             outline = outline,
                             brush = staticBrush,
-                            style = Stroke(width = strokePx),
+                            style = baseStroke,
                         )
                     } else {
                         val (start, end) = GlassTiltReflection.computeSpecularGradientEndpoints(w, h, tilt)
-                        val brush = Brush.linearGradient(colorStops = stops, start = start, end = end)
-                        drawOutline(
-                            outline = outline,
-                            brush = brush,
-                            style = Stroke(width = strokePx),
-                        )
+                        dstPts[0] = start.x
+                        dstPts[1] = start.y
+                        dstPts[2] = end.x
+                        dstPts[3] = end.y
+                        gradMatrix.setPolyToPoly(srcPts, 0, dstPts, 0, 2)
+                        tiltRimShader.setLocalMatrix(gradMatrix)
                         val sheen = GlassTiltReflection.computeGlassTiltSheen(tilt = tilt, intensityScale = scale, dark = dark)
-                        if (sheen.rimBoostAlpha > 0.01f) {
-                            val edgeGlint = Brush.linearGradient(
-                                0.00f to Color.White.copy(alpha = sheen.rimBoostAlpha),
-                                0.34f to Color.White.copy(alpha = sheen.rimBoostAlpha * 0.25f),
-                                0.72f to Color.Transparent,
-                                1.00f to Color.White.copy(alpha = sheen.rimBoostAlpha * 0.42f),
-                                start = start,
-                                end = end,
-                            )
-                            drawOutline(
-                                outline = outline,
-                                brush = edgeGlint,
-                                style = Stroke(width = strokePx * 1.15f),
-                                blendMode = BlendMode.Screen,
-                            )
+                        drawIntoCanvas { canvas ->
+                            val nc = canvas.nativeCanvas
+                            nc.drawPath(androidPath, tiltRimPaint)
+                            if (sheen.rimBoostAlpha > 0.01f) {
+                                tiltGlintShader.setLocalMatrix(gradMatrix)
+                                tiltGlintPaint.alpha = (sheen.rimBoostAlpha * 255f).roundToInt().coerceIn(0, 255)
+                                nc.drawPath(androidPath, tiltGlintPaint)
+                            }
                         }
                     }
                 }

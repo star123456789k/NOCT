@@ -94,6 +94,10 @@ object AiNormalizedCache {
         put(cacheDir(context), key, payloadJson, meta)
     }
 
+    private const val MAX_CACHE_FILES = 1_200
+    private const val MAX_CACHE_BYTES = 16L * 1024L * 1024L
+    private val writeCounter = java.util.concurrent.atomic.AtomicInteger(0)
+
     fun put(
         rootDir: File,
         key: CacheKey,
@@ -105,11 +109,9 @@ object AiNormalizedCache {
             val envelope = CacheEnvelope(key = key, meta = meta, payloadJson = payloadJson)
             val encoded = json.encodeToString(envelope)
             val target = File(rootDir, key.fileName())
-            val tmp = File(rootDir, "${key.fileName()}.tmp")
-            tmp.writeText(encoded, Charsets.UTF_8)
-            if (!tmp.renameTo(target)) {
-                target.writeText(encoded, Charsets.UTF_8)
-                tmp.delete()
+            CustomDiskIo.writeTextAtomic(target, encoded)
+            if ((writeCounter.incrementAndGet() and 0x1F) == 0) {
+                CustomDiskIo.pruneCacheDirectory(rootDir, MAX_CACHE_FILES, MAX_CACHE_BYTES)
             }
         }.onFailure { e ->
             Log.w(TAG, "Failed to write normalized cache (${key.taskType}): ${e.message}")

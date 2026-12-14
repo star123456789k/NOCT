@@ -20,6 +20,7 @@ object CustomBackupHelper {
         CustomArtistSortStore.PREFS_NAME,  // CustomArtistSortStore (곡별 플레이리스트 정렬용 아티스트명 & 통일 규칙)
         SponsorBlockManager.PREFS_NAME,    // SponsorBlockManager (SponsorBlock 활성화 · 카테고리 · 알림 · 스크러버 표시)
         CustomProxyManager.PREFS_NAME,     // CustomProxyManager (검색·탐색 전용 내장 프록시 설정)
+        AudioSyncPresetStore.PREFS_NAME,   // AudioSyncPresetStore (블루투스/유선 출력 기기별 오디오 싱크 프리셋)
     )
 
     /** filesDir 하위 커스텀 캐시 디렉토리 */
@@ -27,6 +28,7 @@ object CustomBackupHelper {
         "ai_lyrics_cache",                               // AiLyricsTranslator (AI 가사 번역 · 감성 개선 캐시)
         AiNormalizedCache.CACHE_DIR_NAME,                // AiNormalizedCache (정규화 AI 번역·해석·댓글 요약 캐시)
         AiSongAnalyzer.CACHE_DIR_NAME,                   // AiSongAnalyzer (AI 전체 가사 · 종합 노래 해석 캐시)
+        AiReplayReportEngine.CACHE_DIR_NAME,             // AiReplayReportEngine (AI 리플레이 분석 리포트 캐시)
         CustomTranslationManager.COMMENT_CACHE_DIR_NAME, // CustomTranslationManager (유튜브 댓글 번역 · AI 요약 캐시)
         CustomTitleTranslator.CACHE_DIR_NAME,            // CustomTitleTranslator (곡명 자동 번역 · 직접 입력 번역 캐시)
         CustomSongStats.CACHE_DIR_NAME,                  // CustomSongStats (좋아요 수 · 음원 재생수 캐시)
@@ -78,6 +80,7 @@ object CustomBackupHelper {
         runCatching { AiSecretStore.clearMemoryCache() }
         runCatching { AiLyricsTranslator.clearMemoryCache() }
         runCatching { AiSongAnalyzer.clearMemoryCache() }
+        runCatching { AiReplayReportEngine.clearMemoryCache() }
         runCatching { CustomMoodEffects.clearMemoryCache() }
         runCatching { CustomMoodEffects.reloadFromDisk(context) }
         runCatching { CustomMoodEffects.updateActiveMood(null) }
@@ -88,6 +91,7 @@ object CustomBackupHelper {
         runCatching { CustomSettings.reload(context) }
         runCatching { SponsorBlockManager.reload(context) }
         runCatching { CustomProxyManager.reload(context) }
+        runCatching { AudioSyncPresetStore.reload(context) }
         runCatching { AiTranslationConfigStore.init(context) }
         runCatching { FloatingLyricsSettings.reload(context) }
         runCatching { CustomArtistSortStore.reload(context) }

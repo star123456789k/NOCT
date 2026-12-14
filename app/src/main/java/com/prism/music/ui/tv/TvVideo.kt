@@ -352,9 +352,6 @@ fun TvVideoPage(nav: TvNav) {
     val loading by c.player.videoLoading.collectAsState()
     val failedFor by c.player.videoFailedFor.collectAsState()
     val frames = rememberTvVideoFrames(c.player.player)
-    val context = LocalContext.current
-    LaunchedEffect(Unit) { TvSing.load(context) }
-    val singReady = TvSing.state.collectAsState().value.sings
     DisposableEffect(Unit) { onDispose { c.player.setVideoMode(false) } }
     // Each song on this page plays as its video: asked at once for the first, and for each one after once the
     // listener stops skipping (a skip cancels the wait, so skip-skip-skip asks only for the song it ends on). The
@@ -394,7 +391,7 @@ fun TvVideoPage(nav: TvNav) {
                 TvVideoPanel.LYRICS -> TvVideoLyrics(close)
                 // A song picked plays (as its video) and the panel closes, so it's watched.
                 TvVideoPanel.QUEUE -> TvPanel("queue", close) { TvQueuePlace(onPicked = close) }
-                TvVideoPanel.MORE -> TvPanel("more", close) { TvActionPanel(song?.title ?: "", songActions(c, nav, song, singReady, close)) }
+                TvVideoPanel.MORE -> TvPanel("more", close) { TvActionPanel(song?.title ?: "", songActions(nav, song, close)) }
             }
         },
     ) {

@@ -7,6 +7,8 @@
     <exclude domain="sharedpref" path="connect_handoff.xml" />
     <exclude domain="sharedpref" path="spotify_auth.xml" />
     <exclude domain="sharedpref" path="stream_ways.xml" />
+    <exclude domain="sharedpref" path="star_proxy_prefs.xml" />
+    <exclude domain="sharedpref" path="star_ai_secrets_prefs.xml" />
     <!-- The sign-in page's cookie jar (Google's session): restored, Sign in would let the old session straight back in. -->
     <exclude domain="root" path="app_webview/" />
 </full-backup-content>

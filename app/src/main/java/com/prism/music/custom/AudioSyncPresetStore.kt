@@ -59,7 +59,7 @@ object AudioSyncPresetStore {
     const val CALIBRATION_TOTAL_TAPS = 8
     const val CALIBRATION_WARMUP_TAPS = 2
 
-    private const val PREFS_NAME = "prism_audio_sync_presets_v1"
+    const val PREFS_NAME = "prism_audio_sync_presets_v1"
     private const val KEY_PRESETS_JSON = "presets_json"
 
     // Android AudioDeviceInfo.TYPE_* 상수 (JVM 단위 테스트 호환을 위해 수치 명시)
@@ -319,6 +319,22 @@ object AudioSyncPresetStore {
                 am?.registerAudioDeviceCallback(deviceCallback, Handler(Looper.getMainLooper()))
             }
             refreshActiveDeviceInternal()
+        }
+    }
+
+    /** 백업 복원 직후 저장된 기기별 오디오 싱크 프리셋을 디스크에서 다시 적재합니다. */
+    fun reload(context: Context) {
+        val app = context.applicationContext
+        if (appContext == null) appContext = app
+        synchronized(lock) {
+            loadPresetsLocked(app)
+        }
+        if (audioManager != null) {
+            refreshActiveDeviceInternal()
+        } else {
+            val active = _activeDevice.value
+            val resolvedOffset = synchronized(lock) { presetsMap[active.key]?.offsetMs ?: 0 }
+            _activeOffsetMs.value = clampOffsetMs(resolvedOffset)
         }
     }
 

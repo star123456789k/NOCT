@@ -345,7 +345,6 @@ class Cast(private val app: Application, private val c: AppContainer) : Player.L
     private var nextJob: Job? = null
     private var seekJob: Job? = null
     private var volumeJob: Job? = null
-    private var singJob: Job? = null
     private var loadGen = 0
     /** The song playing is a live stream: it plays on the phone (renderers can't take an endless stream from it). */
     private var liveLocal = false
@@ -421,10 +420,6 @@ class Cast(private val app: Application, private val c: AppContainer) : Player.L
             Log.i(TAG, "casting to ${r.name} (${r.manufacturer} ${r.model}) from $host:${server.port}, plays ${sink.sorted()}")
             com.prism.music.playback.AudioDiagnostics.log("cast", "casting to ${r.manufacturer} ${r.model} from $host:${server.port}, plays ${sink.sorted()}")
             holdNetwork()
-            // Sing is the phone's own sound: switched on while casting, it goes back off.
-            singJob = scope.launch {
-                c.sing.on.collect { on -> if (on && session === s) { c.sing.setOn(false); _events.tryEmit(tr(R.string.sing_works_on_this_phone_not)) } }
-            }
             val p = player
             if (p == null) {
                 c.player.connect()
@@ -548,7 +543,7 @@ class Cast(private val app: Application, private val c: AppContainer) : Player.L
         casting = false
         letGoOfNetwork()
         com.prism.music.playback.AudioDiagnostics.log("cast", "stopped casting${message?.let { ": $it" } ?: ""}${s.lastFailure?.let { " (last error: $it)" } ?: ""}")
-        pollJob?.cancel(); loadJob?.cancel(); nextJob?.cancel(); seekJob?.cancel(); volumeJob?.cancel(); singJob?.cancel()
+        pollJob?.cancel(); loadJob?.cancel(); nextJob?.cancel(); seekJob?.cancel(); volumeJob?.cancel()
         loadGen++
         c.scope.launch(NonCancellable) {
             runCatching { withTimeoutOrNull(4_000) { s.ctl.stop() } }

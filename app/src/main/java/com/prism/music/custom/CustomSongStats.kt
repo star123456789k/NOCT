@@ -18,7 +18,12 @@ import com.prism.music.data.model.SongItem
 import com.prism.music.isKoreanLocale
 import com.prism.music.ui.theme.LocalContainer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -33,12 +38,14 @@ import java.util.concurrent.ConcurrentHashMap
  * 유튜브 공식 좋아요 수(재생화면 알약 버튼) 및 음원 재생수(아티스트·앨범·빠른 선곡) 조회·영구 캐시·포맷터.
  *
  * - `filesDir/ai_song_stats_cache/stats.json`에 영구 저장되어 앱 재시작 및 백업·복원 시에도 유지됩니다.
+ * - UI 스레드에서는 메모리 캐시만 논블로킹 조회하며, 디스크 로드·저장은 백그라운드 IO + 디바운스 + 원자적 쓰기로 처리합니다.
  */
 object CustomSongStats {
 
     const val CACHE_DIR_NAME = "ai_song_stats_cache"
     private const val CACHE_FILE = "stats.json"
-    private const val MAX_PERSISTED_ENTRIES = 10_000
+    internal const val MAX_PERSISTED_ENTRIES = 10_000
+    private const val PERSIST_DEBOUNCE_MS = 1_500L
 
     data class LikeCountInfo(
         val defaultText: String?,
@@ -50,6 +57,9 @@ object CustomSongStats {
     private val topSongsPlaylistIds = ConcurrentHashMap.newKeySet<String>()
     private val playFetchGate = Semaphore(4)
     private val diskLock = Any()
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val persistLock = Any()
+    private var persistJob: Job? = null
 
     fun markTopSongsPlaylist(playlistId: String?) {
         val raw = playlistId?.trim()?.takeIf { it.isNotBlank() } ?: return
@@ -70,6 +80,27 @@ object CustomSongStats {
     private fun cacheDir(context: Context): File =
         File(context.applicationContext.filesDir, CACHE_DIR_NAME).apply { mkdirs() }
 
+    /** 앱 시작 시 백그라운드 IO 스레드에서 통계 캐시를 미리 적재합니다. */
+    fun preloadAsync(context: Context) {
+        if (diskLoaded) return
+        val appCtx = context.applicationContext
+        ioScope.launch { ensureLoaded(appCtx) }
+    }
+
+    internal fun isLoaded(): Boolean = diskLoaded
+
+    /** UI 스레드 안전: 디스크 I/O 없이 현재 메모리 캐시에서만 조회합니다. */
+    internal fun peekLikeMemoryOnly(videoId: String): LikeCountInfo? = likeCache[videoId]
+
+    /** UI 스레드 안전: 디스크 I/O 없이 현재 메모리 캐시에서만 조회합니다. */
+    internal fun peekPlayCountMemoryOnly(videoId: String): Long? = playCountCache[videoId]
+
+    private suspend fun ensureLoadedAsync(context: Context) {
+        if (diskLoaded) return
+        val appCtx = context.applicationContext
+        withContext(Dispatchers.IO) { ensureLoaded(appCtx) }
+    }
+
     private fun ensureLoaded(context: Context) {
         if (diskLoaded) return
         synchronized(diskLock) {
@@ -80,6 +111,10 @@ object CustomSongStats {
     }
 
     fun reloadFromDisk(context: Context) {
+        synchronized(persistLock) {
+            persistJob?.cancel()
+            persistJob = null
+        }
         synchronized(diskLock) {
             likeCache.clear()
             playCountCache.clear()
@@ -111,12 +146,27 @@ object CustomSongStats {
                     if (id.isNotBlank() && v > 0L) playCountCache[id] = v
                 }
             }
+            CustomDiskIo.trimConcurrentMap(likeCache, MAX_PERSISTED_ENTRIES)
+            CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
+        }
+    }
+
+    private fun schedulePersist(context: Context) {
+        val appCtx = context.applicationContext
+        synchronized(persistLock) {
+            persistJob?.cancel()
+            persistJob = ioScope.launch {
+                delay(PERSIST_DEBOUNCE_MS)
+                persistToDisk(appCtx)
+            }
         }
     }
 
     private fun persistToDisk(context: Context) {
         synchronized(diskLock) {
             runCatching {
+                CustomDiskIo.trimConcurrentMap(likeCache, MAX_PERSISTED_ENTRIES)
+                CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
                 val root = JSONObject()
                 val likesObj = JSONObject()
                 likeCache.entries.toList().takeLast(MAX_PERSISTED_ENTRIES).forEach { (id, info) ->
@@ -131,13 +181,17 @@ object CustomSongStats {
                 }
                 root.put("likes", likesObj)
                 root.put("plays", playsObj)
-                File(cacheDir(context.applicationContext), CACHE_FILE).writeText(root.toString(), Charsets.UTF_8)
+                CustomDiskIo.writeTextAtomic(File(cacheDir(context.applicationContext), CACHE_FILE), root.toString())
             }
         }
     }
 
-    /** 백업 직전 메모리상의 좋아요·재생수 캐시(seed 포함)를 디스크에 동기화합니다. */
+    /** 백업 직전 메모리상의 좋아요·재생수 캐시(seed 포함)를 디스크에 즉시 원자적 동기화합니다. */
     fun flushToDisk(context: Context) {
+        synchronized(persistLock) {
+            persistJob?.cancel()
+            persistJob = null
+        }
         if (!diskLoaded && likeCache.isEmpty() && playCountCache.isEmpty()) return
         ensureLoaded(context)
         if (likeCache.isNotEmpty() || playCountCache.isNotEmpty()) {
@@ -148,16 +202,20 @@ object CustomSongStats {
     fun seedPlayCount(songId: String, plays: Long?) {
         if (plays != null && plays > 0L) {
             playCountCache[songId] = plays
+            CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
         }
     }
 
     fun seedPlayCounts(items: List<SongItem>) {
+        var added = false
         for (item in items) {
             val p = item.plays
             if (p != null && p > 0L) {
                 playCountCache[item.song.id] = p
+                added = true
             }
         }
+        if (added) CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
     }
 
     fun hasLikeCached(context: Context, videoId: String): Boolean {
@@ -244,7 +302,8 @@ object CustomSongStats {
 
             val info = LikeCountInfo(defaultText, toggledText)
             likeCache[videoId] = info
-            if (context != null) persistToDisk(context)
+            CustomDiskIo.trimConcurrentMap(likeCache, MAX_PERSISTED_ENTRIES)
+            if (context != null) schedulePersist(context)
             info
         }.onFailure { e ->
             if (e is CancellationException) throw e
@@ -268,11 +327,13 @@ object CustomSongStats {
         val valid = fetched?.takeIf { it > 0L }
         if (valid != null) {
             playCountCache[videoId] = valid
-            if (context != null) persistToDisk(context)
+            CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
+            if (context != null) schedulePersist(context)
             return@withContext valid
         }
         if (succeeded) {
             playCountCache[videoId] = NO_COUNT
+            CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
         }
         null
     }
@@ -285,14 +346,14 @@ object CustomSongStats {
         val context = LocalContext.current
         val videoId = c.versions.streamedOf(song.id) ?: song.id
         var info by remember(videoId) {
-            ensureLoaded(context)
             mutableStateOf(likeCache[videoId])
         }
 
         LaunchedEffect(videoId) {
-            ensureLoaded(context)
-            if (likeCache[videoId] != null) {
-                info = likeCache[videoId]
+            ensureLoadedAsync(context)
+            val cached = likeCache[videoId]
+            if (cached != null) {
+                info = cached
                 return@LaunchedEffect
             }
             info = fetchLikeCount(c.innerTube, videoId, context)
@@ -315,16 +376,16 @@ object CustomSongStats {
         }
 
         var count by remember(videoId, knownPlays) {
-            ensureLoaded(context)
             mutableStateOf(knownPlays?.takeIf { it > 0L } ?: playCountCache[videoId])
         }
 
         LaunchedEffect(videoId, knownPlays) {
-            ensureLoaded(context)
+            ensureLoadedAsync(context)
             if (knownPlays != null && knownPlays > 0L) {
                 if (playCountCache[videoId] != knownPlays) {
                     playCountCache[videoId] = knownPlays
-                    withContext(Dispatchers.IO) { persistToDisk(context) }
+                    CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
+                    schedulePersist(context)
                 }
                 count = knownPlays
                 return@LaunchedEffect

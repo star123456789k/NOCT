@@ -54,7 +54,7 @@ enum class SettingsPageId(
     ),
     PLAYER("player", SettingsRootGroup.MAKE_IT_YOURS, R.string.player, PrismIcons.PlayCircle, { tr(R.string.customize_prism) }, { tr(R.string.now_playing_look_layout_cover) }),
     LYRICS_SING(
-        "lyrics_sing", SettingsRootGroup.MAKE_IT_YOURS, R.string.lyrics_sing, PrismIcons.Lyrics,
+        "lyrics_sing", SettingsRootGroup.MAKE_IT_YOURS, R.string.lyrics, PrismIcons.Lyrics,
         { tr(R.string.customize_prism) + " " + tr(R.string.lyrics) }, { tr(R.string.lyrics_look_style_colors) },
     ),
     HOME_LIBRARY("home_library", SettingsRootGroup.MAKE_IT_YOURS, R.string.home_library, PrismIcons.Home, { tr(R.string.customize_prism) }, { tr(R.string.home_screen_library_look_views) }),

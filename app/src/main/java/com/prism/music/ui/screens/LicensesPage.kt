@@ -60,8 +60,6 @@ private val libraries = listOf(
     Library(tr(R.string.meld_spotify_reads), tr(R.string.francesco_grazioso), tr(R.string.gpl_3_0), "gpl-3.0", "https://github.com/FrancescoGrazioso/Meld"),
     Library(tr(R.string.zxing_core_blend_s_qr_codes), tr(R.string.zxing_authors), tr(R.string.apache_2_0), "apache-2.0", "https://github.com/zxing/zxing"),
     Library(tr(R.string.camerax_scanning_a_blend_code), tr(R.string.the_android_open_source_project), tr(R.string.apache_2_0), "apache-2.0", "https://developer.android.com/jetpack/androidx/releases/camera"),
-    Library(tr(R.string.onnx_runtime_sing_s_engine_downloaded), tr(R.string.microsoft), "MIT", "onnxruntime", "https://github.com/microsoft/onnxruntime"),
-    Library(tr(R.string.spleeter_2_stem_model_sing_downloaded), tr(R.string.deezer_onnx_conversion_by_sherpa_onnx), "MIT", "spleeter", "https://github.com/deezer/spleeter"),
     Library(tr(R.string.outfit_prism_s_typeface), tr(R.string.the_outfit_project_authors), tr(R.string.sil_open_font_license_1_1), "outfit", "https://github.com/Outfitio/Outfit-Fonts"),
     Library(tr(R.string.manrope_the_clean_font), tr(R.string.the_manrope_project_authors), tr(R.string.sil_open_font_license_1_1), "manrope", "https://github.com/googlefonts/manrope"),
     Library(tr(R.string.plus_jakarta_sans_the_geometric_font), tr(R.string.the_plus_jakarta_sans_project_authors), tr(R.string.sil_open_font_license_1_1), "plus_jakarta_sans", "https://github.com/tokotype/PlusJakartaSans"),

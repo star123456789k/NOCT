@@ -81,6 +81,9 @@ object CustomAppleMusicCharts {
     )
 
     private const val CACHE_TTL_MS = 10 * 60 * 1000L
+    private const val MAX_CHART_CACHE = 32
+    private const val MAX_RESOLVED_SONGS = 1_000
+    private const val MAX_RESOLVED_ALBUMS = 300
     private val chartCache = ConcurrentHashMap<String, Pair<Long, AppleChartsPage>>()
     private val resolvedSongs = ConcurrentHashMap<String, Song>()
     private val resolvedAlbums = ConcurrentHashMap<String, AlbumItem>()
@@ -135,7 +138,10 @@ object CustomAppleMusicCharts {
             countries = list,
             topSongs = songs,
             topAlbums = albums,
-        ).also { chartCache[cacheKey] = now to it }
+        ).also {
+            chartCache[cacheKey] = now to it
+            CustomDiskIo.trimConcurrentMap(chartCache, MAX_CHART_CACHE)
+        }
     }
 
     private fun fetchJson(http: OkHttpClient, url: String): JSONObject? {
@@ -260,7 +266,10 @@ object CustomAppleMusicCharts {
             }
         }
 
-        best?.let { resolvedSongs[track.id] = it }
+        best?.let {
+            resolvedSongs[track.id] = it
+            CustomDiskIo.trimConcurrentMap(resolvedSongs, MAX_RESOLVED_SONGS)
+        }
         best
     }
 
@@ -282,7 +291,10 @@ object CustomAppleMusicCharts {
             if (normArtist.isNotBlank() && cs.contains(normArtist)) sc += 35
             sc
         }?.value ?: candidates.firstOrNull()
-        picked?.let { resolvedAlbums[album.id] = it }
+        picked?.let {
+            resolvedAlbums[album.id] = it
+            CustomDiskIo.trimConcurrentMap(resolvedAlbums, MAX_RESOLVED_ALBUMS)
+        }
         picked
     }
 

@@ -1,0 +1,743 @@
+package com.prism.music
+
+import androidx.media3.common.AdPlaybackState
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Timeline
+import androidx.media3.common.audio.AudioProcessor
+import com.prism.music.playback.EdgeSilenceProcessor
+import com.prism.music.playback.FxParam
+import com.prism.music.playback.FxRamp
+import com.prism.music.playback.FxScript
+import com.prism.music.playback.LevelMeter
+import com.prism.music.playback.NormalizerProcessor
+import com.prism.music.playback.RawLoudnessMeterProcessor
+import com.prism.music.playback.ReactiveAudioFrame
+import com.prism.music.playback.ReactiveAudioProcessor
+import com.prism.music.playback.ReactiveSpectralAnalyzer
+import com.prism.music.playback.ShiftProcessor
+import com.prism.music.playback.TimestampedFftRingBuffer
+import com.prism.music.playback.TransitionFx
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+class AudioPipelineComprehensiveTest {
+
+    private fun singleSongTimeline(id: String, durUs: Long): Timeline = object : Timeline() {
+        override fun getWindowCount(): Int = 1
+        override fun getWindow(windowIndex: Int, window: Window, defaultPositionProjectionUs: Long): Window {
+            window.set(
+                id,
+                MediaItem.Builder().setMediaId(id).build(),
+                null,
+                C.TIME_UNSET,
+                C.TIME_UNSET,
+                C.TIME_UNSET,
+                true,
+                false,
+                null,
+                0L,
+                durUs,
+                0,
+                0,
+                0L,
+            )
+            return window
+        }
+
+        override fun getPeriodCount(): Int = 1
+        override fun getPeriod(periodIndex: Int, period: Period, setIds: Boolean): Period {
+            period.set(
+                if (setIds) id else null,
+                if (setIds) "uid-$id" else null,
+                0,
+                durUs,
+                0L,
+                AdPlaybackState.NONE,
+                false,
+            )
+            return period
+        }
+
+        override fun getIndexOfPeriod(uid: Any): Int = if (uid == "uid-$id") 0 else C.INDEX_UNSET
+        override fun getUidOfPeriod(periodIndex: Int): Any = "uid-$id"
+    }
+
+    private fun pcm16Sine(
+        frames: Int,
+        channels: Int,
+        rate: Int,
+        freqHz: Double = 1000.0,
+        amp: Double = 0.5,
+        phaseOffset: Int = 0,
+    ): ByteBuffer {
+        val buf = ByteBuffer.allocate(frames * channels * 2).order(ByteOrder.nativeOrder())
+        for (i in 0 until frames) {
+            val base = sin(2.0 * PI * freqHz * (i + phaseOffset) / rate)
+            for (c in 0 until channels) {
+                val chScale = if (c == 0) amp else amp * 0.85
+                val s = (chScale * 32767.0 * base).roundToInt().coerceIn(-32768, 32767).toShort()
+                buf.putShort(s)
+            }
+        }
+        buf.flip()
+        return buf
+    }
+
+    private fun pcmFloatSine(
+        frames: Int,
+        channels: Int,
+        rate: Int,
+        freqHz: Double = 1000.0,
+        amp: Float = 0.5f,
+        phaseOffset: Int = 0,
+    ): ByteBuffer {
+        val buf = ByteBuffer.allocate(frames * channels * 4).order(ByteOrder.nativeOrder())
+        for (i in 0 until frames) {
+            val v = (amp * sin(2.0 * PI * freqHz * (i + phaseOffset) / rate)).toFloat()
+            for (c in 0 until channels) buf.putFloat(v)
+        }
+        buf.flip()
+        return buf
+    }
+
+    private fun runChain(
+        processors: List<AudioProcessor>,
+        inFormat: AudioProcessor.AudioFormat,
+        chunks: List<ByteBuffer>,
+        metadata: AudioProcessor.StreamMetadata = AudioProcessor.StreamMetadata.Builder().build(),
+    ): Pair<AudioProcessor.AudioFormat, ByteArray> {
+        val active = mutableListOf<AudioProcessor>()
+        var fmt = inFormat
+        for (p in processors) {
+            val outFmt = p.configure(fmt)
+            if (outFmt != AudioProcessor.AudioFormat.NOT_SET) {
+                active += p
+                fmt = outFmt
+            }
+        }
+        active.forEach { it.flush(metadata) }
+
+        val collected = java.io.ByteArrayOutputStream()
+
+        fun pumpFrom(startIdx: Int, input: ByteBuffer) {
+            if (startIdx >= active.size) {
+                val bytes = ByteArray(input.remaining())
+                input.get(bytes)
+                collected.write(bytes)
+                return
+            }
+            val p = active[startIdx]
+            p.queueInput(input)
+            while (true) {
+                val out = p.getOutput()
+                if (!out.hasRemaining()) break
+                pumpFrom(startIdx + 1, out)
+            }
+        }
+
+        fun drainEosFrom(startIdx: Int) {
+            if (startIdx >= active.size) return
+            val p = active[startIdx]
+            p.queueEndOfStream()
+            while (true) {
+                val out = p.getOutput()
+                if (!out.hasRemaining()) break
+                pumpFrom(startIdx + 1, out)
+            }
+            drainEosFrom(startIdx + 1)
+        }
+
+        for (c in chunks) pumpFrom(0, c)
+        drainEosFrom(0)
+        return fmt to collected.toByteArray()
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. End-to-End Main Pipeline across Sample Rates & Channel Configurations
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun fullMainAudioChain_endToEnd_conservesFramesAndPreventsClippingAcrossFormats() {
+        val configs = listOf(
+            Triple(44_100, 2, 12_000), // CD stereo
+            Triple(48_000, 2, 12_000), // Standard stereo
+            Triple(96_000, 2, 19_200), // Hi-Res stereo
+            Triple(48_000, 1, 9_600),  // Mono
+            Triple(48_000, 6, 9_600),  // 5.1 surround
+        )
+
+        for ((rate, channels, totalFrames) in configs) {
+            val rawMeter = RawLoudnessMeterProcessor()
+            val edges = EdgeSilenceProcessor().apply { enabled = false }
+            val fx = TransitionFx(shiftMs = { edges.skippedMs })
+            val normalizer = NormalizerProcessor(skippedFrames = { edges.skippedFrames }).apply {
+                setGainDb(6f, glideSec = 0.01f)
+            }
+            val level = LevelMeter(active = { true })
+            val reactive = ReactiveAudioProcessor(skippedFrames = { edges.skippedFrames })
+
+            val chain = listOf(rawMeter, edges, fx, normalizer, level, reactive)
+            val chunkFrames = totalFrames / 4
+            val chunks = List(4) { i ->
+                pcm16Sine(chunkFrames, channels, rate, freqHz = 880.0, amp = 0.7, phaseOffset = i * chunkFrames)
+            }
+
+            val (outFmt, bytes) = runChain(
+                processors = chain,
+                inFormat = AudioProcessor.AudioFormat(rate, channels, C.ENCODING_PCM_16BIT),
+                chunks = chunks,
+            )
+
+            assertEquals("Output must stay native 16-bit PCM at ${rate}Hz/${channels}ch", C.ENCODING_PCM_16BIT, outFmt.encoding)
+            assertEquals(rate, outFmt.sampleRate)
+            assertEquals(channels, outFmt.channelCount)
+
+            val expectedBytes = totalFrames * channels * 2
+            assertEquals("Exact frame conservation required at ${rate}Hz/${channels}ch", expectedBytes, bytes.size)
+
+            val sb = ByteBuffer.wrap(bytes).order(ByteOrder.nativeOrder()).asShortBuffer()
+            var peak = 0
+            var hardClips = 0
+            for (i in 0 until sb.limit()) {
+                val a = abs(sb.get(i).toInt())
+                if (a > peak) peak = a
+                if (a >= 32_767) hardClips++
+            }
+            assertTrue("Output must contain audible audio at ${rate}Hz/${channels}ch (peak=$peak)", peak > 8_000)
+            assertEquals("Limiter must prevent full-scale hard clipping under heavy boost at ${rate}Hz/${channels}ch", 0, hardClips)
+            assertFalse("LevelMeter should report valid dBFS at ${rate}Hz/${channels}ch", level.db.isNaN())
+            assertTrue("LevelMeter dBFS must be finite at ${rate}Hz/${channels}ch", level.db.isFinite())
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. TransitionFx: 44.1 kHz Low-Pass Neutral Recovery & NaN Resilience
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun transitionFx_44100Hz_lowPassSweepBackToNeutralFullyRecoversHighFrequencies() {
+        val rate = 44_100
+        val fx = TransitionFx()
+        fx.configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_FLOAT))
+        fx.flush(AudioProcessor.StreamMetadata.Builder().build())
+
+        // Sweep low-pass from 22kHz -> 600Hz (0..50ms), hold until 150ms, sweep back to 22kHz (150..200ms)
+        val script = FxScript(
+            ramps = listOf(
+                FxRamp(FxParam.LOW_PASS_HZ, atMs = 0.0, overMs = 50.0, to = 600f),
+                FxRamp(FxParam.LOW_PASS_HZ, atMs = 150.0, overMs = 50.0, to = FxParam.LOW_PASS_HZ.neutral),
+            ),
+        )
+        fx.arm(script, anchorMs = 0L)
+
+        // Feed 400 ms of 10 kHz sine wave (0.5 amplitude) in 20 ms buffers
+        val blockFrames = rate / 50 // 882 frames = 20 ms
+        val peaksPerBlock = mutableListOf<Float>()
+        for (b in 0 until 20) {
+            val inBuf = pcmFloatSine(blockFrames, 2, rate, freqHz = 10_000.0, amp = 0.5f, phaseOffset = b * blockFrames)
+            fx.queueInput(inBuf)
+            val out = fx.getOutput()
+            var peak = 0f
+            while (out.remaining() >= 4) {
+                val v = out.float
+                assertTrue("TransitionFx output must remain finite", v.isFinite())
+                val a = abs(v)
+                if (a > peak) peak = a
+            }
+            peaksPerBlock += peak
+        }
+
+        // Around 100..140 ms (blocks 5..6), low-pass at 600 Hz must heavily attenuate 10 kHz tone
+        val muffledPeak = peaksPerBlock[5]
+        assertTrue("10 kHz tone must be strongly attenuated at 600 Hz LP (got $muffledPeak)", muffledPeak < 0.05f)
+
+        // Around 260..360 ms (blocks 13..18), LP must be cleanly bypassed at 44.1 kHz (not stuck muffled!)
+        val recoveredPeak = peaksPerBlock[15]
+        assertTrue(
+            "10 kHz tone at 44.1 kHz must recover full amplitude (~0.5) when LP returns to 22 kHz neutral (got $recoveredPeak)",
+            recoveredPeak > 0.45f,
+        )
+        assertFalse("Script ending neutral should automatically finish and disengage", fx.running)
+    }
+
+    @Test
+    fun transitionFx_echoAndNonFiniteInputsNeverCrashOrPoisonState() {
+        val rate = 48_000
+        val fx = TransitionFx()
+        fx.configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_FLOAT))
+        fx.flush(AudioProcessor.StreamMetadata.Builder().build())
+
+        val script = FxScript(
+            ramps = listOf(
+                FxRamp(FxParam.HIGH_PASS_HZ, 0.0, 20.0, 400f),
+                FxRamp(FxParam.BASS_DB, 0.0, 20.0, -12f),
+                FxRamp(FxParam.ECHO_SEND, 0.0, 10.0, 0.6f),
+                FxRamp(FxParam.ECHO_FEEDBACK, 0.0, 10.0, 0.5f),
+            ),
+            echoMs = 100.0,
+        )
+        fx.arm(script, anchorMs = 0L)
+
+        // Inject NaN, +Infinity, -Infinity followed by clean sine wave
+        val poisoned = ByteBuffer.allocate(2400 * 8).order(ByteOrder.nativeOrder())
+        poisoned.putFloat(Float.NaN); poisoned.putFloat(Float.POSITIVE_INFINITY)
+        poisoned.putFloat(Float.NEGATIVE_INFINITY); poisoned.putFloat(Float.NaN)
+        for (i in 2 until 2400) {
+            val v = (0.4f * sin(2.0 * PI * 1000.0 * i / rate)).toFloat()
+            poisoned.putFloat(v); poisoned.putFloat(v)
+        }
+        poisoned.flip()
+
+        fx.queueInput(poisoned)
+        val out = fx.getOutput()
+        assertEquals(2400 * 8, out.remaining())
+        var finiteCount = 0
+        var tailPeak = 0f
+        var idx = 0
+        while (out.remaining() >= 4) {
+            val v = out.float
+            assertTrue("All TransitionFx samples must be finite after NaN input", v.isFinite())
+            finiteCount++
+            if (idx > 2000) tailPeak = maxOf(tailPeak, abs(v))
+            idx++
+        }
+        assertEquals(4800, finiteCount)
+        assertTrue("Clean signal must survive after NaN sanitization (tailPeak=$tailPeak)", tailPeak > 0.1f)
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. NormalizerProcessor: Volume Snap, Same-Format Reconfigure, NaN Safety, Stale SongId
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun normalizerProcessor_lowAppAndFadeVolumeHasNoInitialLoudBurstOnFlush() {
+        val prevAppVol = NormalizerProcessor.appVolume
+        val prevFadeVol = NormalizerProcessor.fadeVolume
+        try {
+            NormalizerProcessor.appVolume = 0.05f
+            NormalizerProcessor.fadeVolume = 0.5f // combined = 0.025x
+
+            val norm = NormalizerProcessor()
+            norm.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+            norm.flush(AudioProcessor.StreamMetadata.Builder().build())
+
+            // Feed 40 ms of full-scale sine wave
+            val frames = 1920
+            val inBuf = pcm16Sine(frames, 2, 48_000, freqHz = 1000.0, amp = 0.9)
+            val outShorts = mutableListOf<Short>()
+            fun drain() {
+                while (true) {
+                    val b = norm.getOutput()
+                    if (!b.hasRemaining()) break
+                    while (b.remaining() >= 2) outShorts += b.short
+                }
+            }
+            norm.queueInput(inBuf)
+            drain()
+            norm.queueEndOfStream()
+            drain()
+            assertEquals(frames * 2, outShorts.size)
+
+            // Expected peak = 0.9 * 0.025 * 32767 ≈ 737. Without vol snap on flush, initial samples burst up to ~29,000!
+            val maxPeak = outShorts.maxOf { abs(it.toInt()) }
+            assertTrue(
+                "No initial loud burst allowed when appVolume*fadeVolume is low (maxPeak=$maxPeak, expected < 1200)",
+                maxPeak < 1200,
+            )
+        } finally {
+            NormalizerProcessor.appVolume = prevAppVol
+            NormalizerProcessor.fadeVolume = prevFadeVol
+        }
+    }
+
+    @Test
+    fun normalizerProcessor_sameFormatConfigurePreservesLimiterLookaheadFrames() {
+        val rate = 48_000
+        val fmt = AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_16BIT)
+        val norm = NormalizerProcessor()
+        norm.configure(fmt)
+        norm.flush(AudioProcessor.StreamMetadata.Builder().build())
+
+        val firstFrames = 2400
+        val secondFrames = 2400
+        val outShorts = mutableListOf<Short>()
+
+        fun drain() {
+            while (true) {
+                val b = norm.getOutput()
+                if (!b.hasRemaining()) break
+                while (b.remaining() >= 2) outShorts += b.short
+            }
+        }
+
+        norm.queueInput(pcm16Sine(firstFrames, 2, rate, amp = 0.5))
+        drain()
+
+        // Reconfigure with identical format mid-stream (must NOT wipe limiter delay buffer!)
+        val reFmt = norm.configure(fmt)
+        assertEquals(C.ENCODING_PCM_16BIT, reFmt.encoding)
+
+        norm.queueInput(pcm16Sine(secondFrames, 2, rate, amp = 0.5, phaseOffset = firstFrames))
+        drain()
+        norm.queueEndOfStream()
+        drain()
+
+        assertEquals(
+            "Same-format configure() must preserve lookahead buffer and conserve every frame",
+            (firstFrames + secondFrames) * 2,
+            outShorts.size,
+        )
+    }
+
+    @Test
+    fun normalizerProcessor_sanitizesNonFiniteFloatInputAndExtremeSetGainDb() {
+        val rate = 48_000
+        val norm = NormalizerProcessor()
+        norm.configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_FLOAT))
+        norm.flush(AudioProcessor.StreamMetadata.Builder().build())
+
+        // Extreme / NaN gain values must be safely clamped and never crash
+        norm.setGainDb(Float.NaN, glideSec = 0.01f)
+        norm.setGainDb(Float.POSITIVE_INFINITY, glideSec = 0.01f)
+        norm.setGainDb(0f, glideSec = 0.01f)
+
+        // 300 ms so the 45 ms fast limiter release fully recovers after the Float.MAX_VALUE transient
+        val frames = 14_400
+        val buf = ByteBuffer.allocate(frames * 8).order(ByteOrder.nativeOrder())
+        // First 4 frames have NaN / +/-Infinity / extreme +/-Float.MAX_VALUE
+        buf.putFloat(Float.NaN); buf.putFloat(Float.POSITIVE_INFINITY)
+        buf.putFloat(Float.NEGATIVE_INFINITY); buf.putFloat(Float.NaN)
+        buf.putFloat(Float.MAX_VALUE); buf.putFloat(-Float.MAX_VALUE)
+        buf.putFloat(Float.NaN); buf.putFloat(0f)
+        for (i in 4 until frames) {
+            val v = (0.4f * sin(2.0 * PI * 1000.0 * i / rate)).toFloat()
+            buf.putFloat(v); buf.putFloat(v)
+        }
+        buf.flip()
+
+        val outFloats = mutableListOf<Float>()
+        fun drain() {
+            while (true) {
+                val b = norm.getOutput()
+                if (!b.hasRemaining()) break
+                while (b.remaining() >= 4) outFloats += b.float
+            }
+        }
+        norm.queueInput(buf)
+        drain()
+        norm.queueEndOfStream()
+        drain()
+        assertEquals(frames * 2, outFloats.size)
+        assertTrue("All float output samples must remain finite", outFloats.all { it.isFinite() })
+
+        // Tail must recover cleanly to ~0.4
+        val tailPeak = outFloats.subList(outFloats.size - 1000, outFloats.size).maxOf { abs(it) }
+        assertTrue("Normalizer must cleanly recover after NaN/Inf/MAX_VALUE samples (tailPeak=$tailPeak)", tailPeak in 0.36f..0.44f)
+    }
+
+    @Test
+    fun normalizerAndRawMeter_clearStaleSongIdOnUnidentifiedFlush() {
+        val rate = 48_000
+        val timeline = singleSongTimeline("song-1", 5_000_000L)
+
+        // NormalizerProcessor: after flush(periodUid=null), a setGainDb for "song-1" shouldn't stay gated to old id,
+        // and a setGainDb for "song-2" must be accepted when songId is null.
+        val norm = NormalizerProcessor()
+        norm.configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_FLOAT))
+        norm.flush(
+            AudioProcessor.StreamMetadata.Builder()
+                .setTimeline(timeline)
+                .setPeriodUid("uid-song-1")
+                .setPositionOffsetUs(0L)
+                .build()
+        )
+        // Transition to unidentified stream flush
+        norm.flush(AudioProcessor.StreamMetadata.Builder().build())
+        norm.setGainDb(-12f, glideSec = 0.01f, songId = "song-2")
+
+        val outFloats = mutableListOf<Float>()
+        fun drainFloats() {
+            while (true) {
+                val b = norm.getOutput()
+                if (!b.hasRemaining()) break
+                while (b.remaining() >= 4) outFloats += b.float
+            }
+        }
+        norm.queueInput(pcmFloatSine(4800, 2, rate, amp = 0.5f))
+        drainFloats()
+        norm.queueEndOfStream()
+        drainFloats()
+        assertEquals(4800 * 2, outFloats.size)
+        val tailPeak = outFloats.subList(outFloats.size - 1000, outFloats.size).maxOf { abs(it) }
+        // -12 dB of 0.5 ≈ 0.126
+        assertTrue("Cleared stale songId must allow setGainDb for next track (tailPeak=$tailPeak)", tailPeak in 0.10f..0.16f)
+
+        // RawLoudnessMeterProcessor: after flush(periodUid=null), audio must NOT be attributed to stale "song-1"
+        val raw = RawLoudnessMeterProcessor()
+        val attributed = mutableListOf<String>()
+        raw.shouldLiveMeasure = { true }
+        raw.onLiveLoudness = { id, _, _, _ -> attributed += id }
+        raw.configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_16BIT))
+        raw.flush(
+            AudioProcessor.StreamMetadata.Builder()
+                .setTimeline(timeline)
+                .setPeriodUid("uid-song-1")
+                .setPositionOffsetUs(0L)
+                .build()
+        )
+        // Flush into unidentified stream before enough audio accumulated for song-1
+        raw.flush(AudioProcessor.StreamMetadata.Builder().build())
+        repeat(30) {
+            raw.queueInput(pcm16Sine(4800, 2, rate, amp = 0.5))
+            raw.getOutput()
+        }
+        raw.queueEndOfStream()
+        assertTrue("Unidentified stream after flush must not emit loudness under stale song-1", attributed.isEmpty())
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. LevelMeter NaN Safety
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun levelMeter_handlesNonFiniteFloatInputsWithoutCrashOrPoisoning() {
+        val rate = 48_000
+        val level = LevelMeter(active = { true })
+        val fmt = AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_FLOAT)
+        level.configure(fmt)
+        level.flush(AudioProcessor.StreamMetadata.Builder().build())
+
+        val frames = 9600 // 200 ms (> Level.READY_S)
+        val inBuf = ByteBuffer.allocate(frames * 8).order(ByteOrder.nativeOrder())
+        inBuf.putFloat(Float.NaN); inBuf.putFloat(Float.POSITIVE_INFINITY)
+        inBuf.putFloat(Float.NEGATIVE_INFINITY); inBuf.putFloat(Float.NaN)
+        for (i in 2 until frames) {
+            val v = (0.35f * sin(2.0 * PI * 600.0 * i / rate)).toFloat()
+            inBuf.putFloat(v); inBuf.putFloat(v * 0.6f)
+        }
+        inBuf.flip()
+
+        level.queueInput(inBuf)
+        val finalOut = level.getOutput()
+        assertEquals(frames * 8, finalOut.remaining())
+        assertTrue("LevelMeter.db must remain finite after NaN input (db=${level.db})", level.db.isFinite())
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. ReactiveAudioEngine: Seqlock Concurrency Stress & NaN-Safe FFT
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun timestampedFftRingBuffer_concurrentPublishClearAndSampleAtNeverWedgesSeqlock() {
+        val ring = TimestampedFftRingBuffer(capacity = 64, bandCount = 40)
+        val running = AtomicBoolean(true)
+        val failure = AtomicReference<Throwable?>(null)
+        val latch = CountDownLatch(3)
+        val pool = Executors.newFixedThreadPool(3)
+
+        // Writer 1: continuous publish()
+        pool.execute {
+            try {
+                val frame = ReactiveAudioFrame(40)
+                for (i in 1..4_000) {
+                    frame.timestampMs = i * 10L
+                    frame.rmsEnergy = 0.5f
+                    frame.bassImpact = 0.3f
+                    frame.bands.fill(0.4f)
+                    ring.publish(frame, mediaIdHash = 42, flushGen = 7)
+                }
+            } catch (t: Throwable) {
+                failure.compareAndSet(null, t)
+            } finally {
+                running.set(false)
+                latch.countDown()
+            }
+        }
+
+        // Writer 2: periodic clear() simulating release/reset races
+        pool.execute {
+            try {
+                while (running.get()) {
+                    ring.clear()
+                    Thread.yield()
+                }
+            } catch (t: Throwable) {
+                failure.compareAndSet(null, t)
+            } finally {
+                latch.countDown()
+            }
+        }
+
+        // Reader: lock-free sampleAt()
+        pool.execute {
+            try {
+                val out = ReactiveAudioFrame(40)
+                var ts = 10L
+                while (running.get()) {
+                    if (ring.sampleAt(ts, mediaIdHash = 42, expectedFlushGen = 7, out = out)) {
+                        assertTrue("Sampled rmsEnergy must be finite", out.rmsEnergy.isFinite())
+                        assertTrue("Sampled bassImpact must be finite", out.bassImpact.isFinite())
+                    }
+                    ts += 10L
+                }
+            } catch (t: Throwable) {
+                failure.compareAndSet(null, t)
+            } finally {
+                latch.countDown()
+            }
+        }
+
+        assertTrue("Concurrency stress test timed out", latch.await(10, TimeUnit.SECONDS))
+        pool.shutdownNow()
+        failure.get()?.let { throw AssertionError("Concurrent ring buffer error", it) }
+
+        // After concurrent storm ends, verify every slot is readable (no slot wedged with odd seq)
+        ring.clear()
+        val verifyFrame = ReactiveAudioFrame(40)
+        for (i in 0 until 64) {
+            verifyFrame.timestampMs = (i + 1) * 20L
+            verifyFrame.rmsEnergy = 0.75f
+            verifyFrame.bands.fill(0.6f)
+            ring.publish(verifyFrame, mediaIdHash = 99, flushGen = 11)
+        }
+        val sampled = ReactiveAudioFrame(40)
+        for (i in 0 until 64) {
+            val ok = ring.sampleAt((i + 1) * 20L, mediaIdHash = 99, expectedFlushGen = 11, out = sampled)
+            assertTrue("Slot $i must not be wedged odd after concurrent publish/clear storm", ok)
+            assertEquals(0.75f, sampled.rmsEnergy, 0.01f)
+        }
+    }
+
+    @Test
+    fun reactiveSpectralAnalyzer_sanitizesNonFiniteInputSamples() {
+        val analyzer = ReactiveSpectralAnalyzer(bandCount = 40)
+        val ring = FloatArray(2048) { i ->
+            when {
+                i % 97 == 0 -> Float.NaN
+                i % 131 == 0 -> Float.POSITIVE_INFINITY
+                i % 157 == 0 -> Float.NEGATIVE_INFINITY
+                else -> (0.5f * sin(2.0 * PI * 100.0 * i / 48_000)).toFloat()
+            }
+        }
+        val out = ReactiveAudioFrame(40)
+        analyzer.processCircularWindow(
+            ring = ring,
+            ringMask = ring.size - 1,
+            startIdx = 0,
+            sampleRate = 48_000,
+            hopSamples = ReactiveSpectralAnalyzer.HOP_SIZE,
+            timestampMs = 500L,
+            out = out,
+        )
+
+        assertTrue(out.bassImpact.isFinite() && out.bassImpact in 0f..1f)
+        assertTrue(out.subBassEnergy.isFinite() && out.subBassEnergy in 0f..1f)
+        assertTrue(out.midHighEnergy.isFinite() && out.midHighEnergy in 0f..1f)
+        assertTrue(out.rmsEnergy.isFinite() && out.rmsEnergy in 0f..1f)
+        for (b in out.bands) {
+            assertTrue("Every FFT band must be finite in 0..1 (got $b)", b.isFinite() && b in 0f..1f)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. ShiftProcessor & EdgeSilenceProcessor
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun shiftProcessor_positiveSkipNegativeHoldQuietDetectionAndFlushReset() {
+        val rate = 48_000
+        val shift = ShiftProcessor()
+        shift.configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_16BIT))
+        shift.flush(AudioProcessor.StreamMetadata.Builder().build())
+
+        // Positive shift (+50 ms = 2400 frames skipped)
+        shift.shift(50L)
+        shift.queueInput(pcm16Sine(4800, 2, rate, amp = 0.5))
+        val afterSkip = shift.getOutput()
+        assertEquals("Skipping 50 ms of 100 ms buffer leaves 50 ms (2400 frames)", 2400 * 4, afterSkip.remaining())
+        assertEquals(50L, shift.shiftedMs)
+        assertEquals(0L, shift.quietMs)
+
+        // Negative shift (-25 ms = 1200 frames of silence prepended)
+        shift.shift(-25L)
+        shift.queueInput(pcm16Sine(2400, 2, rate, amp = 0.5))
+        val afterHold = shift.getOutput()
+        assertEquals("Prepending 25 ms silence to 50 ms buffer yields 75 ms (3600 frames)", 3600 * 4, afterHold.remaining())
+        assertEquals(25L, shift.shiftedMs)
+
+        // Silent buffer advances quietMs
+        val silence = ByteBuffer.allocate(4800 * 4).order(ByteOrder.nativeOrder()) // 100 ms zeros
+        shift.queueInput(silence)
+        shift.getOutput()
+        assertEquals(100L, shift.quietMs)
+
+        // Flush resets shift & quiet counters
+        shift.flush(AudioProcessor.StreamMetadata.Builder().build())
+        assertEquals(0L, shift.shiftedMs)
+        assertEquals(0L, shift.quietMs)
+    }
+
+    @Test
+    fun edgeSilenceProcessor_trimsShortLeadingAndTrailingSilenceButPreservesLongQuietIntro() {
+        val rate = 10_000 // low rate keeps test fast while preserving exact seconds semantics
+        val durUs = 30_000_000L // 30s song so leading (0..10s) and trailing (20..30s) windows are disjoint
+        val timeline = singleSongTimeline("edge-1", durUs)
+
+        // Case A: 1s leading silence + 28s tone + 1s trailing silence -> drops 1s lead + 1s trail
+        val edges = EdgeSilenceProcessor().apply { enabled = true }
+        edges.configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_16BIT))
+        edges.flush(
+            AudioProcessor.StreamMetadata.Builder()
+                .setTimeline(timeline)
+                .setPeriodUid("uid-edge-1")
+                .setPositionOffsetUs(0L)
+                .build()
+        )
+
+        var emittedFrames = 0
+        fun feed(buf: ByteBuffer) {
+            edges.queueInput(buf)
+            val out = edges.getOutput()
+            emittedFrames += out.remaining() / 4
+        }
+
+        feed(ByteBuffer.allocate(rate * 4).order(ByteOrder.nativeOrder())) // 1s leading silence
+        assertEquals("Leading silence within EDGE_SECONDS must be held back", 0, emittedFrames)
+
+        // phaseOffset = 1 and freqHz = 441.3 so neither the first nor last frame lands on exact 0
+        feed(pcm16Sine(rate * 28, 2, rate, freqHz = 441.3, amp = 0.5, phaseOffset = 1)) // 28s audio
+        assertEquals("1s leading silence should be recorded as skipped", rate.toLong(), edges.skippedFrames)
+
+        feed(ByteBuffer.allocate(rate * 4).order(ByteOrder.nativeOrder())) // 1s trailing silence
+        edges.queueEndOfStream()
+        assertEquals("1s leading + 1s trailing silence should both be skipped", (rate * 2).toLong(), edges.skippedFrames)
+        assertEquals("28s of actual sound should pass through", rate * 28, emittedFrames)
+
+        // Case B: 11s quiet intro (> EDGE_SECONDS = 10s, < tailFrom = 20s) must be released whole, NOT dropped!
+        edges.flush(
+            AudioProcessor.StreamMetadata.Builder()
+                .setTimeline(timeline)
+                .setPeriodUid("uid-edge-1")
+                .setPositionOffsetUs(0L)
+                .build()
+        )
+        emittedFrames = 0
+        feed(ByteBuffer.allocate(rate * 11 * 4).order(ByteOrder.nativeOrder())) // 11s silence
+        assertEquals("Quiet intro longer than EDGE_SECONDS must NOT be skipped", 0L, edges.skippedFrames)
+        assertEquals("All 11s of quiet intro must be released intact", rate * 11, emittedFrames)
+    }
+}

@@ -211,6 +211,10 @@ class TransitionFx(private val shiftMs: () -> Long = { 0L }) : BaseAudioProcesso
         if (bytes == 0) return
         val frameBytes = (if (float) 4 else 2) * channels
         val count = bytes / frameBytes
+        if (count <= 0) {
+            inputBuffer.position(inputBuffer.limit())
+            return
+        }
         val s = script
         if (s == null && fadeLeft <= 0) {
             replaceOutputBuffer(bytes).put(inputBuffer).flip()
@@ -233,7 +237,7 @@ class TransitionFx(private val shiftMs: () -> Long = { 0L }) : BaseAudioProcesso
             // While fading back to the dry sound: the worked sound's share, down to 0.
             val wet = if (s == null) fadeLeft.toFloat() / fadeLength else 1f
             for (ch in 0 until channels) {
-                val x = if (float) input.float.toDouble() else input.short / 32768.0
+                val x = if (float) input.float.let { if (it.isFinite()) it.toDouble() else 0.0 } else input.short / 32768.0
                 var y = x
                 val st = z[ch]
                 if (hpOn) { y = stage(hp!!, y, st, 0); y = stage(hp!!, y, st, 2) }
@@ -243,11 +247,13 @@ class TransitionFx(private val shiftMs: () -> Long = { 0L }) : BaseAudioProcesso
                 if (delayFrames > 0) {
                     val line = delay[ch]
                     val d = line[delayAt]
-                    line[delayAt] = (send * y + feedback * d).toFloat()
+                    val nextDelay = (send * y + feedback * d).toFloat()
+                    line[delayAt] = if (nextDelay.isFinite()) nextDelay else 0f
                     v += d
                     val a = abs(d); if (a > peakEcho) peakEcho = a
                 }
                 if (wet < 1f) v = v * wet + x * (1 - wet)
+                if (!v.isFinite()) v = 0.0
                 if (float) out.putFloat(v.toFloat())
                 else out.putShort((softGuard16(v) * 32767.0).roundToLong().coerceIn(-32767, 32767).toInt().toShort())
             }
@@ -301,8 +307,16 @@ class TransitionFx(private val shiftMs: () -> Long = { 0L }) : BaseAudioProcesso
         if (l != lpHz) {
             lpHz = l
             if (l != FxParam.LOW_PASS_HZ.neutral || lpOn) {
-                // At or past the top of what the rate carries, the low-pass takes nothing: it stays at its last setting.
-                Biquad.of(EqFilter(EqFilter.Type.LOW_PASS, l.toDouble(), 0.0, Q), rate)?.let { lp = it; lpOn = true }
+                val nextLp = Biquad.of(EqFilter(EqFilter.Type.LOW_PASS, l.toDouble(), 0.0, Q), rate)
+                if (nextLp != null) {
+                    lp = nextLp
+                    lpOn = true
+                } else {
+                    // At or past the top of what the rate carries (e.g. 22 kHz at 44.1 kHz), bypass the low-pass cleanly.
+                    lp = null
+                    lpOn = false
+                    for (st in z) { st[4] = 0.0; st[5] = 0.0; st[6] = 0.0; st[7] = 0.0 }
+                }
             }
         }
         val b = s.value(FxParam.BASS_DB, ms)

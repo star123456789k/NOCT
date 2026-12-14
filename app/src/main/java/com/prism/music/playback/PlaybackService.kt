@@ -121,25 +121,19 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     private val tree by lazy { MediaTree(c) }
     lateinit var effects: AudioEffects
         private set
-    /** Headphone correction (AutoEq): first, so the spatializer and the limiter work on the corrected sound. */
-    /** Sing: the song's vocals taken out as it plays (first, on the music as it came from the decoder). */
-    private val vocals by lazy { com.prism.music.playback.sing.VocalStemProcessor(c.sing) }
-    private val headphoneEq = ParametricEqProcessor()
     /** Skip silence for songs: their start and end only (#210); episodes keep Media3's skipper. */
     private val edges = EdgeSilenceProcessor()
     /**
      * Automix's effects on the song playing (1.8.8, plan-mix §3.3.2): after the silence trimmer (its song time counts
-     * what that left out) and before the EQ. With no transition under way it copies the sound through untouched.
+     * what that left out). With no transition under way it copies the sound through untouched.
      */
     private val transitionFx = TransitionFx(shiftMs = { edges.skippedMs })
-    private val spatial = SpatialAudioProcessor(softLimitFloat = false)
     /** "Pause when muted" (#157). */
     private val muteWatch by lazy { MuteWatch(this, player) { c.settings.current.behavior.pauseOnMute } }
     /** "Pause when face down" (1.8.5): made only while the setting is on ([faceDownSetting]); null otherwise. */
     private var faceDown: FaceDown? = null
     private val rawLoudnessMeter = RawLoudnessMeterProcessor()
-    private val floatBus = Pcm16ToFloatProcessor()
-    private val normalizer = NormalizerProcessor(skippedFrames = { edges.skippedFrames }, outputPcm16 = true)
+    private val normalizer = NormalizerProcessor(skippedFrames = { edges.skippedFrames })
     /** 1.8.8.5: how loud the main player's sound is now, and the skip-blend head's ([SkipFade]'s level match). */
     private val mainLevel = LevelMeter(active = { c.settings.current.sound.skipBlend })
     /** 실시간 오디오 반응형 비주얼라이저용 Media3 PCM 분석 프로세서(타임스탬프 링 버퍼 동기화). */
@@ -241,6 +235,10 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         // Real-time stereo BS.1770 metering runs at the front of the chain (pure decoded PCM, pre-EQ/Spatial/Sing).
         rawLoudnessMeter.shouldLiveMeasure = { id -> c.settings.current.normalize && !c.mixTempo.hasLiveLoudness(id) }
         rawLoudnessMeter.onLiveLoudness = { id, lufs, peakDb, isFinal ->
+            if (liveLoudness.size > 128 && !liveLoudness.containsKey(id)) {
+                val keep = trackedSong?.id
+                liveLoudness.keys.removeIf { it != keep }
+            }
             liveLoudness[id] = lufs to peakDb
             if (isFinal) c.mixTempo.recordLiveLoudness(id, lufs, peakDb)
             scope.launch {
@@ -257,12 +255,11 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                     .setEnableFloatOutput(true)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     // The visualizer's tap last (1.7.4): what you hear; it passes the sound through untouched and
-                    // only copies it while a visualizer is on screen. Songs' silence is trimmed after Sing (which
-                    // counts the song's own frames) and before the 32-bit float DSP bus, through a chain that tells
-                    // the player what was left out (#210).
+                    // only copies it while a visualizer is on screen. Native PCM format flows directly through
+                    // the streamlined chain with no 32-bit float bus conversion overhead.
                     .setAudioProcessorChain(
                         EdgeSilenceProcessor.Chain(
-                            edges, listOfNotNull(rawLoudnessMeter, vocals, edges, floatBus, transitionFx, headphoneEq, spatial, normalizer, mainLevel, mainTap, reactiveAudio, androidx.media3.exoplayer.audio.TeeAudioProcessor(VisualizerTap)).toTypedArray(),
+                            edges, listOfNotNull(rawLoudnessMeter, edges, transitionFx, normalizer, mainLevel, mainTap, reactiveAudio, androidx.media3.exoplayer.audio.TeeAudioProcessor(VisualizerTap)).toTypedArray(),
                         )
                     )
                     .build()
@@ -392,14 +389,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                 if (speedPlays && !could) { restoreMusicSpeed(); if (!mixing()) applyPitch() }
             }
         })
-        scope.launch { effects.refused.collect { c.eqRefused.value = it } }
         c.onStreamResolved = { id -> scope.launch { applyStreamStats(id) } }
-        // The equalizer as set, or the preset picked for the output playing now (the car's, the earbuds'; A3).
-        scope.launch {
-            kotlinx.coroutines.flow.combine(c.settings.flow.map { it.eq }, c.headphoneEq.output, c.eqPresets.outputs, c.eqPresets.saved) { eq, out, map, saved ->
-                com.prism.music.data.prefs.EqPresetStore.effective(eq, out?.key, map, saved)
-            }.distinctUntilChanged().collect { eqNow = it; effects.apply(it) }
-        }
         scope.launch { c.settings.flow.map { it.skipSilence to it.sound.skipSilenceEpisodes }.distinctUntilChanged().collect { applySkipSilence() } }
         scope.launch { c.settings.flow.map { it.sound.normalizeTarget to it.sound.normalizeAlbums }.distinctUntilChanged().drop(1).collect { applyNormalization() } }
         sessionPlayer.gentle = ::gentle
@@ -428,7 +418,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                     onVideosOffChanged(off)
                 }
         }
-        scope.launch { c.settings.flow.map { it.spatial to it.spatialAmount }.distinctUntilChanged().collect { (on, amount) -> spatial.configure(on, amount) } }
         scope.launch {
             c.settings.flow.map { it.normalize }.distinctUntilChanged().collect { on ->
                 if (on) rawLoudnessMeter.requestLiveMeasureRecheck()
@@ -443,23 +432,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             c.settings.flow.map { if (it.volumeControl == com.prism.music.data.prefs.VolumeControl.PRISM) it.appVolume else 1f }.distinctUntilChanged()
                 .collect { NormalizerProcessor.appVolume = NormalizerProcessor.volumeFor(it) }
         }
-        // The correction for whatever headphones are playing (none for the speaker, the car, or anything not picked for).
-        scope.launch {
-            c.headphoneEq.active.collect { b ->
-                headphoneEq.configure(b?.profile, b?.strength ?: 1f)
-            }
-        }
         scope.launch { c.library.likedIds.collect { updateButtons() } }
-        // Sing: getting the playing and next songs ready, and the key moved for the singer.
-        scope.launch {
-            kotlinx.coroutines.flow.combine(c.sing.on, c.sing.semitones) { on, st -> on to st }.collect { (on, _) ->
-                val pitch = applyPitch()
-                AudioDiagnostics.log("sing", "key ${c.sing.semitones.value} (pitch %.3f), Sing ${if (on) "on" else "off"}".format(pitch))
-                if (on) singAhead()
-            }
-        }
-        // "Get songs ready while Sing is off" switched on: start with the playing song.
-        scope.launch { c.settings.flow.map { it.singAlwaysReady }.distinctUntilChanged().collect { if (it) singAhead() } }
         // Smart Shuffle: picks go in when it's turned on, and leave when it's turned off.
         scope.launch { c.queue.smartOn.collect { on -> if (on) smartAhead() else dropSmartPicks() } }
         // DJ mode: the set is worked out when it's turned on, and again when its energy curve changes.
@@ -503,10 +476,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                 if (player.isPlaying) player.currentMediaItem?.mediaId?.let { netRetry.playing(it, player.currentPosition) }
                 if (player.mediaItemCount > 0) c.nerdStats.value = c.nerdStats.value.copy(
                     bufferMs = (player.bufferedPosition - player.currentPosition).coerceAtLeast(0),
-                    effects = listOfNotNull(
-                        effects.activeSummary.takeIf { it.isNotBlank() && it != "None" },
-                        headphoneEq.active?.let { "Headphone correction: ${it.name}" },
-                    ).joinToString(" · ").ifEmpty { "None" },
+                    effects = if (normalizeGainDb != 0f) "Normalize %.1f dB".format(normalizeGainDb) else "None",
                     audioSessionId = player.audioSessionId,
                 )
             }
@@ -553,8 +523,8 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                 }
             },
             allowed = ::mayBlend,
-            // What the songs can't say about a refusal (#493): which of Sing, casting or Listen together it was.
-            whyNot = { from, to -> mixWhyNot(from, to, mixWhyHeld(c.sing.onNow, c.cast.casting, togetherNow())) },
+            // What the songs can't say about a refusal (#493): casting or Listen together.
+            whyNot = { from, to -> mixWhyNot(from, to, mixWhyHeld(false, c.cast.casting, togetherNow())) },
             // Its song's end is waiting for it: no scan makes way for the listener's touches meanwhile (#343).
             scanFromPhone = { id -> scope.launch { MixTempo.urgently { c.mixTempo.measure(id, network = false) } } },
             buildTail = ::buildTailPlayer,
@@ -583,7 +553,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         c.cast.attach(player, object : com.prism.music.connect.Cast.Hooks {
             override fun beforeCasting() {
                 mix.stopBlend()
-                if (c.sing.onNow) c.sing.setOn(false)
                 // The renderer gets the sound only: a video goes back to the song, and episodes play at 1×.
                 videoWanted = false
                 if (player.currentMediaItem?.videoModeId != null) scope.launch { setVideoMode(false) }
@@ -638,9 +607,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     internal fun newQueueFade(action: () -> Unit) {
         if (::skipFade.isInitialized) skipFade.fadeOutThen(action) else action()
     }
-    /** The equalizer in use now (as set, or the output's own preset). */
-    private var eqNow = com.prism.music.data.prefs.EqSettings()
-
     /** Playing along with others: following a host, or in a Listen together session. */
     private fun togetherNow(): Boolean =
         c.queue.followingHost || c.together.state.value !is com.prism.music.playback.together.TogetherState.Idle
@@ -669,8 +635,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         if (a.isLive || b.isLive || from.videoModeId != null || to.videoModeId != null) return false
         // Talk doesn't blend.
         if (a.isEpisode || b.isEpisode) return false
-        // Singing along: each song plays whole, with its own vocals taken out.
-        if (c.sing.onNow) return false
         if (c.cast.casting) return false
         if (togetherNow()) return false
         return true
@@ -692,12 +656,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
 
     /** [buildTailPlayer] at [gainDb]: a skip-blend's head plays the chosen song at its own normalization (1.8.8). */
     private fun buildTailPlayer(shift: ShiftProcessor, gainDb: Float, fx: TransitionFx? = null, level: LevelMeter? = null): ExoPlayer {
-        val s = c.settings.current
-        val tailFloatBus = Pcm16ToFloatProcessor()
-        val tailSpatial = SpatialAudioProcessor(softLimitFloat = false).apply { configure(s.spatial, s.spatialAmount) }
-        val tailNormalizer = NormalizerProcessor(outputPcm16 = true).apply { setGainDb(gainDb) }
-        // The same headphone correction as the main player, so a blend doesn't change the sound.
-        val tailEq = ParametricEqProcessor().apply { c.headphoneEq.active.value.let { configure(it?.profile, it?.strength ?: 1f) } }
+        val tailNormalizer = NormalizerProcessor().apply { setGainDb(gainDb) }
         // 1.8.8.1: debug builds' output recorder (OutputTap); null in release builds.
         val tap = OutputTap.recorder?.processor("second") { shift.shiftedMs }
         // Audio renderers only: it plays a song's ending and nothing else (plan 5.1).
@@ -706,7 +665,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                 DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(true)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(listOfNotNull(shift, tailFloatBus, fx, tailEq, tailSpatial, tailNormalizer, level, tap).toTypedArray())
+                    .setAudioProcessors(listOfNotNull(shift, fx, tailNormalizer, level, tap).toTypedArray())
                     .build()
 
             override fun buildAudioRenderers(
@@ -750,26 +709,9 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                         AudioDiagnostics.log("underrun", "the ending song's player ran dry: buffer $bufferSizeMs ms, last fed $elapsedSinceLastFeedMs ms before")
                     }
                 })
-                // The ending song in the key it was playing in (Sing): the blend used to drop back to the original key.
+                // The ending song in the key it was playing in: keep pitch consistent across the blend.
                 pitchNow().takeIf { p -> p != 1f }?.let { p -> it.playbackParameters = androidx.media3.common.PlaybackParameters(1f, p) }
-                // With the equalizer on, the tail gets its own audio session and its own copy of the equalizer (Reddit R3:
-                // "crossfade breaks while the equalizer is on"). Two players on one session share one effect chain, which
-                // the platform rebuilds as the tail's track comes and goes. Without the equalizer, or with it on but making
-                // nothing (flat, #610 / #581: [AudioEffects.tailOwnSession]), it shares the main session, as before (other
-                // apps' effects such as Dolby follow that one).
-                val eq = eqNow
-                if (AudioEffects.tailOwnSession(eq)) {
-                    val session = androidx.media3.common.util.Util.generateAudioSessionIdV21(this)
-                    it.setAudioSessionId(session)
-                    val tailEffects = AudioEffects(this, announce = false).apply { apply(eq); attach(session) }
-                    it.addAnalyticsListener(object : AnalyticsListener {
-                        // Made once the tail's track is (#519: never on a session with nothing on it yet).
-                        override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) =
-                            tailEffects.trackReady()
-                        override fun onPlayerReleased(eventTime: AnalyticsListener.EventTime) = tailEffects.shutdown()
-                    })
-                    AudioDiagnostics.log("mix", "tail on its own session $session with the equalizer (${eq.preset})")
-                } else it.setAudioSessionId(player.audioSessionId)
+                it.setAudioSessionId(player.audioSessionId)
             }
     }
 
@@ -867,6 +809,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         // A second service that never played (#569): nothing of its own, and nothing of the running one's to clear.
         if (standby) { super.onDestroy(); return }
         com.prism.music.custom.CustomNotificationIconHelper.onIconChanged = null
+        c.onStreamResolved = null
         // Cleared first: a service of another icon connected to while this one is still releasing may take over at once
         // (each session has its own id now, so the two can't collide, #569).
         if (PlaybackServices.running == this::class.java) PlaybackServices.running = null
@@ -892,7 +835,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         carLyrics.stop()
         // Released on the effects thread, after anything still queued there: a stalled audio server can't hold this up.
         effects.shutdown()
-        c.eqRefused.value = false
         session.release()
         player.release()
         scope.cancel()
@@ -1003,7 +945,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         // Recently played (#296: not while history is paused).
         if (!com.prism.music.data.HistoryPause.paused(c.settings.current.behavior)) scope.launch(Dispatchers.IO) { c.library.recordPlayed(song) }
         scope.launch { c.bestParts.onSongStarted(song) }
-        singAhead()
         djAhead()
         smartAhead()
         loadExtras(song)
@@ -1059,11 +1000,11 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     var musicPitch = 0
         set(v) { field = v; if (::player.isInitialized) applyPitch() }
 
-    /** The pitch to play at now: Sing's key and the listener's own pitch, for songs (episodes, live and casting at 1). */
+    /** The pitch to play at now: the listener's own pitch for songs (episodes, live and casting at 1). */
     private fun pitchNow(): Float {
         val song = player.currentMediaItem?.toSong()
         val own = if (song == null || song.isEpisode || song.isLive || c.cast.casting) 0 else musicPitch
-        return singPitch() * Math.pow(2.0, own / 12.0).toFloat()
+        return Math.pow(2.0, own / 12.0).toFloat()
     }
 
     /** Puts [pitchNow] on the player (the speed stays); returns it. */
@@ -1226,7 +1167,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         // The processors that follow songs across gapless moves count by the timeline as it is now (a queue change
         // doesn't flush them), and learn a song's length once it's known.
         edges.timelineChanged(timeline)
-        vocals.timelineChanged(timeline)
         reactiveAudio.timelineChanged(timeline)
         rawLoudnessMeter.timelineChanged(timeline)
         normalizer.timelineChanged(timeline)
@@ -1302,7 +1242,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             c.dj.newSet()
             return
         }
-        vocals.shuffle = shuffleModeEnabled
         edges.shuffle = shuffleModeEnabled
         reactiveAudio.shuffle = shuffleModeEnabled
         rawLoudnessMeter.shuffle = shuffleModeEnabled
@@ -1316,7 +1255,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     }
 
     override fun onRepeatModeChanged(repeatMode: Int) {
-        vocals.repeatMode = repeatMode
         edges.repeatMode = repeatMode
         reactiveAudio.repeatMode = repeatMode
         rawLoudnessMeter.repeatMode = repeatMode
@@ -1663,8 +1601,8 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     private fun albumLoudness(song: Song?, queue: List<MediaItem>): Pair<Float, Float?>? {
         if (!c.settings.current.sound.normalizeAlbums || c.queue.source.value.kind != QueueKind.ALBUM) return null
         val album = song?.album?.id ?: return null
-        val songs = queue.filter { it.toSong()?.album?.id == album }
-            .filter { c.mixTempo.loudness(it.mediaId) != null }
+        // Check measured loudness first so unmeasured items never trigger MediaItem.toSong() JSON deserialization.
+        val songs = queue.filter { c.mixTempo.loudness(it.mediaId) != null && it.toSong()?.album?.id == album }
         val loudest = songs.maxOfOrNull { c.mixTempo.loudness(it.mediaId)!! } ?: return null
         // The album's highest peak bounds how far all of it can be lifted (unknown while any song's is).
         val peaks = songs.map { c.mixTempo.peak(it.mediaId) }
@@ -1694,10 +1632,24 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
 
     /** [normalizationGain] for a song about to start, on the audio thread: its remembered YouTube figure, as [loadExtras] reads it. */
     private fun startingGain(item: MediaItem, timeline: androidx.media3.common.Timeline): Float? {
-        val song = item.toSong() ?: return null
-        val queue = if (!c.settings.current.sound.normalizeAlbums) emptyList()
-            else (0 until timeline.windowCount).map { timeline.getWindow(it, androidx.media3.common.Timeline.Window()).mediaItem }
-        return normalizationGain(song.id, c.loudness.getFloat(song.id, Float.NaN).takeIf { !it.isNaN() }, albumLoudness(song, queue))
+        if (!c.settings.current.normalize) return 0f
+        val id = item.mediaId.takeIf { it.isNotEmpty() } ?: item.toSong()?.id ?: return null
+        val album = if (c.settings.current.sound.normalizeAlbums && c.queue.source.value.kind == QueueKind.ALBUM) {
+            val song = item.toSong()
+            if (song?.album?.id != null) {
+                val win = androidx.media3.common.Timeline.Window()
+                val queue = ArrayList<MediaItem>(timeline.windowCount)
+                for (i in 0 until timeline.windowCount) {
+                    queue.add(timeline.getWindow(i, win).mediaItem)
+                }
+                albumLoudness(song, queue)
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+        return normalizationGain(id, c.loudness.getFloat(id, Float.NaN).takeIf { !it.isNaN() }, album)
     }
 
     private fun applyNormalization() {
@@ -2463,20 +2415,8 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         }
     }
 
-    /**
-     * Sing on (or set to get songs ready while it's off): the playing song's vocals first, then the next song's, so
-     * it's ready when it starts.
-     */
-    private fun singAhead() {
-        if (!c.sing.onNow && !c.settings.current.singAlwaysReady) return
-        val songs = listOfNotNull(player.currentMediaItem, *upcoming(1).toTypedArray()).filter { it.videoModeId == null }.mapNotNull { it.toSong() }
-        // Where the playing song is: Sing switched on part way through starts there (1.8.x).
-        c.sing.prepare(songs, player.currentPosition)
-    }
-
     /** What a play of [item] is counted as (play_events.source): the kind of queue it's in. */
     private fun sourceOf(item: MediaItem): String = when {
-        c.sing.onNow -> "sing"
         c.dj.onNow -> "dj"
         item.mediaId in c.queue.smartPicks.value -> "smart"
         else -> c.queue.source.value.kind.name.lowercase()
@@ -2743,9 +2683,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         resequenceJob = scope.launch { delay(RESEQUENCE_GAP_MS); resequence() }
     }
 
-    /** The pitch music plays at: Sing's key while Sing is on (−6…+6 semitones), else the song's own. */
-    private fun singPitch(): Float = if (c.sing.onNow) Math.pow(2.0, c.sing.semitones.value / 12.0).toFloat() else 1f
-
     /** A Wear OS watch's companion app (Pixel Watch, Wear OS) is on the phone ([updateButtons]). */
     private val watchPaired by lazy {
         WATCH_COMPANIONS.any { p -> runCatching { packageManager.getPackageInfo(p, 0) }.isSuccess }
@@ -2908,11 +2845,9 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
      * The lossless add-on: a matching FLAC / WAV / AIFF on the phone, when lossless mode and the add-on are on; and since
      * 1.8.1 one of your own MP3 / AAC / Ogg files when "Use your own song files" is on.
      */
-    /** Files on the phone, read as the player loads them (a test holds the loading here: [TestHooks.songLoads]). */
-    private fun localFiles(): androidx.media3.datasource.DataSource.Factory {
-        val files = androidx.media3.datasource.DefaultDataSource.Factory(this)
-        return androidx.media3.datasource.ResolvingDataSource.Factory(files) { spec -> if (com.prism.music.TestHooks.singHolding) com.prism.music.TestHooks.songLoads(); spec }
-    }
+    /** Files on the phone, read as the player loads them. */
+    private fun localFiles(): androidx.media3.datasource.DataSource.Factory =
+        androidx.media3.datasource.DefaultDataSource.Factory(this)
 
     private fun losslessFileFor(item: MediaItem): android.net.Uri? {
         // Local music always plays from its file.
@@ -3414,9 +3349,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                     outputEncoding = AudioEffects.encodingName(audioTrackConfig.encoding),
                     outputSampleRate = audioTrackConfig.sampleRate,
                     offload = audioTrackConfig.offload,
-                    spatializer = c.settings.current.let { s ->
-                        if (s.spatial) "Prism Spatial · ${(s.spatialAmount * 100).roundToInt()}%" else "Off"
-                    },
                 )
             }
 

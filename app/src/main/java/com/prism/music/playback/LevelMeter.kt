@@ -45,7 +45,7 @@ class LevelMeter(private val active: () -> Boolean = { true }) : BaseAudioProces
             if (float) {
                 while (pos < end) {
                     val x = inputBuffer.getFloat(pos).toDouble()
-                    sum += x * x
+                    if (x.isFinite()) sum += x * x
                     pos += 4
                 }
             } else {

@@ -211,7 +211,7 @@ private fun CataloguePage(bottomPadding: Dp, find: String?) {
             val showTitle = tr(R.string.show)
             ShowChipsRow(
                 showTitle,
-                HomeShortcut.entries.map { sc ->
+                HomeShortcut.entries.filter { it != HomeShortcut.EQUALIZER }.map { sc ->
                     val on = sc in settings.home.shortcuts
                     // Numbered in the order they were picked, which is the order they show in.
                     ShowOption(if (on) "${settings.home.shortcuts.indexOf(sc) + 1}  ${sc.label}" else sc.label, on) {

@@ -230,7 +230,6 @@ fun PlayerOptionsSheet(
     val translating = settings.lyrics.translate
     // Says which language, so turning it on for a song already in it explains itself.
     val translateInto = translateTargetName(settings)
-    val singOn = c.sing.on.collectAsState().value
     val djOn = c.dj.on.collectAsState().value
     val cover = com.prism.music.data.canvas.CanvasRepository.albumKey(song)
     val musicSpeed by c.player.musicSpeed.collectAsState()
@@ -296,7 +295,6 @@ fun PlayerOptionsSheet(
     if (MenuAction.PREVIOUS in fromPlayer) put(MenuAction.PREVIOUS, ActionItem(PrismIcons.Previous, tr(R.string.previous_song), keepOpen = true) { c.player.previous() })
     if (MenuAction.NEXT in fromPlayer && hasNext) put(MenuAction.NEXT, ActionItem(PrismIcons.Next, tr(R.string.next_song), keepOpen = true) { c.player.next() })
     if (MenuAction.DJ in fromPlayer) put(MenuAction.DJ, ActionItem(if (djOn) PrismIcons.TurntableFilled else PrismIcons.Turntable, tr(R.string.dj_mode), active = djOn, keepOpen = true) { c.dj.setOn(!djOn) })
-    if (MenuAction.EQUALIZER in fromPlayer) put(MenuAction.EQUALIZER, ActionItem(PrismIcons.Equalizer, tr(R.string.equalizer)) { onButton(PlayerButton.EQUALIZER) })
     put(MenuAction.SLEEP, sleepItem)
     if (!local && !song.isLive) put(
         MenuAction.SPEED_PITCH,
@@ -1114,7 +1112,7 @@ fun MenuEditorContent(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         ) else QuickActions(tiles.map { a -> ActionItem(menuIcon(a), menuLabel(a)) { onTiles(tiles - a) } }) { it.onClick() }
         MenuGroup.entries.forEach { g ->
-            val actions = MenuAction.entries.filter { it != MenuAction.SING && it != MenuAction.BEST_PART && it != MenuAction.ROMANIZE && it.group == g && (!it.fromPlayer || (it.foldable && it in fromPlayer)) }
+            val actions = MenuAction.entries.filter { it != MenuAction.SING && it != MenuAction.EQUALIZER && it != MenuAction.BEST_PART && it != MenuAction.ROMANIZE && it.group == g && (!it.fromPlayer || (it.foldable && it in fromPlayer)) }
             Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
                 Eyebrow(g.label, Modifier.padding(start = 8.dp, bottom = 8.dp))
                 val prismSynthOn = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth

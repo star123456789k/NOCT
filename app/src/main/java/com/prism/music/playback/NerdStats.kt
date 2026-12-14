@@ -26,7 +26,6 @@ data class NerdStats(
     val normalizationGainDb: Float = 0f,
     val audioSessionId: Int = 0,
     val outputDevice: String = "",
-    val spatializer: String = "",
     val effects: String = "",
     val videoResolution: String = "",
     val videoCodec: String = "",

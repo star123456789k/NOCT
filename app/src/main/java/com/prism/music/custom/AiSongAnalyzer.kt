@@ -182,7 +182,7 @@ object AiSongAnalyzer {
     private val memCache = object : LinkedHashMap<String, SongAnalysisResult>(24, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SongAnalysisResult>?) = size > 32
     }
-    private val inFlightLocks = ConcurrentHashMap<String, Mutex>()
+    private val cacheWriteCounter = java.util.concurrent.atomic.AtomicInteger(0)
 
     private val _cacheVersion = MutableStateFlow(0)
     /** AI 심층 해석 캐시가 새로 저장될 때마다 증가해 플레이어 감정선 트래커가 추가 API 호출 없이 즉시 반영하도록 알림 */
@@ -431,7 +431,13 @@ object AiSongAnalyzer {
                 put("analyzedAt", result.analyzedAt)
                 put("downgraded", result.downgraded)
             }
-            getCacheFile(context, key).writeText(json.toString(), Charsets.UTF_8)
+            val file = getCacheFile(context, key)
+            CustomDiskIo.writeTextAtomic(file, json.toString())
+            if ((cacheWriteCounter.incrementAndGet() and 0x1F) == 0) {
+                file.parentFile?.let { dir ->
+                    CustomDiskIo.pruneCacheDirectory(dir, maxFiles = 500, maxTotalBytes = 16L * 1024L * 1024L)
+                }
+            }
         }
         _cacheVersion.value++
     }

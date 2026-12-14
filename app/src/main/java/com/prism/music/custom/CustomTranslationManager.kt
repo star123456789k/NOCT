@@ -255,10 +255,11 @@ object CustomTranslationManager {
     private fun persistTranslations(context: Context) {
         synchronized(diskLock) {
             runCatching {
+                CustomDiskIo.trimConcurrentMap(commentCache, MAX_PERSISTED_TRANSLATIONS)
                 val entries = commentCache.entries.toList().takeLast(MAX_PERSISTED_TRANSLATIONS)
                 val obj = JSONObject()
                 entries.forEach { (k, v) -> obj.put(k, v) }
-                File(cacheDir(context.applicationContext), TRANSLATIONS_FILE).writeText(obj.toString(), Charsets.UTF_8)
+                CustomDiskIo.writeTextAtomic(File(cacheDir(context.applicationContext), TRANSLATIONS_FILE), obj.toString())
             }
         }
     }
@@ -266,6 +267,7 @@ object CustomTranslationManager {
     private fun persistSummaries(context: Context) {
         synchronized(diskLock) {
             runCatching {
+                CustomDiskIo.trimConcurrentMap(commentSummaryCache, MAX_PERSISTED_SUMMARIES)
                 val entries = commentSummaryCache.entries.toList().takeLast(MAX_PERSISTED_SUMMARIES)
                 val obj = JSONObject()
                 entries.forEach { (k, v) ->
@@ -274,7 +276,7 @@ object CustomTranslationManager {
                         put("analyzedCount", v.analyzedCount)
                     })
                 }
-                File(cacheDir(context.applicationContext), SUMMARIES_FILE).writeText(obj.toString(), Charsets.UTF_8)
+                CustomDiskIo.writeTextAtomic(File(cacheDir(context.applicationContext), SUMMARIES_FILE), obj.toString())
             }
         }
     }

@@ -390,7 +390,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     var showActions by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var showTiming by remember { mutableStateOf(false) }
-    var showSing by remember { mutableStateOf(false) }
     // Opened from the player's own buttons (1.7.4): where the sound goes, a playlist to add to, sharing.
     var showOutputs by remember { mutableStateOf(false) }
     var showPlaylists by remember { mutableStateOf(false) }
@@ -405,7 +404,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     // A sheet over the player (⋯, lyrics source, sleep timer): what moves underneath it every frame (the animated
     // cover, the word sweep, the title marquee) holds still, since both windows draw on the same thread and dragging
     // the sheet stuttered. The timing sheet isn't counted: the lyrics are what's being lined up there.
-    val covered = showActions || showProviders || showSleep || showSing || showOutputs || showPlaylists || showShare || showSpeed || showAnalysis
+    val covered = showActions || showProviders || showSleep || showOutputs || showPlaylists || showShare || showSpeed || showAnalysis
     // Where the lyrics are on show (the lyrics view, immersive mode, the source sheet): with "Lyrics on mobile data"
     // off, that's when they're looked up on mobile data (#95).
     // Settings → Player → Layout (1.7.4); a wide player (tablet, landscape) keeps its own.
@@ -494,13 +493,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         statsOpen = opening
         if (opening) { closeLyrics(); queueOpen = false }
     }
-    // Sing's controls up over the lyrics: the deck stays (it holds them), and comes back when they're opened.
-    val singing by c.sing.on.collectAsState()
-    // Sing's button held as a slider (1.7.8, V): the deck stays up while it's in use.
-    val singControls = singing && SingUi.holding
-    LaunchedEffect(singControls) { if (singControls) lyricsControlsOpen = true }
-    LaunchedEffect(lyricsOpen, lyricsControlsOpen, volume.dragging, singControls, controlsStay, showAnalysis, showLyricsSize) {
-        if (lyricsOpen && lyricsControlsOpen && !volume.dragging && !singControls && !controlsStay && !showAnalysis && !showLyricsSize) { delay(5000); lyricsControlsOpen = false }
+    LaunchedEffect(lyricsOpen, lyricsControlsOpen, volume.dragging, controlsStay, showAnalysis, showLyricsSize) {
+        if (lyricsOpen && lyricsControlsOpen && !volume.dragging && !controlsStay && !showAnalysis && !showLyricsSize) { delay(5000); lyricsControlsOpen = false }
     }
     // Cover layout: a tap on the cover brings the controls up; they go again after a few seconds of music.
     var coverDeck by remember { mutableStateOf(false) }
@@ -885,8 +879,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             com.prism.music.data.prefs.PlayerButton.ADD_TO_PLAYLIST -> showPlaylists = true
             com.prism.music.data.prefs.PlayerButton.SHARE -> showShare = true
             com.prism.music.data.prefs.PlayerButton.SPEED -> showSpeed = true
-            com.prism.music.data.prefs.PlayerButton.SING -> {}
-            com.prism.music.data.prefs.PlayerButton.EQUALIZER -> { onCollapse(); nav.go(Routes.settings(com.prism.music.ui.screens.settings.SettingsPageId.SOUND_QUALITY.key, com.prism.music.tr(com.prism.music.R.string.sound))) }
             else -> {}
         }
     }
@@ -1197,7 +1189,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 com.prism.music.data.prefs.PlayerGesture.LYRICS -> if (lyricsOpen) closeLyrics() else openLyrics()
                 com.prism.music.data.prefs.PlayerGesture.SLEEP -> showSleep = true
                 com.prism.music.data.prefs.PlayerGesture.VIDEO -> if (videoAvailable || videoMode) pc.setVideoMode(!videoMode)
-                com.prism.music.data.prefs.PlayerGesture.SING -> onButton(com.prism.music.data.prefs.PlayerButton.SING)
+                com.prism.music.data.prefs.PlayerGesture.SING -> {}
                 com.prism.music.data.prefs.PlayerGesture.MENU -> showActions = true
                 com.prism.music.data.prefs.PlayerGesture.STOP -> { pc.stop(); slideClosed() }
                 // OPEN is the mini player's; the player is open already.
@@ -1291,8 +1283,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             onMore = { showActions = true },
             onLyricsSource = { showProviders = true },
             onCollapse = onCollapse,
-            onSing = { showSing = true },
-            onSingNeedsDownload = { showSing = true },
             onButton = onButton,
             onComments = { showComments = true },
             onAnalyze = { showAnalysis = true },
@@ -1928,13 +1918,10 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         // 가사·대기열 패널 전환 시에도 하단 덱 간격을 유지해 시크바·재생 버튼이 위로 점프하지 않게 고정합니다.
                         val tightDeck = bleedRoomy
                         val deckGap = if (tightDeck) 8.dp else if (roomyCover) 12.dp else 18.dp
-                        // With the lyrics open: Sing's one button at their lower right (1.7.8, V; their source is a line
-                        // at their end), and the source as a button at the lower left when asked for (1.7.9).
                         if (lyricsOpen) LyricsButtonsRow(
                             song,
                             lyricsState,
                             onChangeSource = { showProviders = true },
-                            onNeedsDownload = { showSing = true },
                             modifier = Modifier.padding(bottom = 6.dp),
                             onAnalyze = { showAnalysis = true },
                         )
@@ -1982,7 +1969,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                         // Settings → Player → "Stream quality" hides it (the full stats stay in the ⋯ menu).
                                         // In a song's opening seconds the middle offers its best part instead, while it's still ahead.
                                         // Q0 (1.8.8.5): nothing during a skip-blend; until the hand-over the stream is still the old song's.
-                                        if (!SingWord() && !BestPartChip() && settings.showQuality && skippingTo == null) QualityLabel(Modifier.align(Alignment.Center), selected = statsOpen) { toggleStats() }
+                                        if (!BestPartChip() && settings.showQuality && skippingTo == null) QualityLabel(Modifier.align(Alignment.Center), selected = statsOpen) { toggleStats() }
                                     }
                                     com.prism.music.data.prefs.DeckPart.TRANSPORT ->
                                         TransportRow(

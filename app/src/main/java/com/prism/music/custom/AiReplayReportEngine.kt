@@ -125,7 +125,7 @@ object AiReplayReportEngine {
     private val memCache = object : LinkedHashMap<String, AiReplayReport>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AiReplayReport>?) = size > 16
     }
-    private val inFlightLocks = ConcurrentHashMap<String, Mutex>()
+    private val cacheWriteCounter = java.util.concurrent.atomic.AtomicInteger(0)
 
     internal fun md5(input: String): String {
         val md = MessageDigest.getInstance("MD5")
@@ -191,7 +191,13 @@ object AiReplayReportEngine {
                 put("periodKey", report.periodKey)
                 put("dataFingerprint", report.dataFingerprint)
             }
-            cacheFile(context.applicationContext, key).writeText(obj.toString(), Charsets.UTF_8)
+            val file = cacheFile(context.applicationContext, key)
+            CustomDiskIo.writeTextAtomic(file, obj.toString())
+            if ((cacheWriteCounter.incrementAndGet() and 0x07) == 0) {
+                file.parentFile?.let { dir ->
+                    CustomDiskIo.pruneCacheDirectory(dir, maxFiles = 60, maxTotalBytes = 4L * 1024L * 1024L)
+                }
+            }
         }
     }
 

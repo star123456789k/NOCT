@@ -154,7 +154,8 @@ class ReactiveSpectralAnalyzer(
         // 1. 시간 영역 RMS + Hann 윈도우 적용 + 비트 리버스 배치
         var sumSq = 0.0
         for (i in 0 until FFT_SIZE) {
-            val x = ring[(startIdx + i) and ringMask]
+            val raw = ring[(startIdx + i) and ringMask]
+            val x = if (raw.isFinite()) raw else 0f
             sumSq += (x * x).toDouble()
             val dst = BIT_REV[i]
             re[dst] = x * HANN[i]
@@ -400,12 +401,14 @@ class TimestampedFftRingBuffer(
 
     private val slots = Array(capacity) { Slot(bandCount) }
     private val writeCount = AtomicLong(0L)
+    /** Serializes writers ([publish], [clear]) so seqlock versions stay strictly even at rest; readers remain 100% lock-free. */
+    private val writeLock = Any()
 
     // UI 스레드 단일 소비자용 스크래치 버퍼 (할당 0)
     private val beforeBands = FloatArray(bandCount)
     private val afterBands = FloatArray(bandCount)
 
-    fun clear() {
+    fun clear() = synchronized(writeLock) {
         for (slot in slots) {
             val s = slot.seq
             slot.seq = s + 1
@@ -417,7 +420,7 @@ class TimestampedFftRingBuffer(
         writeCount.set(0L)
     }
 
-    fun publish(frame: ReactiveAudioFrame, mediaIdHash: Int, flushGen: Int) {
+    fun publish(frame: ReactiveAudioFrame, mediaIdHash: Int, flushGen: Int) = synchronized(writeLock) {
         val idx = (writeCount.get() and mask.toLong()).toInt()
         val slot = slots[idx]
         val s = slot.seq
@@ -634,10 +637,9 @@ object ReactiveAudioEngine {
         }
     }
 
-    /** ExoPlayer 탐색/트랙 전환으로 오디오 파이프라인이 flush될 때 호출. */
+    /** ExoPlayer 탐색/트랙 전환으로 오디오 파이프라인이 flush될 때 호출 (실시간 오디오 스레드: 락/루프 없이 세대 번호만 증가). */
     fun onStreamFlush() {
         flushGeneration.incrementAndGet()
-        fftRing.clear()
         if (isListening) LockSupport.unpark(workerThread)
     }
 
@@ -669,7 +671,10 @@ object ReactiveAudioEngine {
         if (isFloat) {
             for (f in 0 until toWrite) {
                 var sum = 0f
-                for (c in 0 until channels) sum += src.float
+                for (c in 0 until channels) {
+                    val s = src.float
+                    if (s.isFinite()) sum += s
+                }
                 pcmRing[(idx and PCM_RING_MASK.toLong()).toInt()] = sum * invCh
                 idx++
             }
@@ -854,6 +859,9 @@ class ReactiveAudioProcessor(
         val enc = inputAudioFormat.encoding
         if (enc != C.ENCODING_PCM_16BIT && enc != C.ENCODING_PCM_FLOAT) {
             return AudioProcessor.AudioFormat.NOT_SET
+        }
+        if (inputAudioFormat == this.inputAudioFormat && this.outputAudioFormat != AudioProcessor.AudioFormat.NOT_SET) {
+            return inputAudioFormat
         }
         rate = inputAudioFormat.sampleRate.coerceAtLeast(8_000)
         channels = inputAudioFormat.channelCount.coerceAtLeast(1)

@@ -91,7 +91,7 @@ object CustomVideoDetails {
     private val cache = object : LinkedHashMap<String, VideoExtraInfo>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, VideoExtraInfo>?) = size > MAX_CACHE
     }
-    private val inFlight = ConcurrentHashMap<String, Mutex>()
+    private val inFlight = ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<VideoExtraInfo>>()
 
     private val TIMESTAMP_REGEX = Regex("""(?<![\d:/A-Za-z])(?:(\d{1,2}):)?(\d{1,2}):([0-5]\d)(?![\d:])""")
 
@@ -169,27 +169,52 @@ object CustomVideoDetails {
             return@withContext merged
         }
 
-        val lock = inFlight.computeIfAbsent(videoId) { Mutex() }
-        lock.withLock {
-            val recheck = getCached(videoId)
-            if (recheck != null && (!recheck.description.isNullOrBlank() || recheck.chapters.isNotEmpty())) {
-                return@withLock mergeInfo(recheck, VideoExtraInfo(videoId, fallbackDescription, extractChaptersFromDescription(fallbackDescription)))
+        while (true) {
+            val existing = inFlight[videoId]
+            if (existing != null) {
+                return@withContext try {
+                    val awaited = existing.await()
+                    mergeInfo(awaited, VideoExtraInfo(videoId, fallbackDescription, extractChaptersFromDescription(fallbackDescription)))
+                } catch (e: CancellationException) {
+                    if (!existing.isCancelled) throw e
+                    continue
+                }
             }
-            val parsed = try {
-                val res = innerTube.webPost("next", buildJsonObject { put("videoId", videoId) })
-                parseNextResponse(videoId, res, fallbackDescription)
+            val created = kotlinx.coroutines.CompletableDeferred<VideoExtraInfo>()
+            if (inFlight.putIfAbsent(videoId, created) != null) continue
+            try {
+                val recheck = getCached(videoId)
+                val result = if (recheck != null && (!recheck.description.isNullOrBlank() || recheck.chapters.isNotEmpty())) {
+                    mergeInfo(recheck, VideoExtraInfo(videoId, fallbackDescription, extractChaptersFromDescription(fallbackDescription)))
+                } else {
+                    val parsed = try {
+                        val res = innerTube.webPost("next", buildJsonObject { put("videoId", videoId) })
+                        parseNextResponse(videoId, res, fallbackDescription)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        val cleanFallback = fallbackDescription?.trim()?.takeIf { it.isNotBlank() }
+                        VideoExtraInfo(videoId, cleanFallback, extractChaptersFromDescription(cleanFallback))
+                    }
+                    synchronized(cache) {
+                        val merged = mergeInfo(cache[videoId], parsed)
+                        cache[videoId] = merged
+                        merged
+                    }
+                }
+                created.complete(result)
+                return@withContext result
             } catch (e: CancellationException) {
+                created.cancel(e)
                 throw e
-            } catch (_: Exception) {
-                val cleanFallback = fallbackDescription?.trim()?.takeIf { it.isNotBlank() }
-                VideoExtraInfo(videoId, cleanFallback, extractChaptersFromDescription(cleanFallback))
-            }
-            synchronized(cache) {
-                val merged = mergeInfo(cache[videoId], parsed)
-                cache[videoId] = merged
-                merged
+            } catch (t: Throwable) {
+                created.completeExceptionally(t)
+                throw t
+            } finally {
+                inFlight.remove(videoId, created)
             }
         }
+        error("Unreachable")
     }
 
     private fun mergeInfo(a: VideoExtraInfo?, b: VideoExtraInfo): VideoExtraInfo {

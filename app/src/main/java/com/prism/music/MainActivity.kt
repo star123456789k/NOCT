@@ -141,7 +141,6 @@ import com.prism.music.ui.screens.BrowseScreen
 import com.prism.music.ui.screens.CatalogueScreen
 import com.prism.music.ui.screens.CollectionScreen
 import com.prism.music.ui.screens.CollectionType
-import com.prism.music.ui.screens.EqualizerScreen
 import com.prism.music.ui.screens.HomeScreen
 import com.prism.music.ui.screens.LibraryScreen
 import com.prism.music.ui.screens.LoginScreen
@@ -554,7 +553,6 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
             route == Routes.SETTINGS ||
                 route.startsWith("settings/") ||
                 route.startsWith(Routes.BACKGROUNDS) ||
-                route == Routes.EQ ||
                 route.startsWith(Routes.ACCOUNT) ||
                 route == Routes.EXCLUSIONS ||
                 route == Routes.BRING_HISTORY ||
@@ -841,7 +839,6 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 SettingsScreen(bottomPadding, key = it.arguments?.getString("section"), find = it.arguments?.getString("find"))
                             }
                         }
-                        composable(Routes.EQ) { ScreenBackdrop(BackdropScreen.SETTINGS) { EqualizerScreen(bottomPadding) } }
                         composable(Routes.CATALOGUE + "?find={find}", listOf(navArgument("find") { type = NavType.StringType; nullable = true; defaultValue = null })) { ScreenBackdrop(BackdropScreen.HOME) { CatalogueScreen(bottomPadding) } }
                         composable(Routes.MOODS) { ScreenBackdrop(BackdropScreen.SEARCH) { com.prism.music.ui.screens.MoodsScreen(bottomPadding) } }
                         composable(Routes.EXPLORE) { ScreenBackdrop(BackdropScreen.SEARCH) { com.prism.music.ui.screens.ExploreScreen(bottomPadding) } }

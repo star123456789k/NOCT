@@ -218,7 +218,6 @@ fun NerdStatsPanel(modifier: Modifier = Modifier) {
                 if (stats.offload) tr(R.string.offload).trim().removePrefix("·").trim() else null,
             ).joinToString(" · "),
             tr(R.string.device) to stats.outputDevice,
-            tr(R.string.spatializer) to stats.spatializer,
             tr(R.string.loudness) to (stats.loudnessDb?.let {
                 formatStatsLoudnessLine(it.toFloat(), stats.loudnessMeasured, stats.normalizationGainDb, korean = com.prism.music.isKoreanLocale())
             } ?: "—"),

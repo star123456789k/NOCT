@@ -54,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -83,6 +84,7 @@ object CustomTitleTranslator {
     private const val CACHE_FILE = "titles.json"
     private const val MANUAL_FILE = "manual_titles.json"
     private const val MAX_PERSISTED_ENTRIES = 10_000
+    private const val PERSIST_DEBOUNCE_MS = 1_500L
     private const val SAME_LANG_SENTINEL = "\u0000"
     internal const val LIST_BATCH_DELAY_MS = 280L
     internal const val LIST_BATCH_MAX_SIZE = 20
@@ -90,10 +92,14 @@ object CustomTitleTranslator {
     private val memoryCache = ConcurrentHashMap<String, String>()
     private val manualCache = ConcurrentHashMap<String, String>()
     private val cacheVersion = MutableStateFlow(0)
+    /** 변경된 songId 집합만 브로드캐스트 (빈 집합 = 전체 리로드/초기화). 화면 전체 행 동시 깨어남을 방지합니다. */
+    private val songUpdateEvents = MutableSharedFlow<Set<String>>(extraBufferCapacity = 64)
     private val diskLock = Any()
 
     private val batchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val queueLock = Any()
+    private val persistLock = Any()
+    private var autoPersistJob: Job? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private data class PendingTitle(
@@ -113,6 +119,11 @@ object CustomTitleTranslator {
     @Volatile
     private var diskLoaded = false
 
+    private fun notifyUpdated(songIds: Set<String> = emptySet()) {
+        cacheVersion.value += 1
+        songUpdateEvents.tryEmit(songIds)
+    }
+
     private fun showToast(context: Context, message: String) {
         val appCtx = context.applicationContext
         mainHandler.post { Toast.makeText(appCtx, message, Toast.LENGTH_SHORT).show() }
@@ -121,23 +132,48 @@ object CustomTitleTranslator {
     private fun cacheDir(context: Context): File =
         File(context.applicationContext.filesDir, CACHE_DIR_NAME).apply { mkdirs() }
 
+    /** 앱 시작 시 백그라운드 IO 스레드에서 곡명 번역 캐시를 미리 적재합니다. */
+    fun preloadAsync(context: Context) {
+        if (diskLoaded) return
+        val appCtx = context.applicationContext
+        batchScope.launch { ensureLoaded(appCtx) }
+    }
+
+    internal fun isLoaded(): Boolean = diskLoaded
+
+    private suspend fun ensureLoadedAsync(context: Context) {
+        if (diskLoaded) return
+        val appCtx = context.applicationContext
+        withContext(Dispatchers.IO) { ensureLoaded(appCtx) }
+    }
+
     private fun ensureLoaded(context: Context) {
         if (diskLoaded) return
+        var loadedAny = false
         synchronized(diskLock) {
             if (diskLoaded) return
+            val before = memoryCache.size + manualCache.size
             loadFromDiskLocked(context.applicationContext)
+            loadedAny = (memoryCache.size + manualCache.size) > before
             diskLoaded = true
+        }
+        if (loadedAny) {
+            notifyUpdated(emptySet())
         }
     }
 
     fun reloadFromDisk(context: Context) {
+        synchronized(persistLock) {
+            autoPersistJob?.cancel()
+            autoPersistJob = null
+        }
         synchronized(diskLock) {
             memoryCache.clear()
             manualCache.clear()
             loadFromDiskLocked(context.applicationContext)
             diskLoaded = true
         }
-        cacheVersion.value += 1
+        notifyUpdated(emptySet())
     }
 
     private fun loadFromDiskLocked(context: Context) {
@@ -165,15 +201,28 @@ object CustomTitleTranslator {
                 }
             }
         }
+        CustomDiskIo.trimConcurrentMap(memoryCache, MAX_PERSISTED_ENTRIES)
+    }
+
+    private fun schedulePersistAuto(context: Context) {
+        val appCtx = context.applicationContext
+        synchronized(persistLock) {
+            autoPersistJob?.cancel()
+            autoPersistJob = batchScope.launch {
+                delay(PERSIST_DEBOUNCE_MS)
+                persistAutoToDisk(appCtx)
+            }
+        }
     }
 
     private fun persistAutoToDisk(context: Context) {
         synchronized(diskLock) {
             runCatching {
+                CustomDiskIo.trimConcurrentMap(memoryCache, MAX_PERSISTED_ENTRIES)
                 val entries = memoryCache.entries.toList().takeLast(MAX_PERSISTED_ENTRIES)
                 val obj = JSONObject()
                 entries.forEach { (k, v) -> obj.put(k, v) }
-                File(cacheDir(context.applicationContext), CACHE_FILE).writeText(obj.toString(), Charsets.UTF_8)
+                CustomDiskIo.writeTextAtomic(File(cacheDir(context.applicationContext), CACHE_FILE), obj.toString())
             }
         }
     }
@@ -183,13 +232,17 @@ object CustomTitleTranslator {
             runCatching {
                 val obj = JSONObject()
                 manualCache.entries.forEach { (k, v) -> obj.put(k, v) }
-                File(cacheDir(context.applicationContext), MANUAL_FILE).writeText(obj.toString(), Charsets.UTF_8)
+                CustomDiskIo.writeTextAtomic(File(cacheDir(context.applicationContext), MANUAL_FILE), obj.toString())
             }
         }
     }
 
-    /** 백업 직전 메모리에 있는 자동·수동 곡명 번역 캐시를 디스크에 동기화합니다. */
+    /** 백업 직전 메모리에 있는 자동·수동 곡명 번역 캐시를 디스크에 즉시 원자적 동기화합니다. */
     fun flushToDisk(context: Context) {
+        synchronized(persistLock) {
+            autoPersistJob?.cancel()
+            autoPersistJob = null
+        }
         if (!diskLoaded && memoryCache.isEmpty() && manualCache.isEmpty()) return
         ensureLoaded(context)
         if (memoryCache.isNotEmpty()) persistAutoToDisk(context)
@@ -387,15 +440,14 @@ object CustomTitleTranslator {
             manualCache[songId] = cleaned
         }
         persistManualToDisk(context)
-        cacheVersion.value += 1
+        notifyUpdated(setOf(songId))
     }
 
     @Composable
     fun rememberCacheVersion(): Int = cacheVersion.collectAsState().value
 
-    /** 재생화면/목록 공통: 수동 입력 → AI 캐시 → 공통 캐시 → 기존 Google 캐시 순으로 반환 */
-    fun getBestCached(context: Context, song: Song, targetLang: String): String? {
-        ensureLoaded(context)
+    /** UI 스레드 안전: 디스크 I/O 없이 메모리 캐시에서만 조회합니다. */
+    internal fun getBestCachedMemoryOnly(context: Context, song: Song, targetLang: String): String? {
         manualCache[song.id]?.takeIf { it.isNotBlank() }?.let { return it }
         if (shouldSkipForLanguagePolicy(context, song.title, targetLang)) return null
         val playerKey = buildPlayerKey(context, song, targetLang)
@@ -403,6 +455,12 @@ object CustomTitleTranslator {
         memoryCache[baseKey(song, targetLang)]?.let { return cleanTranslatedTitle(song.title, decodeCached(it)) }
         memoryCache[legacyGoogleKey(song, targetLang)]?.let { return cleanTranslatedTitle(song.title, decodeCached(it)) }
         return null
+    }
+
+    /** 재생화면/목록 공통: 수동 입력 → AI 캐시 → 공통 캐시 → 기존 Google 캐시 순으로 반환 */
+    fun getBestCached(context: Context, song: Song, targetLang: String): String? {
+        ensureLoaded(context)
+        return getBestCachedMemoryOnly(context, song, targetLang)
     }
 
     private fun hasAnyCacheEntry(context: Context, song: Song, targetLang: String): Boolean {
@@ -583,8 +641,9 @@ Rules:
             val stored = cleaned ?: SAME_LANG_SENTINEL
             memoryCache[playerKey] = stored
             memoryCache[commonKey] = stored
-            persistAutoToDisk(context)
-            cacheVersion.value += 1
+            CustomDiskIo.trimConcurrentMap(memoryCache, MAX_PERSISTED_ENTRIES)
+            schedulePersistAuto(context)
+            notifyUpdated(setOf(song.id))
         }
         cleaned
     }
@@ -626,9 +685,10 @@ Rules:
             val stored = cleaned ?: SAME_LANG_SENTINEL
             memoryCache[buildPlayerKey(context, shown, targetLang)] = stored
             memoryCache[baseKey(shown, targetLang)] = stored
-            persistAutoToDisk(context)
+            CustomDiskIo.trimConcurrentMap(memoryCache, MAX_PERSISTED_ENTRIES)
+            schedulePersistAuto(context)
         }
-        cacheVersion.value += 1
+        notifyUpdated(setOf(song.id, shown.id))
         cleaned
     }
 
@@ -745,8 +805,9 @@ Rules:
                     memoryCache[baseKey(s, targetLang)] = stored
                     processedIds.add(s.id)
                 }
-                persistAutoToDisk(appCtx)
-                cacheVersion.value += 1
+                CustomDiskIo.trimConcurrentMap(memoryCache, MAX_PERSISTED_ENTRIES)
+                schedulePersistAuto(appCtx)
+                notifyUpdated(chunk.mapTo(HashSet(chunk.size)) { it.id })
             } else {
                 val primaryByRaw = chunk.associate { s ->
                     val raw = s.title.trim()
@@ -775,8 +836,9 @@ Rules:
                         memoryCache[baseKey(s, targetLang)] = stored
                         processedIds.add(s.id)
                     }
-                    persistAutoToDisk(appCtx)
-                    cacheVersion.value += 1
+                    CustomDiskIo.trimConcurrentMap(memoryCache, MAX_PERSISTED_ENTRIES)
+                    schedulePersistAuto(appCtx)
+                    notifyUpdated(chunk.mapTo(HashSet(chunk.size)) { it.id })
                 }
             }
         }
@@ -813,7 +875,7 @@ Rules:
         batchScope.launch {
             ensureLoaded(appCtx)
             targets.forEach { clearAutoCacheForSong(it.id) }
-            cacheVersion.value += 1
+            notifyUpdated(targets.mapTo(HashSet(targets.size)) { it.id })
 
             var translatedCount = 0
             val chunks = targets.chunked(LIST_BATCH_MAX_SIZE)
@@ -827,8 +889,9 @@ Rules:
                         memoryCache[baseKey(s, targetLang)] = stored
                         if (cleaned != null) translatedCount++
                     }
-                    persistAutoToDisk(appCtx)
-                    cacheVersion.value += 1
+                    CustomDiskIo.trimConcurrentMap(memoryCache, MAX_PERSISTED_ENTRIES)
+                    schedulePersistAuto(appCtx)
+                    notifyUpdated(chunk.mapTo(HashSet(chunk.size)) { it.id })
                 } else {
                     val primaryByRaw = chunk.associate { s ->
                         val raw = s.title.trim()
@@ -856,8 +919,9 @@ Rules:
                             memoryCache[baseKey(s, targetLang)] = stored
                             if (cleaned != null) translatedCount++
                         }
-                        persistAutoToDisk(appCtx)
-                        cacheVersion.value += 1
+                        CustomDiskIo.trimConcurrentMap(memoryCache, MAX_PERSISTED_ENTRIES)
+                        schedulePersistAuto(appCtx)
+                        notifyUpdated(chunk.mapTo(HashSet(chunk.size)) { it.id })
                     }
                 }
             }
@@ -932,11 +996,12 @@ Rules:
                     val cleaned = cleanTranslatedTitle(item.rawTitle, titleToTranslated[primary])
                     memoryCache[item.baseKey] = cleaned ?: SAME_LANG_SENTINEL
                 }
-                persistAutoToDisk(appContext)
+                CustomDiskIo.trimConcurrentMap(memoryCache, MAX_PERSISTED_ENTRIES)
+                schedulePersistAuto(appContext)
                 synchronized(queueLock) {
                     batch.forEach { inFlightKeys.remove(it.baseKey) }
                 }
-                cacheVersion.value += 1
+                notifyUpdated(batch.mapTo(HashSet(batch.size)) { it.songId })
             } else {
                 // 네트워크 오류 / 일시 차단 시에는 센티넬을 저장하지 않고 대기 후 다음 요청을 위해 해제
                 synchronized(queueLock) {
@@ -958,7 +1023,7 @@ Rules:
         else -> code
     }
 
-    /** 재생화면용 곡명 번역 (수동 입력 최우선, 저장된 캐시 즉시 표시, 변경 시 실시간 반영) */
+    /** 재생화면용 곡명 번역 (수동 입력 최우선, 메모리 캐시 논블로킹 표시, 변경 시 해당 곡만 반영) */
     @Composable
     fun rememberTranslatedTitle(song: Song): String? {
         val enabled = CustomSettings.rememberTitleTranslationEnabled()
@@ -972,13 +1037,13 @@ Rules:
         val configKey = CustomTranslationManager.rememberConfigKey()
 
         var translated by remember(song.id, song.title, targetLang, translateEnglish, configKey) {
-            mutableStateOf(getBestCached(context, song, targetLang))
+            mutableStateOf(getBestCachedMemoryOnly(context, song, targetLang))
         }
 
         LaunchedEffect(song.id, song.title, targetLang, translateEnglish, configKey) {
-            ensureLoaded(context)
+            ensureLoadedAsync(context)
             if (hasPlayerCacheEntry(context, song, targetLang) || shouldSkipForLanguagePolicy(context, song.title, targetLang)) {
-                translated = getBestCached(context, song, targetLang)
+                translated = getBestCachedMemoryOnly(context, song, targetLang)
             } else {
                 translated = translateTitle(
                     context = context,
@@ -988,16 +1053,18 @@ Rules:
                     targetLang = targetLang,
                 )
             }
-            cacheVersion.collect {
-                val updated = getBestCached(context, song, targetLang)
-                if (updated != translated) translated = updated
+            songUpdateEvents.collect { changedIds ->
+                if (changedIds.isEmpty() || song.id in changedIds) {
+                    val updated = getBestCachedMemoryOnly(context, song, targetLang)
+                    if (updated != translated) translated = updated
+                }
             }
         }
 
         return translated
     }
 
-    /** 플레이리스트·곡 목록용 고속 배치 곡명 번역 (수동 입력/저장 캐시 0ms 표시 + 120ms 배치 Google 번역) */
+    /** 플레이리스트·곡 목록용 고속 배치 곡명 번역 (메모리 캐시 0ms 논블로킹 표시 + 대상 곡만 선별 갱신) */
     @Composable
     fun rememberListTranslatedTitle(song: Song): String? {
         val enabled = CustomSettings.rememberTitleTranslationEnabled()
@@ -1011,20 +1078,22 @@ Rules:
         val rawTitle = song.title.trim()
 
         var translated by remember(song.id, rawTitle, targetLang, translateEnglish) {
-            mutableStateOf(getBestCached(context, song, targetLang))
+            mutableStateOf(getBestCachedMemoryOnly(context, song, targetLang))
         }
 
         LaunchedEffect(song.id, rawTitle, targetLang, translateEnglish) {
-            ensureLoaded(context)
-            val cached = getBestCached(context, song, targetLang)
+            ensureLoadedAsync(context)
+            val cached = getBestCachedMemoryOnly(context, song, targetLang)
             if (cached != translated) translated = cached
             val hasManual = manualCache.containsKey(song.id)
             if (!hasManual && !shouldSkipForLanguagePolicy(context, rawTitle, targetLang) && !hasAnyCacheEntry(context, song, targetLang)) {
                 enqueueListTranslation(context, c.translator, song, rawTitle, targetLang)
             }
-            cacheVersion.collect {
-                val updated = getBestCached(context, song, targetLang)
-                if (updated != translated) translated = updated
+            songUpdateEvents.collect { changedIds ->
+                if (changedIds.isEmpty() || song.id in changedIds) {
+                    val updated = getBestCachedMemoryOnly(context, song, targetLang)
+                    if (updated != translated) translated = updated
+                }
             }
         }
 

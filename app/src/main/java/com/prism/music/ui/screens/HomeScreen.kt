@@ -868,7 +868,7 @@ private fun GreetingSection(cfg: HomeSectionConfig, recent: List<Song>) {
     data class Tile(val title: String, val icon: ImageVector?, val image: String?, val playable: Playable?, val onClick: () -> Unit)
     val prismLists by c.prismLibrary.lists.collectAsState()
     val tiles = buildList {
-        settings.home.shortcuts.forEach { sc ->
+        settings.home.shortcuts.filter { it != HomeShortcut.EQUALIZER }.forEach { sc ->
             val (icon, route) = when (sc) {
                 HomeShortcut.LIKED -> PrismIcons.HeartFilled to Routes.liked()
                 HomeShortcut.DOWNLOADS -> PrismIcons.DownloadDone to Routes.DOWNLOADS
@@ -876,8 +876,8 @@ private fun GreetingSection(cfg: HomeSectionConfig, recent: List<Song>) {
                 HomeShortcut.LIBRARY -> PrismIcons.LibraryFilled to Routes.LIBRARY
                 HomeShortcut.MOODS -> PrismIcons.Mood to Routes.MOODS
                 HomeShortcut.SEARCH -> PrismIcons.Search to Routes.SEARCH
-                HomeShortcut.EQUALIZER -> PrismIcons.Equalizer to Routes.EQ
                 HomeShortcut.TOGETHER -> PrismIcons.Groups to Routes.TOGETHER
+                HomeShortcut.EQUALIZER -> return@forEach
             }
             val playable = when (sc) {
                 HomeShortcut.LIKED -> Playable.Liked

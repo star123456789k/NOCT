@@ -172,6 +172,8 @@ class PrismApp : Application(), coil3.SingletonImageLoader.Factory {
         // The scheduled jobs are set up off the main thread: WorkManager opens its own database the first time, and on a
         // slow phone start-up shouldn't wait for it (GitHub #103: a budget phone's Prism kept restarting).
         container.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.prism.music.custom.CustomSongStats.preloadAsync(this@PrismApp) }
+            runCatching { com.prism.music.custom.CustomTitleTranslator.preloadAsync(this@PrismApp) }
             runCatching { com.prism.music.data.foryou.ReleaseRadar.schedule(this@PrismApp) }
             // Rewind: the 1 December notification, and last year kept once it's over (after start-up has settled).
             runCatching { com.prism.music.data.Rewinds.schedule(this@PrismApp) }
@@ -480,8 +482,6 @@ class AppContainer(val app: Application) {
     }
     val queue = QueueState()
     val nerdStats = MutableStateFlow(NerdStats())
-    /** #519: Android refuses the effects the equalizer asks for (the playback service sets it; the Equalizer screen says so). */
-    val eqRefused = MutableStateFlow(false)
     /** video id -> (source label, resolved stream) for the stats overlay */
     val streamDetails = ConcurrentHashMap<String, Pair<String, ResolvedStream?>>()
     /** song id -> the file its saved copy (Downloaded / Cached) came as, while that copy plays (1.8.7, #373). */
@@ -551,7 +551,7 @@ class AppContainer(val app: Application) {
     // background thread before this property is assigned.
     init { losslessSync.start() }
     val taste = com.prism.music.data.TasteRepository(this)
-    /** Big data files downloaded on first use (the Japanese reading dictionary, Sing's model). */
+    /** Big data files downloaded on first use (the Japanese reading dictionary). */
     val models = com.prism.music.data.ModelStore(app, http)
     /** Playlists and saved albums kept on the phone (no account needed). */
     val prismLibrary = com.prism.music.data.PrismLibrary(java.io.File(app.filesDir, "library")).also { lib ->
@@ -725,8 +725,6 @@ class AppContainer(val app: Application) {
         ) kotlinx.coroutines.delay(2_000)
     }
 
-    /** Sing: karaoke with the song's own backing (vocals separated on the phone). */
-    val sing by lazy { com.prism.music.playback.sing.Sing(this) }
     val dj = com.prism.music.playback.DjMode()
     val exclusions by lazy { com.prism.music.data.foryou.Exclusions(app) }
     val forYou by lazy { com.prism.music.data.foryou.ForYou(this) }
@@ -757,12 +755,10 @@ class AppContainer(val app: Application) {
     val blendExchange by lazy { com.prism.music.data.blend.BlendExchange({ code, mine -> blends.import(code, mine) }, { blends.myName }) }
     val recognizer by lazy { com.prism.music.data.recognize.Recognizer(this) }
 
-    /** Headphone correction (AutoEq profiles per headphones). */
     /** Crossfade's plan and progress, for the player's mark and blended covers (1.7.8, A6). */
     val mixState = com.prism.music.playback.MixState()
-    /** Your own equalizer presets, and the one picked for each output (1.7.8, A3). */
-    val eqPresets by lazy { com.prism.music.data.prefs.EqPresetStore(app) }
-    val headphoneEq by lazy { com.prism.music.data.HeadphoneEq(app, http, scope, player.preferredOutput) }
+    /** Active audio output monitor (Bluetooth, USB, wired, speaker) for car mode detection. */
+    val audioOutput by lazy { com.prism.music.data.AudioOutputMonitor(app, scope, player.preferredOutput) }
 
     /** "Listening to Prism" on the listener's Discord profile, when they've turned it on (Settings → Discord). */
     val discord = com.prism.music.playback.DiscordPresence(app, http, scope)

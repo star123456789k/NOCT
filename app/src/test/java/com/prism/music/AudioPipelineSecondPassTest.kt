@@ -8,18 +8,12 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Timeline
 import androidx.media3.common.audio.AudioProcessor
 import com.prism.music.data.prefs.CrossfadeCurve
-import com.prism.music.playback.EqFilter
-import com.prism.music.playback.EqProfile
 import com.prism.music.playback.FloatRequest
 import com.prism.music.playback.LevelMeter
 import com.prism.music.playback.NormalizerProcessor
-import com.prism.music.playback.ParametricEqProcessor
-import com.prism.music.playback.Pcm16ToFloatProcessor
 import com.prism.music.playback.RawLoudnessMeterProcessor
 import com.prism.music.playback.SkipFadeRules
 import com.prism.music.playback.SkipNow
-import com.prism.music.playback.SpatialAudioProcessor
-import com.prism.music.playback.sing.VocalStemProcessor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -121,7 +115,7 @@ class AudioPipelineSecondPassTest {
         val timeline = twoSongTimeline("song-A", durUsA, "song-B", durUsB)
         var skipped = 480L // simulate 10 ms leading silence trimmed upstream
 
-        val normalizer = NormalizerProcessor(skippedFrames = { skipped }, outputPcm16 = false)
+        val normalizer = NormalizerProcessor(skippedFrames = { skipped })
         normalizer.songGainDb = { item, _ ->
             when (item.mediaId) {
                 "song-A" -> 0f
@@ -232,60 +226,26 @@ class AudioPipelineSecondPassTest {
     }
 
     @Test
-    fun floatInternalBus_preservesEqBoostHeadroomBeforeNormalizerAttenuation() {
+    fun normalizerProcessor_preservesNativeEncodingWithoutForcedFloatConversion() {
         val rate = 48_000
-        val inFmt = AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_16BIT)
+        val normalizer16 = NormalizerProcessor().apply { setGainDb(0f, glideSec = 0.01f) }
+        val fmt16Out = normalizer16.configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_16BIT))
+        assertEquals(C.ENCODING_PCM_16BIT, fmt16Out.encoding)
+        normalizer16.flush(AudioProcessor.StreamMetadata.Builder().build())
 
-        val floatBus = Pcm16ToFloatProcessor()
-        val eq = ParametricEqProcessor().apply {
-            configure(EqProfile(name = "Boost12", preampDb = 12.0, filters = listOf(EqFilter(EqFilter.Type.PEAK, 1000.0, 0.0, 0.7))), strength = 1f)
-        }
-        val spatial = SpatialAudioProcessor(softLimitFloat = false).apply { configure(false, 0f) }
-        val normalizer = NormalizerProcessor(outputPcm16 = true).apply { setGainDb(-12f, glideSec = 0.01f) }
-
-        val fmt1 = floatBus.configure(inFmt)
-        assertEquals(C.ENCODING_PCM_FLOAT, fmt1.encoding)
-        val fmt2 = eq.configure(fmt1)
-        assertEquals(C.ENCODING_PCM_FLOAT, fmt2.encoding)
-        val fmt3 = spatial.configure(fmt2)
-        assertEquals(C.ENCODING_PCM_FLOAT, fmt3.encoding)
-        val fmtOut = normalizer.configure(fmt3)
-        assertEquals(C.ENCODING_PCM_16BIT, fmtOut.encoding)
-
-        listOf(floatBus, eq, spatial, normalizer).forEach { it.flush(AudioProcessor.StreamMetadata.Builder().build()) }
-
-        // Input amplitude 0.65 (21299) + 12 dB EQ boost (= 2.59x, > 0 dBFS in 16-bit) - 12 dB normalizer cut (= 0.65x)
         val frames = 4800
-        val inBuf = stereoSine16Buffer(frames, amp = 0.65)
         val outShorts = mutableListOf<Short>()
-        floatBus.queueInput(inBuf)
-        while (true) {
-            val b = floatBus.getOutput()
-            if (!b.hasRemaining()) break
-            eq.queueInput(b)
-            while (true) {
-                val eqOut = eq.getOutput()
-                if (!eqOut.hasRemaining()) break
-                spatial.queueInput(eqOut)
-                while (true) {
-                    val spOut = spatial.getOutput()
-                    if (!spOut.hasRemaining()) break
-                    normalizer.queueInput(spOut)
-                    drainShorts(normalizer, outShorts)
-                }
-            }
-        }
-        normalizer.queueEndOfStream()
-        drainShorts(normalizer, outShorts)
+        normalizer16.queueInput(stereoSine16Buffer(frames, amp = 0.65))
+        drainShorts(normalizer16, outShorts)
+        normalizer16.queueEndOfStream()
+        drainShorts(normalizer16, outShorts)
         assertEquals(frames * 2, outShorts.size)
-
-        // Check steady-state tail after initial lookahead fill
         val steadyPeak = outShorts.subList(outShorts.size / 2, outShorts.size).maxOf { abs(it.toInt()) }
-        val hardClipped = outShorts.subList(outShorts.size / 2, outShorts.size).count { abs(it.toInt()) >= 32767 }
-        assertEquals("Float bus + attenuating normalizer must have zero 16-bit hard clipping", 0, hardClipped)
-        // Without float bus, softGuard16 in ParametricEq would crush 2.59x down to <1.0 then normalizer cuts to ~0.25 (<8200).
-        // With 32-bit float bus, full unclipped 0.65 amplitude (~21299) survives 1:1!
-        assertTrue("Expected unclipped full-headroom peak ~21299 (+/-800), got $steadyPeak", steadyPeak in 20_500..22_100)
+        assertTrue("Expected transparent 0.65 amplitude (~21299 +/-500), got $steadyPeak", steadyPeak in 20_800..21_800)
+
+        val normalizerFloat = NormalizerProcessor().apply { setGainDb(0f, glideSec = 0.01f) }
+        val fmtFloatOut = normalizerFloat.configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_FLOAT))
+        assertEquals(C.ENCODING_PCM_FLOAT, fmtFloatOut.encoding)
     }
 
     @Test
@@ -334,14 +294,7 @@ class AudioPipelineSecondPassTest {
     }
 
     @Test
-    fun vocalStemSoftGuard_andLevelMeterGating() {
-        // VocalStemProcessor soft guard passes linear below -0.5 dBFS and bounds 4.0x spikes smoothly below 1.0
-        assertEquals(0.5f, VocalStemProcessor.softGuard16(0.5f), 1e-6f)
-        assertEquals(-0.9f, VocalStemProcessor.softGuard16(-0.9f), 1e-6f)
-        val guarded = VocalStemProcessor.softGuard16(4.0f)
-        assertTrue("Extreme phase overshoot must stay < 0.998 (got $guarded)", guarded in 0.945f..0.998f)
-        assertTrue("Negative extreme must stay > -0.998", VocalStemProcessor.softGuard16(-4.0f) in -0.998f..-0.945f)
-
+    fun levelMeterGating_inactiveIsBitExactAndActiveMeasuresAccurateDb() {
         // Inactive LevelMeter performs pass-through without populating RMS dB or moving caller expectation
         var isActive = false
         val meter = LevelMeter(active = { isActive })

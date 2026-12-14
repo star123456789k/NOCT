@@ -126,9 +126,9 @@ fun CarPage(bottomPadding: Dp, find: String? = null, showBack: Boolean = true, o
             }
             if (s.behavior.carScreenOn) {
                 LinkRow(tr(R.string.car_mark), value = carMarkValue(s, notBluetooth), action = true) {
-                    val eq = container.headphoneEq
-                    eq.refreshOutput()
-                    val mark = carToMark(eq.output.value)
+                    val out = container.audioOutput
+                    out.refreshOutput()
+                    val mark = carToMark(out.output.value)
                     notBluetooth = mark == null
                     if (mark != null) prefs.setCarDevice(mark.first, mark.second)
                 }

@@ -136,6 +136,9 @@ import com.prism.music.data.model.Song
 import com.prism.music.data.prefs.LyricsSource
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.rememberHaptics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -433,17 +436,14 @@ fun rememberLyricClock(active: Boolean = true, everyMs: Long = 0): State<Long> {
     // Every seek starts it again from the new place: a paused song's clock isn't running ([active] is false), so a line
     // tapped while paused moved the music but not the lyrics (#308; the TV had the same, fixed in 1.8.0).
     val jumps by pc.jumps.collectAsState()
-    LaunchedEffect(active, shift, jumps) {
+    LaunchedEffect(active, playing, shift, jumps) {
         var shown = pc.lyricPosition.toDouble()
         clock.longValue = shown.toLong()
-        if (!active) return@LaunchedEffect
+        if (!active || !playing) return@LaunchedEffect
         var last = -1L
         while (true) {
-            // Paused or buffering, the playhead stands still: so do the lyrics (they used to creep up to 250 ms ahead
-            // of the audio and then jump back). It's then looked at a few times a second (a seek still moves them),
-            // rather than on every frame of the screen.
+            // Buffering or momentarily not advancing: avoid waking Choreographer VSYNC while waiting.
             if (pc.player?.isPlaying != true) {
-                withFrameNanos { }
                 last = -1L
                 shown = pc.lyricPosition.toDouble()
                 clock.longValue = shown.toLong()
@@ -858,26 +858,45 @@ private fun ProgressScrollingLyricRow(
         smoothScrollPx.floatValue = targetScrollPx()
     }
 
-    LaunchedEffect(lineKey, overflowPx > 1f, isPlaying) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, lineKey, overflowPx > 1f, isPlaying) {
         if (overflowPx <= 1f) return@LaunchedEffect
-        if (!isPlaying) {
-            snapshotFlow { targetScrollPx() }.collect { target ->
-                smoothScrollPx.floatValue = target
-            }
-            return@LaunchedEffect
-        }
-        var lastNanos = -1L
-        while (true) {
-            withFrameNanos { nowNanos ->
-                val dt = if (lastNanos < 0L) (1f / 60f) else ((nowNanos - lastNanos) / 1_000_000_000f).coerceIn(0.002f, 0.05f)
-                lastNanos = nowNanos
-                val target = targetScrollPx()
-                val diff = target - smoothScrollPx.floatValue
-                if (abs(diff) > viewportWidthPx * 0.45f) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (!isPlaying) {
+                snapshotFlow { targetScrollPx() }.collect { target ->
                     smoothScrollPx.floatValue = target
-                } else {
-                    val alpha = 1f - exp(-dt * 11f)
-                    smoothScrollPx.floatValue = (smoothScrollPx.floatValue + diff * alpha).coerceIn(0f, overflowPx)
+                }
+                return@repeatOnLifecycle
+            }
+            while (true) {
+                val initialTarget = targetScrollPx()
+                if (abs(initialTarget - smoothScrollPx.floatValue) <= 0.25f) {
+                    smoothScrollPx.floatValue = initialTarget
+                    // 목표 스크롤 위치가 실제로 바뀔 때까지 대기해 정지 구간에서 불필요한 60/120fps VSYNC 호출 차단
+                    snapshotFlow { targetScrollPx() }.first { next ->
+                        abs(next - smoothScrollPx.floatValue) > 0.25f
+                    }
+                }
+                var lastNanos = -1L
+                while (true) {
+                    var settled = false
+                    withFrameNanos { nowNanos ->
+                        val dt = if (lastNanos < 0L) (1f / 60f) else ((nowNanos - lastNanos) / 1_000_000_000f).coerceIn(0.002f, 0.05f)
+                        lastNanos = nowNanos
+                        val target = targetScrollPx()
+                        val diff = target - smoothScrollPx.floatValue
+                        if (abs(diff) <= 0.25f) {
+                            smoothScrollPx.floatValue = target
+                            settled = true
+                        } else if (abs(diff) > viewportWidthPx * 0.45f) {
+                            smoothScrollPx.floatValue = target
+                            settled = true
+                        } else {
+                            val alpha = 1f - exp(-dt * 11f)
+                            smoothScrollPx.floatValue = (smoothScrollPx.floatValue + diff * alpha).coerceIn(0f, overflowPx)
+                        }
+                    }
+                    if (settled) break
                 }
             }
         }
@@ -886,41 +905,88 @@ private fun ProgressScrollingLyricRow(
     val fadeModifier = if (overflowPx > 1f) {
         Modifier
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
+            .drawWithCache {
                 val fadePx = 22.dp.toPx().coerceAtMost(size.width * 0.22f)
-                if (fadePx <= 1f) return@drawWithContent
-                val cur = smoothScrollPx.floatValue.coerceIn(0f, overflowPx)
-                val startFadeFrac = (cur / fadePx).coerceIn(0f, 1f)
-                val endFadeFrac = ((overflowPx - cur) / fadePx).coerceIn(0f, 1f)
-                val leftFade = if (rtl) endFadeFrac else startFadeFrac
-                val rightFade = if (rtl) startFadeFrac else endFadeFrac
-                if (leftFade > 0.01f) {
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            0f to Color.Black.copy(alpha = 1f - leftFade),
-                            1f to Color.Black,
-                            startX = 0f,
-                            endX = fadePx,
-                        ),
-                        topLeft = Offset.Zero,
-                        size = Size(fadePx, size.height),
-                        blendMode = BlendMode.DstIn,
+                val rightStart = size.width - fadePx
+                val fullLeftBrush = if (fadePx > 1f) {
+                    Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        1f to Color.Black,
+                        startX = 0f,
+                        endX = fadePx,
                     )
-                }
-                if (rightFade > 0.01f) {
-                    val rightStart = size.width - fadePx
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            0f to Color.Black,
-                            1f to Color.Black.copy(alpha = 1f - rightFade),
-                            startX = rightStart,
-                            endX = size.width,
-                        ),
-                        topLeft = Offset(rightStart, 0f),
-                        size = Size(fadePx, size.height),
-                        blendMode = BlendMode.DstIn,
+                } else null
+                val fullRightBrush = if (fadePx > 1f) {
+                    Brush.horizontalGradient(
+                        0f to Color.Black,
+                        1f to Color.Transparent,
+                        startX = rightStart,
+                        endX = size.width,
                     )
+                } else null
+                var lastLeftQ = -1
+                var cachedLeftBrush: Brush? = null
+                var lastRightQ = -1
+                var cachedRightBrush: Brush? = null
+
+                onDrawWithContent {
+                    drawContent()
+                    if (fadePx <= 1f) return@onDrawWithContent
+                    val cur = smoothScrollPx.floatValue.coerceIn(0f, overflowPx)
+                    val startFadeFrac = (cur / fadePx).coerceIn(0f, 1f)
+                    val endFadeFrac = ((overflowPx - cur) / fadePx).coerceIn(0f, 1f)
+                    val leftFade = if (rtl) endFadeFrac else startFadeFrac
+                    val rightFade = if (rtl) startFadeFrac else endFadeFrac
+                    if (leftFade > 0.01f) {
+                        val q = (leftFade * 255f).roundToInt().coerceIn(0, 255)
+                        val brush = if (q >= 254) {
+                            fullLeftBrush
+                        } else {
+                            if (q != lastLeftQ || cachedLeftBrush == null) {
+                                lastLeftQ = q
+                                cachedLeftBrush = Brush.horizontalGradient(
+                                    0f to Color.Black.copy(alpha = 1f - q / 255f),
+                                    1f to Color.Black,
+                                    startX = 0f,
+                                    endX = fadePx,
+                                )
+                            }
+                            cachedLeftBrush
+                        }
+                        if (brush != null) {
+                            drawRect(
+                                brush = brush,
+                                topLeft = Offset.Zero,
+                                size = Size(fadePx, size.height),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                    }
+                    if (rightFade > 0.01f) {
+                        val q = (rightFade * 255f).roundToInt().coerceIn(0, 255)
+                        val brush = if (q >= 254) {
+                            fullRightBrush
+                        } else {
+                            if (q != lastRightQ || cachedRightBrush == null) {
+                                lastRightQ = q
+                                cachedRightBrush = Brush.horizontalGradient(
+                                    0f to Color.Black,
+                                    1f to Color.Black.copy(alpha = 1f - q / 255f),
+                                    startX = rightStart,
+                                    endX = size.width,
+                                )
+                            }
+                            cachedRightBrush
+                        }
+                        if (brush != null) {
+                            drawRect(
+                                brush = brush,
+                                topLeft = Offset(rightStart, 0f),
+                                size = Size(fadePx, size.height),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                    }
                 }
             }
     } else {

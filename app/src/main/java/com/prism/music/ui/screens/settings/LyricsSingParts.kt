@@ -55,7 +55,6 @@ import com.prism.music.data.prefs.LyricsPosition
 import com.prism.music.data.prefs.LyricsSource
 import com.prism.music.data.prefs.LyricsStyle
 import com.prism.music.data.prefs.LyricsWeight
-import com.prism.music.data.prefs.SING_ROOM_UNLIMITED
 import com.prism.music.tr
 import com.prism.music.ui.components.ColorPickerSheet
 import com.prism.music.ui.components.DragGrip

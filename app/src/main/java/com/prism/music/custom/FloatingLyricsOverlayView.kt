@@ -1030,6 +1030,51 @@ class FloatingLyricsOverlayView(
             invalidate()
         }
 
+        private var washShader: LinearGradient? = null
+        private var washW = -1f
+        private var washH = -1f
+        private var washPrimary = 0
+        private var washSecondary = 0
+
+        private var rippleShader: LinearGradient? = null
+        private var rippleColorRgb = 0
+        private val rippleMatrix = Matrix()
+
+        private fun ensureWashShader(w: Float, h: Float, cPrimary: Int, cSecondary: Int): LinearGradient {
+            val existing = washShader
+            if (existing != null && washW == w && washH == h && washPrimary == cPrimary && washSecondary == cSecondary) {
+                return existing
+            }
+            washW = w
+            washH = h
+            washPrimary = cPrimary
+            washSecondary = cSecondary
+            val created = LinearGradient(
+                0f, 0f, w, h,
+                ColorUtils.setAlphaComponent(cPrimary, 255),
+                ColorUtils.setAlphaComponent(cSecondary, 255),
+                Shader.TileMode.CLAMP,
+            )
+            washShader = created
+            return created
+        }
+
+        private fun ensureRippleShader(waveRgb: Int): LinearGradient {
+            val rgb = waveRgb and 0x00FFFFFF
+            val existing = rippleShader
+            if (existing != null && rippleColorRgb == rgb) return existing
+            rippleColorRgb = rgb
+            val opaque = ColorUtils.setAlphaComponent(rgb, 255)
+            val created = LinearGradient(
+                0f, -1f, 0f, 1f,
+                intArrayOf(Color.TRANSPARENT, opaque, Color.TRANSPARENT),
+                null,
+                Shader.TileMode.CLAMP,
+            )
+            rippleShader = created
+            return created
+        }
+
         private fun ensureGlassShaders(w: Float, h: Float, cPrimary: Int) {
             if (glassW == w && glassH == h && glassCachedPrimary == cPrimary &&
                 glassCachedStrength == liquidGlassStrength && glassCachedCrystal == liquidGlassCrystal &&
@@ -1236,11 +1281,12 @@ class FloatingLyricsOverlayView(
             canvas.save()
             canvas.clipPath(clipPath)
 
-            // 1. 캡슐 내부 은은한 분위기 그라데이션 워시 (텍스트 가독성 보존을 위해 알파 14~48로 절제)
-            val topTint = ColorUtils.setAlphaComponent(cPrimary, (24f + rmsSmooth * 20f).roundToInt().coerceIn(14, 48))
-            val botTint = ColorUtils.setAlphaComponent(cSecondary, (18f + bassSmooth * 22f).roundToInt().coerceIn(12, 46))
-            washPaint.shader = LinearGradient(0f, 0f, w, h, topTint, botTint, Shader.TileMode.CLAMP)
+            // 1. 캡슐 내부 은은한 분위기 그라데이션 워시 (셰이더 재사용 + Paint.alpha로 매 프레임 JNI 할당 0회)
+            val washAlpha = (21f + rmsSmooth * 10f + bassSmooth * 11f).roundToInt().coerceIn(13, 47)
+            washPaint.shader = ensureWashShader(w, h, cPrimary, cSecondary)
+            washPaint.alpha = washAlpha
             canvas.drawRect(0f, 0f, w, h, washPaint)
+            washPaint.alpha = 255
             washPaint.shader = null
 
             // 2. 캡슐 내부 60종 분위기별 미니 이펙트 입자
@@ -1439,15 +1485,15 @@ class FloatingLyricsOverlayView(
                 val bandH = 14f * density
                 val crestAlpha = (sin(rippleProgress * PI.toFloat()).coerceIn(0f, 1f) * 115f).roundToInt().coerceIn(0, 120)
                 if (crestAlpha > 2) {
-                    val waveColor = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(cPrimary, accentColor, 0.45f), crestAlpha)
-                    washPaint.shader = LinearGradient(
-                        0f, (waveY - bandH).coerceAtLeast(0f),
-                        0f, (waveY + bandH).coerceAtMost(h),
-                        intArrayOf(Color.TRANSPARENT, waveColor, Color.TRANSPARENT),
-                        null,
-                        Shader.TileMode.CLAMP,
-                    )
+                    val waveRgb = ColorUtils.blendARGB(cPrimary, accentColor, 0.45f)
+                    val shader = ensureRippleShader(waveRgb)
+                    rippleMatrix.setScale(1f, bandH)
+                    rippleMatrix.postTranslate(0f, waveY)
+                    shader.setLocalMatrix(rippleMatrix)
+                    washPaint.shader = shader
+                    washPaint.alpha = crestAlpha
                     canvas.drawRect(0f, (waveY - bandH).coerceAtLeast(0f), w, (waveY + bandH).coerceAtMost(h), washPaint)
+                    washPaint.alpha = 255
                     washPaint.shader = null
                 }
             }

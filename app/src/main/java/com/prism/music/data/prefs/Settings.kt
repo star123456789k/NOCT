@@ -417,7 +417,7 @@ data class BehaviorPrefs(
      * plays through the Bluetooth device marked as the car ([carDeviceKey]). Off by default. See [com.prism.music.ui.carKeepsScreenOn].
      */
     val carScreenOn: Boolean = false,
-    /** #616: the car's Bluetooth output, by [com.prism.music.data.HeadphoneEq.keyOf] ("bt:<address>"); "" for none marked. */
+    /** #616: the car's Bluetooth output, by [com.prism.music.data.AudioOutputMonitor.keyOf] ("bt:<address>"); "" for none marked. */
     val carDeviceKey: String = "",
     /** #616: that device's name, as it was when marked (shown on the Car page). */
     val carDeviceName: String = "",
@@ -1069,7 +1069,7 @@ fun AppSettings.episodeMenuFromPlayer(): List<MenuAction> = listOfNotNull(MenuAc
 
 /** The bottom row's buttons as they show on the player (none while the row is hidden). */
 fun AppSettings.rowButtons(): List<PlayerButton> =
-    if (!shows(PlayerPart.BUTTONS)) emptyList() else player.buttons.filter { it != PlayerButton.SING && (it != PlayerButton.VIDEO || showVideoSwitch) }
+    if (!shows(PlayerPart.BUTTONS)) emptyList() else player.buttons.filter { it != PlayerButton.SING && it != PlayerButton.EQUALIZER && (it != PlayerButton.VIDEO || showVideoSwitch) }
 
 /**
  * The ⋯ menu's [MenuAction.fromPlayer] actions: what the player no longer shows, so hiding never takes a feature away.
@@ -1084,7 +1084,6 @@ fun AppSettings.menuFromPlayer(): List<MenuAction> {
         MenuAction.PREVIOUS.takeIf { !shows(PlayerPart.PREV_NEXT) },
         MenuAction.NEXT.takeIf { !shows(PlayerPart.PREV_NEXT) },
         MenuAction.DJ.takeIf { PlayerButton.DJ in player.buttons && PlayerButton.DJ !in row },
-        MenuAction.EQUALIZER.takeIf { PlayerButton.EQUALIZER in player.buttons && PlayerButton.EQUALIZER !in row },
     )
 }
 
