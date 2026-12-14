@@ -255,8 +255,10 @@ class SkipFadeRules(private val curve: () -> CrossfadeCurve = { CrossfadeCurve.E
                 val outgoing = curve().gains(holdOut(p)).second
                 match = matchStep(match, matchGain(r.mainDb, r.headDb), r.now - lastMatchAt)
                 lastMatchAt = r.now
-                s.headVolume = incoming * (match + (1f - match) * p)
-                s.mainVolume = outgoing
+                val rawHead = incoming * (match + (1f - match) * p)
+                val (headVol, mainVol) = fullScale(rawHead, outgoing)
+                s.headVolume = headVol
+                s.mainVolume = mainVol
                 if (p >= 1f) {
                     s.headVolume = 1f
                     s.mainVolume = 0f
@@ -484,6 +486,14 @@ class SkipFadeRules(private val curve: () -> CrossfadeCurve = { CrossfadeCurve.E
 
         /** Where the song left is on the curve at the fade's [p]: at its start until [HOLD_SHARE], then over the rest. */
         fun holdOut(p: Float): Float = ((p - HOLD_SHARE) / (1f - HOLD_SHARE)).coerceIn(0f, 1f)
+
+        /** Keeps two simultaneous players within full scale together (Android AudioFlinger has no post-mix limiter). */
+        fun fullScale(headVolume: Float, mainVolume: Float): Pair<Float, Float> {
+            val h = headVolume.coerceIn(0f, 1f)
+            val m = mainVolume.coerceIn(0f, 1f)
+            val sum = h + m
+            return if (sum <= 1f) h to m else (h / sum) to (m / sum)
+        }
         /** The level match's limit (dB down) and how slowly it follows the music. */
         const val MAX_MATCH_DB = 12f
         const val MATCH_GLIDE_MS = 600L

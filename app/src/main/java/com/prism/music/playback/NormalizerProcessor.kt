@@ -2,6 +2,7 @@ package com.prism.music.playback
 
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
@@ -31,7 +32,10 @@ import kotlin.math.sqrt
  * accurately even on cellular data, offline, or single-song queues.
  */
 @UnstableApi
-class NormalizerProcessor : BaseAudioProcessor() {
+class NormalizerProcessor(
+    private val skippedFrames: () -> Long = { 0L },
+    private val outputPcm16: Boolean = false,
+) : BaseAudioProcessor() {
     /** The gain gone to (audio thread). */
     private var targetGain = 1f
     /** How long a change takes (s): quick before a song's sound starts, slow once it's playing. */
@@ -41,7 +45,23 @@ class NormalizerProcessor : BaseAudioProcessor() {
     private var vol = 1f
     private var rate = 48_000
     private var channels = 2
-    private var float = false
+    private var inputFloat = false
+    private var outputFloat = false
+
+    @Volatile var repeatMode = Player.REPEAT_MODE_OFF
+    @Volatile var shuffle = false
+    @Volatile private var newTimeline: Timeline? = null
+    private var timeline: Timeline? = null
+    private var periodFrames = -1L
+    private var periodStartStreamFrame = 0L
+    private var receivedFramesSinceFlush = 0L
+    private var flushOffsetFrames = 0L
+    private val periodTmp = Timeline.Period()
+    private val windowTmp = Timeline.Window()
+
+    fun timelineChanged(tl: Timeline) {
+        newTimeline = tl
+    }
 
     /** Zero-GC stereo-linked 5 ms lookahead true-peak soft-knee limiter. */
     internal val limiter = LookaheadLimiter()
@@ -172,97 +192,176 @@ class NormalizerProcessor : BaseAudioProcessor() {
         if (enc != C.ENCODING_PCM_16BIT && enc != C.ENCODING_PCM_FLOAT) return AudioProcessor.AudioFormat.NOT_SET
         rate = inputAudioFormat.sampleRate
         channels = inputAudioFormat.channelCount.coerceAtLeast(1)
-        float = enc == C.ENCODING_PCM_FLOAT
+        inputFloat = enc == C.ENCODING_PCM_FLOAT
+        outputFloat = inputFloat && !outputPcm16
         limiter.configure(rate, channels)
         pendingPreFill = limiter.lookaheadFrames
         liveMeter.configure(rate, channels)
-        return inputAudioFormat
+        val outEnc = if (outputFloat) C.ENCODING_PCM_FLOAT else C.ENCODING_PCM_16BIT
+        return AudioProcessor.AudioFormat(rate, channels, outEnc)
+    }
+
+    private fun identifyPeriodMetadata(): Pair<MediaItem?, Long> {
+        val tl = timeline ?: return null to -1L
+        val uid = periodUid ?: return null to -1L
+        val index = tl.getIndexOfPeriod(uid)
+        if (index == C.INDEX_UNSET) return null to -1L
+        val period = tl.getPeriod(index, periodTmp)
+        val window = tl.getWindow(period.windowIndex, windowTmp)
+        val durFrames = if (period.durationUs == C.TIME_UNSET) -1L else period.durationUs * rate / 1_000_000L
+        return window.mediaItem to durFrames
+    }
+
+    private fun advancePeriod() {
+        val tl = timeline ?: return
+        val uid = periodUid ?: return
+        if (periodFrames <= 0L) return
+        periodStartStreamFrame += periodFrames
+        val index = tl.getIndexOfPeriod(uid)
+        val next = if (index == C.INDEX_UNSET) {
+            C.INDEX_UNSET
+        } else {
+            tl.getNextPeriodIndex(index, periodTmp, windowTmp, repeatMode, shuffle)
+        }
+        if (next == C.INDEX_UNSET) {
+            periodUid = null
+            periodFrames = -1L
+            songId = null
+            return
+        }
+        val prevSongId = songId
+        periodUid = tl.getUidOfPeriod(next)
+        val (item, durFrames) = identifyPeriodMetadata()
+        periodFrames = durFrames
+        val nextId = item?.mediaId?.takeIf { it.isNotEmpty() }
+        if (nextId != prevSongId) {
+            if (liveMeasureActive && prevSongId != null) {
+                liveMeter.emitFinalIfReady(prevSongId, onLiveLoudness)
+            }
+            liveMeter.resetForNewSong()
+            liveMeasureActive = nextId != null && (shouldLiveMeasure?.invoke(nextId) == true)
+            val gainOf = songGainDb
+            if (gainOf != null) {
+                val db = item?.let { runCatching { gainOf(it, tl) }.getOrNull() } ?: 0f
+                targetGain = 10f.pow(db / 20f)
+                glideSec = 0.08f
+                ask?.let { if (nextId == null || it.songId != nextId) taken = it }
+            }
+        }
+        songId = nextId
+        takeAsk()
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
+        newTimeline?.let { tl ->
+            newTimeline = null
+            timeline = tl.takeIf { !it.isEmpty }
+            if (periodUid != null) {
+                periodFrames = identifyPeriodMetadata().second
+            }
+        }
         takeAsk()
         val bytes = inputBuffer.remaining()
         if (bytes == 0) return
         val ch = channels.coerceAtLeast(1)
-        val bytesPerSample = if (float) 4 else 2
-        val frames = bytes / (bytesPerSample * ch)
+        val inBytesPerSample = if (inputFloat) 4 else 2
+        val outBytesPerSample = if (outputFloat) 4 else 2
+        val frames = bytes / (inBytesPerSample * ch)
         if (frames <= 0) {
             inputBuffer.position(inputBuffer.limit())
             return
         }
         val t0 = if (AudioDiagnostics.enabled) System.nanoTime() else 0L
-        val target = targetGain
         val volTarget = appVolume * fadeVolume
-        val meterOn = liveMeasureActive && songId != null
         val outFrames = (frames - pendingPreFill).coerceAtLeast(0)
-        val out = if (outFrames > 0) replaceOutputBuffer(outFrames * bytesPerSample * ch) else null
-        val glide = 1f - exp(-1f / (glideSec * rate))
+        val out = if (outFrames > 0) replaceOutputBuffer(outFrames * outBytesPerSample * ch) else null
         val volGlide = 1f - exp(-1f / (0.03f * rate))
-        val sid = songId
+        val skipped = skippedFrames()
 
-        if (ch == 2) {
-            for (f in 0 until frames) {
-                gain += (target - gain) * glide
-                vol += (volTarget - vol) * volGlide
-                val rawL = if (float) inputBuffer.float else inputBuffer.short / 32768f
-                val rawR = if (float) inputBuffer.float else inputBuffer.short / 32768f
-                if (meterOn && sid != null) {
-                    liveMeter.feedStereo(rawL, rawR, sid, onLiveLoudness)
-                }
-                val totalGain = gain * vol
-                val xL = rawL * totalGain
-                val xR = rawR * totalGain
-                limiter.processStereo(xL, xR)
-                if (pendingPreFill > 0) {
-                    pendingPreFill--
-                } else if (out != null) {
-                    val yL = limiter.outL
-                    val yR = limiter.outR
-                    if (float) {
-                        out.putFloat(yL)
-                        out.putFloat(yR)
-                    } else {
-                        val ditherActive = abs(totalGain - 1f) > 1e-4f || limiter.isLimiting
-                        val dL = if (ditherActive) nextTpdfDither() else 0f
-                        val dR = if (ditherActive) nextTpdfDither() else 0f
-                        out.putShort((yL * 32767f + dL).roundToInt().coerceIn(-32767, 32767).toShort())
-                        out.putShort((yR * 32767f + dR).roundToInt().coerceIn(-32767, 32767).toShort())
+        var remainingFrames = frames
+        while (remainingFrames > 0) {
+            val streamFrame = flushOffsetFrames + receivedFramesSinceFlush + skipped
+            var posInPeriod = streamFrame - periodStartStreamFrame
+            while (periodFrames > 0L && posInPeriod >= periodFrames) {
+                advancePeriod()
+                posInPeriod = streamFrame - periodStartStreamFrame
+            }
+            val chunkFrames = if (periodFrames > 0L) {
+                minOf(remainingFrames.toLong(), (periodFrames - posInPeriod).coerceAtLeast(1L)).toInt()
+            } else {
+                remainingFrames
+            }
+            val target = targetGain
+            val glide = 1f - exp(-1f / (glideSec * rate))
+            val sid = songId
+            val meterOn = liveMeasureActive && sid != null
+
+            if (ch == 2) {
+                for (f in 0 until chunkFrames) {
+                    gain += (target - gain) * glide
+                    vol += (volTarget - vol) * volGlide
+                    val rawL = if (inputFloat) inputBuffer.float else inputBuffer.short / 32768f
+                    val rawR = if (inputFloat) inputBuffer.float else inputBuffer.short / 32768f
+                    if (meterOn && sid != null) {
+                        liveMeter.feedStereo(rawL, rawR, sid, onLiveLoudness)
+                    }
+                    val totalGain = gain * vol
+                    val xL = rawL * totalGain
+                    val xR = rawR * totalGain
+                    limiter.processStereo(xL, xR)
+                    if (pendingPreFill > 0) {
+                        pendingPreFill--
+                    } else if (out != null) {
+                        val yL = limiter.outL
+                        val yR = limiter.outR
+                        if (outputFloat) {
+                            out.putFloat(yL)
+                            out.putFloat(yR)
+                        } else {
+                            val ditherActive = inputFloat || abs(totalGain - 1f) > 1e-4f || limiter.isLimiting
+                            val dL = if (ditherActive) nextTpdfDither() else 0f
+                            val dR = if (ditherActive) nextTpdfDither() else 0f
+                            out.putShort((yL * 32767f + dL).roundToInt().coerceIn(-32767, 32767).toShort())
+                            out.putShort((yR * 32767f + dR).roundToInt().coerceIn(-32767, 32767).toShort())
+                        }
                     }
                 }
-            }
-        } else {
-            val frameIn = limiter.ensureScratch(ch)
-            for (f in 0 until frames) {
-                gain += (target - gain) * glide
-                vol += (volTarget - vol) * volGlide
-                val totalGain = gain * vol
-                var rawL = 0f
-                var rawR = 0f
-                for (c in 0 until ch) {
-                    val raw = if (float) inputBuffer.float else inputBuffer.short / 32768f
-                    if (c == 0) rawL = raw else if (c == 1) rawR = raw
-                    frameIn[c] = raw * totalGain
-                }
-                if (meterOn && sid != null) {
-                    if (ch == 1) liveMeter.feedMono(rawL, sid, onLiveLoudness)
-                    else liveMeter.feedStereo(rawL, rawR, sid, onLiveLoudness)
-                }
-                limiter.processMulti(frameIn, ch)
-                if (pendingPreFill > 0) {
-                    pendingPreFill--
-                } else if (out != null) {
-                    val ditherActive = abs(totalGain - 1f) > 1e-4f || limiter.isLimiting
+            } else {
+                val frameIn = limiter.ensureScratch(ch)
+                for (f in 0 until chunkFrames) {
+                    gain += (target - gain) * glide
+                    vol += (volTarget - vol) * volGlide
+                    val totalGain = gain * vol
+                    var rawL = 0f
+                    var rawR = 0f
                     for (c in 0 until ch) {
-                        val y = limiter.outScratch[c]
-                        if (float) {
-                            out.putFloat(y)
-                        } else {
-                            val d = if (ditherActive) nextTpdfDither() else 0f
-                            out.putShort((y * 32767f + d).roundToInt().coerceIn(-32767, 32767).toShort())
+                        val raw = if (inputFloat) inputBuffer.float else inputBuffer.short / 32768f
+                        if (c == 0) rawL = raw else if (c == 1) rawR = raw
+                        frameIn[c] = raw * totalGain
+                    }
+                    if (meterOn && sid != null) {
+                        if (ch == 1) liveMeter.feedMono(rawL, sid, onLiveLoudness)
+                        else liveMeter.feedStereo(rawL, rawR, sid, onLiveLoudness)
+                    }
+                    limiter.processMulti(frameIn, ch)
+                    if (pendingPreFill > 0) {
+                        pendingPreFill--
+                    } else if (out != null) {
+                        val ditherActive = inputFloat || abs(totalGain - 1f) > 1e-4f || limiter.isLimiting
+                        for (c in 0 until ch) {
+                            val y = limiter.outScratch[c]
+                            if (outputFloat) {
+                                out.putFloat(y)
+                            } else {
+                                val d = if (ditherActive) nextTpdfDither() else 0f
+                                out.putShort((y * 32767f + d).roundToInt().coerceIn(-32767, 32767).toShort())
+                            }
                         }
                     }
                 }
             }
+            receivedFramesSinceFlush += chunkFrames
+            remainingFrames -= chunkFrames
         }
         inputBuffer.position(inputBuffer.limit())
         out?.flip()
@@ -270,16 +369,22 @@ class NormalizerProcessor : BaseAudioProcessor() {
     }
 
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        newTimeline = null
+        timeline = streamMetadata.timeline.takeIf { !it.isEmpty }
+        flushOffsetFrames = if (streamMetadata.positionOffsetUs == C.TIME_UNSET) 0L else streamMetadata.positionOffsetUs * rate / 1_000_000L
+        receivedFramesSinceFlush = 0L
+        periodStartStreamFrame = 0L
         val uid = streamMetadata.periodUid
+        val prevUid = periodUid
         val prevSongId = songId
-        if (uid != null && uid != periodUid) {
-            val tl = streamMetadata.timeline
-            val item = tl.getIndexOfPeriod(uid).takeIf { it != C.INDEX_UNSET }
-                ?.let { tl.getWindow(tl.getPeriod(it, Timeline.Period()).windowIndex, Timeline.Window()).mediaItem }
+        periodUid = uid
+        if (uid != null && uid != prevUid) {
+            val (item, durFrames) = identifyPeriodMetadata()
+            periodFrames = durFrames
             val id = item?.mediaId?.takeIf { it.isNotEmpty() }
             val gainOf = songGainDb
             if (gainOf != null && (id == null || id != songId)) {
-                val db = item?.let { runCatching { gainOf(it, tl) }.getOrNull() } ?: 0f
+                val db = item?.let { runCatching { gainOf(it, streamMetadata.timeline) }.getOrNull() } ?: 0f
                 targetGain = 10f.pow(db / 20f)
                 glideSec = 0.1f
                 ask?.let { if (id == null || it.songId != id) taken = it }
@@ -295,6 +400,7 @@ class NormalizerProcessor : BaseAudioProcessor() {
             }
             songId = id
         } else {
+            periodFrames = if (uid != null) identifyPeriodMetadata().second else -1L
             // Same period (seek within current song): keep accumulated loudness blocks, only clear transient filter state.
             liveMeter.resetFiltersOnSeek()
             val id = songId
@@ -302,7 +408,6 @@ class NormalizerProcessor : BaseAudioProcessor() {
                 liveMeasureActive = shouldLiveMeasure?.invoke(id) == true
             }
         }
-        periodUid = uid
         takeAsk()
         gain = targetGain
         if (!drained) {
@@ -325,16 +430,16 @@ class NormalizerProcessor : BaseAudioProcessor() {
         val buffered = (limiter.lookaheadFrames - pendingPreFill).coerceAtLeast(0)
         // Drain only the actual buffered frames cleanly (zero 5 ms silence padding on gapless transitions or short clips)
         if (buffered > 0 && channels > 0) {
-            val bytesPerSample = if (float) 4 else 2
-            val out = replaceOutputBuffer(buffered * channels * bytesPerSample)
-            val ditherActive = abs(gain * appVolume * fadeVolume - 1f) > 1e-4f || limiter.isLimiting
+            val outBytesPerSample = if (outputFloat) 4 else 2
+            val out = replaceOutputBuffer(buffered * channels * outBytesPerSample)
+            val ditherActive = inputFloat || abs(gain * appVolume * fadeVolume - 1f) > 1e-4f || limiter.isLimiting
             if (channels == 2) {
                 for (f in 0 until pendingPreFill) {
                     limiter.processStereo(0f, 0f)
                 }
                 for (f in 0 until buffered) {
                     limiter.processStereo(0f, 0f)
-                    if (float) {
+                    if (outputFloat) {
                         out.putFloat(limiter.outL)
                         out.putFloat(limiter.outR)
                     } else {
@@ -354,7 +459,7 @@ class NormalizerProcessor : BaseAudioProcessor() {
                     limiter.processMulti(zeros, channels)
                     for (c in 0 until channels) {
                         val y = limiter.outScratch[c]
-                        if (float) {
+                        if (outputFloat) {
                             out.putFloat(y)
                         } else {
                             val d = if (ditherActive) nextTpdfDither() else 0f
@@ -377,7 +482,13 @@ class NormalizerProcessor : BaseAudioProcessor() {
         limiter.reset()
         pendingPreFill = limiter.lookaheadFrames
         playedOut.clear()
+        timeline = null
+        newTimeline = null
         periodUid = null
+        periodFrames = -1L
+        periodStartStreamFrame = 0L
+        receivedFramesSinceFlush = 0L
+        flushOffsetFrames = 0L
         songId = null
         liveMeasureActive = false
         liveMeter.resetForNewSong()
@@ -864,13 +975,25 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
     private var rate = 48_000
     private var channels = 2
     private var float = false
+    @Volatile var repeatMode = Player.REPEAT_MODE_OFF
+    @Volatile var shuffle = false
+    @Volatile private var newTimeline: Timeline? = null
+    private var timeline: Timeline? = null
     private var periodUid: Any? = null
+    private var periodFrames = -1L
+    private var position = 0L
     private var songId: String? = null
     private var active = false
     @Volatile private var recheck = false
+    private val periodTmp = Timeline.Period()
+    private val windowTmp = Timeline.Window()
 
     @Volatile var shouldLiveMeasure: ((songId: String) -> Boolean)? = null
     @Volatile var onLiveLoudness: ((songId: String, lufs: Float, peakDb: Float?, isFinal: Boolean) -> Unit)? = null
+
+    fun timelineChanged(tl: Timeline) {
+        newTimeline = tl
+    }
 
     fun requestLiveMeasureRecheck() {
         recheck = true
@@ -886,7 +1009,59 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
         return inputAudioFormat
     }
 
+    private fun identifyPeriod(): Pair<String?, Long> {
+        val tl = timeline ?: return null to -1L
+        val uid = periodUid ?: return null to -1L
+        val index = tl.getIndexOfPeriod(uid)
+        if (index == C.INDEX_UNSET) return null to -1L
+        val period = tl.getPeriod(index, periodTmp)
+        val window = tl.getWindow(period.windowIndex, windowTmp)
+        val id = window.mediaItem.mediaId.takeIf { it.isNotEmpty() }
+        val durFrames = if (period.durationUs == C.TIME_UNSET) -1L else period.durationUs * rate / 1_000_000L
+        return id to durFrames
+    }
+
+    private fun advancePeriod() {
+        val tl = timeline ?: return
+        val uid = periodUid ?: return
+        if (periodFrames <= 0L) return
+        position -= periodFrames
+        val index = tl.getIndexOfPeriod(uid)
+        val next = if (index == C.INDEX_UNSET) {
+            C.INDEX_UNSET
+        } else {
+            tl.getNextPeriodIndex(index, periodTmp, windowTmp, repeatMode, shuffle)
+        }
+        val prevId = songId
+        if (next == C.INDEX_UNSET) {
+            if (active && prevId != null) meter.emitFinalIfReady(prevId, onLiveLoudness)
+            periodUid = null
+            periodFrames = -1L
+            songId = null
+            active = false
+            return
+        }
+        periodUid = tl.getUidOfPeriod(next)
+        val (nextId, durFrames) = identifyPeriod()
+        periodFrames = durFrames
+        if (nextId != prevId) {
+            if (active && prevId != null) meter.emitFinalIfReady(prevId, onLiveLoudness)
+            meter.resetForNewSong()
+            active = nextId != null && (shouldLiveMeasure?.invoke(nextId) == true)
+        } else {
+            meter.resetFiltersOnSeek()
+        }
+        songId = nextId
+    }
+
     override fun queueInput(inputBuffer: ByteBuffer) {
+        newTimeline?.let { tl ->
+            newTimeline = null
+            timeline = tl.takeIf { !it.isEmpty }
+            if (periodUid != null) {
+                periodFrames = identifyPeriod().second
+            }
+        }
         if (recheck) {
             recheck = false
             val id = songId
@@ -896,29 +1071,48 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
         }
         val bytes = inputBuffer.remaining()
         if (bytes == 0) return
-        val id = songId
-        if (active && id != null) {
-            val ch = channels.coerceAtLeast(1)
-            val bytesPerSample = if (float) 4 else 2
-            val frames = bytes / (bytesPerSample * ch)
+        val ch = channels.coerceAtLeast(1)
+        val bytesPerSample = if (float) 4 else 2
+        val frameBytes = bytesPerSample * ch
+        val totalFrames = bytes / frameBytes
+        if (totalFrames > 0) {
             val startPos = inputBuffer.position()
-            if (ch == 2) {
-                for (f in 0 until frames) {
-                    val l = if (float) inputBuffer.float else inputBuffer.short / 32768f
-                    val r = if (float) inputBuffer.float else inputBuffer.short / 32768f
-                    meter.feedStereo(l, r, id, onLiveLoudness)
+            var byteOffset = startPos
+            var remainingFrames = totalFrames
+            while (remainingFrames > 0) {
+                while (periodFrames > 0L && position >= periodFrames) {
+                    advancePeriod()
                 }
-            } else {
-                for (f in 0 until frames) {
-                    var l = 0f
-                    var r = 0f
-                    for (c in 0 until ch) {
-                        val s = if (float) inputBuffer.float else inputBuffer.short / 32768f
-                        if (c == 0) l = s else if (c == 1) r = s
+                val chunkFrames = if (periodFrames > 0L) {
+                    minOf(remainingFrames.toLong(), (periodFrames - position).coerceAtLeast(1L)).toInt()
+                } else {
+                    remainingFrames
+                }
+                val id = songId
+                if (active && id != null) {
+                    inputBuffer.position(byteOffset)
+                    if (ch == 2) {
+                        for (f in 0 until chunkFrames) {
+                            val l = if (float) inputBuffer.float else inputBuffer.short / 32768f
+                            val r = if (float) inputBuffer.float else inputBuffer.short / 32768f
+                            meter.feedStereo(l, r, id, onLiveLoudness)
+                        }
+                    } else {
+                        for (f in 0 until chunkFrames) {
+                            var l = 0f
+                            var r = 0f
+                            for (c in 0 until ch) {
+                                val s = if (float) inputBuffer.float else inputBuffer.short / 32768f
+                                if (c == 0) l = s else if (c == 1) r = s
+                            }
+                            if (ch == 1) meter.feedMono(l, id, onLiveLoudness)
+                            else meter.feedStereo(l, r, id, onLiveLoudness)
+                        }
                     }
-                    if (ch == 1) meter.feedMono(l, id, onLiveLoudness)
-                    else meter.feedStereo(l, r, id, onLiveLoudness)
                 }
+                byteOffset += chunkFrames * frameBytes
+                position += chunkFrames
+                remainingFrames -= chunkFrames
             }
             inputBuffer.position(startPos)
         }
@@ -926,13 +1120,16 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
     }
 
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        newTimeline = null
+        timeline = streamMetadata.timeline.takeIf { !it.isEmpty }
+        position = if (streamMetadata.positionOffsetUs == C.TIME_UNSET) 0L else streamMetadata.positionOffsetUs * rate / 1_000_000L
         val uid = streamMetadata.periodUid
+        val prevUid = periodUid
         val prevId = songId
-        if (uid != null && uid != periodUid) {
-            val tl = streamMetadata.timeline
-            val item = tl.getIndexOfPeriod(uid).takeIf { it != C.INDEX_UNSET }
-                ?.let { tl.getWindow(tl.getPeriod(it, Timeline.Period()).windowIndex, Timeline.Window()).mediaItem }
-            val id = item?.mediaId?.takeIf { it.isNotEmpty() }
+        periodUid = uid
+        if (uid != null && uid != prevUid) {
+            val (id, durFrames) = identifyPeriod()
+            periodFrames = durFrames
             if (id != prevId) {
                 if (active && prevId != null) meter.emitFinalIfReady(prevId, onLiveLoudness)
                 meter.resetForNewSong()
@@ -942,13 +1139,13 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
             }
             songId = id
         } else {
+            periodFrames = if (uid != null) identifyPeriod().second else -1L
             meter.resetFiltersOnSeek()
             val id = songId
             if (id != null && !active) {
                 active = shouldLiveMeasure?.invoke(id) == true
             }
         }
-        periodUid = uid
         recheck = false
     }
 
@@ -966,10 +1163,46 @@ class RawLoudnessMeterProcessor : BaseAudioProcessor() {
     override fun onReset() {
         val id = songId
         if (active && id != null) meter.emitFinalIfReady(id, onLiveLoudness)
+        timeline = null
+        newTimeline = null
         periodUid = null
+        periodFrames = -1L
+        position = 0L
         songId = null
         active = false
         recheck = false
         meter.resetForNewSong()
+    }
+}
+
+/**
+ * Zero-GC pass-through converter lifting decoded 16-bit PCM into a 32-bit float internal DSP bus
+ * ([TransitionFx], [ParametricEqProcessor], [SpatialAudioProcessor]) so upstream EQ boosts and
+ * spatial reverb maintain full headroom until [NormalizerProcessor] limits and dithers back to 16-bit.
+ */
+@UnstableApi
+class Pcm16ToFloatProcessor : BaseAudioProcessor() {
+    override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) return AudioProcessor.AudioFormat.NOT_SET
+        return AudioProcessor.AudioFormat(inputAudioFormat.sampleRate, inputAudioFormat.channelCount, C.ENCODING_PCM_FLOAT)
+    }
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val bytes = inputBuffer.remaining()
+        if (bytes < 2) {
+            inputBuffer.position(inputBuffer.limit())
+            return
+        }
+        val samples = bytes / 2
+        val out = replaceOutputBuffer(samples * 4)
+        var pos = inputBuffer.position()
+        val end = pos + samples * 2
+        val scale = 1f / 32768f
+        while (pos < end) {
+            out.putFloat(inputBuffer.getShort(pos) * scale)
+            pos += 2
+        }
+        inputBuffer.position(end)
+        out.flip()
     }
 }

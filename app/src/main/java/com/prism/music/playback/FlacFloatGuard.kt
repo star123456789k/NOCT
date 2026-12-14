@@ -55,12 +55,13 @@ class FlacFloatGuardRenderer(
     handler: Handler?,
     listener: AudioRendererEventListener?,
     sink: AudioSink,
+    private val losslessEnabled: () -> Boolean = { true },
 ) : MediaCodecAudioRenderer(context, selector, enableDecoderFallback, handler, listener, sink) {
 
     override fun getMediaFormat(format: Format, codecMimeType: String, codecMaxInputSize: Int, codecOperatingRate: Float): MediaFormat {
         val mediaFormat = super.getMediaFormat(format, codecMimeType, codecMaxInputSize, codecOperatingRate)
-        // Media3 set the key only because the sink offers float, which it does only in Lossless mode.
-        if (!FloatRequest.asks(format, lossless = true) && mediaFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+        // Media3 set the key only because the sink offers float; check the current lossless setting live (#25).
+        if (!FloatRequest.asks(format, lossless = losslessEnabled()) && mediaFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
             if (Build.VERSION.SDK_INT >= 29) mediaFormat.removeKey(MediaFormat.KEY_PCM_ENCODING)
             else mediaFormat.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
         }
@@ -77,9 +78,10 @@ class FlacFloatGuardRenderer(
             sink: AudioSink,
             handler: Handler,
             listener: AudioRendererEventListener,
+            losslessEnabled: () -> Boolean = { true },
         ) {
             val i = out.indexOfFirst { it is MediaCodecAudioRenderer }
-            if (i >= 0) out[i] = FlacFloatGuardRenderer(context, selector, enableDecoderFallback, handler, listener, sink)
+            if (i >= 0) out[i] = FlacFloatGuardRenderer(context, selector, enableDecoderFallback, handler, listener, sink, losslessEnabled)
         }
     }
 }

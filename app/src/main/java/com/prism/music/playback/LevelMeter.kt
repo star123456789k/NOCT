@@ -15,7 +15,7 @@ import kotlin.math.log10
  * more (light: no filters, no allocation).
  */
 @UnstableApi
-class LevelMeter : BaseAudioProcessor() {
+class LevelMeter(private val active: () -> Boolean = { true }) : BaseAudioProcessor() {
     private val level = Level()
     private var float = false
     private var channels = 2
@@ -36,14 +36,29 @@ class LevelMeter : BaseAudioProcessor() {
     override fun queueInput(inputBuffer: ByteBuffer) {
         val bytes = inputBuffer.remaining()
         if (bytes == 0) return
-        val src = inputBuffer.duplicate().order(inputBuffer.order())
-        val n = bytes / (if (float) 4 else 2)
-        var sum = 0.0
-        for (i in 0 until n) {
-            val x = if (float) src.float.toDouble() else src.short / 32768.0
-            sum += x * x
+        if (active()) {
+            val step = if (float) 4 else 2
+            val n = bytes / step
+            var pos = inputBuffer.position()
+            val end = pos + n * step
+            var sum = 0.0
+            if (float) {
+                while (pos < end) {
+                    val x = inputBuffer.getFloat(pos).toDouble()
+                    sum += x * x
+                    pos += 4
+                }
+            } else {
+                while (pos < end) {
+                    val x = inputBuffer.getShort(pos) / 32768.0
+                    sum += x * x
+                    pos += 2
+                }
+            }
+            level.add(sum, n, n.toDouble() / channels / rate)
+        } else if (!level.db.isNaN()) {
+            level.clear()
         }
-        level.add(sum, n, n.toDouble() / channels / rate)
         replaceOutputBuffer(bytes).put(inputBuffer).flip()
     }
 

@@ -10,6 +10,7 @@ import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import com.prism.music.playback.videoModeId
 import java.nio.ByteBuffer
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -267,7 +268,8 @@ class VocalStemProcessor(private val sing: Source) : BaseAudioProcessor() {
                     else -> 0f
                 }
                 val y = x - gain * v
-                if (float) out.putFloat(y) else out.putShort((y * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())
+                if (float) out.putFloat(y)
+                else out.putShort((softGuard16(y) * 32767f).roundToInt().coerceIn(-32767, 32767).toShort())
                 inEnergy += x * x; outEnergy += y * y
             }
             if (mono != null) mono[f] = sum / channels
@@ -393,5 +395,15 @@ class VocalStemProcessor(private val sing: Source) : BaseAudioProcessor() {
         private const val RECHECK_MS = 20_000L
         /** With Sing off the aligner sleeps this long at a time; switching Sing on wakes it at once. */
         private const val PARK_NS = 30_000_000_000L
+
+        /** C¹-continuous soft safety knee above -0.5 dBFS preventing 16-bit hard clipping on phase-misaligned subtraction. */
+        internal fun softGuard16(x: Float): Float {
+            val a = abs(x)
+            if (a <= 0.944f) return x
+            val over = a - 0.944f
+            val headroom = 0.054f
+            val shaped = 0.944f + headroom * (over / (over + headroom))
+            return if (x >= 0f) shaped else -shaped
+        }
     }
 }

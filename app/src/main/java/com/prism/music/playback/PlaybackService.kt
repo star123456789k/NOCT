@@ -132,15 +132,16 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
      * what that left out) and before the EQ. With no transition under way it copies the sound through untouched.
      */
     private val transitionFx = TransitionFx(shiftMs = { edges.skippedMs })
-    private val spatial = SpatialAudioProcessor()
+    private val spatial = SpatialAudioProcessor(softLimitFloat = false)
     /** "Pause when muted" (#157). */
     private val muteWatch by lazy { MuteWatch(this, player) { c.settings.current.behavior.pauseOnMute } }
     /** "Pause when face down" (1.8.5): made only while the setting is on ([faceDownSetting]); null otherwise. */
     private var faceDown: FaceDown? = null
     private val rawLoudnessMeter = RawLoudnessMeterProcessor()
-    private val normalizer = NormalizerProcessor()
+    private val floatBus = Pcm16ToFloatProcessor()
+    private val normalizer = NormalizerProcessor(skippedFrames = { edges.skippedFrames }, outputPcm16 = true)
     /** 1.8.8.5: how loud the main player's sound is now, and the skip-blend head's ([SkipFade]'s level match). */
-    private val mainLevel = LevelMeter()
+    private val mainLevel = LevelMeter(active = { c.settings.current.sound.skipBlend })
     /** 실시간 오디오 반응형 비주얼라이저용 Media3 PCM 분석 프로세서(타임스탬프 링 버퍼 동기화). */
     private val reactiveAudio = ReactiveAudioProcessor(skippedFrames = { edges.skippedFrames })
     @Volatile private var headLevel: LevelMeter? = null
@@ -253,15 +254,15 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput || c.settings.current.lossless)
+                    .setEnableFloatOutput(true)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     // The visualizer's tap last (1.7.4): what you hear; it passes the sound through untouched and
                     // only copies it while a visualizer is on screen. Songs' silence is trimmed after Sing (which
-                    // counts the song's own frames) and before the effects, through a chain that tells the player what
-                    // was left out (#210).
+                    // counts the song's own frames) and before the 32-bit float DSP bus, through a chain that tells
+                    // the player what was left out (#210).
                     .setAudioProcessorChain(
                         EdgeSilenceProcessor.Chain(
-                            edges, listOfNotNull(rawLoudnessMeter, vocals, edges, transitionFx, headphoneEq, spatial, normalizer, mainLevel, mainTap, reactiveAudio, androidx.media3.exoplayer.audio.TeeAudioProcessor(VisualizerTap)).toTypedArray(),
+                            edges, listOfNotNull(rawLoudnessMeter, vocals, edges, floatBus, transitionFx, headphoneEq, spatial, normalizer, mainLevel, mainTap, reactiveAudio, androidx.media3.exoplayer.audio.TeeAudioProcessor(VisualizerTap)).toTypedArray(),
                         )
                     )
                     .build()
@@ -272,7 +273,9 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                 eventListener: androidx.media3.exoplayer.audio.AudioRendererEventListener, out: ArrayList<androidx.media3.exoplayer.Renderer>,
             ) {
                 super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener, out)
-                FlacFloatGuardRenderer.install(out, context, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener)
+                FlacFloatGuardRenderer.install(out, context, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener) {
+                    c.settings.current.lossless
+                }
             }
         }
         player = ExoPlayer.Builder(this, renderers)
@@ -690,8 +693,9 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     /** [buildTailPlayer] at [gainDb]: a skip-blend's head plays the chosen song at its own normalization (1.8.8). */
     private fun buildTailPlayer(shift: ShiftProcessor, gainDb: Float, fx: TransitionFx? = null, level: LevelMeter? = null): ExoPlayer {
         val s = c.settings.current
-        val tailSpatial = SpatialAudioProcessor().apply { configure(s.spatial, s.spatialAmount) }
-        val tailNormalizer = NormalizerProcessor().apply { setGainDb(gainDb) }
+        val tailFloatBus = Pcm16ToFloatProcessor()
+        val tailSpatial = SpatialAudioProcessor(softLimitFloat = false).apply { configure(s.spatial, s.spatialAmount) }
+        val tailNormalizer = NormalizerProcessor(outputPcm16 = true).apply { setGainDb(gainDb) }
         // The same headphone correction as the main player, so a blend doesn't change the sound.
         val tailEq = ParametricEqProcessor().apply { c.headphoneEq.active.value.let { configure(it?.profile, it?.strength ?: 1f) } }
         // 1.8.8.1: debug builds' output recorder (OutputTap); null in release builds.
@@ -700,9 +704,9 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         val renderers = object : AudioOnlyRenderers(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput || s.lossless)
+                    .setEnableFloatOutput(true)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(listOfNotNull(shift, fx, tailEq, tailSpatial, tailNormalizer, level, tap).toTypedArray())
+                    .setAudioProcessors(listOfNotNull(shift, tailFloatBus, fx, tailEq, tailSpatial, tailNormalizer, level, tap).toTypedArray())
                     .build()
 
             override fun buildAudioRenderers(
@@ -711,7 +715,9 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                 eventListener: androidx.media3.exoplayer.audio.AudioRendererEventListener, out: ArrayList<androidx.media3.exoplayer.Renderer>,
             ) {
                 super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener, out)
-                FlacFloatGuardRenderer.install(out, context, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener)
+                FlacFloatGuardRenderer.install(out, context, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener) {
+                    c.settings.current.lossless
+                }
             }
         }
         return ExoPlayer.Builder(this, renderers)
@@ -1222,6 +1228,8 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         edges.timelineChanged(timeline)
         vocals.timelineChanged(timeline)
         reactiveAudio.timelineChanged(timeline)
+        rawLoudnessMeter.timelineChanged(timeline)
+        normalizer.timelineChanged(timeline)
         if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
         // A spoken request's songs are in: they play (the phone's VoicePlayActivity leaves that to here, so a request
         // that found nothing doesn't resume the old queue).
@@ -1297,6 +1305,8 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         vocals.shuffle = shuffleModeEnabled
         edges.shuffle = shuffleModeEnabled
         reactiveAudio.shuffle = shuffleModeEnabled
+        rawLoudnessMeter.shuffle = shuffleModeEnabled
+        normalizer.shuffle = shuffleModeEnabled
         // Shuffle off (from anywhere: the notification, the car) is Smart Shuffle off too.
         if (!shuffleModeEnabled && c.queue.smartShuffle.value) c.queue.smartShuffle.value = false
         updateButtons()
@@ -1309,6 +1319,8 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         vocals.repeatMode = repeatMode
         edges.repeatMode = repeatMode
         reactiveAudio.repeatMode = repeatMode
+        rawLoudnessMeter.repeatMode = repeatMode
+        normalizer.repeatMode = repeatMode
         updateButtons()
         scheduleSave()
     }

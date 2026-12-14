@@ -275,7 +275,7 @@ class AudioEffects(
         if (sessionId == 0 || !live) return
         val asks = Asks.of(s, normalizationDb)
         val preGain = normalizationDb + if (s.enabled) s.preampDb else 0f
-        val dpNeeded = asks.equalizer || asks.bass
+        val dpNeeded = asks.equalizer || asks.bass || asks.loudness
         if (!dpNeeded && dynamics == null && equalizer == null) {
             tenBand = false
         } else if (Build.VERSION.SDK_INT >= 28) {

@@ -23,7 +23,7 @@ import kotlin.math.roundToInt
  * Changes glide in over ~50 ms, so toggling never clicks.
  */
 @UnstableApi
-class SpatialAudioProcessor : BaseAudioProcessor() {
+class SpatialAudioProcessor(private val softLimitFloat: Boolean = true) : BaseAudioProcessor() {
     @Volatile private var target = 0f
     private var wet = 0f
     private var rate = 48_000
@@ -211,11 +211,19 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
             ol += reverb(0, feed) * 0.55f * w
             or += reverb(1, feed) * 0.55f * w
 
-            // Keep loudness level with the dry signal, and never clip
+            // Keep loudness level with the dry signal, and soft-clip only on 16-bit or standalone float
             val g = 1f / (1f + 0.18f * w)
-            ol = soft(ol * g)
-            or = soft(or * g)
-            if (float) { out.putFloat(ol); out.putFloat(or) } else {
+            ol *= g
+            or *= g
+            if (float) {
+                if (softLimitFloat) {
+                    ol = soft(ol)
+                    or = soft(or)
+                }
+                out.putFloat(ol); out.putFloat(or)
+            } else {
+                ol = soft(ol)
+                or = soft(or)
                 out.putShort((ol * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())
                 out.putShort((or * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())
             }
