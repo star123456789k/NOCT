@@ -729,10 +729,21 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                         } else Modifier,
                     ),
             ) {
+                val samplePage = com.prism.music.ui.theme.glassSamplesThePage(Build.VERSION.SDK_INT, settings.liquidGlass, settings.frostedGlass)
                 Box(
                     Modifier.fillMaxSize().then(underPlayer).nestedScroll(barScroll)
                         // The page is copied only when glass will sample it (#343), on the background behind it (1.8.7).
-                        .glassSource(haze, com.prism.music.ui.theme.glassSamplesThePage(Build.VERSION.SDK_INT, settings.liquidGlass, settings.frostedGlass), MaterialTheme.colorScheme.background)
+                        .glassSource(haze, samplePage, MaterialTheme.colorScheme.background)
+                        .then(
+                            if (samplePage) {
+                                Modifier.drawBehind {
+                                    @Suppress("UNUSED_VARIABLE")
+                                    val sync = com.prism.music.custom.CustomMoodEffects.globalBackdropTick.longValue
+                                }
+                            } else {
+                                Modifier
+                            },
+                        )
                         .then(if (settings.swipeTabs && !useRail) swipeBetweenTabs(tabs, route, selectTab) else Modifier),
                 ) {
                   CompositionLocalProvider(com.prism.music.ui.components.LocalHiddenByPlayer provides hiddenByPlayer) {

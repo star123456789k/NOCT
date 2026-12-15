@@ -555,11 +555,16 @@ object CustomLiquidGlass {
 
         if (prismTokens.isPrismSynth) {
             val rounded = shape as? RoundedCornerShape ?: RoundedCornerShape(20.dp)
+            val playerObsidianAlpha = PrismShaderGuardrail.playerGlassOverlayAlpha(
+                active = active,
+                pressed = pressed,
+            )
             val synthChrome = Modifier.chromaticPrismOverlay(
                 shape = rounded,
                 active = active,
                 pressed = pressed,
                 accentTint = accentTint,
+                obsidianAlpha = playerObsidianAlpha,
                 scrimFloor = false,
             )
             if (sampleBackdrop && haze != null) {
@@ -586,6 +591,7 @@ object CustomLiquidGlass {
                             active = active,
                             pressed = pressed,
                             accentTint = accentTint,
+                            obsidianAlpha = playerObsidianAlpha,
                             scrimFloor = false,
                         ),
                     contentAlignment = contentAlignment,

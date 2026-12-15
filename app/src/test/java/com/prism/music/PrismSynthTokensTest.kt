@@ -213,15 +213,19 @@ class PrismSynthTokensTest {
         assertTrue(CHROMATIC_PRISM_RIM_AGSL.contains("uniform float uActive;"))
         assertTrue(CHROMATIC_PRISM_RIM_AGSL.contains("uniform float uIntensity;"))
 
-        // Obsidian overlay opacity strictly stays inside tuned smoked-crystal tiers
+        // Player media glass stays inside [0.38f, 0.46f] (~42% idle); Home & bottom bars stay darker [0.60f, 0.72f] (~64% idle)
         for ((active, pressed) in listOf(false to false, true to false, false to true, true to true)) {
-            val playerA = PrismShaderGuardrail.obsidianOverlayAlpha(active = active, pressed = pressed, scrimFloor = false)
-            assertTrue("Player obsidian alpha $playerA out of [0.45, 0.52]", playerA in 0.45f..0.52f)
+            val playerA = PrismShaderGuardrail.playerGlassOverlayAlpha(active = active, pressed = pressed)
+            assertTrue("Player media glass alpha $playerA out of [0.38, 0.46]", playerA in 0.38f..0.46f)
+            val homeA = PrismShaderGuardrail.obsidianOverlayAlpha(active = active, pressed = pressed, scrimFloor = false)
+            assertTrue("Home chrome obsidian alpha $homeA out of [0.60, 0.72]", homeA in 0.60f..0.72f)
             val floorA = PrismShaderGuardrail.obsidianOverlayAlpha(active = active, pressed = pressed, scrimFloor = true)
-            assertTrue("Scrim floor obsidian alpha $floorA out of [0.54, 0.58]", floorA in 0.54f..0.58f)
+            assertTrue("Scrim floor obsidian alpha $floorA out of [0.60, 0.72]", floorA in 0.60f..0.72f)
+            assertTrue("Home glass ($homeA) must stay darker than player media glass ($playerA)", homeA > playerA)
         }
-        assertEquals(0.48f, PrismShaderGuardrail.obsidianOverlayAlpha(active = false, pressed = false, scrimFloor = false), 1e-4f)
-        assertEquals(0.54f, PrismShaderGuardrail.obsidianOverlayAlpha(active = false, pressed = false, scrimFloor = true), 1e-4f)
+        assertEquals(0.42f, PrismShaderGuardrail.playerGlassOverlayAlpha(active = false, pressed = false), 1e-4f)
+        assertEquals(0.64f, PrismShaderGuardrail.obsidianOverlayAlpha(active = false, pressed = false, scrimFloor = false), 1e-4f)
+        assertEquals(0.64f, PrismShaderGuardrail.obsidianOverlayAlpha(active = false, pressed = false, scrimFloor = true), 1e-4f)
     }
 
     @Test
@@ -454,8 +458,10 @@ class PrismSynthTokensTest {
     @Test
     fun surfaceTokensEdgeRefractionShaderAndVerticalStreakPolish_matchDesignContract() {
         assertEquals(0.04f, PrismSurfaceTokens.WHITE_GLOSS_ALPHA, 1e-4f)
-        assertEquals(0.48f, PrismSurfaceTokens.PLAYER_GLASS_BLACK_ALPHA, 1e-4f)
-        assertEquals(0.54f, PrismSurfaceTokens.BOTTOM_BAR_BLACK_ALPHA, 1e-4f)
+        assertEquals(0.42f, PrismSurfaceTokens.PLAYER_GLASS_BLACK_ALPHA, 1e-4f)
+        assertEquals(0.64f, PrismSurfaceTokens.HOME_GLASS_BLACK_ALPHA, 1e-4f)
+        assertEquals(0.64f, PrismSurfaceTokens.BOTTOM_BAR_BLACK_ALPHA, 1e-4f)
+        assertEquals(2.0f, PrismSurfaceTokens.PLAYER_MEDIA_BLUR_DP, 1e-4f)
         assertEquals(0.56f, PrismSurfaceTokens.SHEET_GLASS_BLACK_ALPHA, 1e-4f)
         assertEquals(0.50f, PrismSurfaceTokens.SHEET_SCRIM_BLACK_ALPHA, 1e-4f)
         assertEquals(28f, PrismSurfaceTokens.SHEET_BACKDROP_BLUR_DP, 1e-4f)

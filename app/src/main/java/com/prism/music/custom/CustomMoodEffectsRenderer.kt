@@ -98,7 +98,7 @@ internal fun centralReadabilityAttenuation(xNorm: Float, yNorm: Float): Float {
     if (dist2 >= 1.45f) return 1.0f
     val t = ((dist2 - 0.18f) / (1.45f - 0.18f)).coerceIn(0f, 1f)
     val smooth = t * t * (3f - 2f * t)
-    return 0.26f + 0.74f * smooth
+    return 0.50f + 0.50f * smooth
 }
 
 private fun shaderKey(tag: Long, w: Int, h: Int, b0: Int, b1: Int = 0, extra: Int = 0): Long {
@@ -2193,10 +2193,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val alpha = ((0.22f + 0.28f * p.depth) * tw * capped * opticsLift).coerceIn(0f, 0.66f)
                 val col = if (i % 3 == 0) 0xFEF3C7 else if (i % 3 == 1) 0xFCD34D else 0xFDBA74
                 val r = (1.5f + p.size * 1.7f) * d
-                fillP.color = argb(col, alpha * 0.30f)
-                nc.drawCircle(px, py, r * 2.15f, fillP)
-                fillP.color = argb(0xFFFBEB, (alpha * 0.96f).coerceAtMost(0.78f))
-                nc.drawCircle(px, py, r * 0.85f, fillP)
+                drawNativeSoftOrb(nc, px, py, r * 2.25f, col, alpha * 0.94f, fillP)
                 if (i % 6 == 0) {
                     val sc = ((3.2f + p.size * 1.5f) * d * opticsLift) / 100f
                     drawNativeFillShape(nc, MoodNativeShapeCache.fourPointStarPath, px, py, sc, sc, 0f, argb(0xFFFBEB, alpha * 0.86f), fillP)

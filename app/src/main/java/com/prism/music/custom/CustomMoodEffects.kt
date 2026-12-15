@@ -188,6 +188,10 @@ object CustomMoodEffects {
     /** 읽기용 모달 시트(AI 해석·댓글·옵션)가 화면을 덮은 동안 배경 이펙트·비주얼라이저 루프를 일시 정지합니다. */
     val overlayPausedFlow: StateFlow<Boolean> = _overlayPausedFlow
 
+    /** HazeSource DrawModifierNode가 매 프레임 실시간 입자 위치를 다시 캡처하도록 그리기 단계에서만 읽는 틱. */
+    internal val playerBackdropTick = mutableLongStateOf(0L)
+    internal val globalBackdropTick = mutableLongStateOf(0L)
+
     fun pushOverlayPause() {
         val count = overlayPauseCount.incrementAndGet()
         if (count > 0) _overlayPausedFlow.value = true
@@ -1860,6 +1864,7 @@ fun MoodEffectOverlayLayer(
                         stepMoodWarpParticles(warpParticles, dt, bassBounceProvider(), bassSpeedMultiplier * eSpeed, activeT)
                     }
                     frameTick.longValue++
+                    CustomMoodEffects.playerBackdropTick.longValue = frameTick.longValue
                 }
             }
             if (!keepRunning) break
@@ -2156,6 +2161,7 @@ fun GlobalAppMoodDriver(
                     val activeT = state.anim.currentTheme ?: state.anim.prevTheme
                     stepMoodParticles(state.particles, dt, activeT)
                     state.frameTick.longValue++
+                    CustomMoodEffects.globalBackdropTick.longValue = state.frameTick.longValue
                 }
             }
             if (!keepRunning) break

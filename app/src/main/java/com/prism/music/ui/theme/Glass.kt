@@ -233,6 +233,11 @@ fun GlassSurface(
     } else {
         content
     }
+    val resolvedPrismObsidianAlpha = when {
+        onMedia -> PrismSurfaceTokens.PLAYER_GLASS_BLACK_ALPHA
+        scrimFloor -> PrismSurfaceTokens.BOTTOM_BAR_BLACK_ALPHA
+        else -> PrismSurfaceTokens.HOME_GLASS_BLACK_ALPHA
+    }
     if (inPage && com.prism.music.ui.components.LocalFrosted.current && !glassOff) {
         Box(
             modifier
@@ -241,7 +246,7 @@ fun GlassSurface(
                 .background(
                     when {
                         tint.isSpecified -> tint
-                        crystalCutOn -> Color.Transparent
+                        crystalCutOn || (prismSynthOn && refract && enhancedOverlay) -> Color.Transparent
                         onMedia -> Color.Black.copy(alpha = 0.35f)
                         else -> com.prism.music.ui.components.frostFill(if (extended) 1.55f else 1.4f)
                     },
@@ -253,7 +258,7 @@ fun GlassSurface(
                             shape = shape,
                             active = false,
                             rimWidth = 1.4.dp,
-                            obsidianAlpha = if (scrimFloor) PrismSurfaceTokens.BOTTOM_BAR_BLACK_ALPHA else PrismSurfaceTokens.PLAYER_GLASS_BLACK_ALPHA,
+                            obsidianAlpha = resolvedPrismObsidianAlpha,
                             scrimFloor = scrimFloor,
                         )
                         extended && refract && enhancedOverlay -> with(com.prism.music.custom.CustomLiquidGlass) {
@@ -276,8 +281,8 @@ fun GlassSurface(
         val phoneDark = (androidx.compose.ui.platform.LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         if (prismSynthOn && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             val backdropBlurDp = when {
+                onMedia -> PrismSurfaceTokens.PLAYER_MEDIA_BLUR_DP
                 crystalCutOn -> LEGIBLE_BLUR_DP
-                onMedia -> 12f
                 else -> (16f * look.blur).coerceAtLeast(LEGIBLE_BLUR_DP)
             }
             val backdropTint = if (tint.isSpecified && tint.alpha > 0.01f) tint else Color.Unspecified
@@ -285,9 +290,7 @@ fun GlassSurface(
                 HazeBlurStyle {
                     blurRadius(backdropBlurDp.dp)
                     noiseFactor(0f)
-                    if (backdropTint.isSpecified) {
-                        colorEffects(listOf(HazeColorEffect.tint(backdropTint)))
-                    }
+                    colorEffects(if (backdropTint.isSpecified) listOf(HazeColorEffect.tint(backdropTint)) else emptyList())
                 }
             }
             val prismOverlayModifier = when {
@@ -296,18 +299,23 @@ fun GlassSurface(
                     shape = shape,
                     active = false,
                     rimWidth = 1.4.dp,
-                    obsidianAlpha = if (scrimFloor) PrismSurfaceTokens.BOTTOM_BAR_BLACK_ALPHA else PrismSurfaceTokens.PLAYER_GLASS_BLACK_ALPHA,
+                    obsidianAlpha = resolvedPrismObsidianAlpha,
                     scrimFloor = scrimFloor,
                 )
                 else -> Modifier
             }
+            val outerShadowModifier = if (onMedia) {
+                Modifier
+            } else {
+                Modifier.shadow(elevation * 0.6f, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+            }
             Box(
                 modifier
-                    .shadow(elevation * 0.6f, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+                    .then(outerShadowModifier)
                     .clip(shape),
                 contentAlignment = contentAlignment,
             ) {
-                // Layer 1: Live blurred backdrop refracted strictly on the outer 12dp edge (center text distortion = 0)
+                // Layer 1: Full-resolution live blurred backdrop refracted strictly on the outer 12dp edge (center text distortion = 0)
                 Box(
                     Modifier
                         .matchParentSize()
@@ -319,10 +327,10 @@ fun GlassSurface(
                         .hazeBlur(
                             input = HazeInput.Backdrop(haze),
                             style = prismBackdropStyle,
-                            performanceMode = if (onMedia && !crystalAny) dev.chrisbanes.haze.HazePerformanceMode.Performance else dev.chrisbanes.haze.HazePerformanceMode.Default,
+                            performanceMode = dev.chrisbanes.haze.HazePerformanceMode.Default,
                         ),
                 )
-                // Layer 2: Obsidian smoked crystal tint + 4% curved gloss + optical specular rim
+                // Layer 2: Single-layer obsidian smoked crystal tint + 4% curved gloss + optical specular rim
                 if (prismOverlayModifier !== Modifier) {
                     Box(Modifier.matchParentSize().then(prismOverlayModifier))
                 }
@@ -380,8 +388,20 @@ fun GlassSurface(
                         // #252: the Frost slider. The bar's own Background (Light, Solid) and glass over a picture keep theirs.
                         if (look.frost != 1f) whitePoint(liquidWhitePoint(dark, clear, look.frost))
                     }
-                    // #429: no text shows through a bar's body; keep 12dp edge-focused optics in Prism Synth too.
-                    if (prismSynthOn && !crystalAny) {
+                    // #429: no text shows through a bar's body; on player media glass keep 2dp crisp passthrough + 12dp edge optics.
+                    if (prismSynthOn && onMedia && !crystalAny) {
+                        optics(
+                            GlassOptics(
+                                refractionStrength = 1.0f,
+                                refractionHeightFraction = 0.35f,
+                                refractionDisplacement = 56.dp,
+                                depth = OpticalSizeValue.Fixed(1f),
+                                blurRadius = OpticalSizeValue.Fixed(PrismSurfaceTokens.PLAYER_MEDIA_BLUR_DP.dp),
+                                refractionDetailIntensity = 0.76f,
+                                refractionProfile = RefractionProfile.Edge(PrismSurfaceTokens.EDGE_REFRACTION_BAND_DP.dp),
+                            ),
+                        )
+                    } else if (prismSynthOn && !crystalAny) {
                         optics(liquidOptics(clear = true, scale = look.blur))
                     } else if (!onMedia && !crystalAny) {
                         optics(liquidOptics(clear, look.blur))
@@ -390,11 +410,14 @@ fun GlassSurface(
             }
             Box(
                 modifier
-                    .shadow(elevation * 0.6f, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+                    .then(
+                        if (onMedia) Modifier
+                        else Modifier.shadow(elevation * 0.6f, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)),
+                    )
                     .hazeGlass(
                         input = HazeInput.Backdrop(haze),
                         style = style,
-                        performanceMode = if (onMedia && !crystalAny) dev.chrisbanes.haze.HazePerformanceMode.Performance else dev.chrisbanes.haze.HazePerformanceMode.Default,
+                        performanceMode = if (onMedia && !crystalAny && !prismSynthOn) dev.chrisbanes.haze.HazePerformanceMode.Performance else dev.chrisbanes.haze.HazePerformanceMode.Default,
                     )
                     .clip(shape)
                     .then(
@@ -413,7 +436,7 @@ fun GlassSurface(
                                 shape = shape,
                                 active = false,
                                 rimWidth = 1.4.dp,
-                                obsidianAlpha = if (scrimFloor) PrismSurfaceTokens.BOTTOM_BAR_BLACK_ALPHA else PrismSurfaceTokens.PLAYER_GLASS_BLACK_ALPHA,
+                                obsidianAlpha = resolvedPrismObsidianAlpha,
                                 scrimFloor = scrimFloor,
                             )
                             enhancedOverlay && extended && refract -> with(com.prism.music.custom.CustomLiquidGlass) {
@@ -498,6 +521,7 @@ fun GlassSurface(
                                 rimWidth = 1.4.dp,
                                 obsidianAlpha = when {
                                     noBlur -> 0.88f
+                                    onMedia -> PrismSurfaceTokens.PLAYER_GLASS_BLACK_ALPHA
                                     scrimFloor -> PrismSurfaceTokens.BOTTOM_BAR_BLACK_ALPHA
                                     else -> PrismSurfaceTokens.SHEET_GLASS_BLACK_ALPHA
                                 },

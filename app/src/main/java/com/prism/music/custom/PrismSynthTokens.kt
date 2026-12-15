@@ -104,11 +104,13 @@ data class PrismNumericStyle(
  */
 object PrismSurfaceTokens {
     const val WHITE_GLOSS_ALPHA: Float = 0.04f
-    const val PLAYER_GLASS_BLACK_ALPHA: Float = 0.48f
-    const val BOTTOM_BAR_BLACK_ALPHA: Float = 0.54f
+    const val PLAYER_GLASS_BLACK_ALPHA: Float = 0.42f
+    const val HOME_GLASS_BLACK_ALPHA: Float = 0.64f
+    const val BOTTOM_BAR_BLACK_ALPHA: Float = 0.64f
     const val SHEET_GLASS_BLACK_ALPHA: Float = 0.56f
     const val SHEET_SCRIM_BLACK_ALPHA: Float = 0.50f
     const val SHEET_BACKDROP_BLUR_DP: Float = 28f
+    const val PLAYER_MEDIA_BLUR_DP: Float = 2.0f
     const val EDGE_REFRACTION_BAND_DP: Float = 12f
     const val EDGE_REFRACTION_MIN_PX: Float = 14f
     const val EDGE_REFRACTION_MAX_PX: Float = 22f

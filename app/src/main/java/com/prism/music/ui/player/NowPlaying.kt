@@ -964,7 +964,19 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             Modifier
                 .fillMaxSize()
                 .zIndex(0f)
-                .then(if (playerGlassOn) Modifier.hazeSource(playerHaze) else Modifier),
+                .then(
+                    if (playerGlassOn) {
+                        Modifier
+                            .hazeSource(playerHaze)
+                            .background(PlayerFallbackBackdrop)
+                            .drawBehind {
+                                @Suppress("UNUSED_VARIABLE")
+                                val sync = com.prism.music.custom.CustomMoodEffects.playerBackdropTick.longValue
+                            }
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
         if (prismTokens.isPrismSynth && !inkLight && settings.player.background == com.prism.music.data.prefs.PlayerBackground.MESH) {
             com.prism.music.custom.FluidAuroraBackground(

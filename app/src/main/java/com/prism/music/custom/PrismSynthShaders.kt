@@ -107,26 +107,31 @@ object PrismShaderGuardrail {
     }
 
     /**
-     * Resolves smoked obsidian glass surface opacity per elevation tier:
-     * - Player glass / media pills (`scrimFloor = false`): `0.48f` idle (`0.45f..0.52f`)
-     * - Bottom bar / mini player (`scrimFloor = true`): `0.54f` idle (`0.54f..0.58f`)
+     * Resolves player-over-media obsidian glass opacity (`38%..45%` smoked crystal)
+     * so mood effect particles remain clearly visible inside mini lyrics and player pills.
+     */
+    fun playerGlassOverlayAlpha(
+        active: Boolean,
+        pressed: Boolean,
+    ): Float = when {
+        pressed -> 0.46f
+        active -> 0.44f
+        else -> PrismSurfaceTokens.PLAYER_GLASS_BLACK_ALPHA
+    }
+
+    /**
+     * Resolves Home & app-chrome obsidian glass surface opacity per elevation tier:
+     * - Home pills, chips, buttons, cards & floating bottom bar / mini player (`0.64f..0.72f`)
      */
     fun obsidianOverlayAlpha(
         active: Boolean,
         pressed: Boolean,
         scrimFloor: Boolean = false,
-    ): Float = if (scrimFloor) {
-        when {
-            pressed -> 0.58f
-            active -> 0.56f
-            else -> PrismSurfaceTokens.BOTTOM_BAR_BLACK_ALPHA
-        }
-    } else {
-        when {
-            pressed -> 0.52f
-            active -> 0.50f
-            else -> PrismSurfaceTokens.PLAYER_GLASS_BLACK_ALPHA
-        }
+    ): Float = when {
+        pressed -> 0.72f
+        active -> 0.68f
+        scrimFloor -> PrismSurfaceTokens.BOTTOM_BAR_BLACK_ALPHA
+        else -> PrismSurfaceTokens.HOME_GLASS_BLACK_ALPHA
     }
 
     /**
