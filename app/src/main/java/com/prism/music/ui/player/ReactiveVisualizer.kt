@@ -32,6 +32,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1832,7 +1833,78 @@ internal fun Modifier.reactiveCoverChroma(
     }
 }
 
-// ---------------------------------------------------------------------------- 표지 외곽 스펙트럼 (화려한 멜로디 리본 / 통짜 밀착 베이스 웨이브 / 오토 크로스페이드)
+// ---------------------------------------------------------------------------- 앨범 아트 뒤편 확산광 (Backlight Ambient Glow — 물결/레이스 액자 완전 제거, Recomposition 0회)
+
+/**
+ * Diffused behind-artwork ambient backlight glow that gently breathes and swells with audio beat/RMS.
+ *
+ * - Replaces all wavy/lace perimeter frame visualizers around the album artwork.
+ * - Reads [beatProvider], [breathProvider], and [visibilityProvider] strictly inside the Draw phase
+ *   (`Modifier.drawWithCache { ... onDrawBehind { ... } }`) for 0 recompositions at 120fps.
+ */
+@Composable
+internal fun ObsidianArtworkBacklightGlow(
+    primaryColor: Color,
+    secondaryColor: Color,
+    beatProvider: () -> Float,
+    breathProvider: () -> Float,
+    visibilityProvider: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    androidx.compose.foundation.layout.Box(
+        modifier = modifier.drawWithCache {
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.5f
+            val baseRadius = (min(size.width, size.height) * 0.72f).coerceAtLeast(1f)
+            val secondaryOffset = Offset(size.width * 0.56f, size.height * 0.62f)
+            val primaryBrush = Brush.radialGradient(
+                0.00f to primaryColor.copy(alpha = 0.85f),
+                0.42f to primaryColor.copy(alpha = 0.34f),
+                0.76f to primaryColor.copy(alpha = 0.08f),
+                1.00f to Color.Transparent,
+                center = Offset(cx, cy),
+                radius = baseRadius,
+            )
+            val secondaryBrush = Brush.radialGradient(
+                0.00f to secondaryColor.copy(alpha = 0.65f),
+                0.55f to secondaryColor.copy(alpha = 0.16f),
+                1.00f to Color.Transparent,
+                center = secondaryOffset,
+                radius = baseRadius * 0.92f,
+            )
+            onDrawBehind {
+                val vis = visibilityProvider().coerceIn(0f, 1f)
+                if (vis <= 0.005f || size.width <= 1f || size.height <= 1f) return@onDrawBehind
+
+                val beat = beatProvider().coerceIn(0f, 1f)
+                val breathWave = 0.5f + 0.5f * sin(breathProvider() * (2.0 * PI).toFloat())
+                val scale = 1.04f + breathWave * 0.06f + beat * 0.14f
+                val primaryAlpha = ((0.18f + breathWave * 0.05f + beat * 0.16f) * vis).coerceIn(0f, 0.40f)
+                val secondaryAlpha = ((0.12f + (1f - breathWave) * 0.04f + beat * 0.09f) * vis).coerceIn(0f, 0.28f)
+
+                drawContext.canvas.save()
+                drawContext.canvas.translate(cx, cy)
+                drawContext.canvas.scale(scale, scale)
+                drawContext.canvas.translate(-cx, -cy)
+                drawCircle(
+                    brush = primaryBrush,
+                    radius = baseRadius,
+                    center = Offset(cx, cy),
+                    alpha = primaryAlpha,
+                    blendMode = BlendMode.Screen,
+                )
+                drawCircle(
+                    brush = secondaryBrush,
+                    radius = baseRadius * 0.92f,
+                    center = secondaryOffset,
+                    alpha = secondaryAlpha,
+                    blendMode = BlendMode.Screen,
+                )
+                drawContext.canvas.restore()
+            }
+        },
+    )
+}
 
 @Composable
 internal fun ReactiveCoverAura(
@@ -1840,116 +1912,32 @@ internal fun ReactiveCoverAura(
     style: VisualizerStyle,
     accent: Color,
     albumTint: Color,
-    round: Boolean,
-    cornerPx: Float,
-    maxOutwardPx: Float,
-    bassMaxOutwardPx: Float = maxOutwardPx,
+    @Suppress("UNUSED_PARAMETER") round: Boolean,
+    @Suppress("UNUSED_PARAMETER") cornerPx: Float,
+    @Suppress("UNUSED_PARAMETER") maxOutwardPx: Float,
+    @Suppress("UNUSED_PARAMETER") bassMaxOutwardPx: Float = maxOutwardPx,
     visibility: () -> Float,
-    backdropLuminance: Float = 0.5f,
+    @Suppress("UNUSED_PARAMETER") backdropLuminance: Float = 0.5f,
     modifier: Modifier = Modifier,
 ) {
-    val ptX = remember { FloatArray(MAX_PATH_PTS) }
-    val ptY = remember { FloatArray(MAX_PATH_PTS) }
-    val sampleOut = remember { FloatArray(4) }
-    val glassOptics = com.prism.music.custom.CustomLiquidGlass.visualizerOpticsStrength()
-
-    Canvas(modifier) {
-        @Suppress("UNUSED_VARIABLE")
-        val tick = state.frameTick.longValue
-        val eAmp = state.emotionTracker?.auraAmplitudeMultiplier() ?: 1f
-        val eGlow = state.emotionTracker?.glowLuminanceMultiplier() ?: 1f
-        val vis = (visibility().coerceIn(0f, 1f) * state.smoothPresence() * eGlow).coerceIn(0f, 1.38f)
-        if (vis <= 0.005f || size.width <= 1f || size.height <= 1f) return@Canvas
-
-        val safeMelodyReach = (maxOutwardPx * eAmp).coerceAtLeast(10.dp.toPx())
-        val safeBassReach = (bassMaxOutwardPx * eAmp).coerceAtLeast(10.dp.toPx())
-        when (style) {
-            VisualizerStyle.MELODY -> drawMelodyCoverAura(
-                state = state,
-                accent = accent,
-                albumTint = albumTint,
-                round = round,
-                cornerPx = cornerPx,
-                safeReach = safeMelodyReach,
-                vis = vis,
-                ptX = ptX,
-                ptY = ptY,
-                sampleOut = sampleOut,
-                glassOptics = glassOptics,
-                backdropLuminance = backdropLuminance,
-            )
-            VisualizerStyle.BASS -> drawBassSolidSpectrum(
-                state = state,
-                accent = accent,
-                round = round,
-                cornerPx = cornerPx,
-                safeReach = safeBassReach,
-                vis = vis,
-                ptX = ptX,
-                ptY = ptY,
-                glassOptics = glassOptics,
-                backdropLuminance = backdropLuminance,
-            )
-            VisualizerStyle.AUTO -> {
-                val b = state.smoothSceneBlend()
-                val f = state.smoothClimaxFusion()
-                val mVis = vis * maxOf(1f - b, f * 0.94f)
-                val bVis = vis * maxOf(b, f)
-                val fusedMelodyReach = safeMelodyReach * (1f + f * 0.14f)
-                if (mVis > 0.008f) {
-                    drawMelodyCoverAura(
-                        state = state,
-                        accent = accent,
-                        albumTint = albumTint,
-                        round = round,
-                        cornerPx = cornerPx,
-                        safeReach = fusedMelodyReach,
-                        vis = mVis,
-                        ptX = ptX,
-                        ptY = ptY,
-                        sampleOut = sampleOut,
-                        glassOptics = glassOptics,
-                        backdropLuminance = backdropLuminance,
-                    )
-                }
-                if (bVis > 0.008f) {
-                    drawBassSolidSpectrum(
-                        state = state,
-                        accent = accent,
-                        round = round,
-                        cornerPx = cornerPx,
-                        safeReach = safeBassReach,
-                        vis = bVis,
-                        ptX = ptX,
-                        ptY = ptY,
-                        glassOptics = glassOptics,
-                        backdropLuminance = backdropLuminance,
-                    )
-                }
-                // 클라이맥스 융합 시 표지 뒤쪽 은은한 듀얼 컬러 블룸 (배경 명도 보정 적용, 할당 0)
-                if (f > 0.02f) {
-                    val cx = size.width * 0.5f
-                    val cy = size.height * 0.5f
-                    val burstR = min(size.width, size.height) * 0.56f + safeBassReach * (1.18f + state.bassBounce * 0.58f)
-                    val lumaScale = computeCoverAuraLuminanceScale(backdropLuminance, accent.luminance())
-                    val burstA = ((0.10f + state.bassBounce * 0.12f + state.melodyHaloRms * 0.06f) * f * vis * lumaScale).coerceIn(0f, 0.24f)
-                    if (burstA > 0.008f) {
-                        val accRgb = accent.toArgb()
-                        val albRgb = albumTint.toArgb()
-                        val c0 = withArgbAlpha(ColorUtils.blendARGB(accRgb, albRgb, 0.35f), 1f)
-                        val c1 = withArgbAlpha(ColorUtils.blendARGB(accRgb, android.graphics.Color.WHITE, 0.16f), 0.42f)
-                        val fillP = state.drawCache.screenFillPaint
-                        fillP.shader = state.drawCache.radial3(3, cx, cy, burstR, c0, 0.72f, c1, accRgb, cxBucket = 1, cyBucket = 1)
-                        fillP.alpha = (burstA * 255f).roundToInt().coerceIn(0, 255)
-                        drawContext.canvas.nativeCanvas.drawCircle(cx, cy, burstR, fillP)
-                        fillP.shader = null
-                        fillP.alpha = 255
-                    }
-                }
-            }
-            VisualizerStyle.OFF -> {}
-        }
-    }
+    if (style == VisualizerStyle.OFF) return
+    ObsidianArtworkBacklightGlow(
+        primaryColor = albumTint,
+        secondaryColor = accent,
+        beatProvider = {
+            @Suppress("UNUSED_VARIABLE") val tick = state.frameTick.longValue
+            maxOf(state.bassBounce, state.melodyHaloRms).coerceIn(0f, 1f)
+        },
+        breathProvider = {
+            @Suppress("UNUSED_VARIABLE") val tick = state.frameTick.longValue
+            (state.auroraTimeSec * 0.08f) % 1f
+        },
+        visibilityProvider = {
+            @Suppress("UNUSED_VARIABLE") val tick = state.frameTick.longValue
+            (visibility().coerceIn(0f, 1f) * state.smoothPresence()).coerceIn(0f, 1f)
+        },
+        modifier = modifier,
+    )
 }
 
 private const val SILK_SAMPLES = 72

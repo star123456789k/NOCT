@@ -4,6 +4,13 @@ import com.prism.music.tr
 import com.prism.music.custom.CustomLiquidGlass.coverHolographicTilt
 import com.prism.music.custom.CustomLiquidGlass.extendedGlassRim
 import com.prism.music.custom.CustomLiquidGlass.liquidGlassPress
+import com.prism.music.ui.theme.obsidian.ObsidianBackdrop
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianDropShadow
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
+import com.prism.music.ui.theme.obsidian.rememberAnimatedObsidianMoodPalette
+import com.prism.music.ui.theme.obsidian.rememberObsidianMoodPalette
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.prism.music.data.prefs.CanvasPrefs
@@ -857,14 +864,25 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             } else 0f
         })
     }
-    val auroraAlbumColors = rememberAlbumThreeColors(songArt, reactiveAccent)
-    val reactiveAlbumColors = if (
-        vizStyle == com.prism.music.data.prefs.VisualizerStyle.MELODY ||
-        vizStyle == com.prism.music.data.prefs.VisualizerStyle.AUTO
-    ) {
-        auroraAlbumColors
-    } else {
-        remember(reactiveAccent) { AlbumThreeColors(reactiveAccent, reactiveAccent, reactiveAccent) }
+    val rawObsidianMood = rememberObsidianMoodPalette(songArt)
+    val obsidianMood = rememberAnimatedObsidianMoodPalette(rawObsidianMood)
+    val obsidianDriftPhase = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(isPlaying, covered, settings.reduceMotion) {
+        if (!isPlaying || covered || settings.reduceMotion) return@LaunchedEffect
+        var lastNanos = -1L
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { now ->
+                if (lastNanos >= 0L) {
+                    val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    obsidianDriftPhase.floatValue = (obsidianDriftPhase.floatValue + dt * 0.014f) % 1f
+                }
+                lastNanos = now
+            }
+        }
+    }
+    val auroraAlbumColors = rememberAlbumThreeColors(songArt, obsidianMood.accent)
+    val reactiveAlbumColors = remember(obsidianMood) {
+        AlbumThreeColors(obsidianMood.orb1Color, obsidianMood.orb2Color, obsidianMood.accent)
     }
 
     // The bottom row's buttons that open something over the player (Settings → Player → Buttons).
@@ -975,43 +993,14 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     },
                 ),
         ) {
-        when (settings.player.background) {
-            com.prism.music.data.prefs.PlayerBackground.MESH -> {
-                ArtworkMeshBackdrop(
-                    mesh, Modifier.fillMaxSize(), seam = if (heroMode) heroHeight else 0.dp,
-                    // Held still under a sheet, like everything else that moves here: where it is, not back at rest (#547).
-                    speed = settings.meshSpeed, held = covered, intensity = settings.meshIntensity, blur = settings.player.blur,
-                )
-                if (fullBlur > 0f) {
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f * fullBlur)))
-                }
-            }
-            // "Show background" lifts the darkening: about as before at its default, down to a light veil at full.
-            com.prism.music.data.prefs.PlayerBackground.BLUR -> {
-                FullArtworkBlurBackdrop(blurImage, scrim = 1.3f - 0.95f * settings.player.backdropShow.coerceAtLeast(0f))
-                // #309: below 0 the slider darkens on, to black at its start.
-                backdropBlackout(settings.player.backdropShow).takeIf { it > 0f }?.let { Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = it))) }
-            }
-            com.prism.music.data.prefs.PlayerBackground.APPEARANCE -> {
-                AppearanceBackdrop(settings.player.backdropShow.coerceAtLeast(0f))
-                backdropBlackout(settings.player.backdropShow).takeIf { it > 0f }?.let { Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = it))) }
-                if (fullBlur > 0f) {
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.24f * fullBlur)))
-                }
-            }
-            com.prism.music.data.prefs.PlayerBackground.THEME -> ThemeBackdrop()
-            com.prism.music.data.prefs.PlayerBackground.BLACK -> Box(Modifier.fillMaxSize().background(Color.Black))
-            // #320: white, the type dark ([PlayerInk]); the lyrics and the queue fade to the dark blurred cover as the
-            // mesh does. A wide player keeps the mesh (its two panes are drawn for a dark ground).
-            com.prism.music.data.prefs.PlayerBackground.WHITE -> if (wide) ArtworkMeshBackdrop(mesh, speed = 0f, intensity = settings.meshIntensity, blur = settings.player.blur) else {
-                Box(Modifier.fillMaxSize().background(PlayerWhiteBackdrop))
-                if (fullBlur > 0f) FullArtworkBlurBackdrop(blurImage, Modifier.graphicsLayer { alpha = fullBlur })
-            }
-            // #232 ("not blurry at all"): the lyrics and the queue stay on the gradient, a little darker under their lines.
-            com.prism.music.data.prefs.PlayerBackground.GRADIENT -> {
-                CoverGradientBackdrop(coverGradient, settings.view.gradientDepth)
-                if (fullBlur > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f * fullBlur)))
-            }
+        // Single-pass Obsidian AGSL (API 33+) / tiled grain fallback backdrop using Muddy-Zone-safe mood palette + Titanium Moonlight achromatic fallback
+        ObsidianBackdrop(
+            palette = obsidianMood,
+            driftPhase = { obsidianDriftPhase.floatValue },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (fullBlur > 0f) {
+            Box(Modifier.fillMaxSize().background(ObsidianColors.Canvas.copy(alpha = 0.36f * fullBlur)))
         }
         // Settings → Lyrics → Background (1.7.5): while the lyrics are open, their own background over the player's.
         val lyricsGround = settings.lyricsPageBackground()
@@ -1022,19 +1011,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             lyricsGround, settings, songArt, blurImage, canvas, canvasSaved, isPlaying,
             Modifier.fillMaxSize().graphicsLayer { alpha = lyricsGroundT }, hold = covered,
         )
-        // 실시간 오디오 반응형 배경 블러 (멜로디: 3색 오로라 블룸+보케 / 베이스: 고대비 딥 톤 강조색 펄스)
-        if (reactiveState != null && !inkLight && !canvasBehind && !videoBehind) {
-            ReactiveBackdropLayer(
-                state = reactiveState,
-                style = vizStyle,
-                albumColors = reactiveAlbumColors,
-                accent = reactiveAccent,
-                visibility = { if (wide) 1f else (1f - fullBlur).coerceIn(0f, 1f) * (1f - 2f * p()).coerceIn(0f, 1f) },
-                coverCenterYFraction = if (wide) 0.42f else 0.35f,
-                backdropLuminance = playerBackdropLuminance,
-            )
-        }
-        // 곡 분위기·가사 키워드 자동 매칭 이펙트 (hazeSource 내부에 배치해 플레이어·가사·큐의 모든 리퀴드 글래스 버튼으로 실시간 굴절·투과)
+        // 추상화된 저투명도 아웃포커싱 보케 분위기 레이어 — 모든 UI(앨범 아트·텍스트·가사·버튼) 최하단 배경 Z-index에만 배치
         val moodPanelHide by animateFloatAsState(
             if (statsOpen) 1f else 0f,
             tween(360, easing = FastOutSlowInEasing),
@@ -1045,8 +1022,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             tween(360, easing = FastOutSlowInEasing),
             label = "moodPanelScale",
         )
-        val moodAlbumColors = remember(reactiveAlbumColors) {
-            listOf(reactiveAlbumColors.c0, reactiveAlbumColors.c1, reactiveAlbumColors.c2)
+        val moodAlbumColors = remember(obsidianMood) {
+            listOf(obsidianMood.orb1Color, obsidianMood.orb2Color, obsidianMood.accent)
         }
         if (!inkLight && !videoBehind && !settings.reduceMotion && !settings.performancePauses(com.prism.music.data.prefs.PerformancePart.VISUALIZER)) {
             com.prism.music.custom.MoodEffectOverlayLayer(
@@ -1058,26 +1035,17 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 reduceMotion = settings.reduceMotion,
                 visibility = { if (wide) 1f else (1f - moodPanelHide).coerceIn(0f, 1f) * moodPanelScale },
                 lyricsLoading = lyricsState.loading,
-                accentColor = reactiveAccent,
+                accentColor = obsidianMood.accent,
                 albumColors = moodAlbumColors,
                 coverCenterYFraction = if (wide) 0.42f else 0.35f,
                 bassSpeedMultiplier = com.prism.music.custom.CustomSettings.bassStarSpeedMultiplier(bassStarSpeedLevel),
-                bassWeightProvider = {
-                    val st = reactiveState
-                    if (st == null || canvasBehind || videoBehind || (moodOnPanel && !wide)) 0f
-                    else when (vizStyle) {
-                        com.prism.music.data.prefs.VisualizerStyle.BASS -> st.smoothPresence()
-                        com.prism.music.data.prefs.VisualizerStyle.AUTO ->
-                            maxOf(st.smoothSceneBlend(), st.smoothClimaxFusion()) * st.smoothPresence()
-                        else -> 0f
-                    }
-                },
+                bassWeightProvider = { 0f },
                 bassBounceProvider = { reactiveState?.bassBounce ?: 0f },
                 kickImpulseProvider = { reactiveState?.kickImpulse ?: 0f },
                 rmsProvider = { reactiveState?.takeIf { mainHandlesAudio }?.let { maxOf(it.bassRmsSmooth, it.melodyHaloRms) } ?: auxVocalState?.rmsEnergy ?: 0f },
                 midHighProvider = { reactiveState?.takeIf { mainHandlesAudio }?.frame?.midHighEnergy ?: auxVocalState?.vocalEnergy ?: 0f },
                 emotionTracker = emotionTracker,
-                darkBackdropStrength = playerDarkBackdropStrength,
+                darkBackdropStrength = 0.85f,
             )
         }
         // Settings → Player → Background → "Animated cover fills the player" (1.7.4): the clip plays behind everything,
@@ -1483,49 +1451,30 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         // A hidden cover (What's on the player, 1.8.0) isn't drawn at all until it shrinks into the header:
                         // no animated cover decoding, no record or tape turning, no blend or ring around nothing.
                         val coverAway = !settings.drawsCover(collapsePastHalf)
-                        // 표지 뒤쪽 외곽 오디오 반응형 스펙트럼 (멜로디: 후광+유려한 큰 실크 웨이브 / 베이스: 통짜 밀착 웨이브)
-                        if (reactiveState != null && !collapsePastHalf && !heroMode && !coverAway && !canvasBehind && !videoMode) {
-                            val density = LocalDensity.current
-                            val isRoundCover = vinyl || settings.shapes.player == com.prism.music.data.prefs.CoverShape.CIRCLE
-                            val cornerPx = with(density) {
-                                when {
-                                    cassette -> 0f
-                                    settings.shapes.player == com.prism.music.data.prefs.CoverShape.SQUARE -> 1.5.dp.toPx()
-                                    settings.shapes.player == com.prism.music.data.prefs.CoverShape.SQUIRCLE -> artWidth.toPx() * 0.18f
-                                    else -> artCorners.toPx()
-                                }
-                            }
-                            val sideRoomDp = (PLAYER_GUTTER + (sleeveMaxWidth - artWidth) / 2f - 2.dp).coerceAtLeast(10.dp)
-                            val melodyMaxOutwardPx = with(density) {
-                                if (melodyClassicBuild42) {
-                                    // 간결한 클래식 멜로디 모드: 단정한 20dp 도달 폭
-                                    minOf(20.dp, sideRoomDp).toPx()
-                                } else {
-                                    // 와이드 오로라 멜로디 모드: 상단 끝과 곡 제목에 닿지 않는 균형 잡힌 도달 폭
-                                    maxOf(34.dp, sideRoomDp * 1.45f).coerceAtMost(48.dp).toPx()
-                                }
-                            }
-                            val bassMaxOutwardPx = with(density) { minOf(24.dp, sideRoomDp).toPx() }
-                            ReactiveCoverAura(
-                                state = reactiveState,
-                                style = vizStyle,
-                                accent = reactiveAccent,
-                                albumTint = reactiveAlbumColors.c0,
-                                round = isRoundCover,
-                                cornerPx = cornerPx,
-                                maxOutwardPx = melodyMaxOutwardPx,
-                                bassMaxOutwardPx = bassMaxOutwardPx,
-                                visibility = coverReactiveVis,
-                                backdropLuminance = playerBackdropLuminance,
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .coverHolographicTilt(
-                                        enabled = !vinyl && !cassette && !videoMode && !heroMode && !coverAway,
-                                        weightProvider = {
-                                            if (CoverFlight.flying) 0f
-                                            else (1f - 2f * p()).coerceIn(0f, 1f) * ctl()
-                                        },
-                                    ),
+                        // 앨범 아트 뒤편(Backlight) 확산광 — 물결/레이스 액자 대신 비트·호흡에 맞춰 은은하게 번지는 앰비언트 글로우 (Recomposition 0회)
+                        if (!collapsePastHalf && !heroMode && !coverAway && !canvasBehind && !videoMode) {
+                            ObsidianArtworkBacklightGlow(
+                                primaryColor = obsidianMood.orb1Color,
+                                secondaryColor = obsidianMood.orb2Color,
+                                beatProvider = {
+                                    val st = reactiveState
+                                    if (st != null) {
+                                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
+                                        maxOf(st.bassBounce, st.melodyHaloRms).coerceIn(0f, 1f)
+                                    } else {
+                                        val aux = auxVocalState
+                                        if (aux != null) {
+                                            @Suppress("UNUSED_VARIABLE") val tick = aux.frameTick.longValue
+                                            aux.rmsEnergy.coerceIn(0f, 1f)
+                                        } else 0f
+                                    }
+                                },
+                                breathProvider = { obsidianDriftPhase.floatValue },
+                                visibilityProvider = {
+                                    val base = coverReactiveVis()
+                                    if (isPlaying) base else base * 0.45f
+                                },
+                                modifier = Modifier.matchParentSize(),
                             )
                         }
                         // The cover flying in from the mini player lands here (#199): where it is, and unseen until then.
@@ -1559,9 +1508,21 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                     style = vizStyle,
                                     visibility = coverReactiveVis,
                                 )
-                                // A record keeps its own round shadow and clip (the tonearm reaches past its edge); a
-                                // tape draws its own shell.
-                                .then(if (vinyl || cassette) Modifier else Modifier.shadow(if (artLoaded) 10.dp else 0.dp, com.prism.music.ui.theme.CoverShapes.shadowOf(artShape)).clip(artShape).background(Color.Black.copy(alpha = 0.18f))),
+                                // Deep ambient drop shadow (#000000 @ 0.55f, blur 32dp, offsetY 14dp) floating the cover over platinum/colored light.
+                                .then(
+                                    if (vinyl || cassette) Modifier
+                                    else Modifier
+                                        .then(
+                                            if (artLoaded) Modifier.obsidianDropShadow(
+                                                shape = artShape,
+                                                color = Color(0xFF000000).copy(alpha = 0.55f),
+                                                blurRadius = 32.dp,
+                                                offsetY = 14.dp,
+                                            ) else Modifier,
+                                        )
+                                        .clip(artShape)
+                                        .background(ObsidianColors.SurfaceLevel1),
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             // Vinyl: the cover as a record's label, turning while it plays (the animated cover isn't used).
@@ -2692,26 +2653,36 @@ internal fun PlayerQuickPill(
     val haptics = com.prism.music.ui.theme.rememberHaptics()
     val interaction = remember { MutableInteractionSource() }
     val isPressed by interaction.collectIsPressedAsState()
-    val bgAlpha by animateFloatAsState(if (active) 0.22f else 0.12f, label = "pillBg")
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "pillScale",
+    )
     val inkAlpha by animateFloatAsState(if (active) 1f else 0.90f, label = "pillInk")
-    com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
+    val surfaceColor = when {
+        isPressed -> ObsidianColors.SurfaceLevel3
+        active -> ObsidianColors.SurfaceLevel3
+        else -> ObsidianColors.SurfaceLevel2
+    }
+    Box(
         modifier = modifier
             .height(36.dp)
-            .liquidGlassPress(interaction, scaleDown = 0.95f),
-        shape = CircleShape,
-        active = active,
-        pressed = isPressed,
-        elevation = 6.dp,
-        fallbackBg = Color.White.copy(alpha = bgAlpha),
-        fallbackBorder = Color.White.copy(alpha = if (active) 0.24f else 0.14f),
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(CircleShape)
+            .background(surfaceColor, CircleShape)
+            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+            .clickable(interaction, indication = null, onClickLabel = contentDescription) {
+                haptics.click()
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
     ) {
         Row(
             Modifier
                 .fillMaxSize()
-                .clickable(interaction, indication = null, onClickLabel = contentDescription) {
-                    haptics.click()
-                    onClick()
-                }
                 .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,

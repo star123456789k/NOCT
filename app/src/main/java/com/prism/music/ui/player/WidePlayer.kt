@@ -3,6 +3,10 @@ package com.prism.music.ui.player
 import com.prism.music.R
 import com.prism.music.tr
 import com.prism.music.custom.CustomLiquidGlass.coverHolographicTilt
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianDropShadow
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -319,39 +323,20 @@ private fun WideCover(
                 MusicVideoSurface(Modifier.fillMaxSize(), fill = false)
             }
         } else {
-            if (reactiveState != null) {
-                val density = LocalDensity.current
-                val melodyClassic = com.prism.music.custom.CustomSettings.rememberMelodyVariant() ==
-                    com.prism.music.custom.CustomSettings.MELODY_VARIANT_BUILD42
-                val isRoundCover = settings.shapes.player == com.prism.music.data.prefs.CoverShape.CIRCLE
-                val cornerPx = with(density) {
-                    when (settings.shapes.player) {
-                        com.prism.music.data.prefs.CoverShape.SQUARE -> 1.5.dp.toPx()
-                        com.prism.music.data.prefs.CoverShape.SQUIRCLE -> 48.dp.toPx()
-                        else -> settings.player.artCorners.dp.toPx()
-                    }
-                }
-                val melodyMaxOutwardPx = with(density) { (if (melodyClassic) 18.dp else 48.dp).toPx() }
-                val bassMaxOutwardPx = with(density) { 24.dp.toPx() }
-                ReactiveCoverAura(
-                    state = reactiveState,
-                    style = reactiveStyle,
-                    accent = reactiveAccent,
-                    albumTint = reactiveAlbumTint,
-                    round = isRoundCover,
-                    cornerPx = cornerPx,
-                    maxOutwardPx = melodyMaxOutwardPx,
-                    bassMaxOutwardPx = bassMaxOutwardPx,
-                    visibility = wideVis,
-                    backdropLuminance = backdropLuminance,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .coverHolographicTilt(
-                            enabled = !videoMode,
-                            weightProvider = { if (covered) 0f else 1f },
-                        ),
-                )
-            }
+            ObsidianArtworkBacklightGlow(
+                primaryColor = reactiveAlbumTint,
+                secondaryColor = reactiveAccent,
+                beatProvider = {
+                    val st = reactiveState
+                    if (st != null) {
+                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
+                        maxOf(st.bassBounce, st.melodyHaloRms).coerceIn(0f, 1f)
+                    } else 0f
+                },
+                breathProvider = { 0f },
+                visibilityProvider = { if (isPlaying) wideVis() else wideVis() * 0.45f },
+                modifier = Modifier.matchParentSize(),
+            )
             Box(
                 Modifier
                     .fillMaxSize()
@@ -360,9 +345,14 @@ private fun WideCover(
                         weightProvider = { if (covered) 0f else 1f },
                     )
                     .reactiveCoverChroma(reactiveState, reactiveStyle, wideVis)
-                    .shadow(10.dp, shape)
+                    .obsidianDropShadow(
+                        shape = shape,
+                        color = Color(0xFF000000).copy(alpha = 0.55f),
+                        blurRadius = 32.dp,
+                        offsetY = 14.dp,
+                    )
                     .clip(shape)
-                    .background(Color.Black.copy(alpha = 0.18f)),
+                    .background(ObsidianColors.SurfaceLevel1),
                 contentAlignment = Alignment.Center,
             ) {
                 if (song.isLocal) com.prism.music.ui.components.LocalCoverFill(song)
@@ -379,25 +369,24 @@ private fun WideCover(
 @Composable
 private fun PaneTabs(pane: PlayerPane, onPane: (PlayerPane) -> Unit, modifier: Modifier) {
     val haptics = rememberHaptics()
-    com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
-        modifier = modifier,
-        shape = RoundedCornerShape(50),
-        elevation = 8.dp,
-        fallbackBg = Color.White.copy(alpha = 0.10f),
-        fallbackBorder = Color.White.copy(alpha = 0.16f),
+    val pillShape = RoundedCornerShape(50)
+    Box(
+        modifier = modifier
+            .clip(pillShape)
+            .background(ObsidianColors.SurfaceLevel2, pillShape)
+            .obsidianSpecularStroke(pillShape, ObsidianStrokeTier.Level2),
     ) {
         Row(Modifier.padding(3.dp)) {
             PlayerPane.entries.forEach { p ->
                 val on = p == pane
                 Box(
-                    Modifier.clip(RoundedCornerShape(50))
-                        .background(if (on) Color.White.copy(alpha = 0.18f) else Color.Transparent)
-                        .then(if (on) Modifier.border(1.2.dp, com.prism.music.ui.theme.PrismTokens.spectrum, RoundedCornerShape(50)) else Modifier)
+                    Modifier.clip(pillShape)
+                        .background(if (on) Color.White else Color.Transparent)
                         .clickable(onClickLabel = p.label) { haptics.tick(); onPane(p) }
                         .padding(horizontal = 16.dp, vertical = 7.dp),
                 ) {
                     Text(
-                        p.label, color = Color.White.copy(alpha = if (on) 1f else 0.65f),
+                        p.label, color = if (on) Color.Black else Color.White.copy(alpha = 0.68f),
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }

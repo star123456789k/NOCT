@@ -67,43 +67,28 @@ object CustomCommentIcons {
         ).apply {
             path(
                 stroke = SolidColor(Color.White),
-                strokeLineWidth = 1.8f
+                strokeLineWidth = com.prism.music.ui.theme.PrismIcons.OBSIDIAN_ICON_STROKE_DP,
+                strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
             ) {
-                moveTo(20f, 2f)
-                lineTo(4f, 2f)
-                curveTo(2.9f, 2f, 2f, 2.9f, 2f, 4f)
-                lineTo(2f, 17f)
-                curveTo(2f, 18.1f, 2.9f, 19f, 4f, 19f)
-                lineTo(8f, 19f)
-                lineTo(12f, 23f)
-                lineTo(16f, 19f)
-                lineTo(20f, 19f)
-                curveTo(21.1f, 19f, 22f, 18.1f, 22f, 17f)
-                lineTo(22f, 4f)
-                curveTo(22f, 2.9f, 21.1f, 2f, 20f, 2f)
+                moveTo(19.5f, 3.5f)
+                lineTo(4.5f, 3.5f)
+                curveTo(3.4f, 3.5f, 2.5f, 4.4f, 2.5f, 5.5f)
+                lineTo(2.5f, 16.5f)
+                curveTo(2.5f, 17.6f, 3.4f, 18.5f, 4.5f, 18.5f)
+                lineTo(8.5f, 18.5f)
+                lineTo(12f, 21.8f)
+                lineTo(15.5f, 18.5f)
+                lineTo(19.5f, 18.5f)
+                curveTo(20.6f, 18.5f, 21.5f, 17.6f, 21.5f, 16.5f)
+                lineTo(21.5f, 5.5f)
+                curveTo(21.5f, 4.4f, 20.6f, 3.5f, 19.5f, 3.5f)
                 close()
-            }
-            path(fill = SolidColor(Color.White)) {
-                moveTo(8.5f, 10.5f)
-                curveTo(8.5f, 11.33f, 7.83f, 12f, 7f, 12f)
-                curveTo(6.17f, 12f, 5.5f, 11.33f, 5.5f, 10.5f)
-                curveTo(5.5f, 9.67f, 6.17f, 9f, 7f, 9f)
-                curveTo(7.83f, 9f, 8.5f, 9.67f, 8.5f, 10.5f)
-                close()
-
-                moveTo(13.5f, 10.5f)
-                curveTo(13.5f, 11.33f, 12.83f, 12f, 12f, 12f)
-                curveTo(11.17f, 12f, 10.5f, 11.33f, 10.5f, 10.5f)
-                curveTo(10.5f, 9.67f, 11.17f, 9f, 12f, 9f)
-                curveTo(12.83f, 9f, 13.5f, 9.67f, 13.5f, 10.5f)
-                close()
-
-                moveTo(18.5f, 10.5f)
-                curveTo(18.5f, 11.33f, 17.83f, 12f, 17f, 12f)
-                curveTo(16.17f, 12f, 15.5f, 11.33f, 15.5f, 10.5f)
-                curveTo(15.5f, 9.67f, 16.17f, 9f, 17f, 9f)
-                curveTo(17.83f, 9f, 18.5f, 9.67f, 18.5f, 10.5f)
-                close()
+                // Two subtle balanced interior lines at identical 1.8dp stroke weight
+                moveTo(7.5f, 9.25f)
+                lineTo(16.5f, 9.25f)
+                moveTo(7.5f, 13.0f)
+                lineTo(13.5f, 13.0f)
             }
         }.build()
     }

@@ -4,6 +4,10 @@ import com.prism.music.R
 import com.prism.music.ui.components.pane
 import com.prism.music.tr
 import com.prism.music.trp
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.ObsidianTheme
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import androidx.compose.foundation.layout.ColumnScope
 import android.content.Context
 import android.media.AudioDeviceInfo
@@ -144,45 +148,36 @@ fun formatTime(ms: Long): String {
 /** How near the mark (each side) a tap opens it ([ThinSlider]'s markTap). */
 internal val MARK_TAP_HALF = 12.dp
 
-/** A hairline capsule with no thumb that thickens under the finger. */
+/** A slim, refined progress capsule that thickens subtly under touch and reads [valueProvider] strictly in Draw phase (0 recompositions). */
 @Composable
 fun ThinSlider(
-    value: Float,
+    value: Float = 0f,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     onValueChangeFinished: (() -> Unit)? = null,
-    idleHeight: Dp = 7.dp,
-    activeHeight: Dp = 12.dp,
+    idleHeight: Dp = 4.dp,
+    activeHeight: Dp = 7.dp,
     secondary: Float = 0f,
-    /** Draw a round knob at the current value. */
+    /** Draw a thin vertical tick when explicitly chosen. */
     thumb: Boolean = false,
-    /** Spectrum: the played part in the split light (the scrubber), rather than white. */
-    spectrum: Boolean = false,
+    /** Legacy flag retained for API compatibility; default bar renders crisp pure white. */
+    @Suppress("UNUSED_PARAMETER") spectrum: Boolean = false,
     /** Points (0–1) marked with a tick (the best part); dragging across one gives a haptic step. */
     marks: List<Float> = emptyList(),
-    /** The played part's own fill (Settings → Player → progress bar color), over [spectrum]. */
+    /** Optional explicit played fill; null defaults to pure crisp white. */
     fill: Brush? = null,
     /** The song's loudness outline (0–1 a point, [ScrubberStyle.WAVE]): drawn as bars instead of a line. */
     wave: FloatArray? = null,
-    /** The knob's shape when [thumb] (1.7.4, Settings → Player → Progress bar). */
+    /** The knob's shape when [thumb]. */
     thumbShape: com.prism.music.data.prefs.ScrubberThumb = com.prism.music.data.prefs.ScrubberThumb.DOT,
-    /** The visualizer's Pulse (0–1, read while drawing, so the bar alone redraws): the line swells and glows with it. */
+    /** Optional pulse (0–1, read in Draw phase). */
     pulse: (() -> Float)? = null,
-    /** Ribbons (#151): strands flowing over the played part, at this phase (seconds, read while drawing). */
+    /** Optional ribbon phase (seconds, read in Draw phase). */
     ribbons: (() -> Float)? = null,
-    /**
-     * The bar shaped by the crossfade (1.8.1): its height follows the fade-out at the end and the fade-in at the start,
-     * and the knob rides it. Null (and with [wave]): the bar as 1.8.0 drew it.
-     */
+    /** Crossfade bar contour. */
     shape: BlendShape? = null,
-    /** Points (0–1) that give a haptic step when dragged across without a tick drawn (the shaped bar's start of the blend). */
+    /** Quiet haptic marks. */
     quietMarks: List<Float> = emptyList(),
-    /**
-     * A point (0–1) a tap on opens something (1.8.8, the crossfade mark: its transition): a tap within [MARK_TAP_HALF] of
-     * it calls [onMarkTap] in place of seeking. A drag from it, and a tap anywhere else, still seek. The bar runs left to
-     * right in either direction of text, and so does this point. [markTag] / [markLabel]: its node, for tests and
-     * TalkBack (whose double tap calls [onMarkTap] too).
-     */
     markTap: Float? = null,
     onMarkTap: (() -> Unit)? = null,
     markTag: String? = null,
@@ -191,15 +186,15 @@ fun ThinSlider(
     chapterMarks: List<Float> = emptyList(),
     /** SponsorBlock 구간 색상 오버레이 목록(0..1). */
     sponsorSegments: List<com.prism.music.custom.SponsorSegmentBar> = emptyList(),
-    /** 재생된 구간을 색상 대신 실시간 굴절 리퀴드 글래스 캡슐로 표시. */
-    liquidPlayed: Boolean = false,
+    /** Legacy flag retained for API compatibility; glossy glass capsule removed for slim Obsidian aesthetic. */
+    @Suppress("UNUSED_PARAMETER") liquidPlayed: Boolean = false,
+    /** Draw-phase progress lambda (0f..1f) to guarantee 0 recompositions during continuous playback. */
+    valueProvider: (() -> Float)? = null,
 ) {
     var dragging by remember { mutableStateOf(false) }
     val markTapNow by androidx.compose.runtime.rememberUpdatedState(markTap.takeIf { onMarkTap != null })
     val onMarkTapNow by androidx.compose.runtime.rememberUpdatedState(onMarkTap)
-    // The shaped bar's outline, kept between frames; only made once a shape is there.
     val outline = remember(shape != null) { if (shape != null) BlendBarPath() else null }
-    // The strands' paths, rebuilt in place each frame rather than made anew.
     val strands = remember { List(RIBBON_STRANDS.size) { androidx.compose.ui.graphics.Path() } }
     val haptics = rememberHaptics()
     val marksNow by androidx.compose.runtime.rememberUpdatedState(marks)
@@ -215,37 +210,17 @@ fun ThinSlider(
         ) haptics.tick()
         last = v
     }
-    // The gesture below runs for the slider's whole life; without these it kept the first callbacks, which
-    // seeked with the duration of the song that was playing when the player opened (a longer or shorter song
-    // later landed in the wrong place).
     val onChange by androidx.compose.runtime.rememberUpdatedState(onValueChange)
     val onFinished by androidx.compose.runtime.rememberUpdatedState(onValueChangeFinished)
-    val liquidGlassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
-    val glassScale = com.prism.music.custom.CustomLiquidGlass.intensityScale()
-    val scheme = MaterialTheme.colorScheme
-    val harmonizedPrimary = remember(scheme.primary) {
-        com.prism.music.custom.CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, isDark = true)
-    }
-    val harmonizedSecondary = remember(scheme.secondary) {
-        com.prism.music.custom.CustomLiquidGlass.harmonizeAccentForGlass(scheme.secondary, isDark = true)
-    }
-    val useLiquidPlayed = liquidPlayed && liquidGlassOn && wave == null && shape == null
-    val targetIdleHeight = if (useLiquidPlayed) idleHeight.coerceAtLeast(7.dp) else idleHeight
-    val targetActiveHeight = if (useLiquidPlayed) activeHeight.coerceAtLeast(13.dp) else activeHeight
     val height by animateDpAsState(
-        if (dragging) targetActiveHeight else targetIdleHeight,
+        if (dragging) activeHeight else idleHeight,
         spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "sliderHeight",
-    )
-    val dragMorph by animateFloatAsState(
-        if (dragging) 1f else 0f,
-        spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMedium),
-        label = "scrubberGlassMorph",
     )
     Box(
         modifier
             .fillMaxWidth()
-            .height(targetActiveHeight + 22.dp)
+            .height(activeHeight + 24.dp)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -289,10 +264,10 @@ fun ThinSlider(
             .fillMaxWidth()
             .height(height)
 
-        fun androidx.compose.ui.graphics.drawscope.DrawScope.drawForegroundMarkers(filled: Float) {
+        fun androidx.compose.ui.graphics.drawscope.DrawScope.drawForegroundMarkers(filled: Float, currentFraction: Float) {
             // 유튜브 챕터(타임스탬프) 경계 구분 노치
             if (chapterMarks.isNotEmpty() && wave == null) {
-                val gapW = 1.8.dp.toPx()
+                val gapW = 1.6.dp.toPx()
                 chapterMarks.forEach { m ->
                     val x = size.width * m.coerceIn(0.01f, 0.99f)
                     drawLine(
@@ -321,317 +296,69 @@ fun ThinSlider(
                     }
                 }
             }
-            // Ticks: a faint hairline that stands just past the line, there if you look, never in the way.
             marks.forEach { m ->
                 val x = size.width * m.coerceIn(0f, 1f)
                 drawLine(Color.White.copy(alpha = 0.34f), Offset(x, -1.5.dp.toPx()), Offset(x, size.height + 1.5.dp.toPx()), 1.dp.toPx(), StrokeCap.Round)
             }
             if (thumb && thumbShape == com.prism.music.data.prefs.ScrubberThumb.LINE) {
-                // 사용자가 명시적으로 직선 눈금(LINE)을 선택한 경우에만 얇은 세로 마커를 표시합니다. (원형 도트 완전 제거)
-                val ride = if (shape != null && outline != null && wave == null) BlendShape.knobScale(shape.height(value.coerceIn(0f, 1f))) else 1f
-                val base = (if (dragging) 9.dp else 7.dp).toPx()
+                val ride = if (shape != null && outline != null && wave == null) BlendShape.knobScale(shape.height(currentFraction)) else 1f
+                val base = (if (dragging) 8.dp else 6.dp).toPx()
                 val x = filled.coerceIn(2.dp.toPx(), (size.width - 2.dp.toPx()).coerceAtLeast(2.dp.toPx()))
                 val y = size.height / 2
-                val half = maxOf(size.height / 2 + 4.dp.toPx(), base * 0.85f) * ride
-                val w = (if (dragging) 3.5.dp else 2.5.dp).toPx()
+                val half = maxOf(size.height / 2 + 3.dp.toPx(), base * 0.85f) * ride
+                val w = (if (dragging) 3.dp else 2.dp).toPx()
                 drawLine(Color.Black.copy(alpha = 0.18f), Offset(x, y - half + 1f), Offset(x, y + half + 1f), w + 1.5f, StrokeCap.Round)
                 drawLine(Color.White, Offset(x, y - half), Offset(x, y + half), w, StrokeCap.Round)
             }
         }
 
-        if (useLiquidPlayed) {
-            val playedFractionState = remember { mutableFloatStateOf(0f) }
-            playedFractionState.floatValue = value.coerceIn(0f, 1f)
-            val secondaryState = remember { mutableFloatStateOf(0f) }
-            secondaryState.floatValue = secondary.coerceIn(0f, 1f)
-            val dragMorphState = remember { mutableFloatStateOf(0f) }
-            dragMorphState.floatValue = dragMorph.coerceIn(0f, 1f)
-            val pulseNow by rememberUpdatedState(pulse)
-            val ribbonsNow by rememberUpdatedState(ribbons)
-            val chapterMarksNow by rememberUpdatedState(chapterMarks)
-            val sponsorSegmentsNow by rememberUpdatedState(sponsorSegments)
-            val marksNowDraw by rememberUpdatedState(marks)
-            val thumbNow by rememberUpdatedState(thumb)
-            val thumbShapeNow by rememberUpdatedState(thumbShape)
-            val draggingNow by rememberUpdatedState(dragging)
-            val valueNow by rememberUpdatedState(value)
-            val playedClipPath = remember { Path() }
-
-            val overlayDrawMod = remember(
-                fill,
-                harmonizedPrimary,
-                harmonizedSecondary,
-                glassScale,
-                wave == null,
-                shape != null,
-                outline,
-            ) {
-                Modifier.drawWithCache {
-                    val r = CornerRadius(size.height / 2f)
-                    val s = glassScale.coerceIn(0.6f, 1.35f)
-                    val glowTint = androidx.compose.ui.graphics.lerp(harmonizedPrimary, Color.White, 0.54f)
-                    val midTint = androidx.compose.ui.graphics.lerp(harmonizedSecondary, Color.White, 0.66f)
-
-                    val glowSolidBrush = androidx.compose.ui.graphics.SolidColor(glowTint)
-                    val bodyBrush = fill ?: Brush.horizontalGradient(
-                        0.0f to Color.White.copy(alpha = 0.24f),
-                        0.58f to midTint.copy(alpha = 0.30f),
-                        1.0f to Color.White.copy(alpha = 0.38f),
-                        startX = 0f,
-                        endX = size.width.coerceAtLeast(1f),
-                    )
-                    val meniscusBrush = Brush.verticalGradient(
-                        0.0f to Color.White.copy(alpha = (0.46f * s).coerceAtMost(0.64f)),
-                        0.38f to Color.White.copy(alpha = 0.06f),
-                        0.72f to Color.Transparent,
-                        1.0f to glowTint.copy(alpha = (0.24f * s).coerceAtMost(0.38f)),
-                        startY = 0f,
-                        endY = size.height,
-                    )
-                    val specularRimBrush = Brush.verticalGradient(
-                        0.0f to Color.White.copy(alpha = (0.78f * s).coerceAtMost(0.92f)),
-                        0.48f to Color.White.copy(alpha = 0.22f),
-                        1.0f to glowTint.copy(alpha = (0.42f * s).coerceAtMost(0.58f)),
-                        startY = 0f,
-                        endY = size.height,
-                    )
-                    val baseRimStroke = Stroke(0.75.dp.toPx())
-                    val dragRimStroke = Stroke(1.0.dp.toPx())
-                    val topLineY = 0.75.dp.toPx()
-                    val topLineWidth = 0.75.dp.toPx()
-                    val ambientGrowBase = 1.2.dp.toPx()
-
-                    onDrawBehind {
-                        val playedFraction = playedFractionState.floatValue
-                        val sec = secondaryState.floatValue
-                        val morph = dragMorphState.floatValue
-                        val filled = size.width * playedFraction
-                        if (sec > 0f) {
-                            drawRoundRect(
-                                Color.White.copy(alpha = 0.09f),
-                                size = Size(size.width * sec, size.height),
-                                cornerRadius = r,
-                            )
-                        }
-                        if (filled > 0f) {
-                            val playedW = filled.coerceAtLeast(size.height).coerceAtMost(size.width)
-                            val beat = pulseNow?.invoke()?.coerceIn(0f, 1f) ?: 0f
-
-                            // 비트·드래그에 반응하는 은은한 유리 외곽 블룸
-                            val ambientGrow = ambientGrowBase + size.height * (0.78f * beat + 0.40f * morph)
-                            drawRoundRect(
-                                glowSolidBrush,
-                                Offset(0f, -ambientGrow * 0.50f),
-                                Size(playedW, size.height + ambientGrow),
-                                CornerRadius(size.height / 2f + ambientGrow * 0.50f),
-                                alpha = (0.10f * s + 0.14f * beat + 0.09f * morph).coerceAtMost(0.30f),
-                            )
-
-                            // 진행된 바 본체: 어두운 미재생 유리 위에서 확실히 구분되면서도 맑게 비치는 밝은 유리 틴트
-                            drawRoundRect(
-                                bodyBrush,
-                                size = Size(playedW, size.height),
-                                cornerRadius = r,
-                                alpha = (0.88f + 0.12f * morph).coerceAtMost(1f),
-                            )
-
-                            // 리퀴드 글래스 상단 곡면 메니스커스 반사 + 하단 커스틱 광택
-                            drawRoundRect(
-                                meniscusBrush,
-                                size = Size(playedW, size.height),
-                                cornerRadius = r,
-                                alpha = (0.90f + 0.10f * morph + 0.08f * beat).coerceAtMost(1f),
-                            )
-
-                            // 진행된 캡슐 전체(우측 둥근 끝 포함)를 감싸는 방향성 스펙큘러 유리 테두리
-                            drawRoundRect(
-                                specularRimBrush,
-                                size = Size(playedW, size.height),
-                                cornerRadius = r,
-                                alpha = (0.90f + 0.10f * morph).coerceAtMost(1f),
-                                style = if (morph > 0.35f) dragRimStroke else baseRimStroke,
-                            )
-
-                            // 상단 굴절 하이라이트 선
-                            if (playedW > size.height * 1.2f) {
-                                drawLine(
-                                    Color.White.copy(alpha = (0.64f * s).coerceIn(0.42f, 0.84f)),
-                                    Offset(r.x * 0.65f, topLineY),
-                                    Offset((playedW - r.x * 0.65f).coerceAtLeast(r.x), topLineY),
-                                    strokeWidth = topLineWidth,
-                                    cap = StrokeCap.Round,
-                                )
-                            }
-
-                            ribbonsNow?.let { drawRibbonStrands(strands, filled, it(), brush = null) }
-                        }
-
-                        // 유튜브 챕터(타임스탬프) 경계 구분 노치
-                        if (chapterMarksNow.isNotEmpty() && wave == null) {
-                            val gapW = 1.8.dp.toPx()
-                            chapterMarksNow.forEach { m ->
-                                val x = size.width * m.coerceIn(0.01f, 0.99f)
-                                drawLine(
-                                    Color.Black.copy(alpha = 0.72f),
-                                    Offset(x, 0f),
-                                    Offset(x, size.height),
-                                    gapW,
-                                    StrokeCap.Butt,
-                                )
-                            }
-                        }
-                        // SponsorBlock 세그먼트 구간 오버레이 표시
-                        if (sponsorSegmentsNow.isNotEmpty() && wave == null) {
-                            sponsorSegmentsNow.forEach { seg ->
-                                val startX = size.width * seg.startFraction.coerceIn(0f, 1f)
-                                val endX = size.width * seg.endFraction.coerceIn(0f, 1f)
-                                val segW = (endX - startX).coerceAtLeast(2.dp.toPx())
-                                if (segW > 0f) {
-                                    drawRoundRect(
-                                        color = Color(seg.colorArgb).copy(alpha = 0.72f),
-                                        topLeft = Offset(startX, 0f),
-                                        size = Size(segW.coerceAtMost(size.width - startX), size.height),
-                                        cornerRadius = r,
-                                    )
-                                }
-                            }
-                        }
-                        marksNowDraw.forEach { m ->
-                            val x = size.width * m.coerceIn(0f, 1f)
-                            drawLine(Color.White.copy(alpha = 0.34f), Offset(x, -1.5.dp.toPx()), Offset(x, size.height + 1.5.dp.toPx()), 1.dp.toPx(), StrokeCap.Round)
-                        }
-                        if (thumbNow && thumbShapeNow == com.prism.music.data.prefs.ScrubberThumb.LINE) {
-                            val ride = if (shape != null && outline != null && wave == null) BlendShape.knobScale(shape.height(valueNow.coerceIn(0f, 1f))) else 1f
-                            val base = (if (draggingNow) 9.dp else 7.dp).toPx()
-                            val x = filled.coerceIn(2.dp.toPx(), (size.width - 2.dp.toPx()).coerceAtLeast(2.dp.toPx()))
-                            val y = size.height / 2
-                            val half = maxOf(size.height / 2 + 4.dp.toPx(), base * 0.85f) * ride
-                            val w = (if (draggingNow) 3.5.dp else 2.5.dp).toPx()
-                            drawLine(Color.Black.copy(alpha = 0.18f), Offset(x, y - half + 1f), Offset(x, y + half + 1f), w + 1.5f, StrokeCap.Round)
-                            drawLine(Color.White, Offset(x, y - half), Offset(x, y + half), w, StrokeCap.Round)
-                        }
-
+        // Single-pass crisp slim progress bar: translucent white track + pure white played fill, zero metallic gradients.
+        Canvas(barMod) {
+            val fraction = (valueProvider?.invoke() ?: value).coerceIn(0f, 1f)
+            val r = CornerRadius(size.height / 2f)
+            val filled = size.width * fraction
+            val brush = fill
+            if (wave != null && wave.isNotEmpty()) {
+                val step = size.width / wave.size
+                val w = (step * 0.6f).coerceAtLeast(1f)
+                val bars = CornerRadius(w / 2)
+                wave.forEachIndexed { i, v ->
+                    val h = size.height * (0.18f + 0.82f * v.coerceIn(0f, 1f))
+                    val x = step * i + (step - w) / 2
+                    val top = Offset(x, (size.height - h) / 2)
+                    val bar = Size(w, h)
+                    if (x + w / 2 <= filled) {
+                        if (brush != null) drawRoundRect(brush, top, bar, bars) else drawRoundRect(Color.White, top, bar, bars)
+                    } else {
+                        drawRoundRect(Color.White.copy(alpha = 0.22f), top, bar, bars)
                     }
                 }
-            }
-
-            Box(barMod) {
-                // 1. 진행 안 된 바: 미니 가사 영역·상단 4개 빠른 버튼과 동일한 어두운 리퀴드 글래스
-                com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
-                    modifier = Modifier.matchParentSize(),
-                    shape = CircleShape,
-                    active = false,
-                    pressed = false,
-                    elevation = 4.dp,
-                    glassTint = Color.Black.copy(alpha = 0.26f),
-                    fallbackBg = Color.Black.copy(alpha = 0.34f),
-                    fallbackBorder = Color.White.copy(alpha = 0.16f),
-                ) {}
-
-                // 2. 진행된 바 실시간 리퀴드 굴절 레이어: Draw Phase 클리핑으로 매 틱 Shape 재할당/리컴포지션 방지
-                com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .drawWithContent {
-                            val f = playedFractionState.floatValue
-                            if (f <= 0f) return@drawWithContent
-                            val w = (size.width * f).coerceAtLeast(size.height).coerceAtMost(size.width)
-                            val r = CornerRadius(size.height / 2f, size.height / 2f)
-                            playedClipPath.rewind()
-                            playedClipPath.addRoundRect(
-                                androidx.compose.ui.geometry.RoundRect(0f, 0f, w, size.height, r),
-                            )
-                            clipPath(playedClipPath) {
-                                this@drawWithContent.drawContent()
-                            }
-                        },
-                    shape = CircleShape,
-                    active = true,
-                    pressed = dragging,
-                    elevation = 0.dp,
-                    glassTint = Color.White.copy(alpha = 0.26f),
-                    fallbackBg = Color.White.copy(alpha = 0.26f),
-                    fallbackBorder = Color.White.copy(alpha = 0.44f),
-                ) {}
-
-                // 3. 광학 리퀴드 하이라이트(메니스커스·스펙큘러 림·비트 반응) + 버퍼/챕터 마커
-                Spacer(Modifier.fillMaxSize().then(overlayDrawMod))
-            }
-        } else {
-            Canvas(barMod) {
-                val r = CornerRadius(size.height / 2f)
-                val filled = size.width * value.coerceIn(0f, 1f)
-                // The player is always dark: White light's white (not its mid grey) on it (Reddit: "white is giving gray").
-                val brush = fill ?: if (spectrum) Brush.horizontalGradient(*com.prism.music.ui.theme.PrismTokens.spectrumColors(true).toTypedArray(), startX = 0f, endX = size.width) else null
-                if (wave != null && wave.isNotEmpty()) {
-                    // The waveform: a bar per point, its height the song's loudness there; the played part in the fill.
-                    val step = size.width / wave.size
-                    val w = (step * 0.6f).coerceAtLeast(1f)
-                    val bars = CornerRadius(w / 2)
-                    wave.forEachIndexed { i, v ->
-                        val h = size.height * (0.18f + 0.82f * v.coerceIn(0f, 1f))
-                        val x = step * i + (step - w) / 2
-                        val top = Offset(x, (size.height - h) / 2)
-                        val bar = Size(w, h)
-                        if (x + w / 2 <= filled) {
-                            if (brush != null) drawRoundRect(brush, top, bar, bars) else drawRoundRect(Color.White.copy(alpha = 0.92f), top, bar, bars)
-                        } else drawRoundRect(Color.White.copy(alpha = 0.22f), top, bar, bars)
+            } else if (shape != null && outline != null) {
+                val path = outline.outline(shape, size.width, size.height)
+                drawPath(path, Color.White.copy(alpha = 0.22f))
+                if (secondary > 0f) clipRect(right = size.width * secondary.coerceIn(0f, 1f)) { drawPath(path, Color.White.copy(alpha = 0.12f)) }
+                if (filled > 0f) {
+                    clipRect(right = filled) {
+                        if (brush != null) drawPath(path, brush) else drawPath(path, Color.White)
                     }
-                } else if (shape != null && outline != null) {
-                    // Shaped by the crossfade (1.8.1, as the owner's mockup): the bar's outline, the played part of it in the
-                    // fill up to the playhead, the rest in the track's grey.
-                    val path = outline.outline(shape, size.width, size.height)
-                    drawPath(path, Color.White.copy(alpha = 0.20f))
-                    if (secondary > 0f) clipRect(right = size.width * secondary.coerceIn(0f, 1f)) { drawPath(path, Color.White.copy(alpha = 0.12f)) }
-                    if (filled > 0f) {
-                        val beat = pulse?.invoke()?.coerceIn(0f, 1f) ?: 0f
-                        if (beat > 0.02f) {
-                            val grow = size.height * 1.6f * beat
-                            val glow = brush ?: androidx.compose.ui.graphics.SolidColor(Color.White)
-                            drawRoundRect(glow, Offset(0f, -grow), Size(filled, size.height + 2 * grow), CornerRadius(size.height / 2 + grow), alpha = 0.22f * beat)
-                        }
-                        clipRect(right = filled) {
-                            if (brush != null) drawPath(path, brush) else drawPath(path, Color.White.copy(alpha = 0.92f))
-                        }
-                    }
-                } else {
-                    drawRoundRect(Color.White.copy(alpha = if (liquidGlassOn) 0.18f else 0.20f), cornerRadius = r)
-                    if (liquidGlassOn) {
-                        val grooveAlpha = (0.16f * glassScale).coerceAtMost(0.28f)
-                        drawLine(
-                            Color.White.copy(alpha = grooveAlpha),
-                            Offset(r.x * 0.6f, 0.45.dp.toPx()),
-                            Offset((size.width - r.x * 0.6f).coerceAtLeast(r.x), 0.45.dp.toPx()),
-                            strokeWidth = 0.75.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                    if (secondary > 0f) drawRoundRect(Color.White.copy(alpha = 0.12f), size = Size(size.width * secondary.coerceIn(0f, 1f), size.height), cornerRadius = r)
+                }
+            } else {
+                drawRoundRect(Color.White.copy(alpha = 0.22f), cornerRadius = r)
+                if (secondary > 0f) {
+                    drawRoundRect(
+                        Color.White.copy(alpha = 0.12f),
+                        size = Size(size.width * secondary.coerceIn(0f, 1f), size.height),
+                        cornerRadius = r,
+                    )
+                }
+                if (filled > 0f) {
                     val played = Size(filled.coerceAtLeast(size.height).coerceAtMost(size.width), size.height)
-                    if (filled > 0f) {
-                        // Pulse: the played part swells around its middle and a soft glow rises from it.
-                        val beat = pulse?.invoke()?.coerceIn(0f, 1f) ?: 0f
-                        if (beat > 0.02f) {
-                            val grow = size.height * 1.6f * beat
-                            val glow = brush ?: androidx.compose.ui.graphics.SolidColor(Color.White)
-                            drawRoundRect(glow, Offset(0f, -grow), Size(played.width, size.height + 2 * grow), CornerRadius(size.height / 2 + grow), alpha = 0.22f * beat)
-                        }
-                        if (brush != null) drawRoundRect(brush, size = played, cornerRadius = r)
-                        else drawRoundRect(Color.White.copy(alpha = 0.92f), size = played, cornerRadius = r)
-                        if (liquidGlassOn && played.width > size.height * 1.2f) {
-                            drawLine(
-                                Color.White.copy(alpha = (0.28f * glassScale).coerceAtMost(0.62f)),
-                                Offset(r.x * 0.6f, 0.5.dp.toPx()),
-                                Offset((played.width - r.x * 0.6f).coerceAtLeast(r.x), 0.5.dp.toPx()),
-                                strokeWidth = 0.75.dp.toPx(),
-                                cap = StrokeCap.Round,
-                            )
-                        }
-                        ribbons?.let { drawRibbonStrands(strands, filled, it(), brush) }
-                    }
+                    if (brush != null) drawRoundRect(brush, size = played, cornerRadius = r)
+                    else drawRoundRect(Color.White, size = played, cornerRadius = r)
+                    ribbons?.let { drawRibbonStrands(strands, filled, it(), brush) }
                 }
-                drawForegroundMarkers(filled)
             }
+            drawForegroundMarkers(filled, fraction)
         }
     }
 }
@@ -684,8 +411,8 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRibbonStrands(
  */
 @Composable
 fun scrubberFill(color: com.prism.music.data.prefs.ScrubberColor, cover: String?): Brush? = when (color) {
-    com.prism.music.data.prefs.ScrubberColor.SPECTRUM -> null
-    com.prism.music.data.prefs.ScrubberColor.WHITE -> androidx.compose.ui.graphics.SolidColor(Color.White.copy(alpha = 0.92f))
+    com.prism.music.data.prefs.ScrubberColor.SPECTRUM,
+    com.prism.music.data.prefs.ScrubberColor.WHITE -> androidx.compose.ui.graphics.SolidColor(Color.White)
     com.prism.music.data.prefs.ScrubberColor.ACCENT -> androidx.compose.ui.graphics.SolidColor(onDark(MaterialTheme.colorScheme.primary))
     com.prism.music.data.prefs.ScrubberColor.COVER -> {
         val palette = com.prism.music.ui.components.rememberArtPalette(cover)
@@ -714,23 +441,32 @@ fun resolveDefaultScrubberThumb(
 }
 
 /**
- * [PlayerScrubber] reading the playhead itself ([rememberPositionState]): as the song plays only the bar and its times
- * recompose, not the player around them (1.7.4; the whole player was redone four times a second).
+ * Zero-recomposition playhead scrubber: passes [position] as a Draw-phase lambda (`() -> Float`) into [ThinSlider]
+ * and isolates tabular (`tnum`) time labels into a second-quantized sub-composable.
  */
 @Composable
 fun PlayheadScrubber(position: androidx.compose.runtime.State<Long>, durationMs: Long, centerLabel: @Composable BoxScope.() -> Unit = {}) =
-    PlayerScrubber(position.value, durationMs, centerLabel)
+    PlayerScrubberInternal(positionState = position, durationMs = durationMs, centerLabel = centerLabel)
 
 /** Seek bar with elapsed / remaining under it and a centre label between them. */
 @Composable
 fun PlayerScrubber(positionMs: Long, durationMs: Long, centerLabel: @Composable BoxScope.() -> Unit = {}) {
+    val state = rememberUpdatedState(positionMs)
+    PlayerScrubberInternal(positionState = state, durationMs = durationMs, centerLabel = centerLabel)
+}
+
+@Composable
+private fun PlayerScrubberInternal(
+    positionState: androidx.compose.runtime.State<Long>,
+    durationMs: Long,
+    centerLabel: @Composable BoxScope.() -> Unit = {},
+) {
     val pc = LocalContainer.current.player
     val current by pc.currentSong.collectAsState()
-    // A live stream has no start or end: a full bar marked LIVE, not a clock of its rolling window.
     if (current?.isLive == true) {
         Column(Modifier.fillMaxWidth()) {
-            ThinSlider(value = 1f, onValueChange = {}, idleHeight = 7.dp, activeHeight = 7.dp, liquidPlayed = true)
-            Box(Modifier.fillMaxWidth().offset(y = (-9).dp)) {
+            ThinSlider(value = 1f, onValueChange = {}, idleHeight = 4.dp, activeHeight = 4.dp)
+            Box(Modifier.fillMaxWidth().offset(y = (-8).dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).background(Color(0xFFFF4D4D), androidx.compose.foundation.shape.CircleShape))
                     Spacer(Modifier.width(6.dp))
@@ -741,16 +477,16 @@ fun PlayerScrubber(positionMs: Long, durationMs: Long, centerLabel: @Composable 
         }
         return
     }
-    var scrub by remember { mutableStateOf<Float?>(null) }
+    val scrubState = remember { mutableStateOf<Float?>(null) }
     val duration = durationMs.coerceAtLeast(1)
-    val shown = scrub ?: (positionMs.toFloat() / duration).coerceIn(0f, 1f)
+    val progressProvider: () -> Float = remember(positionState, duration) {
+        { scrubState.value ?: (positionState.value.toFloat() / duration).coerceIn(0f, 1f) }
+    }
     val style = LocalAppSettings.current.scrubberStyle
-    // The song's length or the time left (#82): tapping the time switches, and it stays that way.
     val showLength = LocalAppSettings.current.showTrackLength
     val c = LocalContainer.current
     val streamedId = current?.let { c.versions.streamedOf(it.id) ?: it.id }
 
-    // 유튜브 영상 공식 챕터 / 설명 타임스탬프 (2개 이상 존재 시 재생바 위 챕터 칩 + 구간 노치 표시)
     val videoInfo = com.prism.music.custom.CustomVideoDetails.rememberVideoInfo(
         videoId = streamedId,
         enabled = current?.let { !it.isLocal && !it.isLive } == true,
@@ -771,41 +507,29 @@ fun PlayerScrubber(positionMs: Long, durationMs: Long, centerLabel: @Composable 
         com.prism.music.custom.VideoChaptersSheet(
             songTitle = current?.title.orEmpty(),
             chapters = chapters,
-            positionMs = (shown * duration).toLong(),
+            positionMs = (progressProvider() * duration).toLong(),
             onSelect = { ch -> pc.seekTo(ch.startMs) },
             onDismiss = { chaptersSheetOpen = false },
         )
     }
 
     val bestMark: Float? = null
-    // Where the crossfade into the next song starts (A6, an option): once it's known, while Crossfade is on.
     val blend by c.mixState.mark.collectAsState()
     val settings = LocalAppSettings.current
-    // The bar shaped by the crossfade (1.8.1, an option; the lines only: the waveform and Ribbons keep the mark). Its
-    // own start of the blend needs no tick, but dragging across it still gives the step.
     val shaped = settings.view.crossfadeShape && style != ScrubberStyle.WAVE && style != ScrubberStyle.RIBBONS
     val blendShape = if (shaped) rememberBlendShape(current?.id, durationMs, blend) else null
     val blendMark = blend?.takeIf { settings.view.crossfadeMark && it.songId == current?.id && blendShape?.fadesOut != true }
         ?.let { (it.startMs.toFloat() / duration).takeIf { f -> f in 0.01f..0.99f } }
-    val baseTimeStyle = MaterialTheme.typography.labelMedium
-    val times = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.tabularTime.copy(
-        fontSize = baseTimeStyle.fontSize,
-        lineHeight = baseTimeStyle.lineHeight,
-    )
-    val timeTextAlpha = 0.62f
     val fill = scrubberFill(settings.scrubberColor, current?.let { com.prism.music.data.PlaylistCovers.artOf(it) })
-    // Waveform: the song's outline from its scan (a plain bar until there is one).
     val waveStamp by c.waves.stamp.collectAsState()
     val wave by androidx.compose.runtime.produceState<FloatArray?>(null, style, current?.id, waveStamp) {
         val id = current?.id
         value = if (style != ScrubberStyle.WAVE || id == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { c.waves.get(id) }
     }
     val waved = wave != null
-    // Thickness (1.7.4): the style's own heights, scaled; the waveform keeps its room.
     val thick = if (waved) 1f else settings.scrubberThickness
     val knob = resolveDefaultScrubberThumb(settings.scrubberThumb, style)
     val pulse: androidx.compose.runtime.FloatState? = null
-    // Ribbons drift only while the song plays and Prism is on screen; with Reduce motion (and Performance mode) they hold still.
     val ribbonPhase = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val playing by pc.isPlaying.collectAsState()
     val ribbonsMove = style == ScrubberStyle.RIBBONS && playing && !settings.reduceMotion
@@ -815,31 +539,33 @@ fun PlayerScrubber(positionMs: Long, durationMs: Long, centerLabel: @Composable 
             lifecycle.framesWhileShown { ribbonPhase.floatValue += it }
         }
     }
-    // 1.8.8 Mix it yourself: while a playlist is the queue, the crossfade mark opens this pair's own transition (not on
-    // the TV). The queue is only read when the mark is tapped.
     val queueSource by c.queue.source.collectAsState()
     val transitionList = queueSource.takeIf { it.kind == com.prism.music.playback.QueueKind.PLAYLIST && !c.isTv }?.originId
     var transitionOpen by remember { mutableStateOf<com.prism.music.ui.screens.TransitionPair?>(null) }
     transitionOpen?.let { p -> com.prism.music.ui.screens.TransitionEditor(p) { transitionOpen = null } }
-    // The crossfade mark: a tap on it opens the transition into the next song (a drag from it still seeks).
     val openTransition: (() -> Unit)? = if (blendMark != null && transitionList != null) ({
-        scrub = null
+        scrubState.value = null
         val q = pc.queue.value
         val next = pc.upNext.value.firstOrNull()?.let { q.getOrNull(it)?.song }
         val now = current
         if (now != null && next != null && now.id != next.id) transitionOpen = com.prism.music.ui.screens.TransitionPair(transitionList, now, next)
     }) else null
     Column(Modifier.fillMaxWidth()) {
-        // 유튜브 영상에 챕터/타임스탬프(2개 이상)가 있을 때 현재 챕터 칩 표시 → 탭하여 원하는 구간으로 이동
         if (chapters.size >= 2) {
-            val activeChapIdx = com.prism.music.custom.CustomVideoDetails.activeChapterIndex(chapters, (shown * duration).toLong())
+            val activeChapIdx by remember(chapters, positionState, duration) {
+                derivedStateOf {
+                    val posMs = scrubState.value?.let { (it * duration).toLong() } ?: positionState.value
+                    com.prism.music.custom.CustomVideoDetails.activeChapterIndex(chapters, posMs)
+                }
+            }
             val activeChap = chapters.getOrNull(activeChapIdx)
             if (activeChap != null) {
                 Row(
                     modifier = Modifier
                         .padding(bottom = 4.dp)
                         .clip(androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
-                        .background(Color.White.copy(alpha = 0.11f))
+                        .background(ObsidianColors.SurfaceLevel2)
+                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
                         .clickable { chaptersSheetOpen = true }
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -867,19 +593,17 @@ fun PlayerScrubber(positionMs: Long, durationMs: Long, centerLabel: @Composable 
                 }
             }
         }
-        // Spectrum: a thin line, the played part in the split light (or the color picked for it).
         ThinSlider(
-            value = shown,
+            valueProvider = progressProvider,
             modifier = Modifier.testTag("progressBar").then(
                 if (blendShape != null) Modifier.semantics { this[CrossfadeShapeKey] = blendShape.semanticsValue() } else Modifier,
             ),
-            onValueChange = { scrub = it },
-            onValueChangeFinished = { scrub?.let { pc.seekTo((it * duration).toLong()) }; scrub = null },
-            idleHeight = if (waved) 22.dp else barHeights(style, thick).first,
-            activeHeight = if (waved) 26.dp else barHeights(style, thick).second,
+            onValueChange = { scrubState.value = it },
+            onValueChangeFinished = { scrubState.value?.let { pc.seekTo((it * duration).toLong()) }; scrubState.value = null },
+            idleHeight = if (waved) 18.dp else barHeights(style, thick).first,
+            activeHeight = if (waved) 22.dp else barHeights(style, thick).second,
             thumb = knob != com.prism.music.data.prefs.ScrubberThumb.NONE,
             thumbShape = knob,
-            spectrum = true,
             marks = listOfNotNull(bestMark, blendMark),
             fill = fill,
             wave = wave,
@@ -893,23 +617,68 @@ fun PlayerScrubber(positionMs: Long, durationMs: Long, centerLabel: @Composable 
             markLabel = tr(R.string.transition_edit),
             chapterMarks = chapterMarks,
             sponsorSegments = sponsorSegments,
-            liquidPlayed = true,
         )
-        Box(Modifier.fillMaxWidth().offset(y = (-9).dp).heightIn(min = 16.dp)) {
-            val elapsed = settings.player.times == com.prism.music.data.prefs.PlayerTimes.BOTH || settings.player.times == com.prism.music.data.prefs.PlayerTimes.ELAPSED
-            val left = settings.player.times == com.prism.music.data.prefs.PlayerTimes.BOTH || settings.player.times == com.prism.music.data.prefs.PlayerTimes.LEFT
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                if (elapsed) Text(formatTime((shown * duration).toLong()), style = times, color = Color.White.copy(alpha = timeTextAlpha)) else Spacer(Modifier.width(1.dp))
-                if (left) Text(
-                    if (showLength) formatTime(duration) else "−" + formatTime(duration - (shown * duration).toLong()),
-                    style = times, color = Color.White.copy(alpha = timeTextAlpha),
+        ScrubberTimeRow(
+            positionState = positionState,
+            scrubState = scrubState,
+            duration = duration,
+            timesMode = settings.player.times,
+            showLength = showLength,
+            onToggleShowLength = { c.settings.setShowTrackLength(!showLength) },
+            centerLabel = centerLabel,
+        )
+    }
+}
+
+/** Tabular-numeral (`tnum`) timestamp row quantized to whole seconds so digits never jitter horizontally. */
+@Composable
+private fun ScrubberTimeRow(
+    positionState: androidx.compose.runtime.State<Long>,
+    scrubState: androidx.compose.runtime.State<Float?>,
+    duration: Long,
+    timesMode: com.prism.music.data.prefs.PlayerTimes,
+    showLength: Boolean,
+    onToggleShowLength: () -> Unit,
+    centerLabel: @Composable BoxScope.() -> Unit,
+) {
+    val baseTimeStyle = MaterialTheme.typography.labelMedium
+    val times = ObsidianTheme.typography.tabularTime.copy(
+        fontSize = baseTimeStyle.fontSize,
+        lineHeight = baseTimeStyle.lineHeight,
+        fontFeatureSettings = "tnum",
+    )
+    val timeTextAlpha = 0.62f
+    val currentSec by remember(positionState, scrubState, duration) {
+        derivedStateOf {
+            val ms = scrubState.value?.let { (it * duration).toLong() } ?: positionState.value
+            (ms.coerceIn(0L, duration) / 1000L)
+        }
+    }
+    Box(Modifier.fillMaxWidth().offset(y = (-8).dp).heightIn(min = 16.dp)) {
+        val elapsed = timesMode == com.prism.music.data.prefs.PlayerTimes.BOTH || timesMode == com.prism.music.data.prefs.PlayerTimes.ELAPSED
+        val left = timesMode == com.prism.music.data.prefs.PlayerTimes.BOTH || timesMode == com.prism.music.data.prefs.PlayerTimes.LEFT
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            if (elapsed) {
+                Text(
+                    formatTime(currentSec * 1000L),
+                    style = times,
+                    color = Color.White.copy(alpha = timeTextAlpha),
+                )
+            } else {
+                Spacer(Modifier.width(1.dp))
+            }
+            if (left) {
+                Text(
+                    if (showLength) formatTime(duration) else "−" + formatTime((duration - currentSec * 1000L).coerceAtLeast(0L)),
+                    style = times,
+                    color = Color.White.copy(alpha = timeTextAlpha),
                     modifier = Modifier
                         .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
-                        .clickable(onClickLabel = if (showLength) tr(R.string.show_time_left) else tr(R.string.show_song_length)) { c.settings.setShowTrackLength(!showLength) },
+                        .clickable(onClickLabel = if (showLength) tr(R.string.show_time_left) else tr(R.string.show_song_length), onClick = onToggleShowLength),
                 )
             }
-            centerLabel()
         }
+        centerLabel()
     }
 }
 
@@ -1394,12 +1163,12 @@ fun rememberPlayerVolume(): PlayerVolume {
 
 val VOLUME_ROW_HEIGHT = 32.dp
 
-/** The progress bar's line at rest and while held, for its [style] and thickness [thick] (the waveform aside). */
+/** Slimmed Obsidian progress bar heights (33–40% slimmer than legacy chunky tracks). */
 fun barHeights(style: ScrubberStyle, thick: Float): Pair<Dp, Dp> = when (style) {
-    ScrubberStyle.HAIRLINE -> 5.dp to 10.dp
-    ScrubberStyle.BOLD, ScrubberStyle.WAVE -> 9.dp to 14.dp
-    ScrubberStyle.THUMB -> 4.dp to 6.dp
-    ScrubberStyle.RIBBONS -> 6.dp to 9.dp
+    ScrubberStyle.HAIRLINE -> 3.dp to 6.dp
+    ScrubberStyle.BOLD, ScrubberStyle.WAVE -> 5.5.dp to 8.5.dp
+    ScrubberStyle.THUMB -> 2.5.dp to 4.dp
+    ScrubberStyle.RIBBONS -> 4.dp to 6.dp
 }.let { (idle, held) -> idle * thick to held * thick }
 
 @Composable
@@ -1477,11 +1246,11 @@ fun PlayerActionRow(
             }
         }
         if (pill) {
-            com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
-                shape = CircleShape,
-                elevation = 8.dp,
-                fallbackBg = Color.White.copy(alpha = 0.10f),
-                fallbackBorder = Color.White.copy(alpha = 0.16f),
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .background(ObsidianColors.SurfaceLevel2, CircleShape)
+                    .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2),
             ) {
                 Row(
                     Modifier.padding(5.dp),
@@ -1519,7 +1288,8 @@ private fun PlayerButtonGlyph(
     val song by pc.currentSong.collectAsState()
     val s = song ?: return
     when (b) {
-        PlayerButton.LYRICS -> BottomGlyph(if (lyricsOpen) PrismIcons.LyricsFilled else PrismIcons.Lyrics, if (lyricsOpen) tr(R.string.close_lyrics) else tr(R.string.lyrics), lyricsOpen, onToggleLyrics, width, modifier = com.prism.music.ui.tour.TourAnchor.PLAYER_LYRICS.mark)
+        // Unified 1.8dp outline icon (never solid-filled bubble or circular border) matching Video & Queue weight.
+        PlayerButton.LYRICS -> BottomGlyph(PrismIcons.Lyrics, if (lyricsOpen) tr(R.string.close_lyrics) else tr(R.string.lyrics), lyricsOpen, onToggleLyrics, width, modifier = com.prism.music.ui.tour.TourAnchor.PLAYER_LYRICS.mark)
         // One Video toggle: on (marked) plays the music video; tapping again goes back to the song.
         PlayerButton.VIDEO -> PillSegment(
             PrismIcons.Video,
@@ -1653,15 +1423,17 @@ private fun PillDivider() {
     Spacer(Modifier.width(4.dp))
 }
 
-/** The mark under a bottom-row glyph that's on (lyrics open, video playing, shuffle on): a short line of split light. */
+/** Active state indicator under a bottom-row glyph: sleek pure white pill line. */
 @Composable
 private fun BoxScope.OnMark(on: Boolean) {
     val shown by animateFloatAsState(if (on) 1f else 0f, tween(com.prism.music.ui.theme.PrismTokens.Motion.STANDARD), label = "onMark")
     if (shown > 0f) Box(
         Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(width = 14.dp * shown, height = 2.dp)
-            .clip(CircleShape).background(com.prism.music.ui.theme.PrismTokens.spectrum),
+            .clip(CircleShape).background(Color.White.copy(alpha = 0.90f)),
     )
 }
+
+internal val OBSIDIAN_BOTTOM_ACTION_ICON_SIZE = 24.dp
 
 @Composable
 private fun PillSegment(
@@ -1684,74 +1456,31 @@ private fun PillSegment(
         animationSpec = spring(dampingRatio = 0.64f, stiffness = 520f),
         label = "pillSegPress",
     )
-    val activeProgress by animateFloatAsState(
-        targetValue = if (highlighted && enabled) 1f else 0f,
-        animationSpec = tween(220),
-        label = "pillSegActive",
-    )
-    val liquidStrength = maxOf(pressProgress, activeProgress)
-    val glassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
-    val glassScale = com.prism.music.custom.CustomLiquidGlass.intensityScale().let { if (it <= 0f) 1f else it }
-
-    val glassOff = !LocalAppSettings.current.liquidGlass && !LocalAppSettings.current.frostedGlass
-    val useGlassPill = glassOn
 
     Box(
         Modifier.width(width).height(BOTTOM_ACTION_SIZE)
-            .liquidGlassPress(interaction, enabled = enabled, scaleDown = 0.90f)
+            .graphicsLayer {
+                val s = 1f - 0.08f * pressProgress
+                scaleX = s
+                scaleY = s
+            }
             .clip(CircleShape)
+            .drawBehind {
+                if (pressProgress > 0.01f) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.12f * pressProgress),
+                        cornerRadius = CornerRadius(size.height / 2f),
+                    )
+                }
+            }
             .semantics { selected = highlighted; if (state != null) stateDescription = state }
             .clickable(interaction, indication = null, enabled = enabled) { haptics.tick(); onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        if (liquidStrength > 0.01f) {
-            if (useGlassPill) {
-                com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
-                    modifier = Modifier.matchParentSize().graphicsLayer { alpha = liquidStrength },
-                    shape = CircleShape,
-                    active = highlighted,
-                    pressed = isPressed,
-                    elevation = 0.dp,
-                    glassTint = Color.White.copy(alpha = 0.14f + 0.14f * pressProgress),
-                    fallbackBg = Color.White.copy(alpha = 0.18f + 0.12f * pressProgress),
-                    fallbackBorder = Color.White.copy(alpha = 0.28f + 0.18f * pressProgress),
-                ) {}
-            }
-            Box(
-                Modifier.matchParentSize().drawBehind {
-                    val r = CornerRadius(size.height / 2f)
-                    val s = glassScale.coerceIn(0.65f, 1.35f)
-                    if (!useGlassPill) {
-                        val fill = if (glassOff) Color(0xFF282830).copy(alpha = liquidStrength) else Color.White.copy(alpha = (0.16f + 0.14f * pressProgress) * liquidStrength)
-                        drawRoundRect(fill, cornerRadius = r)
-                    } else if (pressProgress > 0.01f) {
-                        drawRoundRect(
-                            Brush.radialGradient(
-                                0.0f to Color.White.copy(alpha = 0.34f * pressProgress * s),
-                                0.65f to Color.White.copy(alpha = 0.12f * pressProgress * s),
-                                1.0f to Color.Transparent,
-                                center = Offset(size.width * 0.5f, size.height * 0.38f),
-                                radius = maxOf(size.width, size.height) * 0.72f,
-                            ),
-                            cornerRadius = r,
-                        )
-                        drawRoundRect(
-                            Brush.verticalGradient(
-                                0.0f to Color.White.copy(alpha = 0.68f * pressProgress),
-                                0.5f to Color.White.copy(alpha = 0.18f * pressProgress),
-                                1.0f to Color.White.copy(alpha = 0.36f * pressProgress),
-                            ),
-                            cornerRadius = r,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(0.75.dp.toPx()),
-                        )
-                    }
-                },
-            )
-        }
         val tint = Color.White.copy(alpha = when { !enabled -> 0.35f; highlighted || isPressed -> 1f; else -> 0.72f })
         Crossfade(Triple(icon, label, loading), animationSpec = tween(200), label = "segment") { (ic, lb, busy) ->
-            if (busy) CircularProgressIndicator(color = Color.White, strokeWidth = 1.5.dp, modifier = Modifier.size(20.dp))
-            else if (ic != null) Icon(ic, description, tint = tint, modifier = Modifier.size(24.dp))
+            if (busy) CircularProgressIndicator(color = Color.White, strokeWidth = 1.8.dp, modifier = Modifier.size(20.dp))
+            else if (ic != null) Icon(ic, description, tint = tint, modifier = Modifier.size(OBSIDIAN_BOTTOM_ACTION_ICON_SIZE))
             else if (lb != null) Text(
                 lb,
                 color = tint,
@@ -1761,7 +1490,7 @@ private fun PillSegment(
                 ),
             )
         }
-        if (!glassOn) OnMark(highlighted && enabled)
+        OnMark(highlighted && enabled)
     }
 }
 
@@ -1775,77 +1504,34 @@ private fun BottomGlyph(icon: ImageVector, description: String, highlighted: Boo
         animationSpec = spring(dampingRatio = 0.64f, stiffness = 520f),
         label = "glyphPress",
     )
-    val activeProgress by animateFloatAsState(
-        targetValue = if (highlighted && enabled) 1f else 0f,
-        animationSpec = tween(220),
-        label = "glyphActive",
-    )
-    val liquidStrength = maxOf(pressProgress, activeProgress)
-    val glassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
-    val glassScale = com.prism.music.custom.CustomLiquidGlass.intensityScale().let { if (it <= 0f) 1f else it }
-
-    val glassOff = !LocalAppSettings.current.liquidGlass && !LocalAppSettings.current.frostedGlass
-    val useGlassPill = glassOn
 
     Box(
         modifier.size(width = width, height = BOTTOM_ACTION_SIZE)
-            .liquidGlassPress(interaction, enabled = enabled, scaleDown = 0.90f)
+            .graphicsLayer {
+                val s = 1f - 0.08f * pressProgress
+                scaleX = s
+                scaleY = s
+            }
             .clip(CircleShape)
+            .drawBehind {
+                if (pressProgress > 0.01f) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.12f * pressProgress),
+                        cornerRadius = CornerRadius(size.height / 2f),
+                    )
+                }
+            }
             .semantics { selected = highlighted }
             .clickable(interaction, indication = null, enabled = enabled) { haptics.tick(); onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        if (liquidStrength > 0.01f) {
-            if (useGlassPill) {
-                com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
-                    modifier = Modifier.matchParentSize().graphicsLayer { alpha = liquidStrength },
-                    shape = CircleShape,
-                    active = highlighted,
-                    pressed = isPressed,
-                    elevation = 0.dp,
-                    glassTint = Color.White.copy(alpha = 0.14f + 0.14f * pressProgress),
-                    fallbackBg = Color.White.copy(alpha = 0.18f + 0.12f * pressProgress),
-                    fallbackBorder = Color.White.copy(alpha = 0.28f + 0.18f * pressProgress),
-                ) {}
-            }
-            Box(
-                Modifier.matchParentSize().drawBehind {
-                    val r = CornerRadius(size.height / 2f)
-                    val s = glassScale.coerceIn(0.65f, 1.35f)
-                    if (!useGlassPill) {
-                        val fill = if (glassOff) Color(0xFF282830).copy(alpha = liquidStrength) else Color.White.copy(alpha = (0.16f + 0.14f * pressProgress) * liquidStrength)
-                        drawRoundRect(fill, cornerRadius = r)
-                    } else if (pressProgress > 0.01f) {
-                        drawRoundRect(
-                            Brush.radialGradient(
-                                0.0f to Color.White.copy(alpha = 0.34f * pressProgress * s),
-                                0.65f to Color.White.copy(alpha = 0.12f * pressProgress * s),
-                                1.0f to Color.Transparent,
-                                center = Offset(size.width * 0.5f, size.height * 0.38f),
-                                radius = maxOf(size.width, size.height) * 0.72f,
-                            ),
-                            cornerRadius = r,
-                        )
-                        drawRoundRect(
-                            Brush.verticalGradient(
-                                0.0f to Color.White.copy(alpha = 0.68f * pressProgress),
-                                0.5f to Color.White.copy(alpha = 0.18f * pressProgress),
-                                1.0f to Color.White.copy(alpha = 0.36f * pressProgress),
-                            ),
-                            cornerRadius = r,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(0.75.dp.toPx()),
-                        )
-                    }
-                },
-            )
-        }
         Icon(
             icon,
             description,
             tint = Color.White.copy(alpha = when { !enabled -> 0.35f; highlighted || isPressed -> 1f; else -> 0.72f }),
-            modifier = Modifier.size(25.dp),
+            modifier = Modifier.size(OBSIDIAN_BOTTOM_ACTION_ICON_SIZE),
         )
-        if (!glassOn) OnMark(highlighted && enabled)
+        OnMark(highlighted && enabled)
     }
 }
 

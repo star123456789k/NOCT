@@ -233,5 +233,28 @@ class ObsidianDesignSystemTest {
         stableField.isAccessible = true
         assertEquals(0, stableField.getInt(null))
     }
+
+    @Test
+    fun playerScrubber_slimsBarHeightsAndUsesTabularTimeTypography() {
+        val bold = com.prism.music.ui.player.barHeights(com.prism.music.data.prefs.ScrubberStyle.BOLD, 1f)
+        val hairline = com.prism.music.ui.player.barHeights(com.prism.music.data.prefs.ScrubberStyle.HAIRLINE, 1f)
+        val thumb = com.prism.music.ui.player.barHeights(com.prism.music.data.prefs.ScrubberStyle.THUMB, 1f)
+        val ribbons = com.prism.music.ui.player.barHeights(com.prism.music.data.prefs.ScrubberStyle.RIBBONS, 1f)
+
+        assertEquals(5.5.dp to 8.5.dp, bold)
+        assertEquals(3.dp to 6.dp, hairline)
+        assertEquals(2.5.dp to 4.dp, thumb)
+        assertEquals(4.dp to 6.dp, ribbons)
+        assertEquals("tnum", ObsidianTypography.create().tabularTime.fontFeatureSettings)
+    }
+
+    @Test
+    fun nowPlaying_moodBokehOpacityAndBottomActionIconsMeetObsidianStandards() {
+        assertTrue(com.prism.music.custom.OBSIDIAN_BOKEH_OPACITY_SCALE <= 0.50f)
+        assertTrue(com.prism.music.custom.OBSIDIAN_BOKEH_MAX_ORB_ALPHA <= 0.30f)
+        assertEquals(24.dp, com.prism.music.ui.player.OBSIDIAN_BOTTOM_ACTION_ICON_SIZE)
+        assertEquals(1.8f, com.prism.music.ui.theme.PrismIcons.OBSIDIAN_ICON_STROKE_DP, 0.001f)
+    }
 }
+
 

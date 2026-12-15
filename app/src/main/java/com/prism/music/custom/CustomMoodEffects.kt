@@ -1925,38 +1925,39 @@ fun MoodEffectOverlayLayer(
         }
         renderCache.maxAmbientParticles = (baseAmbientMax * eDensity).toInt().coerceIn(22, MOOD_PARTICLE_COUNT)
 
+        val cA = accentColor
+        val cB = albumColors.getOrNull(1) ?: lerp(accentColor, Color.White, 0.20f)
+        val cC = albumColors.getOrNull(2) ?: lerp(accentColor, Color.White, 0.10f)
+
         if (pT < 0.99f && (oldT != null || prevAcc)) {
             val ov = vis * (1f - pT)
-            if (oldT != null) {
-                drawMoodAmbientTheme(oldT, particles, renderCache, t, ov * ambientFactor, bb, rms, mh, accentColor, glassOptics, crystalBoost)
-                if (bw > 0.01f) {
-                    drawMoodBassWarpTheme(oldT, warpParticles, renderCache, t, ov, bw, bb, ki, bassSpeedMultiplier, ox, oy, accentColor)
-                }
-            } else {
-                val cA = accentColor
-                val cB = albumColors.getOrNull(1) ?: lerp(accentColor, Color.White, 0.25f)
-                val cC = albumColors.getOrNull(2) ?: lerp(accentColor, Color.White, 0.12f)
-                drawAccentAmbientEffect(particles, renderCache, t, ov * ambientFactor, bb, rms, mh, cA, cB, cC)
-                if (bw > 0.01f) {
-                    drawAccentBassWarpEffect(warpParticles, renderCache, t, ov, bw, bb, ki, bassSpeedMultiplier, ox, oy, cA, cB, cC)
-                }
-            }
+            drawObsidianMoodBokeh(
+                theme = oldT,
+                particles = particles,
+                cache = renderCache,
+                t = t,
+                vis = ov,
+                bassBounce = bb,
+                rms = rms,
+                accentA = cA,
+                accentB = cB,
+                accentC = cC,
+            )
         }
-        if (newT != null) {
+        if (newT != null || currAcc) {
             val nv = vis * pT
-            drawMoodAmbientTheme(newT, particles, renderCache, t, nv * ambientFactor, bb, rms, mh, accentColor, glassOptics, crystalBoost)
-            if (bw > 0.01f) {
-                drawMoodBassWarpTheme(newT, warpParticles, renderCache, t, nv, bw, bb, ki, bassSpeedMultiplier, ox, oy, accentColor)
-            }
-        } else if (currAcc) {
-            val nv = vis * pT
-            val cA = accentColor
-            val cB = albumColors.getOrNull(1) ?: lerp(accentColor, Color.White, 0.25f)
-            val cC = albumColors.getOrNull(2) ?: lerp(accentColor, Color.White, 0.12f)
-            drawAccentAmbientEffect(particles, renderCache, t, nv * ambientFactor, bb, rms, mh, cA, cB, cC)
-            if (bw > 0.01f) {
-                drawAccentBassWarpEffect(warpParticles, renderCache, t, nv, bw, bb, ki, bassSpeedMultiplier, ox, oy, cA, cB, cC)
-            }
+            drawObsidianMoodBokeh(
+                theme = newT,
+                particles = particles,
+                cache = renderCache,
+                t = t,
+                vis = nv,
+                bassBounce = bb,
+                rms = rms,
+                accentA = cA,
+                accentB = cB,
+                accentC = cC,
+            )
         }
     }
 }
@@ -2226,18 +2227,11 @@ fun GlobalAppMoodBackdrop(
 
         if (pT < 0.99f && (oldT != null || prevAcc)) {
             val ov = vis * (1f - pT)
-            if (oldT != null) {
-                drawMoodAmbientTheme(oldT, state.particles, renderCache, t, ov, 0f, 0.14f, 0.10f, accentA, glassOptics, crystalBoost)
-            } else {
-                drawAccentAmbientEffect(state.particles, renderCache, t, ov, 0f, 0.14f, 0.10f, accentA, accentB, accentC)
-            }
+            drawObsidianMoodBokeh(oldT, state.particles, renderCache, t, ov, 0f, 0.14f, accentA, accentB, accentC)
         }
-        if (newT != null) {
+        if (newT != null || currAcc) {
             val nv = vis * pT
-            drawMoodAmbientTheme(newT, state.particles, renderCache, t, nv, 0f, 0.14f, 0.10f, accentA, glassOptics, crystalBoost)
-        } else if (currAcc) {
-            val nv = vis * pT
-            drawAccentAmbientEffect(state.particles, renderCache, t, nv, 0f, 0.14f, 0.10f, accentA, accentB, accentC)
+            drawObsidianMoodBokeh(newT, state.particles, renderCache, t, nv, 0f, 0.14f, accentA, accentB, accentC)
         }
     }
 }

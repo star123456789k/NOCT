@@ -2903,3 +2903,112 @@ internal fun DrawScope.drawAccentBassWarpEffect(
         }
     }
 }
+
+// ---------------------------------------------------------------------------- Obsidian Out-of-Focus Bokeh Renderer (하트·별빛 스티커 추방, 투명도 50% 이하, 최하단 Z-index 전용)
+
+/** Opacity multiplier cutting legacy mood particle intensity to <= 50% (0.42x). */
+internal const val OBSIDIAN_BOKEH_OPACITY_SCALE: Float = 0.42f
+
+/** Maximum single defocused bokeh orb alpha so background ambiance never competes with UI legibility. */
+internal const val OBSIDIAN_BOKEH_MAX_ORB_ALPHA: Float = 0.24f
+
+private const val OBSIDIAN_BOKEH_PARTICLE_COUNT: Int = 22
+
+private val DEFOCUSED_BOKEH_GRADIENT by lazy {
+    android.graphics.RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(
+            0xB8FFFFFF.toInt(),
+            0x7AFFFFFF.toInt(),
+            0x36FFFFFF.toInt(),
+            0x10FFFFFF.toInt(),
+            0x00FFFFFF,
+        ),
+        floatArrayOf(0f, 0.28f, 0.56f, 0.82f, 1f),
+        android.graphics.Shader.TileMode.CLAMP,
+    )
+}
+
+private val DEFOCUSED_BOKEH_MATRIX = android.graphics.Matrix()
+
+/**
+ * Renders an abstract, deeply out-of-focus blurred Bokeh orb with zero sharp edges or sticker shapes.
+ */
+internal fun drawDefocusedBokehOrb(
+    nc: AndroidCanvas,
+    cx: Float,
+    cy: Float,
+    radius: Float,
+    rgb: Int,
+    alpha: Float,
+    paint: AndroidPaint,
+) {
+    val a = alpha.coerceIn(0f, OBSIDIAN_BOKEH_MAX_ORB_ALPHA)
+    if (a <= 0.005f || radius <= 1f) return
+    DEFOCUSED_BOKEH_MATRIX.setScale(radius, radius)
+    DEFOCUSED_BOKEH_MATRIX.postTranslate(cx, cy)
+    DEFOCUSED_BOKEH_GRADIENT.setLocalMatrix(DEFOCUSED_BOKEH_MATRIX)
+    val prevShader = paint.shader
+    val prevFilter = paint.colorFilter
+    val prevAlpha = paint.alpha
+    val prevColor = paint.color
+    paint.shader = DEFOCUSED_BOKEH_GRADIENT
+    paint.colorFilter = getOrCreateSoftOrbFilter(rgb)
+    paint.alpha = (a * 255f).toInt().coerceIn(1, 255)
+    nc.drawCircle(cx, cy, radius, paint)
+    paint.shader = prevShader
+    paint.colorFilter = prevFilter
+    paint.color = prevColor
+    paint.alpha = prevAlpha
+}
+
+/**
+ * Sublimated mood ambiance: replaces all flat/sharp heart, 4-point star, petal, and sticker shapes
+ * with softly blurred out-of-focus Bokeh orbs at <= 50% opacity strictly behind all UI layers.
+ */
+internal fun DrawScope.drawObsidianMoodBokeh(
+    theme: MoodEffectTheme?,
+    particles: Array<MoodParticle>,
+    cache: MoodRenderCache,
+    t: Float,
+    vis: Float,
+    bassBounce: Float,
+    rms: Float,
+    accentA: Color,
+    accentB: Color,
+    accentC: Color,
+) {
+    val effectiveVis = (vis * OBSIDIAN_BOKEH_OPACITY_SCALE).coerceIn(0f, 0.58f)
+    if (effectiveVis <= 0.005f) return
+    val w = size.width
+    val h = size.height
+    if (w <= 2f || h <= 2f) return
+
+    val d = density
+    val nc = drawContext.canvas.nativeCanvas
+    val fillP = cache.addFillPaint
+    val rgb0 = (theme?.primaryColorInt ?: accentA.toArgb()) and 0x00FFFFFF
+    val rgb1 = (theme?.secondaryColorInt ?: accentB.toArgb()) and 0x00FFFFFF
+    val rgb2 = accentC.toArgb() and 0x00FFFFFF
+    val rgbSoftPlatinum = lerpRgb(rgb0, 0xAAB6C8, 0.35f)
+
+    val count = min(OBSIDIAN_BOKEH_PARTICLE_COUNT, particles.size)
+    for (i in 0 until count) {
+        val p = particles[i]
+        val cx = p.x * w
+        val cy = p.y * h
+        val centerFade = centralReadabilityAttenuation(p.x, p.y)
+        val breathe = 0.55f + 0.45f * ((sin(t * (0.75f + (i % 4) * 0.18f) + p.phase) + 1f) * 0.5f)
+        val col = when (p.colorSlot % 4) {
+            0 -> rgb0
+            1 -> rgb1
+            2 -> rgb2
+            else -> rgbSoftPlatinum
+        }
+        // Large, softly out-of-focus bokeh circles (18dp..54dp) — zero sharp points or icons
+        val radius = (18f + p.size * 22f + p.depth * 14f) * d * (0.94f + bassBounce * 0.10f + rms * 0.06f)
+        val rawAlpha = (0.14f + p.depth * 0.22f + rms * 0.06f) * breathe * centerFade * effectiveVis
+        val alpha = rawAlpha.coerceIn(0f, OBSIDIAN_BOKEH_MAX_ORB_ALPHA)
+        drawDefocusedBokehOrb(nc, cx, cy, radius, col, alpha, fillP)
+    }
+}

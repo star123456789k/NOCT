@@ -762,39 +762,31 @@ fun CurrentLyricStrip(
                 var visible by remember(state.song.id) { mutableStateOf(true) }
                 LaunchedEffect(state.song.id) { delay(4000); visible = false }
                 val a by animateFloatAsState(if (visible) 1f else 0f, tween(900), label = "na")
-                com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
+                Box(
                     modifier = Modifier.fillMaxWidth().fillMaxHeight().graphicsLayer { alpha = a },
-                    shape = com.prism.music.ui.theme.AppCorners.LargeShape,
-                    elevation = 6.dp,
-                    fallbackBg = Color.White.copy(alpha = 0.11f),
-                    fallbackBorder = Color.White.copy(alpha = 0.16f),
                     contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
                 ) {
                     Text(
                         tr(R.string.lyrics_not_available),
                         style = baseStyle,
-                        color = Color.White.copy(alpha = 0.68f),
+                        color = Color.White.copy(alpha = 0.56f),
                         maxLines = 1,
                         textAlign = if (centered) TextAlign.Center else null,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
                     )
                 }
             }
-            else -> com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
+            else -> Box(
                 modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-                shape = com.prism.music.ui.theme.AppCorners.LargeShape,
-                elevation = 6.dp,
-                fallbackBg = Color.White.copy(alpha = 0.11f),
-                fallbackBorder = Color.White.copy(alpha = 0.16f),
                 contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
             ) {
                 Text(
                     tr(R.string.looking_for_lyrics),
                     style = baseStyle,
-                    color = Color.White.copy(alpha = 0.68f),
+                    color = Color.White.copy(alpha = 0.56f),
                     maxLines = 1,
                     textAlign = if (centered) TextAlign.Center else null,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
                 )
             }
         }
@@ -1257,17 +1249,13 @@ private fun StripRow(
     val haptics = rememberHaptics()
     val interaction = remember { MutableInteractionSource() }
     val isPressed by interaction.collectIsPressedAsState()
-    val shape = com.prism.music.ui.theme.AppCorners.LargeShape
-    com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
+    val pressAlpha by animateFloatAsState(if (isPressed) 0.72f else 1f, tween(120), label = "stripPress")
+    // Frameless floating lyrics preview: zero box border, zero card background, open airy layout.
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .liquidGlassPress(interaction, scaleDown = 0.985f),
-        shape = shape,
-        pressed = isPressed,
-        elevation = 6.dp,
-        fallbackBg = Color.White.copy(alpha = 0.11f),
-        fallbackBorder = Color.White.copy(alpha = 0.16f),
+            .graphicsLayer { alpha = pressAlpha },
         contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
     ) {
         // The strip follows the line's own direction, not the phone's: a right-to-left line starts at the right and
@@ -1280,7 +1268,7 @@ private fun StripRow(
                         haptics.click()
                         onClick()
                     }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
                 horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1289,7 +1277,7 @@ private fun StripRow(
                 val before = if (note) STRIP_NOTE else 0.dp
                 if (centered && STRIP_ARROW > before) Spacer(Modifier.width(STRIP_ARROW - before))
                 if (note) {
-                    Icon(PrismIcons.Song, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Icon(PrismIcons.Song, null, tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                 }
                 Box(Modifier.weight(1f, fill = false)) { content() }
@@ -1297,7 +1285,7 @@ private fun StripRow(
                 Icon(
                     PrismIcons.ChevronRight,
                     null,
-                    tint = Color.White.copy(alpha = 0.62f),
+                    tint = Color.White.copy(alpha = 0.48f),
                     modifier = Modifier.size(14.dp),
                 )
                 if (centered && before > STRIP_ARROW) Spacer(Modifier.width(before - STRIP_ARROW))
