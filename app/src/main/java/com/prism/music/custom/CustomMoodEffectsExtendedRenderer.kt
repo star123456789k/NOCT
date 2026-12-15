@@ -127,10 +127,7 @@ internal fun DrawScope.drawExtendedMoodAmbientTheme(
                     drawNativeFillShape(nc, MoodNativeShapeCache.fourPointStarPath, sx, sy, sc, sc, 0f, argb(col, a), fillP)
                 } else {
                     val r = (0.8f + (i % 3) * 0.55f) * d
-                    fillP.color = argb(col, a * 0.26f)
-                    nc.drawCircle(sx, sy, r * 2.4f, fillP)
-                    fillP.color = argb(col, a * 0.90f)
-                    nc.drawCircle(sx, sy, r, fillP)
+                    drawNativeSoftOrb(nc, sx, sy, r * 2.5f, col, a * 0.94f, fillP)
                 }
             }
             // 5줄기 대각선 유성우 + 코마 발광 + 별똥별 잔광 파편
@@ -319,20 +316,26 @@ internal fun DrawScope.drawExtendedMoodAmbientTheme(
                 }
                 if (cityPrismTone) {
                     val readSafe = centralReadabilityAttenuation(p.x, p.y)
-                    val darkLift = 0.50f + 0.34f * cache.darkBackdropStrength.coerceIn(0f, 1f)
-                    val a = ((0.18f + 0.28f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.36f)
+                    val darkLift = 0.78f + 0.22f * cache.darkBackdropStrength.coerceIn(0f, 1f)
+                    val a = ((0.18f + 0.28f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.48f)
                     if (i % 3 != 0) {
-                        drawNativeSoftOrb(nc, x1, y1, (3.0f + p.size * 2.5f) * d, col, a * 0.92f, fillP)
+                        drawNativeSoftOrb(nc, x1, y1, (3.0f + p.size * 2.5f) * d, col, a * 0.94f, fillP)
                     } else {
                         val shortStreak = (7f + 10f * p.depth) * d
                         val dx = -shortStreak * 0.14f
-                        drawNativeTaperedStreak(nc, x1, y1, x1 + dx, y1 + shortStreak, col, a * 0.78f, (0.65f + 0.40f * p.depth) * d, strokeP)
+                        drawSoftVerticalStreak(
+                            nc, x1, y1, x1 + dx, y1 + shortStreak, col, a,
+                            (0.65f + 0.40f * p.depth) * d, strokeP, fillP, (1.8f + p.size * 1.1f) * d, col,
+                        )
                     }
                 } else {
                     val streak = (18f + 28f * p.depth) * d
                     val dx = -streak * 0.14f
                     val a = ((0.18f + 0.28f * p.depth) * capped).coerceIn(0f, 0.50f)
-                    drawNativeTaperedStreak(nc, x1, y1, x1 + dx, y1 + streak, col, a, (0.9f + 0.7f * p.depth) * d, strokeP)
+                    drawSoftVerticalStreak(
+                        nc, x1, y1, x1 + dx, y1 + streak, col, a,
+                        (0.9f + 0.7f * p.depth) * d, strokeP, fillP, (1.9f + p.size * 1.1f) * d, col,
+                    )
                 }
             }
             // 하단 웅덩이 네온 리플
@@ -560,13 +563,13 @@ internal fun DrawScope.drawExtendedMoodAmbientTheme(
                 val y1 = p.y * h
                 if (thunderPrismTone) {
                     val readSafe = centralReadabilityAttenuation(p.x, p.y)
-                    val darkLift = 0.52f + 0.34f * cache.darkBackdropStrength.coerceIn(0f, 1f)
-                    val a = ((0.14f + 0.22f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.30f)
+                    val darkLift = 0.78f + 0.22f * cache.darkBackdropStrength.coerceIn(0f, 1f)
+                    val a = ((0.14f + 0.22f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.40f)
                     drawNativeSoftOrb(nc, x1, y1, (2.4f + 2.0f * p.depth) * d, 0xCBD5E1, a, fillP)
                 } else {
                     val streak = (12f + 18f * p.depth) * d
                     val a = ((0.14f + 0.22f * p.depth) * capped).coerceIn(0f, 0.38f)
-                    drawNativeTaperedStreak(nc, x1, y1, x1 - streak * 0.12f, y1 + streak, 0xCBD5E1, a, (0.85f + 0.5f * p.depth) * d, strokeP)
+                    drawSoftVerticalStreak(nc, x1, y1, x1 - streak * 0.12f, y1 + streak, 0xCBD5E1, a, (0.85f + 0.5f * p.depth) * d, strokeP, fillP, 1.8f * d, 0xCBD5E1)
                 }
             }
         }
@@ -674,9 +677,7 @@ internal fun DrawScope.drawExtendedMoodAmbientTheme(
                     1 -> 0xFB923C
                     else -> 0xF97316
                 }
-                drawNativeTaperedStreak(nc, x0, y0, cx, cy, col, a, (1.2f + 1.1f * p.depth) * d, strokeP)
-                fillP.color = argb(0xFFFFFF, a * 0.85f)
-                nc.drawCircle(cx, cy, (1.2f + p.size * 0.8f) * d, fillP)
+                drawSoftVerticalStreak(nc, x0, y0, cx, cy, col, a, (1.2f + 1.1f * p.depth) * d, strokeP, fillP, (2.2f + p.size * 1.4f) * d, col)
             }
         }
 
@@ -816,11 +817,9 @@ internal fun drawExtendedMoodBassWarpParticle(
         }
         MoodEffectTheme.CITY_RAIN -> {
             if (isPrismSynth) {
-                drawNativeSoftOrb(nc, nx, ny, headSize * 1.5f, lerpRgb(rgb, 0xFFFFFF, 0.32f), alpha * 0.50f, fillP)
+                drawNativeSoftOrb(nc, nx, ny, headSize * 1.55f, lerpRgb(rgb, 0xFFFFFF, 0.32f), alpha * 0.58f, fillP)
             } else {
-                drawNativeTaperedStreak(nc, px, py, nx, ny, rgb, alpha * 0.85f, headSize * 0.58f, strokeP)
-                fillP.color = argb(0xFFFFFF, alpha)
-                nc.drawCircle(nx, ny, headSize * 0.52f, fillP)
+                drawSoftVerticalStreak(nc, px, py, nx, ny, rgb, alpha, headSize * 0.58f, strokeP, fillP, headSize * 1.3f, rgb)
             }
         }
         MoodEffectTheme.THUNDER_CLOUD -> {
@@ -832,10 +831,7 @@ internal fun drawExtendedMoodBassWarpParticle(
             nc.drawPath(path, strokeP)
         }
         MoodEffectTheme.FIRE_SPARKS -> {
-            drawNativeTaperedStreak(nc, px, py, nx, ny, rgb, alpha * 0.45f, headSize * 1.45f, strokeP)
-            drawNativeTaperedStreak(nc, px, py, nx, ny, 0xFEF08A, alpha * 0.92f, headSize * 0.58f, strokeP)
-            fillP.color = argb(0xFFFFFF, alpha)
-            nc.drawCircle(nx, ny, headSize * 0.62f, fillP)
+            drawSoftVerticalStreak(nc, px, py, nx, ny, 0xFEF08A, alpha, headSize * 0.62f, strokeP, fillP, headSize * 1.45f, rgb)
         }
         MoodEffectTheme.CANDLELIGHT,
         MoodEffectTheme.GOLDEN_HOUR,
@@ -843,10 +839,7 @@ internal fun drawExtendedMoodBassWarpParticle(
         MoodEffectTheme.MIST_FOG,
         MoodEffectTheme.PASTEL_CLOUDS,
         MoodEffectTheme.MIDNIGHT_OCEAN -> {
-            fillP.color = argb(rgb, alpha * 0.28f)
-            nc.drawCircle(nx, ny, headSize * 1.95f, fillP)
-            fillP.color = argb(lerpRgb(rgb, 0xFFFFFF, 0.40f), alpha * 0.85f)
-            nc.drawCircle(nx, ny, headSize * 0.70f, fillP)
+            drawNativeSoftOrb(nc, nx, ny, headSize * 2.0f, rgb, alpha * 0.86f, fillP)
         }
         else -> Unit
     }

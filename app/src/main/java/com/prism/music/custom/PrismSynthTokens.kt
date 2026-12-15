@@ -97,6 +97,25 @@ data class PrismNumericStyle(
 }
 
 /**
+ * Smoked obsidian & edge-refraction surface tokens for PRISM SYNTH.
+ *
+ * Keeps white gloss low ([WHITE_GLOSS_ALPHA]) to prevent milky fog and tunes
+ * obsidian black alpha cleanly per elevation tier (player controls, bottom bar, modal sheets).
+ */
+object PrismSurfaceTokens {
+    const val WHITE_GLOSS_ALPHA: Float = 0.04f
+    const val PLAYER_GLASS_BLACK_ALPHA: Float = 0.48f
+    const val BOTTOM_BAR_BLACK_ALPHA: Float = 0.54f
+    const val SHEET_GLASS_BLACK_ALPHA: Float = 0.56f
+    const val SHEET_SCRIM_BLACK_ALPHA: Float = 0.50f
+    const val SHEET_BACKDROP_BLUR_DP: Float = 28f
+    const val EDGE_REFRACTION_BAND_DP: Float = 12f
+    const val EDGE_REFRACTION_MIN_PX: Float = 14f
+    const val EDGE_REFRACTION_MAX_PX: Float = 22f
+    const val EDGE_REFRACTION_BASE_DP: Float = 6.5f
+}
+
+/**
  * Global design-system tokens provided via [LocalPrismDesignTokens].
  *
  * Step 1 infrastructure: strictly declarative ON/OFF token layer that leaves every existing
@@ -125,7 +144,7 @@ data class PrismDesignTokens(
 ) {
     companion object {
         val OBSIDIAN_BASE: Color = Color(0xFF04060A)
-        const val PRISM_SYNTH_MOOD_ALPHA_MULTIPLIER: Float = 0.55f
+        const val PRISM_SYNTH_MOOD_ALPHA_MULTIPLIER: Float = 0.92f
 
         /**
          * Ultra-tight crisp dark drop shadow applied strictly to text on Cut Crystal surfaces

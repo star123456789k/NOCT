@@ -1843,13 +1843,13 @@ half4 main(float2 fragCoord) {
     /** 시트 등 Z축 상위 레이어 뒤쪽 배경에 적용하는 광학 가우시안 블러 반경(dp) */
     internal const val MODAL_BACKDROP_BLUR_DP = 34f
 
-    /** 프리즘 신스 크리스탈 테마 바텀시트 뒤쪽 배경 블러 반경(dp) — 뒤 글자 비침 완전 차단 */
-    internal const val CRYSTAL_MODAL_BACKDROP_BLUR_DP = 28f
+    /** 프리즘 신스 바텀시트 뒤쪽 배경 블러 반경(dp) — 뒤 글자 비침 차단 */
+    internal const val CRYSTAL_MODAL_BACKDROP_BLUR_DP = PrismSurfaceTokens.SHEET_BACKDROP_BLUR_DP
 
-    /** 프리즘 신스 크리스탈 테마 바텀시트 뒤쪽 스크림 불투명도 (Black 50%) */
-    internal const val CRYSTAL_SHEET_SCRIM_ALPHA = 0.50f
+    /** 프리즘 신스 바텀시트 뒤쪽 스크림 불투명도 (Black 50%) */
+    internal const val CRYSTAL_SHEET_SCRIM_ALPHA = PrismSurfaceTokens.SHEET_SCRIM_BLACK_ALPHA
 
-    /** 바텀 시트용 iOS 26 반투명 유리 배경색 (Android 12+ 34dp / 크리스탈 28dp 배경 블러와 결합해 맑은 유리감 유지) */
+    /** 바텀 시트용 iOS 26 반투명 유리 배경색 (Android 12+ 34dp / 프리즘 신스 28dp 배경 블러와 결합해 맑은 유리감 유지) */
     @Composable
     fun glassSheetContainerColor(fallback: Color = MaterialTheme.colorScheme.surfaceContainerLow): Color {
         val prismTokens = LocalPrismDesignTokens.current
@@ -1858,7 +1858,7 @@ half4 main(float2 fragCoord) {
             if (prismTokens.isCrystalCut) {
                 return prismTokens.obsidianBaseColor.copy(alpha = if (hasHardwareBlur) 0.54f else 0.88f)
             }
-            return prismTokens.obsidianBaseColor.copy(alpha = if (hasHardwareBlur) 0.78f else 0.94f)
+            return prismTokens.obsidianBaseColor.copy(alpha = if (hasHardwareBlur) PrismSurfaceTokens.SHEET_GLASS_BLACK_ALPHA else 0.90f)
         }
         if (!isEnabled()) return fallback
         val dark = LocalIsDark.current
@@ -1903,7 +1903,7 @@ half4 main(float2 fragCoord) {
             if (prismTokens.isCrystalCut) {
                 return prismTokens.obsidianBaseColor.copy(alpha = if (hasHardwareBlur) 0.54f else 0.88f)
             }
-            return prismTokens.obsidianBaseColor.copy(alpha = if (hasHardwareBlur) 0.76f else 0.94f)
+            return prismTokens.obsidianBaseColor.copy(alpha = if (hasHardwareBlur) PrismSurfaceTokens.SHEET_GLASS_BLACK_ALPHA else 0.90f)
         }
         val dark = LocalIsDark.current
         if (!isEnabled()) return fallback
@@ -1935,12 +1935,12 @@ half4 main(float2 fragCoord) {
         val prismTokens = LocalPrismDesignTokens.current
         val dark = LocalIsDark.current
         val glassEnabled = isEnabled()
-        if (prismTokens.isCrystalCut) {
-            return Color.Black.copy(alpha = CRYSTAL_SHEET_SCRIM_ALPHA)
+        if (prismTokens.isPrismSynth) {
+            return Color.Black.copy(alpha = PrismSurfaceTokens.SHEET_SCRIM_BLACK_ALPHA)
         }
-        val hasHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (glassEnabled || prismTokens.isPrismSynth)
+        val hasHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && glassEnabled
         return if (hasHardwareBlur) {
-            Color.Black.copy(alpha = if (prismTokens.isPrismSynth) 0.44f else if (dark) 0.26f else 0.18f)
+            Color.Black.copy(alpha = if (dark) 0.26f else 0.18f)
         } else {
             Color.Black.copy(alpha = if (dark) 0.64f else 0.48f)
         }

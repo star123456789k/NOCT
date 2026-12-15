@@ -17,11 +17,15 @@ import android.os.PowerManager
 import com.prism.music.custom.CHROMATIC_PRISM_RIM_AGSL
 import com.prism.music.custom.CustomLiquidGlass
 import com.prism.music.custom.CustomMoodEffects
+import com.prism.music.custom.EDGE_REFRACTION_AGSL
 import com.prism.music.custom.FLUID_AURORA_AGSL
 import com.prism.music.custom.MoodRenderCache
 import com.prism.music.custom.PrismShaderClock
 import com.prism.music.custom.PrismShaderGuardrail
+import com.prism.music.custom.PrismSurfaceTokens
 import com.prism.music.custom.RefractiveRippleIndication
+import com.prism.music.custom.VERTICAL_STREAK_ALPHA_SCALE
+import com.prism.music.custom.VERTICAL_STREAK_LENGTH_SCALE
 import com.prism.music.data.prefs.AppSettings
 import com.prism.music.data.prefs.PlayerBackground
 import com.prism.music.ui.screens.GlassChoice
@@ -64,7 +68,7 @@ class PrismSynthTokensTest {
         assertEquals(PrismRimStyle.PRISM_DISPERSION_HAIRLINE, synth.rimStyle)
         assertEquals(PrismRippleStyle.OPTICAL_PULSE_RING, synth.rippleStyle)
         assertEquals(PrismDividerStyle.SPECTRAL_FIBER, synth.dividerStyle)
-        assertEquals(0.55f, synth.moodParticleAlphaMultiplier, 1e-4f)
+        assertEquals(0.92f, synth.moodParticleAlphaMultiplier, 1e-4f)
         assertTrue(synth.moodParticleScreenBlend)
     }
 
@@ -209,11 +213,15 @@ class PrismSynthTokensTest {
         assertTrue(CHROMATIC_PRISM_RIM_AGSL.contains("uniform float uActive;"))
         assertTrue(CHROMATIC_PRISM_RIM_AGSL.contains("uniform float uIntensity;"))
 
-        // Obsidian overlay opacity strictly stays inside [0.50f, 0.60f]
+        // Obsidian overlay opacity strictly stays inside tuned smoked-crystal tiers
         for ((active, pressed) in listOf(false to false, true to false, false to true, true to true)) {
-            val a = PrismShaderGuardrail.obsidianOverlayAlpha(active = active, pressed = pressed)
-            assertTrue("Obsidian alpha $a out of [0.50, 0.60]", a in 0.50f..0.60f)
+            val playerA = PrismShaderGuardrail.obsidianOverlayAlpha(active = active, pressed = pressed, scrimFloor = false)
+            assertTrue("Player obsidian alpha $playerA out of [0.45, 0.52]", playerA in 0.45f..0.52f)
+            val floorA = PrismShaderGuardrail.obsidianOverlayAlpha(active = active, pressed = pressed, scrimFloor = true)
+            assertTrue("Scrim floor obsidian alpha $floorA out of [0.54, 0.58]", floorA in 0.54f..0.58f)
         }
+        assertEquals(0.48f, PrismShaderGuardrail.obsidianOverlayAlpha(active = false, pressed = false, scrimFloor = false), 1e-4f)
+        assertEquals(0.54f, PrismShaderGuardrail.obsidianOverlayAlpha(active = false, pressed = false, scrimFloor = true), 1e-4f)
     }
 
     @Test
@@ -441,6 +449,37 @@ class PrismSynthTokensTest {
         val vividAccentAura = com.prism.music.ui.player.computeCoverAuraLuminanceScale(backdropLuminance = 0.50f, accentLuminance = 0.30f)
         val paleAccentAura = com.prism.music.ui.player.computeCoverAuraLuminanceScale(backdropLuminance = 0.50f, accentLuminance = 0.92f)
         assertTrue("Expected pale accent damped smoothly ($paleAccentAura < $vividAccentAura)", paleAccentAura < vividAccentAura - 0.20f)
+    }
+
+    @Test
+    fun surfaceTokensEdgeRefractionShaderAndVerticalStreakPolish_matchDesignContract() {
+        assertEquals(0.04f, PrismSurfaceTokens.WHITE_GLOSS_ALPHA, 1e-4f)
+        assertEquals(0.48f, PrismSurfaceTokens.PLAYER_GLASS_BLACK_ALPHA, 1e-4f)
+        assertEquals(0.54f, PrismSurfaceTokens.BOTTOM_BAR_BLACK_ALPHA, 1e-4f)
+        assertEquals(0.56f, PrismSurfaceTokens.SHEET_GLASS_BLACK_ALPHA, 1e-4f)
+        assertEquals(0.50f, PrismSurfaceTokens.SHEET_SCRIM_BLACK_ALPHA, 1e-4f)
+        assertEquals(28f, PrismSurfaceTokens.SHEET_BACKDROP_BLUR_DP, 1e-4f)
+
+        // EDGE_REFRACTION_AGSL must declare SDF uniforms, fast-path center return, and zero-length guard
+        assertTrue(EDGE_REFRACTION_AGSL.contains("uniform shader content;"))
+        assertTrue(EDGE_REFRACTION_AGSL.contains("uniform float2 uSize;"))
+        assertTrue(EDGE_REFRACTION_AGSL.contains("uniform float uCornerRadius;"))
+        assertTrue(EDGE_REFRACTION_AGSL.contains("uniform float uEdgeBandPx;"))
+        assertTrue(EDGE_REFRACTION_AGSL.contains("uniform float uRefractionPx;"))
+        assertTrue(EDGE_REFRACTION_AGSL.contains("sdRoundRect("))
+        assertTrue(EDGE_REFRACTION_AGSL.contains("edge * edge"))
+        assertTrue(EDGE_REFRACTION_AGSL.contains("lensCurve <= 0.0001"))
+        assertTrue(EDGE_REFRACTION_AGSL.contains("max(length(grad), 1e-4)"))
+
+        // CHROMATIC_PRISM_RIM_AGSL keeps required uniforms without fixed neon RGB rainbow constants
+        assertFalse(CHROMATIC_PRISM_RIM_AGSL.contains("cCyan"))
+        assertFalse(CHROMATIC_PRISM_RIM_AGSL.contains("cViolet"))
+        assertFalse(CHROMATIC_PRISM_RIM_AGSL.contains("cGold"))
+        assertFalse(CHROMATIC_PRISM_RIM_AGSL.contains("cRose"))
+
+        // Vertical streak refinement tokens
+        assertEquals(0.60f, VERTICAL_STREAK_LENGTH_SCALE, 1e-4f)
+        assertEquals(0.40f, VERTICAL_STREAK_ALPHA_SCALE, 1e-4f)
     }
 }
 

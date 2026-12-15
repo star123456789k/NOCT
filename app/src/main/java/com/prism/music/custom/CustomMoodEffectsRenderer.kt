@@ -245,13 +245,13 @@ internal class MoodRenderCache {
     }
 
     /**
-     * PRISM SYNTH의 기본 파티클 알파 감쇠(`0.55f`)를 어두운 플레이어 배경에서 자동으로 보정해
-     * 어두운 배경 위에서도 이펙트 입자가 묻히지 않고 선명하고 아름답게 보이도록 합니다.
+     * PRISM SYNTH의 기본 파티클 알파(`0.92f`)를 어두운 플레이어 배경에서도 자연스럽게 보정해
+     * 배경은 깊게 유지하면서도 이펙트 입자가 선명하고 영롱하게 빛나도록 합니다.
      */
     fun effectivePrismParticleMul(baseMul: Float, prismSynth: Boolean): Float {
         val dark = darkBackdropStrength.coerceIn(0f, 1f)
         if (!prismSynth || dark <= 0.01f) return baseMul
-        val lifted = baseMul + (0.98f - baseMul) * dark.pow(0.72f)
+        val lifted = baseMul + (1.0f - baseMul) * dark.pow(0.72f)
         return lifted.coerceIn(baseMul, 1.0f)
     }
 
@@ -689,6 +689,9 @@ internal inline fun drawNativeFillShape(
     nc.restore()
 }
 
+internal const val VERTICAL_STREAK_LENGTH_SCALE: Float = 0.60f
+internal const val VERTICAL_STREAK_ALPHA_SCALE: Float = 0.40f
+
 internal fun drawNativeTaperedStreak(
     nc: AndroidCanvas,
     x0: Float,
@@ -710,6 +713,42 @@ internal fun drawNativeTaperedStreak(
     paint.color = argb(rgb, a)
     paint.strokeWidth = strokeWidth
     nc.drawLine(mx, my, x1, y1, paint)
+}
+
+/**
+ * Softens vertical/linear streaks (`•|`): shortens streak length to 60%, lowers line alpha to 40%,
+ * and renders a radial-gradient orb tip instead of a hard flat circle.
+ */
+internal fun drawSoftVerticalStreak(
+    nc: AndroidCanvas,
+    x0: Float,
+    y0: Float,
+    x1: Float,
+    y1: Float,
+    rgb: Int,
+    alpha: Float,
+    strokeWidth: Float,
+    strokePaint: AndroidPaint,
+    fillPaint: AndroidPaint? = null,
+    tipRadius: Float = 0f,
+    tipRgb: Int = rgb,
+) {
+    val sx = x1 + (x0 - x1) * VERTICAL_STREAK_LENGTH_SCALE
+    val sy = y1 + (y0 - y1) * VERTICAL_STREAK_LENGTH_SCALE
+    drawNativeTaperedStreak(
+        nc = nc,
+        x0 = sx,
+        y0 = sy,
+        x1 = x1,
+        y1 = y1,
+        rgb = rgb,
+        alpha = alpha * VERTICAL_STREAK_ALPHA_SCALE,
+        strokeWidth = strokeWidth,
+        paint = strokePaint,
+    )
+    if (fillPaint != null && tipRadius > 0.5f) {
+        drawNativeSoftOrb(nc, x1, y1, tipRadius, tipRgb, alpha * 0.82f, fillPaint)
+    }
 }
 
 private val SOFT_ORB_GRADIENT by lazy {
@@ -1104,26 +1143,31 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val y1 = p.y * h
                 val readSafe = if (prismTone) centralReadabilityAttenuation(p.x, p.y) else 1f
                 if (prismTone) {
-                    // PRISM SYNTH: 어두운 배경에서도 맑고 또렷한 원형 프리즘 더스트 + 짧은 물방울 톤 유지
-                    val darkLift = 0.62f + 0.38f * cache.darkBackdropStrength.coerceIn(0f, 1f)
-                    val alpha = ((0.22f + 0.28f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.56f)
+                    // PRISM SYNTH: 어두운 배경에서도 맑고 또렷한 원형 프리즘 더스트 + 부드러운 짧은 물방울
+                    val darkLift = 0.78f + 0.22f * cache.darkBackdropStrength.coerceIn(0f, 1f)
+                    val alpha = ((0.22f + 0.28f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.58f)
                     val col = if (i % 4 == 0) 0xE0F2FE else 0x93C5FD
                     if (i % 3 != 0) {
                         drawNativeSoftOrb(nc, x1, y1, (3.2f + p.size * 2.8f) * d, col, alpha * 0.96f, fillP)
                     } else {
                         val shortStreak = (6.5f + 9.5f * p.depth) * d
                         val dx = -shortStreak * 0.14f
-                        drawNativeTaperedStreak(nc, x1, y1, x1 + dx, y1 + shortStreak, col, alpha * 0.86f, (0.65f + 0.42f * p.depth) * d, strokeP)
+                        drawSoftVerticalStreak(
+                            nc, x1, y1, x1 + dx, y1 + shortStreak, col, alpha,
+                            (0.65f + 0.42f * p.depth) * d, strokeP, fillP, (1.8f + p.size * 1.2f) * d, 0xE0F2FE,
+                        )
                     }
                 } else if (i % 7 == 0) {
-                    fillP.color = argb(0x93C5FD, (0.10f * p.depth * capped).coerceAtMost(0.16f))
-                    nc.drawCircle(x1, y1, (3.5f + p.size * 3.0f) * d, fillP)
+                    drawNativeSoftOrb(nc, x1, y1, (4.0f + p.size * 3.0f) * d, 0x93C5FD, (0.14f * p.depth * capped).coerceAtMost(0.24f), fillP)
                 } else {
                     val streak = (17f + 28f * p.depth) * d
                     val dx = -streak * 0.15f
                     val alpha = ((0.18f + 0.24f * p.depth) * capped).coerceIn(0f, 0.46f)
                     val col = if (i % 4 == 0) 0xE0F2FE else 0x93C5FD
-                    drawNativeTaperedStreak(nc, x1, y1, x1 + dx, y1 + streak, col, alpha, (0.85f + 0.65f * p.depth) * d, strokeP)
+                    drawSoftVerticalStreak(
+                        nc, x1, y1, x1 + dx, y1 + streak, col, alpha,
+                        (0.85f + 0.65f * p.depth) * d, strokeP, fillP, (1.9f + p.size * 1.1f) * d, 0xE0F2FE,
+                    )
                 }
             }
             strokeP.strokeWidth = 1.1f * d
@@ -1156,10 +1200,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
                     drawNativeFillShape(nc, MoodNativeShapeCache.snowflakePath, cx, cy, sc, sc, p.rotDeg, argb(0xFFFFFF, alpha * 0.88f), strokeP)
                 } else {
                     val rad = (1.5f + p.size * 2.0f * p.depth) * d
-                    fillP.color = argb(0xBAE6FD, alpha * 0.24f)
-                    nc.drawCircle(cx, cy, rad * 2.4f, fillP)
-                    fillP.color = argb(0xFFFFFF, alpha * 0.90f)
-                    nc.drawCircle(cx, cy, rad, fillP)
+                    drawNativeSoftOrb(nc, cx, cy, rad * 2.5f, 0xBAE6FD, alpha * 0.92f, fillP)
                 }
             }
         }
@@ -1192,10 +1233,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
                     drawNativeFillShape(nc, MoodNativeShapeCache.fourPointStarPath, sx, sy, sc, sc, 0f, argb(starCol, a), fillP)
                 } else {
                     val r = (0.85f + (i % 3) * 0.6f) * d
-                    fillP.color = argb(starCol, a * 0.28f)
-                    nc.drawCircle(sx, sy, r * 2.5f, fillP)
-                    fillP.color = argb(starCol, a * 0.90f)
-                    nc.drawCircle(sx, sy, r, fillP)
+                    drawNativeSoftOrb(nc, sx, sy, r * 2.6f, starCol, a * 0.94f, fillP)
                 }
             }
             for (m in 0 until 2) {
@@ -1207,8 +1245,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
                     val sy = h * (0.06f + m * 0.10f + mt * 0.24f)
                     val ma = (sin(mt * PI.toFloat()) * 0.72f * capped).coerceIn(0f, 0.74f)
                     drawNativeTaperedStreak(nc, sx + 56f * d, sy - 26f * d, sx, sy, 0xE0E7FF, ma, 2.0f * d, strokeP)
-                    fillP.color = argb(0xFFFFFF, ma)
-                    nc.drawCircle(sx, sy, 2.1f * d, fillP)
+                    drawNativeSoftOrb(nc, sx, sy, 4.2f * d, 0xFFFFFF, ma, fillP)
                 }
             }
         }
@@ -1404,20 +1441,17 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val cy = p.y * h
                 val r = (1.8f + p.size * 1.6f) * d
                 val readSafe = if (prismTone) centralReadabilityAttenuation(p.x, p.y) else 1f
-                val darkLift = 0.52f + 0.34f * cache.darkBackdropStrength.coerceIn(0f, 1f)
-                val a = ((0.22f + 0.28f * p.depth) * capped * (if (prismTone) darkLift * readSafe else 1f)).coerceIn(0f, if (prismTone) 0.38f else 0.52f)
+                val darkLift = 0.78f + 0.22f * cache.darkBackdropStrength.coerceIn(0f, 1f)
+                val a = ((0.22f + 0.28f * p.depth) * capped * (if (prismTone) darkLift * readSafe else 1f)).coerceIn(0f, if (prismTone) 0.46f else 0.52f)
                 if (prismTone) {
                     // PRISM SYNTH: 세로 막대+점(•|) 대신 은은한 원형 프리즘 광입자 톤으로 정제
                     val orbR = (if (i % 4 == 0) r * 3.8f else r * 2.1f)
                     val col = if (i % 3 == 0) 0xDBEAFE else 0x93C5FD
-                    drawNativeSoftOrb(nc, cx, cy, orbR, col, a * 0.88f, fillP)
+                    drawNativeSoftOrb(nc, cx, cy, orbR, col, a * 0.92f, fillP)
                 } else if (i % 4 == 0) {
-                    fillP.color = argb(0x60A5FA, a * 0.24f)
-                    nc.drawCircle(cx, cy, r * 4.5f, fillP)
+                    drawNativeSoftOrb(nc, cx, cy, r * 4.2f, 0x60A5FA, a * 0.48f, fillP)
                 } else {
-                    drawNativeTaperedStreak(nc, cx, cy - r * 5f, cx, cy, 0x93C5FD, a * 0.72f, r * 0.8f, strokeP)
-                    fillP.color = argb(0xDBEAFE, a * 0.90f)
-                    nc.drawCircle(cx, cy, r, fillP)
+                    drawSoftVerticalStreak(nc, cx, cy - r * 5f, cx, cy, 0x93C5FD, a, r * 0.8f, strokeP, fillP, r * 2.1f, 0xDBEAFE)
                 }
             }
         }
@@ -1463,11 +1497,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
                     else -> 0xEF4444
                 }
                 val a = (flicker * 0.64f * capped).coerceIn(0f, 0.70f)
-                drawNativeTaperedStreak(nc, cx - p.vx * 80f, cy + r * 5.5f, cx, cy, col, a * 0.80f, r * 1.1f, strokeP)
-                fillP.color = argb(col, a * 0.28f)
-                nc.drawCircle(cx, cy, r * 2.5f, fillP)
-                fillP.color = argb(col, a * 0.90f)
-                nc.drawCircle(cx, cy, r, fillP)
+                drawSoftVerticalStreak(nc, cx - p.vx * 80f, cy + r * 5.5f, cx, cy, col, a, r * 1.1f, strokeP, fillP, r * 2.5f, col)
             }
         }
 
@@ -1511,13 +1541,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 if (a > 0.04f) {
                     val tx = cx - sin(p.phase + p.y * 5.2f) * 8f * d
                     val ty = cy + 9f * d
-                    drawNativeTaperedStreak(nc, tx, ty, cx, cy, col, a * 0.45f, r * 1.1f, strokeP)
-                    fillP.color = argb(col, a * 0.24f)
-                    nc.drawCircle(cx, cy, r * 3.2f, fillP)
-                    fillP.color = argb(0xFFFFFF, a * 0.85f)
-                    nc.drawCircle(cx, cy, r * 0.65f, fillP)
-                    fillP.color = argb(col, a * 0.90f)
-                    nc.drawCircle(cx, cy, r, fillP)
+                    drawSoftVerticalStreak(nc, tx, ty, cx, cy, col, a, r * 1.1f, strokeP, fillP, r * 3.1f, col)
                 }
             }
         }
@@ -1525,16 +1549,16 @@ internal fun DrawScope.drawMoodAmbientTheme(
         MoodEffectTheme.NEON_CITY -> {
             cache.drawRadial2(nc, 116L, w, h, 0f, h * 0.30f, w * 0.74f, 0x06B6D4, (0.17f * capped).coerceAtMost(0.23f), slot = 0)
             cache.drawRadial2(nc, 117L, w, h, w, h * 0.68f, w * 0.74f, 0xEC4899, (0.17f * capped).coerceAtMost(0.23f), slot = 1)
-            // 가장자리 위주로 은은하게 흐르는 네온 반사빛 (중앙 가사·컨트롤 영역에서는 자동 감쇠)
-            val baseLineA = (0.095f * capped).coerceAtMost(0.14f)
+            // 가장자리 위주로 은은하게 흐르는 네온 반사빛 (세로 스틱 길이/알파 완화 + 라디얼 끝점)
+            val baseLineA = (0.11f * capped).coerceAtMost(0.16f)
             for (i in 0 until 6) {
                 val xNorm = (i * 0.173f + t * 0.022f) % 1f
                 val lx = xNorm * w
                 val safe = centralReadabilityAttenuation(xNorm, 0.46f)
-                val lineA = (baseLineA * safe).coerceIn(0f, 0.14f)
+                val lineA = (baseLineA * safe).coerceIn(0f, 0.16f)
                 if (lineA > 0.008f) {
                     val col = if (i % 2 == 0) 0x22D3EE else 0xF472B6
-                    drawNativeTaperedStreak(nc, lx, h * 0.10f, lx, h * 0.62f, col, lineA, 2.2f * d, strokeP)
+                    drawSoftVerticalStreak(nc, lx, h * 0.16f, lx, h * 0.56f, col, lineA, 2.0f * d, strokeP, fillP, 4.5f * d, col)
                 }
             }
             // 선명한 외곽선(stroke) 없는 부드러운 라디얼 보케 오브
@@ -1861,8 +1885,7 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val jitter = (sin(t * 9.0f + s * 3.1f) + 1f) * 0.5f
                 if (jitter > 0.66f) {
                     val sx = (((s * 0.29f) + floor((t * 4f).toDouble()).toFloat() * 0.17f) % 0.84f + 0.08f) * w
-                    strokeP.color = argb(0xFDE68A, (0.14f * capped).coerceAtMost(0.22f))
-                    nc.drawLine(sx, h * 0.10f, sx, h * 0.88f, strokeP)
+                    drawSoftVerticalStreak(nc, sx, h * 0.16f, sx, h * 0.78f, 0xFDE68A, (0.14f * capped).coerceAtMost(0.22f), 0.75f * d, strokeP)
                 }
             }
             for (i in 0 until min(22, pCount)) {
@@ -1873,16 +1896,13 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val cx = p.x * w
                 val cy = p.y * h
                 val r = (1.5f + p.size * 1.8f) * d
-                fillP.color = argb(col, a * 0.28f)
-                nc.drawCircle(cx, cy, r * 2.15f, fillP)
-                fillP.color = argb(0xFFFBEB, (a * 0.96f).coerceAtMost(0.76f))
-                nc.drawCircle(cx, cy, r * 0.88f, fillP)
+                drawNativeSoftOrb(nc, cx, cy, r * 2.3f, col, a * 0.92f, fillP)
             }
         }
 
         MoodEffectTheme.CYBER -> {
             val prismTone = cache.isPrismSynth
-            val cyberW = (if (prismTone) 1.15f else 2.0f) * d
+            val cyberW = (if (prismTone) 1.15f else 1.75f) * d
             val dotR = 1.4f * d
             for (i in 0 until min(24, pCount)) {
                 val p = particles[i]
@@ -1892,15 +1912,13 @@ internal fun DrawScope.drawMoodAmbientTheme(
                 val cy = p.y * h
                 val readSafe = if (prismTone) centralReadabilityAttenuation(xNorm, p.y) else 1f
                 if (prismTone) {
-                    val darkLift = 0.62f + 0.38f * cache.darkBackdropStrength.coerceIn(0f, 1f)
-                    val a = ((0.26f + 0.30f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.56f)
+                    val darkLift = 0.78f + 0.22f * cache.darkBackdropStrength.coerceIn(0f, 1f)
+                    val a = ((0.26f + 0.30f * p.depth) * capped * darkLift * readSafe).coerceIn(0f, 0.58f)
                     drawNativeSoftOrb(nc, cx, cy, (3.2f + 2.6f * p.depth) * d, col, a, fillP)
                 } else {
                     val len = (14f + 18f * p.depth) * d
                     val a = ((0.24f + 0.30f * p.depth) * capped).coerceIn(0f, 0.58f)
-                    drawNativeTaperedStreak(nc, cx, cy - len, cx, cy, col, a, cyberW, strokeP)
-                    fillP.color = argb(0xFFFFFF, a)
-                    nc.drawCircle(cx, cy, dotR, fillP)
+                    drawSoftVerticalStreak(nc, cx, cy - len, cx, cy, col, a, cyberW, strokeP, fillP, dotR * 2.4f, col)
                 }
             }
             val glitchGate = (sin(t * 6.3f) + sin(t * 14.7f)) * 0.5f
@@ -2745,15 +2763,11 @@ internal fun DrawScope.drawMoodBassWarpTheme(
             }
 
             MoodEffectTheme.FIRE, MoodEffectTheme.SUNSET, MoodEffectTheme.SUMMER, MoodEffectTheme.DESERT, MoodEffectTheme.BLOOD_MOON -> {
-                drawNativeTaperedStreak(nc, px, py, nx, ny, rgb, alpha * 0.38f, headSize * 1.4f, strokeP)
-                drawNativeTaperedStreak(nc, px, py, nx, ny, lerpRgb(rgb, 0xFEF08A, 0.35f), alpha * 0.88f, headSize * 0.58f, strokeP)
-                fillP.color = argb(lerpRgb(rgb, 0xFFFFFF, 0.30f), alpha)
-                nc.drawCircle(nx, ny, headSize * 0.65f, fillP)
+                drawSoftVerticalStreak(nc, px, py, nx, ny, lerpRgb(rgb, 0xFEF08A, 0.35f), alpha, headSize * 0.62f, strokeP, fillP, headSize * 1.45f, rgb)
             }
 
             MoodEffectTheme.CYBER, MoodEffectTheme.NEON_CITY, MoodEffectTheme.CLUB, MoodEffectTheme.MIDNIGHT_DRIVE -> {
-                drawNativeTaperedStreak(nc, px, py, nx, ny, rgb, alpha * 0.34f, headSize * 1.55f, strokeP)
-                drawNativeTaperedStreak(nc, px, py, nx, ny, lerpRgb(rgb, 0xFFFFFF, 0.45f), alpha * 0.90f, headSize * 0.55f, strokeP)
+                drawSoftVerticalStreak(nc, px, py, nx, ny, lerpRgb(rgb, 0xFFFFFF, 0.45f), alpha, headSize * 0.60f, strokeP)
                 val sc = (headSize * 1.15f) / 100f
                 drawNativeFillShape(nc, MoodNativeShapeCache.hexagonPath, nx, ny, sc, sc, wp.angle * 57.3f, argb(rgb, alpha), fillP)
             }
@@ -2770,11 +2784,9 @@ internal fun DrawScope.drawMoodBassWarpTheme(
             MoodEffectTheme.RAIN, MoodEffectTheme.BREAKUP -> {
                 if (cache.isPrismSynth) {
                     val safe = centralReadabilityAttenuation((nx / w).coerceIn(0f, 1f), (ny / h).coerceIn(0f, 1f))
-                    drawNativeSoftOrb(nc, nx, ny, headSize * 1.45f, lerpRgb(rgb, 0xFFFFFF, 0.35f), alpha * 0.52f * safe, fillP)
+                    drawNativeSoftOrb(nc, nx, ny, headSize * 1.45f, lerpRgb(rgb, 0xFFFFFF, 0.35f), alpha * 0.56f * safe, fillP)
                 } else {
-                    drawNativeTaperedStreak(nc, px, py, nx, ny, rgb, alpha * 0.82f, headSize * 0.55f, strokeP)
-                    fillP.color = argb(lerpRgb(rgb, 0xFFFFFF, 0.45f), alpha)
-                    nc.drawCircle(nx, ny, headSize * 0.5f, fillP)
+                    drawSoftVerticalStreak(nc, px, py, nx, ny, rgb, alpha, headSize * 0.55f, strokeP, fillP, headSize * 1.25f, lerpRgb(rgb, 0xFFFFFF, 0.45f))
                 }
             }
 
@@ -2786,10 +2798,7 @@ internal fun DrawScope.drawMoodBassWarpTheme(
 
             MoodEffectTheme.NOSTALGIA -> {
                 // Warm vintage film bokeh orbs only — avoid harsh diagonal radial streaks near screen corners.
-                fillP.color = argb(rgb, alpha * 0.26f)
-                nc.drawCircle(nx, ny, headSize * 1.95f, fillP)
-                fillP.color = argb(lerpRgb(rgb, 0xFFFFFF, 0.35f), alpha * 0.78f)
-                nc.drawCircle(nx, ny, headSize * 0.70f, fillP)
+                drawNativeSoftOrb(nc, nx, ny, headSize * 2.0f, rgb, alpha * 0.78f, fillP)
             }
 
             MoodEffectTheme.FIREFLY,
@@ -2799,11 +2808,7 @@ internal fun DrawScope.drawMoodBassWarpTheme(
             MoodEffectTheme.CLOUD_SKY,
             MoodEffectTheme.COFFEE_CAFE,
             MoodEffectTheme.CHERRY_WINE -> {
-                drawNativeTaperedStreak(nc, px, py, nx, ny, rgb, alpha * 0.58f, headSize * 0.7f, strokeP)
-                fillP.color = argb(rgb, alpha * 0.30f)
-                nc.drawCircle(nx, ny, headSize * 1.85f, fillP)
-                fillP.color = argb(lerpRgb(rgb, 0xFFFFFF, 0.45f), alpha)
-                nc.drawCircle(nx, ny, headSize * 0.65f, fillP)
+                drawSoftVerticalStreak(nc, px, py, nx, ny, rgb, alpha, headSize * 0.7f, strokeP, fillP, headSize * 1.90f, rgb)
             }
 
             MoodEffectTheme.METEOR_SHOWER,

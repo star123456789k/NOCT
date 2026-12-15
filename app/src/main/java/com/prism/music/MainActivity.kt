@@ -713,7 +713,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
             val modalBackdropBlur by androidx.compose.animation.core.animateDpAsState(
                 targetValue = when {
                     !modalBackdropBlurEnabled -> 0.dp
-                    mainPrismTokens.isCrystalCut -> com.prism.music.custom.CustomLiquidGlass.CRYSTAL_MODAL_BACKDROP_BLUR_DP.dp
+                    mainPrismTokens.isPrismSynth -> com.prism.music.custom.PrismSurfaceTokens.SHEET_BACKDROP_BLUR_DP.dp
                     else -> com.prism.music.custom.CustomLiquidGlass.MODAL_BACKDROP_BLUR_DP.dp
                 },
                 animationSpec = tween(220),
@@ -1543,7 +1543,7 @@ internal fun navFill(fill: com.prism.music.data.prefs.NavBarFill): Color {
     if (glassOff) return scheme.surfaceContainerHigh
     return when (fill) {
         com.prism.music.data.prefs.NavBarFill.GLASS -> when {
-            isCrystalClear -> Color.Transparent
+            isCrystalClear || prismTokens.isPrismSynth -> Color.Transparent
             else -> if (dark) Color(0xFF0C0E14).copy(alpha = 0.58f) else Color(0xFFF6F7FB).copy(alpha = 0.72f)
         }
         com.prism.music.data.prefs.NavBarFill.LIGHT -> scheme.surfaceContainerHigh.copy(alpha = if (dark) 0.56f else 0.52f)

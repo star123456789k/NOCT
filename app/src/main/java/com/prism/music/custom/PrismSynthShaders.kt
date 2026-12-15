@@ -8,6 +8,7 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Path as AndroidPath
+import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
@@ -18,6 +19,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -43,8 +45,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -52,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -102,13 +107,26 @@ object PrismShaderGuardrail {
     }
 
     /**
-     * Resolves obsidian glass surface opacity strictly inside `0.50f..0.60f`
-     * so high-gloss depth stays rich over live Haze blur without obscuring content.
+     * Resolves smoked obsidian glass surface opacity per elevation tier:
+     * - Player glass / media pills (`scrimFloor = false`): `0.48f` idle (`0.45f..0.52f`)
+     * - Bottom bar / mini player (`scrimFloor = true`): `0.54f` idle (`0.54f..0.58f`)
      */
-    fun obsidianOverlayAlpha(active: Boolean, pressed: Boolean): Float = when {
-        pressed -> 0.60f
-        active -> 0.56f
-        else -> 0.52f
+    fun obsidianOverlayAlpha(
+        active: Boolean,
+        pressed: Boolean,
+        scrimFloor: Boolean = false,
+    ): Float = if (scrimFloor) {
+        when {
+            pressed -> 0.58f
+            active -> 0.56f
+            else -> PrismSurfaceTokens.BOTTOM_BAR_BLACK_ALPHA
+        }
+    } else {
+        when {
+            pressed -> 0.52f
+            active -> 0.50f
+            else -> PrismSurfaceTokens.PLAYER_GLASS_BLACK_ALPHA
+        }
     }
 
     /**
@@ -384,6 +402,49 @@ half4 main(float2 fragCoord) {
 }
 """
 
+internal const val EDGE_REFRACTION_AGSL = """
+uniform shader content;
+uniform float2 uSize;
+uniform float uCornerRadius;
+uniform float uEdgeBandPx;
+uniform float uRefractionPx;
+
+float sdRoundRect(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + r;
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+half4 main(float2 fragCoord) {
+    float2 halfSize = max(uSize * 0.5, float2(1.0, 1.0));
+    float r = min(max(uCornerRadius, 0.0), min(halfSize.x, halfSize.y));
+    float2 p = fragCoord - halfSize;
+
+    // Distance inside the rounded rect (0 at perimeter, increasing inward)
+    float distIn = -sdRoundRect(p, halfSize, r);
+
+    // Center (distIn >= uEdgeBandPx) stays 0.0; outer curved bezel ramps smoothly by edge^2
+    float band = max(uEdgeBandPx, 1.0);
+    float edge = clamp(1.0 - distIn / band, 0.0, 1.0);
+    float lensCurve = edge * edge;
+    if (lensCurve <= 0.0001) {
+        return content.eval(fragCoord);
+    }
+
+    // Outward perimeter normal via finite differences with zero-length guard
+    float2 eps = float2(1.0, 0.0);
+    float2 grad = float2(
+        sdRoundRect(p + eps.xy, halfSize, r) - sdRoundRect(p - eps.xy, halfSize, r),
+        sdRoundRect(p + eps.yx, halfSize, r) - sdRoundRect(p - eps.yx, halfSize, r)
+    );
+    float gradLen = max(length(grad), 1e-4);
+    float2 normal = grad / gradLen;
+
+    float2 refractedCoord = fragCoord - normal * (lensCurve * uRefractionPx);
+    float2 maxCoord = max(uSize - float2(0.5, 0.5), float2(0.5, 0.5));
+    return content.eval(clamp(refractedCoord, float2(0.5, 0.5), maxCoord));
+}
+"""
+
 internal const val CHROMATIC_PRISM_RIM_AGSL = """
 uniform float2 uResolution;
 uniform float2 uTilt;
@@ -404,29 +465,6 @@ half4 main(float2 fragCoord) {
     float2 rimVec = centered * float2(aspectX, 1.0);
     float2 rimDir = normalize(rimVec + float2(1e-4, 1e-4));
 
-    // Angle around perimeter shifted smoothly by gyro tilt across the full perimeter
-    float angle = atan(rimDir.y, rimDir.x);
-    float tiltPhase = tilt.x * 3.15 + tilt.y * 1.90;
-    float specPhase = angle + tiltPhase;
-
-    // Spectral dispersion waves: Cyan · Accent · Violet · Gold · Rose · Ice White
-    float3 cCyan   = float3(0.36, 0.92, 1.00);
-    float3 cViolet = float3(0.71, 0.53, 1.00);
-    float3 cGold   = float3(1.00, 0.82, 0.50);
-    float3 cRose   = float3(1.00, 0.44, 0.86);
-    float3 cIce    = float3(0.97, 0.99, 1.00);
-
-    float freq = mix(2.0, 3.0, crystal);
-    float s0 = 0.5 + 0.5 * sin(specPhase * freq - 0.9);
-    float s1 = 0.5 + 0.5 * sin(specPhase * freq + 1.15);
-    float s2 = 0.5 + 0.5 * sin(specPhase * freq + 3.25);
-    float s3 = 0.5 + 0.5 * sin(specPhase * 4.0 - 1.4);
-
-    float3 prism = mix(cCyan, uAccent, s0 * 0.65);
-    prism = mix(prism, cViolet, s1 * mix(0.55, 0.68, crystal));
-    prism = mix(prism, cGold, s2 * mix(0.34, 0.46, crystal));
-    prism = mix(prism, cRose, s3 * 0.28 * crystal);
-
     // Singularity-free unit light vector rotating smoothly across the full rim perimeter
     float lightAngle = -2.06 + tilt.x * 2.60 + tilt.y * 1.60;
     float2 lightDir = float2(cos(lightAngle), sin(lightAngle));
@@ -435,15 +473,19 @@ half4 main(float2 fragCoord) {
     float topLobe = smoothstep(0.06, 0.98, dTop);
     topLobe = pow(topLobe, 1.55);
     float bounceLobe = smoothstep(0.18, 1.0, dBot);
-    bounceLobe = pow(bounceLobe, 1.65) * mix(0.46, 0.62, crystal);
+    bounceLobe = pow(bounceLobe, 1.65) * mix(0.42, 0.58, crystal);
     float lobe = clamp(topLobe + bounceLobe, 0.16, 0.98);
 
-    // Silky diamond crest on incident facet edge with wide smoothstep roll-off
+    // Pure smoked-crystal optical specular rim (no fixed neon RGB dispersion)
     float crest = smoothstep(mix(0.42, 0.34, crystal), 0.98, topLobe);
-    float3 finalRgb = mix(prism, cIce, crest * (mix(0.42, 0.56, crystal) + 0.20 * clamp(uActive, 0.0, 1.0)));
+    float3 cSilver = float3(0.80, 0.84, 0.90);
+    float3 cIce = float3(0.97, 0.99, 1.00);
+    float3 obsidianRgb = mix(cSilver, cIce, crest * (0.64 + 0.26 * clamp(uActive, 0.0, 1.0)));
+    float3 crystalRgb = mix(mix(cSilver, uAccent, 0.24 * (1.0 - crest)), cIce, crest * (0.72 + 0.22 * clamp(uActive, 0.0, 1.0)));
+    float3 finalRgb = mix(obsidianRgb, crystalRgb, crystal);
 
-    float baseAlpha = (0.22 + 0.28 * clamp(uActive, 0.0, 1.0)) * clamp(uIntensity, 0.35, 1.55);
-    float standardAlpha = clamp(baseAlpha * (0.34 + 0.76 * lobe), 0.08, 0.84);
+    float baseAlpha = (0.20 + 0.26 * clamp(uActive, 0.0, 1.0)) * clamp(uIntensity, 0.35, 1.55);
+    float standardAlpha = clamp(baseAlpha * (0.34 + 0.76 * lobe), 0.08, 0.78);
     float crystalAlpha = clamp(
         (0.63 + 0.11 * clamp(uActive, 0.0, 1.0)) *
         clamp(0.90 + 0.14 * uIntensity, 0.88, 1.16) *
@@ -751,8 +793,11 @@ fun Modifier.chromaticPrismOverlay(
 
     val isCrystalCut = tokens.isCrystalCut
     val obsidianColor = tokens.obsidianBaseColor
-    val resolvedObsidianAlpha = (obsidianAlpha ?: PrismShaderGuardrail.obsidianOverlayAlpha(active = active, pressed = pressed))
-        .coerceIn(0f, 0.85f)
+    val resolvedObsidianAlpha = (obsidianAlpha ?: PrismShaderGuardrail.obsidianOverlayAlpha(
+        active = active,
+        pressed = pressed,
+        scrimFloor = scrimFloor,
+    )).coerceIn(0f, 0.85f)
     val effectiveRimWidth = if (isCrystalCut) maxOf(rimWidth, 1.8.dp) else rimWidth
     val activeWeight = when {
         pressed -> 1.0f
@@ -787,11 +832,11 @@ fun Modifier.chromaticPrismOverlay(
             null
         }
 
-        // Standard PRISM SYNTH: always-on sleek top 35% curved glass reflection (White 12% -> 0%)
+        // Standard PRISM SYNTH: low top curved glass gloss (White 4% -> 0%, prevents milky fog)
         val glossHeight = (h * 0.35f).coerceAtLeast(1f)
         val topCurvedGlossBrush = Brush.verticalGradient(
-            0.00f to Color.White.copy(alpha = 0.12f),
-            0.42f to Color.White.copy(alpha = 0.048f),
+            0.00f to Color.White.copy(alpha = PrismSurfaceTokens.WHITE_GLOSS_ALPHA),
+            0.42f to Color.White.copy(alpha = PrismSurfaceTokens.WHITE_GLOSS_ALPHA * 0.40f),
             1.00f to Color.Transparent,
             startY = 0f,
             endY = glossHeight,
@@ -892,11 +937,11 @@ fun Modifier.chromaticPrismOverlay(
         val obsBandHalf = max(safeW * 0.58f, safeH * 0.82f)
         val obsidianTiltBrush = Brush.linearGradient(
             0.00f to Color.Transparent,
-            0.15f to Color.White.copy(alpha = 0.12f),
-            0.30f to Color.White.copy(alpha = 0.42f),
-            0.50f to Color.White,
-            0.70f to resolvedAccent.copy(alpha = 0.38f),
-            0.85f to Color.White.copy(alpha = 0.10f),
+            0.15f to Color.White.copy(alpha = 0.08f),
+            0.32f to Color.White.copy(alpha = 0.28f),
+            0.50f to Color.White.copy(alpha = 0.72f),
+            0.68f to Color.White.copy(alpha = 0.24f),
+            0.85f to Color.White.copy(alpha = 0.06f),
             1.00f to Color.Transparent,
             start = Offset(-obsBandHalf, -safeH * 0.65f),
             end = Offset(obsBandHalf, safeH * 0.65f),
@@ -1049,7 +1094,7 @@ fun Modifier.chromaticPrismOverlay(
                         val edgeIn = ((centerFrac + 0.32f) / 0.46f).coerceIn(0f, 1f)
                         val edgeOut = ((1.32f - centerFrac) / 0.46f).coerceIn(0f, 1f)
                         val edgeFade = (edgeIn * edgeIn * (3f - 2f * edgeIn)) * (edgeOut * edgeOut * (3f - 2f * edgeOut))
-                        val glintAlpha = (0.14f * dispersionIntensity * tiltFade * (0.42f + 0.58f * edgeFade)).coerceIn(0f, 0.20f)
+                        val glintAlpha = (0.09f * dispersionIntensity * tiltFade * (0.42f + 0.58f * edgeFade)).coerceIn(0f, 0.10f)
                         if (glintAlpha > 0.004f) {
                             val glossCenterX = w * centerFrac
                             val glossCenterY = h * (0.42f + ty * 0.46f).coerceIn(0.02f, 0.92f)
@@ -1153,22 +1198,19 @@ private fun DrawScope.drawChromaticRimFallback(
     }
     val rimBrush = if (crystalCut) {
         Brush.linearGradient(
-            0.00f to Color(0xFF5CEBFF).copy(alpha = baseA),
-            0.20f to Color.White.copy(alpha = (baseA * 1.06f).coerceAtMost(0.84f)),
-            0.44f to accent.copy(alpha = (baseA * 0.96f).coerceAtMost(0.80f)),
-            0.66f to Color(0xFFB388FF).copy(alpha = (baseA * 0.94f).coerceAtMost(0.80f)),
-            0.84f to Color(0xFFFF70DC).copy(alpha = (baseA * 0.88f).coerceAtMost(0.78f)),
-            1.00f to Color(0xFFFFD180).copy(alpha = (baseA * 0.90f).coerceAtMost(0.78f)),
+            0.00f to Color.White.copy(alpha = baseA),
+            0.28f to accent.copy(alpha = (baseA * 0.55f).coerceAtMost(0.60f)),
+            0.55f to Color(0xFFE6F4FF).copy(alpha = (baseA * 0.86f).coerceAtMost(0.76f)),
+            1.00f to Color.White.copy(alpha = (baseA * 0.90f).coerceAtMost(0.78f)),
             start = start,
             end = end,
         )
     } else {
         Brush.linearGradient(
-            0.00f to Color(0xFF5CEBFF).copy(alpha = baseA),
-            0.24f to Color.White.copy(alpha = (baseA * 1.05f).coerceAtMost(0.86f)),
-            0.52f to accent.copy(alpha = baseA * 0.76f),
-            0.78f to Color(0xFFB388FF).copy(alpha = baseA * 0.70f),
-            1.00f to Color(0xFFFFD180).copy(alpha = baseA * 0.58f),
+            0.00f to Color.White.copy(alpha = baseA),
+            0.38f to Color.White.copy(alpha = baseA * 0.24f),
+            0.72f to Color(0xFFD8E0EC).copy(alpha = baseA * 0.18f),
+            1.00f to Color.White.copy(alpha = baseA * 0.44f),
             start = start,
             end = end,
         )
@@ -1178,6 +1220,85 @@ private fun DrawScope.drawChromaticRimFallback(
         brush = rimBrush,
         style = Stroke(width = strokePx),
     )
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private class EdgeRefractionEffectCache {
+    private val shader: RuntimeShader? = runCatching { RuntimeShader(EDGE_REFRACTION_AGSL) }.getOrNull()
+    private var lastW: Float = -1f
+    private var lastH: Float = -1f
+    private var lastRadius: Float = -1f
+    private var lastBandPx: Float = -1f
+    private var lastRefractionPx: Float = -1f
+    private var cachedEffect: ComposeRenderEffect? = null
+
+    fun obtain(
+        width: Float,
+        height: Float,
+        cornerRadiusPx: Float,
+        edgeBandPx: Float,
+        refractionPx: Float,
+    ): ComposeRenderEffect? {
+        val rs = shader ?: return null
+        if (width == lastW &&
+            height == lastH &&
+            cornerRadiusPx == lastRadius &&
+            edgeBandPx == lastBandPx &&
+            refractionPx == lastRefractionPx &&
+            cachedEffect != null
+        ) {
+            return cachedEffect
+        }
+        rs.setFloatUniform("uSize", width, height)
+        rs.setFloatUniform("uCornerRadius", cornerRadiusPx)
+        rs.setFloatUniform("uEdgeBandPx", edgeBandPx)
+        rs.setFloatUniform("uRefractionPx", refractionPx)
+        lastW = width
+        lastH = height
+        lastRadius = cornerRadiusPx
+        lastBandPx = edgeBandPx
+        lastRefractionPx = refractionPx
+        cachedEffect = AndroidRenderEffect.createRuntimeShaderEffect(rs, "content").asComposeRenderEffect()
+        return cachedEffect
+    }
+}
+
+/**
+ * Applies pure outer-bezel optical edge refraction (`edge^2` curve on the outer [edgeBandDp] rim,
+ * zero distortion behind central text) on Android 13+ (API 33+).
+ *
+ * Must be applied strictly to the backdrop-only layer behind foreground text/icons.
+ */
+internal fun Modifier.edgeRefractionRenderEffect(
+    shape: RoundedCornerShape,
+    edgeBandDp: Dp = PrismSurfaceTokens.EDGE_REFRACTION_BAND_DP.dp,
+    refractionScale: Float = 1f,
+): Modifier {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return this
+    return composed {
+        val effectCache = remember { EdgeRefractionEffectCache() }
+        val safeScale = refractionScale.coerceIn(0.75f, 1.35f)
+        this.graphicsLayer {
+            val w = size.width
+            val h = size.height
+            if (w <= 2f || h <= 2f) {
+                renderEffect = null
+                return@graphicsLayer
+            }
+            val halfMin = min(w, h) * 0.5f
+            val cornerRadiusPx = shape.topStart.toPx(size, this).coerceIn(0f, halfMin)
+            val bandPx = min(edgeBandDp.toPx(), min(w, h) * 0.36f).coerceAtLeast(1f)
+            val refractionPx = (PrismSurfaceTokens.EDGE_REFRACTION_BASE_DP.dp.toPx() * safeScale)
+                .coerceIn(PrismSurfaceTokens.EDGE_REFRACTION_MIN_PX, PrismSurfaceTokens.EDGE_REFRACTION_MAX_PX)
+            renderEffect = effectCache.obtain(
+                width = w,
+                height = h,
+                cornerRadiusPx = cornerRadiusPx,
+                edgeBandPx = bandPx,
+                refractionPx = refractionPx,
+            )
+        }
+    }
 }
 
 internal fun Path.addOutlineToPath(outline: Outline) {

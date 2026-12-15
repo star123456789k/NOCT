@@ -1895,10 +1895,10 @@ fun MoodEffectOverlayLayer(
         val vis = (visibility().coerceIn(0f, 1f) * pEase * intensityMul * eGlow * effectiveParticleMul * darkParticleBoost).coerceIn(0f, 1.85f)
         if (vis <= 0.006f) return@Canvas
 
-        // 어두운 배경에서는 PLUS 가산 발광 + 미세 명도 부스트로 입자만 영롱하게 띄우고, 전체 배경 워시는 0으로 유지
+        // 어두운 배경에서는 Screen 합성 + 미세 명도 보정으로 보석·별·광입자만 영롱하게 띄우고, 전체 배경 워시는 0으로 유지
         renderCache.setSurfaceBlendMode(
             light = false,
-            prismSynthScreen = prismTokens.moodParticleScreenBlend && darkBg < 0.45f,
+            prismSynthScreen = prismTokens.moodParticleScreenBlend,
             darkPop = darkBg >= 0.30f,
         )
         renderCache.backgroundWashScale = 0f
@@ -2218,7 +2218,7 @@ fun GlobalAppMoodBackdrop(
 
         renderCache.setSurfaceBlendMode(
             light = !darkSurface && !prismTokens.isPrismSynth,
-            prismSynthScreen = prismTokens.moodParticleScreenBlend && !darkSurface,
+            prismSynthScreen = prismTokens.moodParticleScreenBlend,
             darkPop = darkSurface,
         )
         renderCache.backgroundWashScale = if (prismTokens.isPrismSynth || darkSurface) 0f else 0.22f
