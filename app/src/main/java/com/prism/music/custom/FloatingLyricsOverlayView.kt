@@ -79,12 +79,8 @@ class FloatingLyricsOverlayView(
     private val artBg = GradientDrawable()
 
     private var accentColorInt: Int = Color.rgb(167, 139, 250)
-    private var liquidGlassEnabled: Boolean =
-        CustomSettings.isExtendedLiquidGlassEnabled(context) && CustomSettings.isGlassIslandBlurEnabled(context)
-    private var liquidGlassStrength: Float =
-        CustomSettings.liquidGlassIntensityMultiplier(CustomSettings.getLiquidGlassTone(context))
-    private var liquidGlassCrystal: Boolean =
-        CustomSettings.isLiquidGlassCrystalEnabled(context)
+    private var liquidGlassEnabled: Boolean = true
+    private var liquidGlassStrength: Float = 1.0f
     private var transBrightness: Float =
         CustomSettings.getLyricsTransBrightness(context)
 
@@ -489,25 +485,24 @@ class FloatingLyricsOverlayView(
         secondaryText.setTextColor(Color.argb(a, r, g, 255))
     }
 
-    fun setLiquidGlassStyle(enabled: Boolean, strength: Float, crystal: Boolean = false) {
+    fun setLiquidGlassStyle(enabled: Boolean, strength: Float) {
         val clamped = strength.coerceIn(0.5f, 1.4f)
-        if (liquidGlassEnabled == enabled && liquidGlassStrength == clamped && liquidGlassCrystal == crystal) return
+        if (liquidGlassEnabled == enabled && liquidGlassStrength == clamped) return
         liquidGlassEnabled = enabled
         liquidGlassStrength = clamped
-        liquidGlassCrystal = crystal
-        val glassFactor = if (enabled) (if (crystal) 0.82f else 0.86f) else 1f
+        val glassFactor = if (enabled) 0.86f else 1f
         val alphaInt = (currentConfig.opacity * glassFactor * 255f).roundToInt().coerceIn(if (enabled) 104 else 85, 255)
-        islandBg.setColor(Color.argb(alphaInt, 10, 11, 16))
+        islandBg.setColor(Color.argb(alphaInt, 17, 17, 21))
         applyArtGlassRim()
-        islandContainer.setLiquidGlassStyle(enabled, clamped, crystal)
+        islandContainer.setLiquidGlassStyle(enabled, clamped)
         invalidate()
     }
 
     private fun applyArtGlassRim() {
         if (liquidGlassEnabled) {
-            val a = ((if (liquidGlassCrystal) 130f else 92f) * liquidGlassStrength).roundToInt().coerceIn(48, 185)
-            val rimCol = if (liquidGlassCrystal) Color.argb(a, 196, 244, 255) else Color.argb(a, 255, 255, 255)
-            artBg.setStroke(((if (liquidGlassCrystal) 1.0f else 0.8f) * density).roundToInt().coerceAtLeast(1), rimCol)
+            val a = (56f * liquidGlassStrength).roundToInt().coerceIn(36, 96)
+            val rimCol = Color.argb(a, 255, 255, 255)
+            artBg.setStroke((0.75f * density).roundToInt().coerceAtLeast(1), rimCol)
         } else {
             artBg.setStroke(0, Color.TRANSPARENT)
         }
@@ -951,17 +946,12 @@ class FloatingLyricsOverlayView(
         private var timeSec = 0f
         private var rippleProgress = 1f
 
-        private var liquidGlassEnabled: Boolean =
-            CustomSettings.isExtendedLiquidGlassEnabled(context) && CustomSettings.isGlassIslandBlurEnabled(context)
-        private var liquidGlassStrength: Float =
-            CustomSettings.liquidGlassIntensityMultiplier(CustomSettings.getLiquidGlassTone(context))
-        private var liquidGlassCrystal: Boolean =
-            CustomSettings.isLiquidGlassCrystalEnabled(context)
+        private var liquidGlassEnabled: Boolean = true
+        private var liquidGlassStrength: Float = 1.0f
         private var glassW = -1f
         private var glassH = -1f
         private var glassCachedPrimary = 0
         private var glassCachedStrength = -1f
-        private var glassCachedCrystal = false
         private var meniscusShader: LinearGradient? = null
         private var bounceShader: LinearGradient? = null
         private var bevelShader: LinearGradient? = null
@@ -1022,10 +1012,9 @@ class FloatingLyricsOverlayView(
             invalidate()
         }
 
-        fun setLiquidGlassStyle(enabled: Boolean, strength: Float, crystal: Boolean = false) {
+        fun setLiquidGlassStyle(enabled: Boolean, strength: Float) {
             liquidGlassEnabled = enabled
             liquidGlassStrength = strength.coerceIn(0.5f, 1.4f)
-            liquidGlassCrystal = crystal
             glassCachedStrength = -1f
             invalidate()
         }
@@ -1077,62 +1066,46 @@ class FloatingLyricsOverlayView(
 
         private fun ensureGlassShaders(w: Float, h: Float, cPrimary: Int) {
             if (glassW == w && glassH == h && glassCachedPrimary == cPrimary &&
-                glassCachedStrength == liquidGlassStrength && glassCachedCrystal == liquidGlassCrystal &&
+                glassCachedStrength == liquidGlassStrength &&
                 meniscusShader != null && bounceShader != null && bevelShader != null
             ) return
             glassW = w
             glassH = h
             glassCachedPrimary = cPrimary
             glassCachedStrength = liquidGlassStrength
-            glassCachedCrystal = liquidGlassCrystal
-            val topA = ((if (liquidGlassCrystal) 52f else 36f) * liquidGlassStrength).roundToInt().coerceIn(18, 82)
-            val midA = ((if (liquidGlassCrystal) 14f else 10f) * liquidGlassStrength).roundToInt().coerceIn(4, 24)
+            val topA = (36f * liquidGlassStrength).roundToInt().coerceIn(18, 64)
+            val midA = (10f * liquidGlassStrength).roundToInt().coerceIn(4, 20)
             meniscusShader = LinearGradient(
                 0f, 0f, 0f, h * 0.44f,
                 intArrayOf(
-                    if (liquidGlassCrystal) Color.argb(topA, 240, 250, 255) else Color.argb(topA, 255, 255, 255),
-                    if (liquidGlassCrystal) Color.argb(midA, 153, 246, 255) else Color.argb(midA, 255, 255, 255),
+                    Color.argb(topA, 255, 255, 255),
+                    Color.argb(midA, 255, 255, 255),
                     Color.TRANSPARENT,
                 ),
                 floatArrayOf(0f, 0.34f, 1f),
                 Shader.TileMode.CLAMP,
             )
-            val bounceCol = ColorUtils.blendARGB(cPrimary, if (liquidGlassCrystal) Color.rgb(153, 246, 255) else Color.WHITE, 0.58f)
-            val bounceA = ((if (liquidGlassCrystal) 28f else 20f) * liquidGlassStrength).roundToInt().coerceIn(10, 48)
+            val bounceCol = ColorUtils.blendARGB(cPrimary, Color.WHITE, 0.58f)
+            val bounceA = (20f * liquidGlassStrength).roundToInt().coerceIn(10, 42)
             bounceShader = LinearGradient(
                 0f, h * 0.80f, 0f, h,
                 intArrayOf(Color.TRANSPARENT, ColorUtils.setAlphaComponent(bounceCol, bounceA)),
                 null,
                 Shader.TileMode.CLAMP,
             )
-            if (liquidGlassCrystal) {
-                val bevTopA = (138f * liquidGlassStrength).roundToInt().coerceIn(72, 210)
-                val bevCyanA = (96f * liquidGlassStrength).roundToInt().coerceIn(48, 150)
-                val bevVioletA = (88f * liquidGlassStrength).roundToInt().coerceIn(44, 138)
-                val bevBotA = (74f * liquidGlassStrength).roundToInt().coerceIn(36, 120)
-                bevelShader = LinearGradient(
-                    0f, 0f, w, h,
-                    intArrayOf(
-                        Color.argb(bevTopA, 255, 255, 255),
-                        Color.argb(bevCyanA, 153, 246, 255),
-                        Color.argb(22, 248, 250, 252),
-                        Color.argb(bevVioletA, 216, 180, 254),
-                        Color.argb(bevBotA, 224, 242, 254),
-                    ),
-                    floatArrayOf(0f, 0.24f, 0.50f, 0.78f, 1f),
-                    Shader.TileMode.CLAMP,
-                )
-            } else {
-                val bevTopA = (86f * liquidGlassStrength).roundToInt().coerceIn(48, 128)
-                val bevMidA = (12f * liquidGlassStrength).roundToInt().coerceIn(6, 22)
-                val bevBotA = (36f * liquidGlassStrength).roundToInt().coerceIn(18, 56)
-                bevelShader = LinearGradient(
-                    0f, 0f, 0f, h,
-                    intArrayOf(Color.argb(bevTopA, 255, 255, 255), Color.argb(bevMidA, 255, 255, 255), Color.argb(bevBotA, 255, 255, 255)),
-                    floatArrayOf(0f, 0.45f, 1f),
-                    Shader.TileMode.CLAMP,
-                )
-            }
+            val bevTopA = (56f * liquidGlassStrength).roundToInt().coerceIn(36, 92)
+            val bevMidA = (13f * liquidGlassStrength).roundToInt().coerceIn(6, 22)
+            val bevBotA = (5f * liquidGlassStrength).roundToInt().coerceIn(2, 14)
+            bevelShader = LinearGradient(
+                0f, 0f, 0f, h,
+                intArrayOf(
+                    Color.argb(bevTopA, 255, 255, 255),
+                    Color.argb(bevMidA, 255, 255, 255),
+                    Color.argb(bevBotA, 255, 255, 255),
+                ),
+                floatArrayOf(0f, 0.30f, 1f),
+                Shader.TileMode.CLAMP,
+            )
         }
 
         fun setPalette(accent: Int, c0: Int, c1: Int, c2: Int) {

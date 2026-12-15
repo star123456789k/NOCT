@@ -1,5 +1,8 @@
 package com.prism.music.ui.screens
 
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
+
 import kotlinx.coroutines.flow.runningFold
 import com.prism.music.R
 import com.prism.music.tr
@@ -9,8 +12,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.border
 import com.prism.music.ui.components.PrismTextButton
 import com.prism.music.custom.CustomLiquidGlass
-import com.prism.music.custom.chromaticPrismOverlay
-import com.prism.music.custom.crystalReadabilityIconShadow
 import com.prism.music.ui.theme.PrismIcons
 import com.prism.music.data.friendlyMessage
 import com.prism.music.data.albumFromPhone
@@ -898,10 +899,8 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
     }
     val density = LocalDensity.current
     var pageHeight by remember { mutableStateOf(0.dp) }
-    // Search and chips go see-through on the frost (and stay solid when Glass is Off, or obsidian in Prism Synth).
-    val prismSynthOn = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
-    val frosted = if (!glassOff && !prismSynthOn && settings.frostedPages) frostFill(1.4f) else Color.Unspecified
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass
+    val frosted = if (!glassOff && settings.frostedPages) frostFill(1.4f) else Color.Unspecified
     // Liked songs: pull down to bring in likes made elsewhere (#306), signed in (without an account they're all here).
     val likedRefresh = type == CollectionType.LIKED && settings.isLoggedIn
     val likesSyncing = c.library.syncState.collectAsState().value == com.prism.music.data.SyncState.SYNCING
@@ -1398,65 +1397,38 @@ private fun PlayShufflePills(enabled: Boolean, onPlay: () -> Unit, onShuffle: ()
 private fun Pill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, primary: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val settings = LocalAppSettings.current
-    val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-    val prismSynthOn = prismTokens.isPrismSynth
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
-    // Play: a solid pill in the text color, glowing in the spectrum's colors (or, picked in Icons & shapes, just its
-    // outline); Shuffle: obsidian glass in Prism Synth, solid opaque when Glass Off, or frosted glass otherwise.
     val outlined = primary && settings.shapes.playOutlined
     val filled = primary && !outlined
     val bg = when {
-        filled -> scheme.onSurface
+        filled -> com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorFill
         outlined -> Color.Transparent
-        prismSynthOn -> Color.Transparent
-        glassOff -> scheme.surfaceContainerHigh
-        else -> frostFill(1.6f)
+        else -> com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2
     }
     val fg = when {
-        filled -> scheme.surface
-        prismSynthOn && !primary -> Color.White
-        else -> scheme.onSurface
+        filled -> com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorInk
+        else -> com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary
     }
     val pill = com.prism.music.ui.theme.LocalUi.current.button
-    val extendedGlass = com.prism.music.custom.CustomLiquidGlass.isEnabled()
-    val clickMod = if (prismSynthOn && !primary) {
-        val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-        Modifier.clickable(
-            interactionSource = interaction,
-            indication = com.prism.music.custom.rememberRefractiveRipple(bounded = true),
-            enabled = enabled,
-            onClick = onClick,
-        )
-    } else {
-        Modifier.clickable(enabled = enabled, onClick = onClick)
-    }
     Row(
         modifier.height(48.dp)
-            .then(if (filled && enabled) Modifier.shadow(14.dp, pill, ambientColor = Color(0xFFFF4D5E).lit(), spotColor = Color(0xFF7C5CFF).lit()) else Modifier)
             .clip(pill)
+            .background(bg)
             .then(
                 when {
-                    !primary && prismSynthOn -> Modifier.chromaticPrismOverlay(shape = pill, active = false)
-                    outlined -> Modifier.background(bg).border(1.5.dp, scheme.onSurface, pill)
-                    !primary && glassOff -> Modifier.background(bg).border(0.8.dp, scheme.outlineVariant.copy(alpha = 0.4f), pill)
-                    !primary && extendedGlass -> Modifier.background(bg).extendedGlassRim(pill)
-                    !primary -> Modifier.background(bg).border(1.dp, com.prism.music.ui.components.glassEdge(), pill)
-                    else -> Modifier.background(bg)
+                    outlined -> Modifier.border(1.5.dp, scheme.onSurface, pill)
+                    !primary -> Modifier.obsidianSpecularStroke(pill, ObsidianStrokeTier.Level2)
+                    else -> Modifier
                 },
             )
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
-            .then(clickMod),
+            .clickable(enabled = enabled, onClick = onClick),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        val crystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
-        val crystalAny = prismTokens.isCrystalCut || crystalTone
-        Icon(icon, null, Modifier.size(22.dp).then(if (!primary) Modifier.crystalReadabilityIconShadow() else Modifier), tint = fg)
+        Icon(icon, null, Modifier.size(22.dp), tint = fg)
         Spacer(Modifier.width(6.dp))
         Text(
             label,
-            style = MaterialTheme.typography.titleSmall.copy(
-                shadow = if (crystalAny && !primary) com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW else null,
-            ),
+            style = MaterialTheme.typography.titleSmall,
             color = fg,
         )
     }
@@ -1587,36 +1559,12 @@ private fun HeaderDetails(page: CollectionPage, centred: Boolean, privacy: Strin
             )
         }
         if (saved != null) {
-            val settings = LocalAppSettings.current
-            val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-            val prismSynthOn = prismTokens.isPrismSynth
-            val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
             val pillShape = RoundedCornerShape(50)
-            val clickMod = if (prismSynthOn) {
-                val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                Modifier.clickable(
-                    interactionSource = interaction,
-                    indication = com.prism.music.custom.rememberRefractiveRipple(bounded = true),
-                    onClick = onSaved,
-                )
-            } else {
-                Modifier.clickable(onClick = onSaved)
-            }
             Row(
                 Modifier.padding(top = 10.dp).clip(pillShape)
-                    .then(
-                        when {
-                            prismSynthOn -> Modifier.chromaticPrismOverlay(
-                                shape = pillShape,
-                                active = saved,
-                                accentColor = if (saved) scheme.primary else Color.Unspecified,
-                            )
-                            glassOff -> Modifier.background(if (saved) scheme.primaryContainer else scheme.surfaceContainerHigh)
-                                .border(0.8.dp, scheme.outlineVariant.copy(alpha = 0.4f), pillShape)
-                            else -> Modifier.background(frostFill(1.4f)).extendedGlassRim(pillShape, active = saved)
-                        },
-                    )
-                    .then(clickMod)
+                    .background(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2)
+                    .obsidianSpecularStroke(pillShape, ObsidianStrokeTier.Level2)
+                    .clickable(onClick = onSaved)
                     .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1624,17 +1572,13 @@ private fun HeaderDetails(page: CollectionPage, centred: Boolean, privacy: Strin
                     if (saved) PrismIcons.LibraryAdded else PrismIcons.LibraryAdd,
                     null,
                     Modifier.size(18.dp),
-                    tint = if (glassOff && saved) scheme.onPrimaryContainer else scheme.primary,
+                    tint = scheme.primary,
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     if (saved) tr(R.string.in_your_library) else tr(R.string.add_to_library),
                     style = MaterialTheme.typography.labelLarge,
-                    color = when {
-                        prismSynthOn -> Color.White
-                        glassOff && saved -> scheme.onPrimaryContainer
-                        else -> scheme.onSurface
-                    },
+                    color = com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary,
                 )
             }
         }

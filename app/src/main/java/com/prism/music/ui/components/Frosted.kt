@@ -1,5 +1,7 @@
 package com.prism.music.ui.components
 
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import android.graphics.Bitmap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -23,7 +25,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
-import com.prism.music.custom.chromaticPrismOverlay
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -475,9 +476,11 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFrostedBackdro
 @Composable
 fun AmbientFrost(modifier: Modifier = Modifier) {
     val glassEnabled = com.prism.music.custom.CustomLiquidGlass.isEnabled()
-    val ambientBackdrop = com.prism.music.custom.CustomSettings.rememberLiquidAmbientBackdrop()
-    if (glassEnabled && ambientBackdrop) {
-        com.prism.music.custom.LiquidAmbientBackdrop(modifier)
+    if (glassEnabled) {
+        com.prism.music.ui.theme.obsidian.ObsidianBackdrop(
+            palette = com.prism.music.ui.theme.obsidian.ObsidianTheme.mood,
+            modifier = modifier,
+        )
         return
     }
     val c = com.prism.music.ui.theme.LocalContainer.current
@@ -508,63 +511,47 @@ val LocalPageBackdrop = compositionLocalOf<PageBackdrop?> { null }
  */
 @Composable
 fun Modifier.pane(shape: Shape, fallback: Color = Color.Unspecified): Modifier {
-    val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-    if (prismTokens.isPrismSynth) {
-        return clip(shape).chromaticPrismOverlay(
-            shape = shape,
-            active = false,
-        )
-    }
     val s = com.prism.music.ui.theme.LocalAppSettings.current
     val glassOff = !s.liquidGlass && !s.frostedGlass
     if (glassOff) {
-        val solidFill = if (fallback != Color.Unspecified && fallback.alpha >= 0.99f) fallback else MaterialTheme.colorScheme.surfaceContainerHigh
-        return clip(shape).background(solidFill)
+        val solidFill = if (fallback != Color.Unspecified && fallback.alpha >= 0.99f) fallback else com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1
+        return clip(shape)
+            .background(solidFill)
+            .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
     }
     val extended = com.prism.music.custom.CustomLiquidGlass.isEnabled()
     val scale = com.prism.music.custom.CustomLiquidGlass.intensityScale()
-    val crystal = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
     val dark = LocalIsDark.current
     if (LocalFrosted.current) {
-        // #326, "Glass on more of the screen": a light falling on it from above and a brighter edge, no blur. Only the
-        // page's own background passes behind a card, and that's soft already, so a live blur wouldn't show but would cost.
         if (extended) {
             return clip(shape)
-                .background(frostFill(if (crystal) 1.02f else 1.08f))
+                .background(frostFill(1.06f))
                 .let { m ->
                     with(com.prism.music.custom.CustomLiquidGlass) {
                         m.liquidGlassChrome(
                             shape = shape,
                             dark = dark,
                             intensity = scale * 0.85f,
-                            crystal = crystal,
-                            borderWidth = if (crystal) 0.95.dp else 0.85.dp,
+                            borderWidth = 0.75.dp,
                         )
                     }
                 }
         }
-        if (s.glassEverywhere) return clip(shape)
+        return clip(shape)
             .background(frostFill())
-            .background(Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.09f else 0.30f), 0.55f to Color.Transparent))
-            .border(1.dp, glassEdge(), shape)
-        return clip(shape).background(frostFill())
-            .border(0.7.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.16f else 0.7f), Color.White.copy(alpha = 0.02f))), shape)
+            .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
     }
-    // On a plain page (frosted pages off): recessed translucent glass card with unified top-bright specular edge.
-    val scheme = MaterialTheme.colorScheme
     val cardFill = if (fallback != Color.Unspecified) fallback
     else com.prism.music.custom.CustomLiquidGlass.recessedGlassFill(
         dark = dark,
-        surfaceHint = scheme.surfaceContainerHigh,
-        alpha = if (dark) 0.56f else 0.86f,
+        surfaceHint = com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1,
+        alpha = if (dark) 0.92f else 0.88f,
     )
     return clip(shape)
         .background(cardFill)
         .let { m ->
-            if (extended) m.border(0.9.dp, com.prism.music.custom.CustomLiquidGlass.specularRimBrush(dark = dark, intensity = scale * 0.72f), shape)
-            else with(com.prism.music.custom.CustomLiquidGlass) {
-                m.specularGlassBorder(shape = shape, dark = dark, width = 1.dp)
-            }
+            if (extended) m.border(0.75.dp, com.prism.music.custom.CustomLiquidGlass.specularRimBrush(dark = dark, intensity = scale * 0.72f), shape)
+            else m.obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
         }
 }
 
@@ -580,10 +567,9 @@ fun featureInk(): Color = MaterialTheme.colorScheme.onSurface
 @Composable
 fun quietFill(fallback: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)): Color {
     val s = com.prism.music.ui.theme.LocalAppSettings.current
-    val prismSynth = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
-    val glassOff = !s.liquidGlass && !s.frostedGlass && !prismSynth
+    val glassOff = !s.liquidGlass && !s.frostedGlass
     return when {
-        glassOff -> if (fallback.alpha < 0.99f) MaterialTheme.colorScheme.surfaceContainerHigh else fallback
+        glassOff -> if (fallback.alpha < 0.99f) com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2 else fallback
         LocalFrosted.current -> frostFill(1.4f)
         else -> fallback
     }
@@ -611,20 +597,19 @@ fun Modifier.dissolveBottom(start: Float = 0.5f): Modifier = graphicsLayer { com
 /** The see-through fill of frosted panels and buttons on a frosted page. */
 @Composable
 fun frostFill(strength: Float = 1f): Color {
-    // #326: with "Glass on more of the screen" on, the Frost slider reaches the page's glass too; where the slider can't
-    // be reached (Glass off, below Android 12) a value set earlier doesn't quietly thin the panels.
     val s = com.prism.music.ui.theme.LocalAppSettings.current
-    val prismSynth = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
-    if (!s.liquidGlass && !s.frostedGlass && !prismSynth) {
-        val scheme = MaterialTheme.colorScheme
-        return if (strength > 1.8f) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh
+    if (!s.liquidGlass && !s.frostedGlass) {
+        return if (strength > 1.8f) {
+            com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2
+        } else {
+            com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1
+        }
     }
-    val sliderHere = s.glassEverywhere && (s.liquidGlass || s.frostedGlass) && android.os.Build.VERSION.SDK_INT >= 31
-    val k = strength * (if (sliderHere) s.view.glass.frost else 1f)
-    return if (LocalIsDark.current) Color.White.copy(alpha = 0.10f * k) else Color.White.copy(alpha = 0.55f * k)
+    val k = strength.coerceIn(0.4f, 3.0f)
+    return if (LocalIsDark.current) Color.White.copy(alpha = (0.09f * k).coerceAtMost(0.28f)) else Color.White.copy(alpha = (0.55f * k).coerceAtMost(0.88f))
 }
 
-/** A pane of frosted glass for content on a frosted page: see-through, with a light top edge. */
+/** A pane of smoked optical glass for content on a frosted page. */
 @Composable
 fun FrostedPanel(
     modifier: Modifier = Modifier,
@@ -634,64 +619,32 @@ fun FrostedPanel(
 ) {
     val dark = LocalIsDark.current
     val s = com.prism.music.ui.theme.LocalAppSettings.current
-    val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-    val glassOff = !s.liquidGlass && !s.frostedGlass && !prismTokens.isPrismSynth
+    val glassOff = !s.liquidGlass && !s.frostedGlass
     val extended = com.prism.music.custom.CustomLiquidGlass.isEnabled()
     val scale = com.prism.music.custom.CustomLiquidGlass.intensityScale()
-    val crystal = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
-    val rim = if (extended) {
-        com.prism.music.custom.CustomLiquidGlass.specularRimBrush(dark = dark, intensity = scale, crystal = crystal)
-    } else {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.16f else 0.7f), Color.White.copy(alpha = 0.02f)))
-    }
-    val clickMod = if (onClick != null) {
-        if (prismTokens.isPrismSynth) {
-            val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-            Modifier.clickable(
-                interactionSource = interaction,
-                indication = com.prism.music.custom.rememberRefractiveRipple(bounded = true),
-                onClick = onClick,
-            )
-        } else {
-            Modifier.clickable(onClick = onClick)
-        }
-    } else Modifier
+    val clickMod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     Column(
         modifier.clip(shape)
             .let { m ->
                 when {
-                    glassOff -> m.background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    prismTokens.isPrismSynth -> m.chromaticPrismOverlay(shape = shape, active = false)
-                    extended -> m.background(frostFill(if (crystal) 1.06f else 1.15f)).let { inner ->
+                    glassOff -> m.background(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1)
+                        .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
+                    extended -> m.background(frostFill(1.1f)).let { inner ->
                         with(com.prism.music.custom.CustomLiquidGlass) {
                             inner.liquidGlassChrome(
                                 shape = shape,
                                 dark = dark,
                                 intensity = scale * 0.86f,
-                                crystal = crystal,
-                                borderWidth = if (crystal) 1.0.dp else 0.9.dp,
+                                borderWidth = 0.75.dp,
                             )
                         }
                     }
-                    else -> m.background(frostFill(1f)).border(0.7.dp, rim, shape)
+                    else -> m.background(frostFill(1f))
+                        .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
                 }
             }
             .then(clickMod),
-        content = {
-            val crystalAny = prismTokens.isCrystalCut || (extended && crystal)
-            if (crystalAny) {
-                val baseStyle = androidx.compose.material3.LocalTextStyle.current
-                androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.material3.LocalTextStyle provides baseStyle.copy(
-                        shadow = com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW,
-                    ),
-                ) {
-                    content()
-                }
-            } else {
-                content()
-            }
-        },
+        content = content,
     )
 }
 

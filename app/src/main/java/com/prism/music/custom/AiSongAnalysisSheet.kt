@@ -271,15 +271,12 @@ fun AiSongAnalysisSheet(
     }
 
     PauseBackgroundEffectsWhileOpen()
-    val prismTokens = LocalPrismDesignTokens.current
-    val prismSynthOn = prismTokens.isPrismSynth
-    val crystalCutOn = prismTokens.isCrystalCut
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = CustomLiquidGlass.glassReadingSheetContainerColor(MaterialTheme.colorScheme.surface),
-        contentColor = if (crystalCutOn) Color.White else MaterialTheme.colorScheme.onSurface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
         shape = sheetShape,
@@ -289,16 +286,6 @@ fun AiSongAnalysisSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(sheetShape)
-                .then(
-                    if (prismSynthOn) {
-                        Modifier.chromaticPrismOverlay(
-                            shape = sheetShape,
-                            active = false,
-                            rimWidth = if (crystalCutOn) 1.8.dp else 1.5.dp,
-                            obsidianAlpha = 0f,
-                        )
-                    } else Modifier
-                )
                 .heightIn(min = 340.dp)
                 .padding(bottom = 16.dp),
         ) {
@@ -321,8 +308,7 @@ fun AiSongAnalysisSheet(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(thumbShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .then(if (prismSynthOn) Modifier.crystalTileBezel(shape = thumbShape) else Modifier),
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center,
                 ) {
                     val artUrl = hiRes(song.thumbnail, 160)
@@ -929,10 +915,9 @@ private fun LiveSectionCard(
     val dark = com.prism.music.ui.theme.LocalIsDark.current
     val scheme = MaterialTheme.colorScheme
     val settings = com.prism.music.ui.theme.LocalAppSettings.current
-    val prismSynthOn = LocalPrismDesignTokens.current.isPrismSynth
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
-    val primary = CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark || prismSynthOn)
-    val secondary = CustomLiquidGlass.harmonizeAccentForGlass(scheme.secondary, dark || prismSynthOn)
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass
+    val primary = CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark)
+    val secondary = CustomLiquidGlass.harmonizeAccentForGlass(scheme.secondary, dark)
     val bgColor by animateColorAsState(
         targetValue = when {
             glassOff -> if (isActive) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh
@@ -943,34 +928,30 @@ private fun LiveSectionCard(
         label = "secBg",
     )
     val shape = RoundedCornerShape(20.dp)
-    val innerQuoteRadius = CustomLiquidGlass.concentricRadius(20.dp, 14.dp, min = 10.dp)
+    val innerQuoteRadius = com.prism.music.ui.theme.obsidian.concentricRadius(20.dp, 14.dp)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .then(
-                when {
-                    prismSynthOn -> Modifier.chromaticPrismOverlay(
-                        shape = shape,
-                        active = isActive,
-                        accentColor = if (isActive) primary else Color.Unspecified,
-                    )
-                    glassOff -> Modifier
+                if (glassOff) {
+                    Modifier
                         .background(bgColor)
                         .border(
-                            if (isActive) 1.dp else 0.75.dp,
+                            0.75.dp,
                             if (isActive) primary.copy(alpha = 0.55f) else scheme.outlineVariant.copy(alpha = 0.35f),
                             shape,
                         )
-                    else -> Modifier
+                } else {
+                    Modifier
                         .background(bgColor)
                         .then(
                             with(CustomLiquidGlass) {
                                 Modifier.specularGlassBorder(
                                     shape = shape,
                                     dark = dark,
-                                    width = if (isActive) 1.25.dp else 1.dp,
+                                    width = 0.75.dp,
                                     accentTint = if (isActive) primary else Color.Unspecified,
                                 )
                             },
@@ -1037,17 +1018,12 @@ private fun LiveSectionCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    val prismTokens = LocalPrismDesignTokens.current
                     val rangeText = "${LyricSectionTimelineMatcher.formatAnalysisTime(timeline.startMs)}–${LyricSectionTimelineMatcher.formatAnalysisTime(timeline.endMs)}"
-                    val rangeStyle = if (prismTokens.isPrismSynth) {
-                        prismTokens.numericStyle.telemetryTextStyle.copy(
-                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                            lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
-                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                        )
-                    } else {
-                        MaterialTheme.typography.labelSmall
-                    }
+                    val rangeStyle = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.tabularTime.copy(
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                        lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                    )
                     Text(
                         text = rangeText,
                         style = rangeStyle,
@@ -1091,10 +1067,10 @@ private fun LiveSectionCard(
                                 .fillMaxWidth()
                                 .clip(quoteShape)
                                 .then(
-                                    when {
-                                        prismSynthOn -> Modifier.chromaticPrismOverlay(shape = quoteShape, active = false, obsidianAlpha = 0.36f)
-                                        glassOff -> Modifier.background(scheme.surfaceContainerLowest).border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.3f), quoteShape)
-                                        else -> Modifier
+                                    if (glassOff) {
+                                        Modifier.background(scheme.surfaceContainerLowest).border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.3f), quoteShape)
+                                    } else {
+                                        Modifier
                                             .background(CustomLiquidGlass.recessedGlassFill(dark, scheme.surface, alpha = if (dark) 0.52f else 0.72f))
                                             .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(quoteShape, dark = dark, width = 0.75.dp) })
                                     },
@@ -1175,21 +1151,20 @@ private fun ExpressionCardItem(
     val dark = com.prism.music.ui.theme.LocalIsDark.current
     val scheme = MaterialTheme.colorScheme
     val settings = com.prism.music.ui.theme.LocalAppSettings.current
-    val prismSynthOn = LocalPrismDesignTokens.current.isPrismSynth
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
-    val primary = CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark || prismSynthOn)
-    val exprShape = RoundedCornerShape(CustomLiquidGlass.concentricRadius(20.dp, 8.dp))
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass
+    val primary = CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark)
+    val exprShape = RoundedCornerShape(com.prism.music.ui.theme.obsidian.concentricRadius(20.dp, 8.dp))
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(exprShape)
             .then(
-                when {
-                    prismSynthOn -> Modifier.chromaticPrismOverlay(shape = exprShape, active = false, obsidianAlpha = 0.36f)
-                    glassOff -> Modifier.background(scheme.surfaceContainerHighest).border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.3f), exprShape)
-                    else -> Modifier
+                if (glassOff) {
+                    Modifier.background(scheme.surfaceContainerHighest).border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.3f), exprShape)
+                } else {
+                    Modifier
                         .background(CustomLiquidGlass.recessedGlassFill(dark, scheme.surface, alpha = if (dark) 0.44f else 0.68f))
-                        .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(exprShape, dark = dark, width = 0.85.dp) })
+                        .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(exprShape, dark = dark, width = 0.75.dp) })
                 },
             )
             .padding(11.dp),
@@ -1313,9 +1288,6 @@ private fun EmotionArcCard(
     onNodeClick: (LyricSectionTimelineMatcher.MatchedEmotionNode) -> Unit,
 ) {
     val dark = com.prism.music.ui.theme.LocalIsDark.current
-    val prismTokens = LocalPrismDesignTokens.current
-    val prismSynthOn = prismTokens.isPrismSynth
-    val prismDisp = prismTokens.prismDispersionScale
     val primary = CustomLiquidGlass.harmonizeAccentForGlass(MaterialTheme.colorScheme.primary, dark)
     val secondary = CustomLiquidGlass.harmonizeAccentForGlass(MaterialTheme.colorScheme.secondary, dark)
     val tertiary = CustomLiquidGlass.harmonizeAccentForGlass(MaterialTheme.colorScheme.tertiary, dark)
@@ -1342,7 +1314,7 @@ private fun EmotionArcCard(
                             modifier = Modifier
                                 .size(7.dp)
                                 .clip(CircleShape)
-                                .background(if (prismSynthOn) Color(0xFF28F3FF) else primary),
+                                .background(primary),
                         )
                         Text(
                             text = listOf(activeNode.stage, activeNode.emotion)
@@ -1356,20 +1328,16 @@ private fun EmotionArcCard(
                         )
                     }
                     if (hasSyncedTimeline) {
-                        val activeTsStyle = if (prismSynthOn) {
-                            prismTokens.numericStyle.telemetryTextStyle.copy(
-                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                                lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        } else {
-                            MaterialTheme.typography.labelSmall
-                        }
+                        val activeTsStyle = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.tabularTime.copy(
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                            lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                         Text(
                             text = LyricSectionTimelineMatcher.formatAnalysisTime(activeNode.targetMs),
                             style = activeTsStyle,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (prismSynthOn) Color(0xFF28F3FF).copy(alpha = 0.92f) else primary.copy(alpha = 0.85f),
+                            color = primary.copy(alpha = 0.85f),
                         )
                     }
                 }
@@ -1493,203 +1461,90 @@ private fun EmotionArcCard(
                     close()
                 }
 
-                if (prismSynthOn) {
-                    val synthCyan = Color(0xFF28F3FF)
-                    val synthMagenta = Color(0xFFFF4FD8)
-                    val glowGain = prismDisp.coerceIn(0.75f, 1.45f)
-                    // 1. 발광 광섬유 아래쪽 반투명 프리즘 그라데이션 오라
-                    drawPath(
-                        path = fillPath,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                synthCyan.copy(alpha = (0.24f * glowGain).coerceAtMost(0.36f)),
-                                primary.copy(alpha = (0.14f * glowGain).coerceAtMost(0.24f)),
-                                synthMagenta.copy(alpha = (0.06f * glowGain).coerceAtMost(0.12f)),
-                                Color.Transparent,
-                            ),
-                            startY = padTop,
-                            endY = maxY + 6.dp.toPx(),
+                // 곡선 아래 멀티톤 조화 그라데이션 채우기
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            primary.copy(alpha = 0.26f),
+                            tertiary.copy(alpha = 0.09f),
+                            Color.Transparent,
                         ),
-                    )
-                    // 2. 발광 광섬유 신스 파동 곡선 (외곽 오로라 블룸 + 크로마틱 본체 + 순백 1dp 광섬유 코어)
-                    val fiberGradient = Brush.horizontalGradient(
-                        0.00f to synthCyan,
-                        0.48f to primary,
-                        1.00f to synthMagenta,
-                        startX = padX,
-                        endX = size.width - padX,
-                    )
-                    drawPath(
-                        path = curvePath,
-                        brush = fiberGradient,
-                        alpha = (0.34f * glowGain).coerceAtMost(0.52f),
-                        style = Stroke(width = 8.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                        blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
-                    )
-                    drawPath(
-                        path = curvePath,
-                        brush = fiberGradient,
-                        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                    )
-                    drawPath(
-                        path = curvePath,
-                        color = Color.White.copy(alpha = (0.86f * glowGain).coerceIn(0.68f, 0.96f)),
-                        style = Stroke(width = 0.95.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                        blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
-                    )
+                        startY = padTop,
+                        endY = maxY + 6.dp.toPx(),
+                    ),
+                )
+                // 외곽 글로우 + 동적 멀티톤(Primary → Secondary) 메인 곡선
+                val curveGradient = Brush.horizontalGradient(
+                    colors = listOf(primary, secondary, tertiary),
+                    startX = padX,
+                    endX = size.width - padX,
+                )
+                drawPath(
+                    path = curvePath,
+                    color = primary.copy(alpha = 0.20f),
+                    style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+                drawPath(
+                    path = curvePath,
+                    brush = curveGradient,
+                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
 
-                    // 3. 각 단계 광섬유 발광 노드
-                    for (i in 0 until n) {
-                        val isCurrentNode = i == activeNodeIndex
-                        val nodeColor = when {
-                            i == 0 -> synthCyan
-                            i == n - 1 -> synthMagenta
-                            else -> primary
-                        }
+                // 각 단계 노드 렌더링 (현재 활성 노드는 강조 후광)
+                for (i in 0 until n) {
+                    val isCurrentNode = i == activeNodeIndex
+                    if (isCurrentNode) {
                         drawCircle(
-                            brush = Brush.radialGradient(
-                                0.0f to nodeColor.copy(alpha = if (isCurrentNode) 0.56f else 0.30f),
-                                1.0f to Color.Transparent,
-                                center = Offset(xs[i], ys[i]),
-                                radius = if (isCurrentNode) 12.dp.toPx() else 7.5.dp.toPx(),
-                            ),
-                            radius = if (isCurrentNode) 12.dp.toPx() else 7.5.dp.toPx(),
-                            center = Offset(xs[i], ys[i]),
-                            blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
-                        )
-                        drawCircle(
-                            color = prismTokens.obsidianBaseColor,
-                            radius = if (isCurrentNode) 5.0.dp.toPx() else 3.8.dp.toPx(),
+                            color = primary.copy(alpha = 0.30f),
+                            radius = 10.dp.toPx(),
                             center = Offset(xs[i], ys[i]),
                         )
+                    } else {
                         drawCircle(
-                            color = if (isCurrentNode) Color.White else nodeColor,
-                            radius = if (isCurrentNode) 3.2.dp.toPx() else 2.4.dp.toPx(),
+                            color = primary.copy(alpha = 0.18f),
+                            radius = 6.5.dp.toPx(),
                             center = Offset(xs[i], ys[i]),
                         )
                     }
+                    drawCircle(
+                        color = surfaceColor,
+                        radius = if (isCurrentNode) 5.2.dp.toPx() else 4.0.dp.toPx(),
+                        center = Offset(xs[i], ys[i]),
+                    )
+                    drawCircle(
+                        color = primary,
+                        radius = if (isCurrentNode) 3.6.dp.toPx() else 2.6.dp.toPx(),
+                        center = Offset(xs[i], ys[i]),
+                    )
+                }
 
-                    // 4. 실시간 광섬유 레이저 플레이헤드
-                    val posFrac = positionFractionProvider()
-                    if (posFrac in 0f..1f && segments.isNotEmpty()) {
-                        val playX = padX + posFrac * usableW
-                        val playY = LyricSectionTimelineMatcher.evaluateCurveYAtX(segments, playX).coerceIn(minY, maxY)
-                        drawLine(
-                            brush = Brush.verticalGradient(
-                                0.0f to Color.White.copy(alpha = 0.80f),
-                                0.5f to synthCyan.copy(alpha = 0.45f),
-                                1.0f to Color.Transparent,
-                                startY = playY,
-                                endY = maxY + 4.dp.toPx(),
-                            ),
-                            start = Offset(playX, playY),
-                            end = Offset(playX, maxY + 4.dp.toPx()),
-                            strokeWidth = 1.4.dp.toPx(),
-                        )
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                0.0f to Color.White.copy(alpha = 0.82f),
-                                0.45f to synthCyan.copy(alpha = 0.44f),
-                                1.0f to Color.Transparent,
-                                center = Offset(playX, playY),
-                                radius = 11.dp.toPx(),
-                            ),
-                            radius = 11.dp.toPx(),
-                            center = Offset(playX, playY),
-                            blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
-                        )
-                        drawCircle(
-                            color = Color.White,
-                            radius = 3.8.dp.toPx(),
-                            center = Offset(playX, playY),
-                        )
-                    }
-                } else {
-                    // 곡선 아래 멀티톤 조화 그라데이션 채우기
-                    drawPath(
-                        path = fillPath,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                primary.copy(alpha = 0.26f),
-                                tertiary.copy(alpha = 0.09f),
-                                Color.Transparent,
-                            ),
-                            startY = padTop,
-                            endY = maxY + 6.dp.toPx(),
-                        ),
+                // 실시간 재생 위치 플레이헤드 점 (draw 단계에서 람다 호출 → 리컴포지션 없음)
+                val posFrac = positionFractionProvider()
+                if (posFrac in 0f..1f && segments.isNotEmpty()) {
+                    val playX = padX + posFrac * usableW
+                    val playY = LyricSectionTimelineMatcher.evaluateCurveYAtX(segments, playX).coerceIn(minY, maxY)
+                    drawLine(
+                        color = primary.copy(alpha = 0.28f),
+                        start = Offset(playX, playY),
+                        end = Offset(playX, maxY + 4.dp.toPx()),
+                        strokeWidth = 1.2.dp.toPx(),
                     )
-                    // 외곽 글로우 + 동적 멀티톤(Primary → Secondary) 메인 곡선
-                    val curveGradient = Brush.horizontalGradient(
-                        colors = listOf(primary, secondary, tertiary),
-                        startX = padX,
-                        endX = size.width - padX,
+                    drawCircle(
+                        color = primary.copy(alpha = 0.32f),
+                        radius = 8.5.dp.toPx(),
+                        center = Offset(playX, playY),
                     )
-                    drawPath(
-                        path = curvePath,
-                        color = primary.copy(alpha = 0.20f),
-                        style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    drawCircle(
+                        color = Color.White,
+                        radius = 4.6.dp.toPx(),
+                        center = Offset(playX, playY),
                     )
-                    drawPath(
-                        path = curvePath,
-                        brush = curveGradient,
-                        style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    drawCircle(
+                        color = primary,
+                        radius = 2.8.dp.toPx(),
+                        center = Offset(playX, playY),
                     )
-
-                    // 각 단계 노드 렌더링 (현재 활성 노드는 강조 후광)
-                    for (i in 0 until n) {
-                        val isCurrentNode = i == activeNodeIndex
-                        if (isCurrentNode) {
-                            drawCircle(
-                                color = primary.copy(alpha = 0.30f),
-                                radius = 10.dp.toPx(),
-                                center = Offset(xs[i], ys[i]),
-                            )
-                        } else {
-                            drawCircle(
-                                color = primary.copy(alpha = 0.18f),
-                                radius = 6.5.dp.toPx(),
-                                center = Offset(xs[i], ys[i]),
-                            )
-                        }
-                        drawCircle(
-                            color = surfaceColor,
-                            radius = if (isCurrentNode) 5.2.dp.toPx() else 4.0.dp.toPx(),
-                            center = Offset(xs[i], ys[i]),
-                        )
-                        drawCircle(
-                            color = primary,
-                            radius = if (isCurrentNode) 3.6.dp.toPx() else 2.6.dp.toPx(),
-                            center = Offset(xs[i], ys[i]),
-                        )
-                    }
-
-                    // 실시간 재생 위치 플레이헤드 점 (draw 단계에서 람다 호출 → 리컴포지션 없음)
-                    val posFrac = positionFractionProvider()
-                    if (posFrac in 0f..1f && segments.isNotEmpty()) {
-                        val playX = padX + posFrac * usableW
-                        val playY = LyricSectionTimelineMatcher.evaluateCurveYAtX(segments, playX).coerceIn(minY, maxY)
-                        drawLine(
-                            color = primary.copy(alpha = 0.28f),
-                            start = Offset(playX, playY),
-                            end = Offset(playX, maxY + 4.dp.toPx()),
-                            strokeWidth = 1.2.dp.toPx(),
-                        )
-                        drawCircle(
-                            color = primary.copy(alpha = 0.32f),
-                            radius = 8.5.dp.toPx(),
-                            center = Offset(playX, playY),
-                        )
-                        drawCircle(
-                            color = Color.White,
-                            radius = 4.6.dp.toPx(),
-                            center = Offset(playX, playY),
-                        )
-                        drawCircle(
-                            color = primary,
-                            radius = 2.8.dp.toPx(),
-                            center = Offset(playX, playY),
-                        )
-                    }
                 }
             }
 
@@ -1698,9 +1553,9 @@ private fun EmotionArcCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                val nodeChipShape = RoundedCornerShape(CustomLiquidGlass.concentricRadius(20.dp, 14.dp, min = 10.dp))
+                val nodeChipShape = RoundedCornerShape(com.prism.music.ui.theme.obsidian.concentricRadius(20.dp, 14.dp))
                 val settings = com.prism.music.ui.theme.LocalAppSettings.current
-                val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
+                val glassOff = !settings.liquidGlass && !settings.frostedGlass
                 val scheme = MaterialTheme.colorScheme
                 nodes.forEachIndexed { idx, node ->
                     val isCurrent = idx == activeNodeIndex
@@ -1709,21 +1564,16 @@ private fun EmotionArcCard(
                             .weight(1f)
                             .clip(nodeChipShape)
                             .then(
-                                when {
-                                    prismSynthOn -> Modifier.chromaticPrismOverlay(
-                                        shape = nodeChipShape,
-                                        active = isCurrent,
-                                        accentColor = if (isCurrent) primary else Color.Unspecified,
-                                        obsidianAlpha = if (isCurrent) null else 0.34f,
-                                    )
-                                    glassOff -> Modifier
+                                if (glassOff) {
+                                    Modifier
                                         .background(if (isCurrent) scheme.primaryContainer else scheme.surfaceContainerHighest)
                                         .border(
-                                            if (isCurrent) 1.dp else 0.75.dp,
+                                            0.75.dp,
                                             if (isCurrent) primary.copy(alpha = 0.5f) else scheme.outlineVariant.copy(alpha = 0.3f),
                                             nodeChipShape,
                                         )
-                                    else -> Modifier
+                                } else {
+                                    Modifier
                                         .background(
                                             if (isCurrent) primary.copy(alpha = 0.16f)
                                             else CustomLiquidGlass.recessedGlassFill(dark, surfaceColor, alpha = if (dark) 0.42f else 0.62f),
@@ -1733,7 +1583,7 @@ private fun EmotionArcCard(
                                                 Modifier.specularGlassBorder(
                                                     shape = nodeChipShape,
                                                     dark = dark,
-                                                    width = if (isCurrent) 1.dp else 0.75.dp,
+                                                    width = 0.75.dp,
                                                     accentTint = if (isCurrent) primary else Color.Unspecified,
                                                 )
                                             },
@@ -1775,11 +1625,7 @@ private fun EmotionArcCard(
                                 )
                                 Text(
                                     text = LyricSectionTimelineMatcher.formatAnalysisTime(node.targetMs),
-                                    style = if (prismSynthOn) {
-                                        prismTokens.numericStyle.telemetryTextStyle.copy(fontSize = 9.sp, lineHeight = 11.sp)
-                                    } else {
-                                        androidx.compose.ui.text.TextStyle(fontSize = 9.sp)
-                                    },
+                                    style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.tabularTime.copy(fontSize = 9.sp, lineHeight = 11.sp),
                                     color = if (isCurrent) primary else onSurfaceVariant.copy(alpha = 0.78f),
                                     maxLines = 1,
                                 )
@@ -1800,21 +1646,20 @@ private fun AnalysisSectionCard(
     val dark = com.prism.music.ui.theme.LocalIsDark.current
     val scheme = MaterialTheme.colorScheme
     val settings = com.prism.music.ui.theme.LocalAppSettings.current
-    val prismSynthOn = LocalPrismDesignTokens.current.isPrismSynth
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
-    val primary = CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark || prismSynthOn)
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass
+    val primary = CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark)
     val cardShape = RoundedCornerShape(20.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
             .then(
-                when {
-                    prismSynthOn -> Modifier.chromaticPrismOverlay(shape = cardShape, active = false)
-                    glassOff -> Modifier.background(scheme.surfaceContainerHigh).border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.35f), cardShape)
-                    else -> Modifier
+                if (glassOff) {
+                    Modifier.background(scheme.surfaceContainerHigh).border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.35f), cardShape)
+                } else {
+                    Modifier
                         .background(CustomLiquidGlass.recessedGlassFill(dark, scheme.surfaceContainerHigh, alpha = if (dark) 0.36f else 0.62f))
-                        .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(cardShape, dark = dark, width = 1.dp) })
+                        .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(cardShape, dark = dark, width = 0.75.dp) })
                 },
             )
             .padding(14.dp),

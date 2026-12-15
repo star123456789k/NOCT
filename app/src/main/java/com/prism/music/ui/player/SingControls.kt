@@ -182,36 +182,30 @@ private fun LyricsDisplayMenuButton(
                 onDismissRequest = { menuOpen = false },
                 properties = androidx.compose.ui.window.PopupProperties(focusable = true),
             ) {
-                val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-                val prismSynthOn = prismTokens.isPrismSynth
                 val popupShape = RoundedCornerShape(18.dp)
-                val itemShape = RoundedCornerShape(com.prism.music.custom.CustomLiquidGlass.concentricRadius(18.dp, 6.dp))
-                val itemRipple = if (prismSynthOn) com.prism.music.custom.rememberRefractiveRipple(bounded = true) else androidx.compose.foundation.LocalIndication.current
+                val itemShape = RoundedCornerShape(com.prism.music.ui.theme.obsidian.concentricRadius(18.dp, 6.dp))
+                val itemRipple = androidx.compose.foundation.LocalIndication.current
                 com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
                     modifier = Modifier
                         .widthIn(min = 216.dp)
                         .testTag("lyrics_display_glass_menu"),
                     shape = popupShape,
-                    active = prismSynthOn,
+                    active = false,
                     elevation = 12.dp,
-                    fallbackBg = if (prismSynthOn) prismTokens.obsidianBaseColor.copy(alpha = 0.88f) else com.prism.music.custom.CustomLiquidGlass.recessedGlassFill(dark = true, alpha = 0.72f),
-                    fallbackBorder = Color.White.copy(alpha = 0.24f),
+                    fallbackBg = com.prism.music.ui.theme.obsidian.ObsidianTheme.colors.surfaceLevel3.copy(alpha = 0.94f),
+                    fallbackBorder = Color.White.copy(alpha = 0.22f),
                 ) {
                     Column(
                         modifier = Modifier
-                            .background(if (prismSynthOn) Color.Transparent else Color.Black.copy(alpha = 0.14f), popupShape)
+                            .background(Color.Black.copy(alpha = 0.14f), popupShape)
                             .then(
-                                if (prismSynthOn) {
-                                    Modifier
-                                } else {
-                                    with(com.prism.music.custom.CustomLiquidGlass) {
-                                        Modifier.specularGlassBorder(
-                                            shape = popupShape,
-                                            dark = true,
-                                            width = 1.dp,
-                                            elevated = true,
-                                        )
-                                    }
+                                with(com.prism.music.custom.CustomLiquidGlass) {
+                                    Modifier.specularGlassBorder(
+                                        shape = popupShape,
+                                        dark = true,
+                                        width = 0.75.dp,
+                                        elevated = true,
+                                    )
                                 }
                             )
                             .padding(6.dp),
@@ -220,23 +214,19 @@ private fun LyricsDisplayMenuButton(
                         entries.forEachIndexed { index, option ->
                             val selected = option == mode
                             if (index > 0) {
-                                if (prismSynthOn) {
-                                    com.prism.music.custom.OpticalFiberDivider(horizontalPadding = 12.dp)
-                                } else {
-                                    Box(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp)
-                                            .height(0.6.dp)
-                                            .background(Color.White.copy(alpha = 0.12f)),
-                                    )
-                                }
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp)
+                                        .height(0.6.dp)
+                                        .background(Color.White.copy(alpha = 0.10f)),
+                                )
                             }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(itemShape)
-                                    .background(if (selected) Color.White.copy(alpha = if (prismSynthOn) 0.12f else 0.14f) else Color.Transparent, itemShape)
+                                    .background(if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent, itemShape)
                                     .clickable(
                                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                         indication = itemRipple,
@@ -349,36 +339,30 @@ private fun LyricsTranslateMenuButton(
                 onDismissRequest = { menuOpen = false },
                 properties = androidx.compose.ui.window.PopupProperties(focusable = true),
             ) {
-                val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-                val prismSynthOn = prismTokens.isPrismSynth
                 val popupShape = RoundedCornerShape(18.dp)
-                val itemShape = RoundedCornerShape(com.prism.music.custom.CustomLiquidGlass.concentricRadius(18.dp, 6.dp))
-                val itemRipple = if (prismSynthOn) com.prism.music.custom.rememberRefractiveRipple(bounded = true) else androidx.compose.foundation.LocalIndication.current
+                val itemShape = RoundedCornerShape(com.prism.music.ui.theme.obsidian.concentricRadius(18.dp, 6.dp))
+                val itemRipple = androidx.compose.foundation.LocalIndication.current
                 com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
                     modifier = Modifier
                         .widthIn(min = 192.dp)
                         .testTag("lyrics_translate_glass_menu"),
                     shape = popupShape,
-                    active = prismSynthOn,
+                    active = false,
                     elevation = 12.dp,
-                    fallbackBg = if (prismSynthOn) prismTokens.obsidianBaseColor.copy(alpha = 0.88f) else com.prism.music.custom.CustomLiquidGlass.recessedGlassFill(dark = true, alpha = 0.70f),
-                    fallbackBorder = Color.White.copy(alpha = 0.24f),
+                    fallbackBg = com.prism.music.ui.theme.obsidian.ObsidianTheme.colors.surfaceLevel3.copy(alpha = 0.94f),
+                    fallbackBorder = Color.White.copy(alpha = 0.22f),
                 ) {
                     Column(
                         modifier = Modifier
-                            .background(if (prismSynthOn) Color.Transparent else Color.Black.copy(alpha = 0.14f), popupShape)
+                            .background(Color.Black.copy(alpha = 0.14f), popupShape)
                             .then(
-                                if (prismSynthOn) {
-                                    Modifier
-                                } else {
-                                    with(com.prism.music.custom.CustomLiquidGlass) {
-                                        Modifier.specularGlassBorder(
-                                            shape = popupShape,
-                                            dark = true,
-                                            width = 1.dp,
-                                            elevated = true,
-                                        )
-                                    }
+                                with(com.prism.music.custom.CustomLiquidGlass) {
+                                    Modifier.specularGlassBorder(
+                                        shape = popupShape,
+                                        dark = true,
+                                        width = 0.75.dp,
+                                        elevated = true,
+                                    )
                                 }
                             )
                             .padding(6.dp),
@@ -407,17 +391,13 @@ private fun LyricsTranslateMenuButton(
                                 maxLines = 1,
                             )
                         }
-                        if (prismSynthOn) {
-                            com.prism.music.custom.OpticalFiberDivider(horizontalPadding = 12.dp)
-                        } else {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp)
-                                    .height(0.6.dp)
-                                    .background(Color.White.copy(alpha = 0.12f)),
-                            )
-                        }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .height(0.6.dp)
+                                .background(Color.White.copy(alpha = 0.10f)),
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

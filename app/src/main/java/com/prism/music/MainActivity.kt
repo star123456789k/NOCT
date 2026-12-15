@@ -57,11 +57,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBarsPadding
 import com.prism.music.custom.CustomLiquidGlass
 import com.prism.music.custom.LiquidCapsuleMotion
-import com.prism.music.custom.chromaticPrismOverlay
 import com.prism.music.custom.liquidCapsuleContainer
 import com.prism.music.custom.liquidCapsuleSlot
 import com.prism.music.custom.liquidSlidingCapsule
-import com.prism.music.custom.prismCapsuleTravelDispersion
 import com.prism.music.custom.rememberLiquidCapsuleState
 import com.prism.music.ui.components.customizable
 import androidx.compose.foundation.layout.padding
@@ -91,7 +89,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import com.prism.music.custom.crystalReadabilityIconShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
@@ -483,9 +480,11 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
     val settings by c.settings.flow.collectAsState()
     val song by c.player.currentSong.collectAsState()
     val artColor = rememberArtworkColor(song, settings)
+    val rawMoodPalette = com.prism.music.ui.theme.obsidian.rememberObsidianMoodPalette(song?.thumbnail)
+    val moodPalette = com.prism.music.ui.theme.obsidian.rememberAnimatedObsidianMoodPalette(rawMoodPalette)
     val context = LocalContext.current
 
-    PrismTheme(settings, artColor) {
+    PrismTheme(settings, artColor, moodPalette) {
         // System bar icons follow Prism's theme, not the phone's (they differ when Appearance isn't "System").
         val dark = com.prism.music.ui.theme.LocalIsDark.current
         val rootView = androidx.compose.ui.platform.LocalView.current
@@ -657,11 +656,10 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
         val hiddenByPlayer = remember(playerCover) { { playerCover.hides } }
         val globalAppMoodState = remember { com.prism.music.custom.GlobalAppMoodState() }
         val glassTiltState = remember { com.prism.music.custom.GlassTiltState() }
-        val glassTiltToggle = com.prism.music.custom.CustomSettings.rememberGlassTiltReflection()
         val glassTiltGlassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
         val hasTiltSensor = remember(context) { com.prism.music.custom.GlassTiltReflection.hasSupportedSensor(context) }
         val glassTiltEnabled = com.prism.music.custom.GlassTiltReflection.shouldEnableTiltReflection(
-            toggleEnabled = glassTiltToggle,
+            toggleEnabled = false,
             glassEnabled = glassTiltGlassOn,
             performanceMode = settings.performanceMode,
             performancePaused = settings.performancePauses(com.prism.music.data.prefs.PerformancePart.GLASS),
@@ -705,17 +703,14 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 if (settings.hideStatusBarPlayer) bars.apply(rootView, bars.hidden(c.settings.current))
             }
             val modalOverlayOpen by com.prism.music.custom.CustomMoodEffects.overlayPausedFlow.collectAsState()
-            val mainPrismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
             val modalGlassEnabled = com.prism.music.custom.CustomLiquidGlass.isEnabled()
             val modalBackdropBlurEnabled = modalOverlayOpen &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                (modalGlassEnabled || mainPrismTokens.isPrismSynth)
+                modalGlassEnabled
             val modalBackdropBlur by androidx.compose.animation.core.animateDpAsState(
-                targetValue = when {
-                    !modalBackdropBlurEnabled -> 0.dp
-                    mainPrismTokens.isPrismSynth -> com.prism.music.custom.PrismSurfaceTokens.SHEET_BACKDROP_BLUR_DP.dp
-                    else -> com.prism.music.custom.CustomLiquidGlass.MODAL_BACKDROP_BLUR_DP.dp
-                },
+                targetValue = if (modalBackdropBlurEnabled) {
+                    com.prism.music.custom.CustomLiquidGlass.MODAL_BACKDROP_BLUR_DP.dp
+                } else 0.dp,
                 animationSpec = tween(220),
                 label = "modalBackdropBlur",
             )
@@ -980,11 +975,10 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     val dark = com.prism.music.ui.theme.LocalIsDark.current
                     val showAnyBottomBar = !hideBottomTabBar || showMiniPlayer || (inSession && !playerOpen && !inSettingsScreen && route != Routes.TOGETHER)
                     if (showAnyBottomBar && !playerOpen) {
-                        val scrimColor = if (dark) Color(0xFF0B0B0F) else MaterialTheme.colorScheme.surface
-                        val isCrystalCut = com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut
-                        val midA = if (isCrystalCut) 0.24f else if (dark) 0.42f else 0.46f
-                        val deepA = if (isCrystalCut) 0.46f else if (dark) 0.76f else 0.78f
-                        val edgeA = if (isCrystalCut) 0.56f else if (dark) 0.82f else 0.86f
+                        val scrimColor = if (dark) com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel0 else MaterialTheme.colorScheme.surface
+                        val midA = if (dark) 0.42f else 0.46f
+                        val deepA = if (dark) 0.76f else 0.78f
+                        val edgeA = if (dark) 0.84f else 0.86f
                         Box(
                             Modifier
                                 .align(Alignment.BottomCenter)
@@ -1222,7 +1216,6 @@ private fun NavRail(tabs: List<Tab>, route: String?, settings: AppSettings, onSe
                 val railInteraction = remember { MutableInteractionSource() }
                 val railGlassOn = CustomLiquidGlass.isEnabled()
                 val railGlassScale = CustomLiquidGlass.intensityScale()
-                val railCrystal = CustomLiquidGlass.isCrystalTone()
                 val railDark = com.prism.music.ui.theme.LocalIsDark.current
                 val railShape = RoundedCornerShape(22.dp)
                 Column(
@@ -1238,8 +1231,7 @@ private fun NavRail(tabs: List<Tab>, route: String?, settings: AppSettings, onSe
                                     active = true,
                                     accentTint = scheme.primary,
                                     intensity = railGlassScale * 0.90f,
-                                    crystal = railCrystal,
-                                    borderWidth = 0.85.dp,
+                                    borderWidth = 0.75.dp,
                                 )
                             } else m
                         }
@@ -1289,7 +1281,6 @@ private fun TabBar(
             val height = lerp(full, full - 14.dp, compact)
             val glassOn = CustomLiquidGlass.isEnabled()
             val glassScale = CustomLiquidGlass.intensityScale()
-            val crystalOn = CustomLiquidGlass.isCrystalTone()
             val dark = com.prism.music.ui.theme.LocalIsDark.current
             val navPrimary = MaterialTheme.colorScheme.primary
             val selectedIndex = tabs.indexOfFirst { isSelected(it, route) }
@@ -1327,41 +1318,23 @@ private fun TabBar(
                                 .clip(lensShape)
                                 .background(
                                     if (glassOn) {
-                                        if (dark) Color.White.copy(alpha = (if (crystalOn) 0.16f else 0.14f) * glassScale)
-                                        else Color.White.copy(alpha = (if (crystalOn) 0.72f else 0.64f) * glassScale)
+                                        if (dark) Color.White.copy(alpha = 0.14f * glassScale)
+                                        else Color.White.copy(alpha = 0.64f * glassScale)
                                     } else {
                                         liftedFallback
                                     },
                                 )
                                 .let { m ->
-                                    val prismSynthOn = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
-                                    when {
-                                        prismSynthOn -> m
-                                            .chromaticPrismOverlay(
-                                                shape = lensShape,
-                                                accentColor = navPrimary,
-                                                active = true,
-                                                rimWidth = 1.35.dp,
-                                                obsidianAlpha = 0.24f,
-                                            )
-                                            .prismCapsuleTravelDispersion(
-                                                state = capsuleState,
-                                                shape = lensShape,
-                                                reduceMotion = settings.reduceMotion,
-                                            )
-                                        glassOn -> with(CustomLiquidGlass) {
-                                            m.liquidGlassChrome(
-                                                shape = lensShape,
-                                                dark = dark,
-                                                active = true,
-                                                accentTint = navPrimary,
-                                                intensity = glassScale * 0.95f,
-                                                crystal = crystalOn,
-                                                borderWidth = 0.95.dp,
-                                            )
-                                        }
-                                        else -> m
-                                    }
+                                    if (glassOn) with(CustomLiquidGlass) {
+                                        m.liquidGlassChrome(
+                                            shape = lensShape,
+                                            dark = dark,
+                                            active = true,
+                                            accentTint = navPrimary,
+                                            intensity = glassScale * 0.95f,
+                                            borderWidth = 0.75.dp,
+                                        )
+                                    } else m
                                 },
                         )
                         Row(Modifier.testTag(NAV_TABS_TAG).fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -1385,15 +1358,10 @@ private fun TabBar(
                 }
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val prismSynthBar = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
                 if (joined != null) GlassSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = tint, scrimFloor = true) {
                     Column {
                         joined()
-                        if (prismSynthBar) {
-                            com.prism.music.custom.OpticalFiberDivider(horizontalPadding = 16.dp)
-                        } else {
-                            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.75.dp).background(MaterialTheme.colorScheme.hairline))
-                        }
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.75.dp).background(MaterialTheme.colorScheme.hairline))
                         tabsRow()
                     }
                 } else GlassSurface(Modifier.fillMaxWidth(1f - 0.30f * compact).height(height), shape = RoundedCornerShape(height / 2), tint = tint, scrimFloor = true) {
@@ -1423,7 +1391,6 @@ private fun TabBar(
             val dark = com.prism.music.ui.theme.LocalIsDark.current
             val minGlassOn = CustomLiquidGlass.isEnabled()
             val minGlassScale = CustomLiquidGlass.intensityScale()
-            val minCrystal = CustomLiquidGlass.isCrystalTone()
             val tabTint = com.prism.music.ui.theme.LocalAppSettings.current.shapes.tabTint
             val accent = tabTint == com.prism.music.data.prefs.TabTint.ACCENT
             val selectedIndex = tabs.indexOfFirst { isSelected(it, route) }
@@ -1459,34 +1426,16 @@ private fun TabBar(
                                     .clip(CircleShape)
                                     .background(if (accent) scheme.primary else scheme.onSurface)
                                     .let { m ->
-                                        val prismSynthOn = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
-                                        when {
-                                            prismSynthOn -> m
-                                                .chromaticPrismOverlay(
-                                                    shape = CircleShape,
-                                                    accentColor = if (accent) scheme.primary else Color.Unspecified,
-                                                    active = true,
-                                                    rimWidth = 1.25.dp,
-                                                    obsidianAlpha = 0.22f,
-                                                )
-                                                .prismCapsuleTravelDispersion(
-                                                    state = minCapsuleState,
-                                                    shape = CircleShape,
-                                                    reduceMotion = settings.reduceMotion,
-                                                )
-                                            minGlassOn -> with(CustomLiquidGlass) {
-                                                m.liquidGlassChrome(
-                                                    shape = CircleShape,
-                                                    dark = !dark,
-                                                    active = true,
-                                                    accentTint = if (accent) scheme.primary else Color.Unspecified,
-                                                    intensity = minGlassScale * 0.82f,
-                                                    crystal = minCrystal,
-                                                    borderWidth = 0.9.dp,
-                                                )
-                                            }
-                                            else -> m
-                                        }
+                                        if (minGlassOn) with(CustomLiquidGlass) {
+                                            m.liquidGlassChrome(
+                                                shape = CircleShape,
+                                                dark = !dark,
+                                                active = true,
+                                                accentTint = if (accent) scheme.primary else Color.Unspecified,
+                                                intensity = minGlassScale * 0.82f,
+                                                borderWidth = 0.75.dp,
+                                            )
+                                        } else m
                                     },
                             )
                         }
@@ -1547,18 +1496,12 @@ internal fun navFill(fill: com.prism.music.data.prefs.NavBarFill): Color {
     val scheme = MaterialTheme.colorScheme
     val dark = com.prism.music.ui.theme.LocalIsDark.current
     val settings = com.prism.music.ui.theme.LocalAppSettings.current
-    val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismTokens.isPrismSynth
-    val crystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
-    val isCrystalClear = prismTokens.isCrystalCut || crystalTone
-    if (glassOff) return scheme.surfaceContainerHigh
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass
+    if (glassOff) return com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1
     return when (fill) {
-        com.prism.music.data.prefs.NavBarFill.GLASS -> when {
-            isCrystalClear || prismTokens.isPrismSynth -> Color.Transparent
-            else -> if (dark) Color(0xFF0C0E14).copy(alpha = 0.58f) else Color(0xFFF6F7FB).copy(alpha = 0.72f)
-        }
-        com.prism.music.data.prefs.NavBarFill.LIGHT -> scheme.surfaceContainerHigh.copy(alpha = if (dark) 0.56f else 0.52f)
-        com.prism.music.data.prefs.NavBarFill.SOLID -> scheme.surfaceContainerHigh
+        com.prism.music.data.prefs.NavBarFill.GLASS -> if (dark) Color.Unspecified else Color(0xFFF6F7FB).copy(alpha = 0.72f)
+        com.prism.music.data.prefs.NavBarFill.LIGHT -> scheme.surfaceContainerHigh.copy(alpha = if (dark) 0.64f else 0.52f)
+        com.prism.music.data.prefs.NavBarFill.SOLID -> com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1
     }
 }
 
@@ -1579,30 +1522,18 @@ internal fun TabItem(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val crystalCutOn = com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut
     val fg by animateColorAsState(
-        when {
-            crystalCutOn -> if (selected) Color.White else Color.White.copy(alpha = 0.84f)
-            selected -> scheme.onSurface
-            else -> scheme.ink3
-        },
+        if (selected) scheme.onSurface else scheme.ink3,
         label = "tabInk",
     )
-    // Aura × Spectrum: the current tab is lifted on the glass, with a short line of split light under it.
     val lifted = com.prism.music.ui.components.frostFill(2.6f)
     val indicator by animateColorAsState(if (selected && !line && showOwnIndicator) lifted else Color.Transparent, label = "tab")
     val mark by animateFloatAsState(if (selected) 1f else 0f, tween(com.prism.music.ui.theme.PrismTokens.Motion.STANDARD), label = "tabLine")
     val dark = com.prism.music.ui.theme.LocalIsDark.current
-    // Holding the Settings tab switches "Customize this" on and off (1.7.3).
     val c = LocalContainer.current
     val tabInteraction = remember { MutableInteractionSource() }
     val tabGlassOn = CustomLiquidGlass.isEnabled()
-    val prismSynthOn = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
-    val tabIndication = if (prismSynthOn) {
-        com.prism.music.custom.rememberRefractiveRipple(bounded = true)
-    } else {
-        androidx.compose.material3.ripple(bounded = true)
-    }
+    val tabIndication = androidx.compose.material3.ripple(bounded = true)
     val pressMod = if (tabGlassOn) with(CustomLiquidGlass) { Modifier.liquidGlassPress(tabInteraction, scaleDown = com.prism.music.custom.LiquidCapsuleMotion.BUTTON_PRESS_SCALE) } else Modifier
     val click = pressMod.combinedClickable(
         interactionSource = tabInteraction, indication = tabIndication, onClickLabel = tab.label,
@@ -1611,14 +1542,11 @@ internal fun TabItem(
         onClick = onClick,
     ).semantics { this.selected = selected }.then(tabMark(tab.route))
     val icon = if (selected) tab.selectedIcon else tab.icon
-    // The current tab's icon in ink, the accent or the light (1.7.7).
     val tabTint = com.prism.music.ui.theme.LocalAppSettings.current.shapes.tabTint
-    // u/BigCat211221 (1.8.8.5): Tabs & mini player → "Hide the tab's line".
     val lineHidden = com.prism.music.ui.theme.LocalAppSettings.current.shapes.tabLineHidden
     val spectrumLine = if (lineHidden) Modifier else Modifier.drawWithContent {
         drawContent()
         if (mark > 0f) {
-            // Docked: a longer line along the top; floating: a short one under the label.
             val w = (if (line) 28.dp else 16.dp).toPx() * mark
             val x = (size.width - w) / 2
             val y = if (line) 0f else size.height - 5.dp.toPx()
@@ -1628,21 +1556,15 @@ internal fun TabItem(
             )
         }
     }
-    val tabCrystalTone = CustomLiquidGlass.isCrystalTone()
-    val tabCrystalShadow = if (com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut || tabCrystalTone) {
-        com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW
-    } else null
     when (labels) {
         NavLabels.ALWAYS -> Column(
             modifier.clip(RoundedCornerShape(26.dp)).background(indicator).then(spectrumLine).then(click),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Icon(icon, tab.label, tint = fg, modifier = Modifier.size(24.dp).crystalReadabilityIconShadow().then(if (selected) Modifier.tabTint(tabTint) else Modifier))
-            // #237: a long name ("Liked songs") gets smaller rather than cut off, kept clear of the rounded corners, and
-            // its line keeps its full height with big text; the bar slimming down only hides it.
+            Icon(icon, tab.label, tint = fg, modifier = Modifier.size(24.dp).then(if (selected) Modifier.tabTint(tabTint) else Modifier))
             if (compact < 0.98f) {
-                val style = MaterialTheme.typography.labelSmall.copy(shadow = tabCrystalShadow)
+                val style = MaterialTheme.typography.labelSmall
                 val lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) { style.lineHeight.toDp() }.coerceAtLeast(16.dp)
                 Box(Modifier.padding(top = 2.dp).height(lerp(lineHeight, 0.dp, compact)).clipToBounds().graphicsLayer { alpha = (1f - compact * 1.6f).coerceIn(0f, 1f) }) {
                     Text(
@@ -1654,20 +1576,17 @@ internal fun TabItem(
                 }
             }
         }
-        // The picked tab's name under its icon, as "Always" places it (#291: it grew into a capsule with the name beside
-        // the icon, which a long name pushed off the tab); the other tabs show their icons alone.
         NavLabels.SELECTED -> Column(
             modifier.clip(RoundedCornerShape(26.dp)).then(spectrumLine).then(click),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Box(Modifier.size(52.dp, 32.dp).clip(CircleShape).background(indicator), contentAlignment = Alignment.Center) {
-                // 24 dp as in the other label styles (#272: 22 here made every icon a little smaller with "Selected").
-                Icon(icon, tab.label, tint = fg, modifier = Modifier.size(24.dp).crystalReadabilityIconShadow().then(if (selected) Modifier.tabTint(tabTint) else Modifier))
+                Icon(icon, tab.label, tint = fg, modifier = Modifier.size(24.dp).then(if (selected) Modifier.tabTint(tabTint) else Modifier))
             }
             AnimatedVisibility(selected && compact < 0.5f, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Text(
-                    tab.label, color = fg, style = MaterialTheme.typography.labelSmall.copy(shadow = tabCrystalShadow), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    tab.label, color = fg, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     autoSize = com.prism.music.ui.components.FitAutoSize(minFontSize = androidx.compose.ui.unit.TextUnit(8f, androidx.compose.ui.unit.TextUnitType.Sp), maxFontSize = MaterialTheme.typography.labelSmall.fontSize),
                     modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp),
@@ -1676,18 +1595,15 @@ internal fun TabItem(
         }
         NavLabels.NEVER -> Box(modifier.clip(RoundedCornerShape(26.dp)).then(spectrumLine).then(click), contentAlignment = Alignment.Center) {
             Box(Modifier.size(52.dp, 40.dp).clip(CircleShape).background(indicator), contentAlignment = Alignment.Center) {
-                Icon(icon, tab.label, tint = fg, modifier = Modifier.size(24.dp).crystalReadabilityIconShadow().then(if (selected) Modifier.tabTint(tabTint) else Modifier))
+                Icon(icon, tab.label, tint = fg, modifier = Modifier.size(24.dp).then(if (selected) Modifier.tabTint(tabTint) else Modifier))
             }
         }
-        // Words only (1.7.6): the tabs' names, no icons; the current one bolder.
-        // Five or six tabs: the names get smaller rather than cut short.
         NavLabels.WORDS -> Box(modifier.clip(RoundedCornerShape(26.dp)).then(spectrumLine).then(click), contentAlignment = Alignment.Center) {
             Box(Modifier.height(40.dp).clip(CircleShape).background(indicator).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
                 Text(
                     tab.label, color = fg, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelLarge.copy(shadow = tabCrystalShadow), fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     autoSize = com.prism.music.ui.components.FitAutoSize(minFontSize = androidx.compose.ui.unit.TextUnit(9f, androidx.compose.ui.unit.TextUnitType.Sp), maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
-                    // I12 (1.8.8.5, Reddit): with no icon, the name takes "The tab you're on" (it stayed ink).
                     modifier = if (selected) Modifier.tabTint(tabTint) else Modifier,
                 )
             }
@@ -1705,47 +1621,30 @@ internal fun MinimalTab(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    // I12 (1.8.8.5, Reddit): "The tab you're on" here too (it stayed an ink pill): the accent fills the pill, the light
-    // paints the icon on it.
     val tint = com.prism.music.ui.theme.LocalAppSettings.current.shapes.tabTint
     val accent = tint == com.prism.music.data.prefs.TabTint.ACCENT
     val bg by animateColorAsState(if (selected && showOwnIndicator) (if (accent) scheme.primary else scheme.onSurface) else Color.Transparent, label = "minTab")
     val minInteraction = remember { MutableInteractionSource() }
     val minGlassOn = CustomLiquidGlass.isEnabled()
     val minGlassScale = CustomLiquidGlass.intensityScale()
-    val minCrystal = CustomLiquidGlass.isCrystalTone()
-    val prismSynthOn = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
-    val minIndication = if (prismSynthOn) {
-        com.prism.music.custom.rememberRefractiveRipple(bounded = true)
-    } else {
-        androidx.compose.material3.ripple(bounded = true)
-    }
+    val minIndication = androidx.compose.material3.ripple(bounded = true)
     val dark = com.prism.music.ui.theme.LocalIsDark.current
     Box(
         modifier.size(54.dp, height)
             .let { m -> if (minGlassOn) with(CustomLiquidGlass) { m.liquidGlassPress(minInteraction, scaleDown = com.prism.music.custom.LiquidCapsuleMotion.BUTTON_PRESS_SCALE) } else m }
             .clip(CircleShape)
-            .background(if (prismSynthOn && selected && showOwnIndicator) Color.Transparent else bg)
+            .background(bg)
             .let { m ->
-                when {
-                    prismSynthOn && selected && showOwnIndicator -> m.chromaticPrismOverlay(
+                if (minGlassOn && selected && showOwnIndicator) with(CustomLiquidGlass) {
+                    m.liquidGlassChrome(
                         shape = CircleShape,
+                        dark = !dark,
                         active = true,
-                        accentColor = if (accent) scheme.primary else Color.Unspecified,
+                        accentTint = if (accent) scheme.primary else Color.Unspecified,
+                        intensity = minGlassScale * 0.82f,
+                        borderWidth = 0.75.dp,
                     )
-                    minGlassOn && selected && showOwnIndicator -> with(CustomLiquidGlass) {
-                        m.liquidGlassChrome(
-                            shape = CircleShape,
-                            dark = !dark,
-                            active = true,
-                            accentTint = if (accent) scheme.primary else Color.Unspecified,
-                            intensity = minGlassScale * 0.82f,
-                            crystal = minCrystal,
-                            borderWidth = 0.9.dp,
-                        )
-                    }
-                    else -> m
-                }
+                } else m
             }
             .then(tabMark(tab.route))
             .clickable(interactionSource = minInteraction, indication = minIndication, onClickLabel = tab.label, onClick = onClick),
@@ -1754,9 +1653,7 @@ internal fun MinimalTab(
         Icon(
             if (selected) tab.selectedIcon else tab.icon, tab.label,
             tint = when {
-                com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut -> if (selected) Color.White else Color.White.copy(alpha = 0.84f)
                 !selected -> scheme.onSurfaceVariant
-                prismSynthOn -> Color.White
                 accent -> scheme.onPrimary
                 else -> scheme.surface
             },

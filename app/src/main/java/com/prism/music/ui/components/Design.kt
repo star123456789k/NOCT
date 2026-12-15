@@ -40,16 +40,13 @@ import androidx.compose.foundation.layout.width
 import com.prism.music.custom.CustomLiquidGlass
 import com.prism.music.custom.CustomLiquidGlass.extendedGlassRim
 import com.prism.music.custom.LiquidCapsuleMotion
-import com.prism.music.custom.LocalPrismDesignTokens
-import com.prism.music.custom.PrismDesignTokens
-import com.prism.music.custom.chromaticPrismOverlay
-import com.prism.music.custom.crystalReadabilityIconShadow
 import com.prism.music.custom.liquidCapsuleContainer
 import com.prism.music.custom.liquidCapsuleSlot
 import com.prism.music.custom.liquidSlidingCapsule
-import com.prism.music.custom.prismCapsuleTravelDispersion
 import com.prism.music.custom.rememberLiquidCapsuleState
-import com.prism.music.custom.rememberRefractiveRipple
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -132,31 +129,23 @@ fun FloatingDisc(modifier: Modifier = Modifier, content: @Composable androidx.co
     val dark = LocalIsDark.current
     val scheme = MaterialTheme.colorScheme
     val settings = com.prism.music.ui.theme.LocalAppSettings.current
-    val prismTokens = LocalPrismDesignTokens.current
-    val prismSynthOn = prismTokens.isPrismSynth
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
-    // A disc of glass that reads over any photo: dark glass with white ink, or milky white with near-black ink.
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass
     val fill = when {
-        glassOff -> scheme.surfaceContainerHigh
-        dark -> Color(0xFF140E16).copy(alpha = 0.55f)
+        glassOff -> ObsidianColors.SurfaceLevel2
+        dark -> ObsidianColors.SurfaceLevel2.copy(alpha = 0.88f)
         else -> Color.White.copy(alpha = 0.78f)
     }
     val ink = when {
-        glassOff -> scheme.onSurface
-        prismSynthOn || dark -> Color.White
+        glassOff -> ObsidianColors.TextPrimary
+        dark -> ObsidianColors.TextPrimary
         else -> Color(0xFF1C1418)
     }
     Box(
         modifier.size(42.dp)
-            .shadow(if (glassOff) 4.dp else 8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+            .shadow(if (glassOff) 4.dp else 8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
             .clip(CircleShape)
-            .then(
-                when {
-                    prismSynthOn -> Modifier.chromaticPrismOverlay(shape = CircleShape, active = false, scrimFloor = true)
-                    glassOff -> Modifier.background(fill).border(0.8.dp, scheme.outlineVariant.copy(alpha = 0.45f), CircleShape)
-                    else -> Modifier.background(fill).border(1.dp, glassEdge(), CircleShape)
-                },
-            ),
+            .background(fill)
+            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.LEVEL_2),
         contentAlignment = Alignment.Center,
     ) { content(ink) }
 }
@@ -164,30 +153,26 @@ fun FloatingDisc(modifier: Modifier = Modifier, content: @Composable androidx.co
 /** A header action: a round of glass (a floating disc, [FloatingDisc], when it floats over a photo or artwork). */
 @Composable
 fun RoundAction(icon: ImageVector, description: String, modifier: Modifier = Modifier, glass: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    val prismTokens = LocalPrismDesignTokens.current
-    val prismSynthOn = prismTokens.isPrismSynth
-    val tint = (if (prismSynthOn) Color.White else MaterialTheme.colorScheme.onSurface).copy(alpha = if (enabled) 1f else 0.38f)
+    val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)
     val interaction = remember { MutableInteractionSource() }
-    val indication = if (prismSynthOn) rememberRefractiveRipple(bounded = true) else androidx.compose.foundation.LocalIndication.current
+    val indication = androidx.compose.foundation.LocalIndication.current
     if (glass) {
         FloatingDisc(modifier) { ink ->
             Box(
                 Modifier.fillMaxSize().clickable(interactionSource = interaction, indication = indication, enabled = enabled, onClickLabel = description, onClick = onClick),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, description, Modifier.size(22.dp).crystalReadabilityIconShadow(), tint = ink.copy(alpha = if (enabled) 1f else 0.38f))
+                Icon(icon, description, Modifier.size(22.dp), tint = ink.copy(alpha = if (enabled) 1f else 0.38f))
             }
         }
     } else {
         Box(
             modifier.size(42.dp).clip(CircleShape)
-                .then(
-                    if (prismSynthOn) Modifier.chromaticPrismOverlay(shape = CircleShape, active = false)
-                    else Modifier.background(glassFill(1.4f)).border(1.dp, glassEdge(), CircleShape),
-                )
+                .background(ObsidianColors.SurfaceLevel2)
+                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.LEVEL_2)
                 .clickable(interactionSource = interaction, indication = indication, enabled = enabled, onClickLabel = description, onClick = onClick),
             contentAlignment = Alignment.Center,
-        ) { Icon(icon, description, Modifier.size(22.dp).crystalReadabilityIconShadow(), tint = tint) }
+        ) { Icon(icon, description, Modifier.size(22.dp), tint = tint) }
     }
 }
 
@@ -255,12 +240,7 @@ fun SubPage(
         if (melts) TopScrollEdge({ bar }, 60.dp)
         // Pinned, the preview sits on the page's own color edge to edge, so the rows scrolling up don't show beside or
         // behind it (they did, through the title, on the owner's phone).
-        val prismTokens = LocalPrismDesignTokens.current
-        val pinnedBg = if (prismTokens.isPrismSynth) {
-            prismTokens.obsidianBaseColor.copy(alpha = if (prismTokens.isCrystalCut) 0.52f else 0.82f)
-        } else {
-            scheme.surface
-        }
+        val pinnedBg = ObsidianColors.SurfaceLevel0.copy(alpha = 0.94f)
         if (pinned != null) androidx.compose.animation.AnimatedVisibility(
             showPinned,
             Modifier.padding(top = statusTop + 60.dp).fillMaxWidth(),
@@ -299,62 +279,30 @@ fun PrismChip(
     val scheme = MaterialTheme.colorScheme
     val dark = LocalIsDark.current
     val settings = com.prism.music.ui.theme.LocalAppSettings.current
-    val prismTokens = LocalPrismDesignTokens.current
-    val prismSynthOn = prismTokens.isPrismSynth
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
-    val quiet = glassFill(1.2f)
-    val lifted = glassFill(2.6f)
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass
     val targetBg = when {
-        glassOff -> if (selected) scheme.primaryContainer else if (idle != Color.Unspecified && idle.alpha >= 0.99f) idle else scheme.surfaceContainerHigh
-        selected -> lifted
+        selected -> ObsidianColors.AnchorFill
         idle != Color.Unspecified -> idle
-        else -> quiet
+        glassOff -> ObsidianColors.SurfaceLevel2
+        else -> ObsidianColors.SurfaceLevel2
     }
     val bg by animateColorAsState(targetBg, tween(180), label = "chipBg")
     val fg by animateColorAsState(
-        when {
-            prismSynthOn -> if (selected) Color.White else Color.White.copy(alpha = 0.78f)
-            glassOff -> if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant
-            else -> if (selected) scheme.onSurface else scheme.onSurfaceVariant
-        },
+        if (selected) ObsidianColors.AnchorInk else ObsidianColors.TextSecondary,
         tween(180),
         label = "chipFg",
     )
     val extended = CustomLiquidGlass.isEnabled()
-    val scale = CustomLiquidGlass.intensityScale()
     val chipInteraction = remember { MutableInteractionSource() }
     val pressed by chipInteraction.collectIsPressedAsState()
     val chipMod = if (extended) with(CustomLiquidGlass) { modifier.liquidGlassPress(chipInteraction, scaleDown = LiquidCapsuleMotion.BUTTON_PRESS_SCALE) } else modifier
-    val chipIndication = if (prismSynthOn) rememberRefractiveRipple(bounded = true) else androidx.compose.foundation.LocalIndication.current
+    val chipIndication = androidx.compose.foundation.LocalIndication.current
     Row(
         chipMod.height(36.dp).clip(CircleShape)
+            .background(if (pressed && !selected) ObsidianColors.SurfaceLevel3 else bg)
             .then(
-                when {
-                    prismSynthOn -> Modifier.chromaticPrismOverlay(
-                        shape = CircleShape,
-                        active = selected,
-                        pressed = pressed,
-                    )
-                    glassOff -> Modifier
-                        .background(bg)
-                        .border(
-                            width = if (selected) 1.dp else 0.75.dp,
-                            color = if (selected) scheme.primary.copy(alpha = 0.45f) else scheme.outlineVariant.copy(alpha = 0.45f),
-                            shape = CircleShape,
-                        )
-                    else -> Modifier.background(bg)
-                        .then(
-                            if (extended) Modifier.background(CustomLiquidGlass.topMeniscusBrush(dark = dark, active = selected, pressed = pressed, intensity = scale * 0.72f))
-                            else Modifier,
-                        )
-                        .then(
-                            when {
-                                selected -> Modifier.spectrumRing(CircleShape)
-                                extended -> Modifier.extendedGlassRim(CircleShape, dark = dark, active = pressed)
-                                else -> with(CustomLiquidGlass) { Modifier.specularGlassBorder(CircleShape, dark = dark, width = 1.dp) }
-                            },
-                        )
-                },
+                if (selected) Modifier
+                else Modifier.obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.LEVEL_2),
             )
             .semantics { this.selected = selected }
             .then(
@@ -363,12 +311,10 @@ fun PrismChip(
             ).padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) { Icon(icon, null, Modifier.size(18.dp).crystalReadabilityIconShadow(), tint = fg); Spacer(Modifier.width(6.dp)) }
+        if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = fg); Spacer(Modifier.width(6.dp)) }
         Text(
             label,
-            style = MaterialTheme.typography.labelLarge.copy(
-                shadow = if (prismTokens.isCrystalCut) PrismDesignTokens.CRYSTAL_READABILITY_SHADOW else null,
-            ),
+            style = MaterialTheme.typography.labelLarge,
             color = fg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -404,13 +350,8 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
     if (options.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
     val settings = com.prism.music.ui.theme.LocalAppSettings.current
-    val prismTokens = LocalPrismDesignTokens.current
-    val prismSynthOn = prismTokens.isPrismSynth
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
-    val lifted = glassFill(3f)
     val extended = CustomLiquidGlass.isEnabled()
     val scale = CustomLiquidGlass.intensityScale()
-    val crystal = CustomLiquidGlass.isCrystalTone()
     val dark = LocalIsDark.current
     val reduceMotion = settings.reduceMotion
     val selectedIdx = options.indexOf(selected).coerceAtLeast(0)
@@ -419,26 +360,13 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
         slotCount = options.size,
         reduceMotion = reduceMotion,
     )
-    val segIndication = if (prismSynthOn) rememberRefractiveRipple(bounded = true) else null
     Box(
         modifier
             .fillMaxWidth()
             .height(44.dp)
             .clip(CircleShape)
-            .then(
-                when {
-                    prismSynthOn -> Modifier.chromaticPrismOverlay(shape = CircleShape, active = false)
-                    glassOff -> Modifier
-                        .background(scheme.surfaceContainerHigh)
-                        .border(0.8.dp, scheme.outlineVariant.copy(alpha = 0.45f), CircleShape)
-                    else -> Modifier
-                        .background(glassFill(1.2f))
-                        .then(
-                            if (extended) Modifier.extendedGlassRim(CircleShape, dark = dark)
-                            else Modifier.border(1.dp, glassEdge(), CircleShape),
-                        )
-                },
-            )
+            .background(ObsidianColors.SurfaceLevel1)
+            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.LEVEL_1)
             .padding(3.dp)
             .liquidCapsuleContainer(capsuleState),
     ) {
@@ -450,29 +378,18 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
                     reduceMotion = reduceMotion,
                 )
                 .clip(CircleShape)
+                .background(ObsidianColors.SurfaceLevel2)
                 .let { m ->
-                    when {
-                        prismSynthOn -> m
-                            .chromaticPrismOverlay(shape = CircleShape, active = true)
-                            .prismCapsuleTravelDispersion(
-                                state = capsuleState,
-                                shape = CircleShape,
-                                reduceMotion = reduceMotion,
-                            )
-                        glassOff -> m.background(scheme.primaryContainer)
-                        extended -> m.background(lifted).let { inner ->
-                            with(CustomLiquidGlass) {
-                                inner.liquidGlassChrome(
-                                    shape = CircleShape,
-                                    dark = dark,
-                                    active = true,
-                                    intensity = scale * 0.90f,
-                                    crystal = crystal,
-                                    borderWidth = 0.9.dp,
-                                )
-                            }
-                        }.spectrumRing(CircleShape, 1.2.dp)
-                        else -> m.background(lifted).spectrumRing(CircleShape, 1.2.dp)
+                    if (extended) with(CustomLiquidGlass) {
+                        m.liquidGlassChrome(
+                            shape = CircleShape,
+                            dark = dark,
+                            active = true,
+                            intensity = scale * 0.90f,
+                            borderWidth = 0.75.dp,
+                        )
+                    } else {
+                        m.obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.LEVEL_2)
                     }
                 },
         )
@@ -480,11 +397,7 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
             options.forEachIndexed { idx, o ->
                 val on = o == selected
                 val fg by animateColorAsState(
-                    when {
-                        prismSynthOn -> if (on) Color.White else Color.White.copy(alpha = 0.72f)
-                        glassOff -> if (on) scheme.onPrimaryContainer else scheme.onSurfaceVariant
-                        else -> if (on) scheme.onSurface else scheme.onSurfaceVariant
-                    },
+                    if (on) ObsidianColors.TextPrimary else ObsidianColors.TextSecondary,
                     tween(180),
                     label = "segInk",
                 )
@@ -500,14 +413,12 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
                         }
                         .clip(CircleShape)
                         .semantics { this.selected = on }
-                        .clickable(interactionSource = segInteraction, indication = segIndication) { onSelect(o) },
+                        .clickable(interactionSource = segInteraction, indication = null) { onSelect(o) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         label(o),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            shadow = if (prismTokens.isCrystalCut) PrismDesignTokens.CRYSTAL_READABILITY_SHADOW else null,
-                        ),
+                        style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = fg,

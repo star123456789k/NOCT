@@ -336,117 +336,56 @@ fun ScreenBackdrop(screen: BackdropScreen, content: @Composable BoxScope.() -> U
     val c = LocalContainer.current
     val s by c.settings.flow.collectAsState()
     val (style, photo) = Backdrop.parse(s.backdrops[screen.name])
-    // #413: a solid color is that color exactly, with nothing over it (no wash, no blur, nothing moving): one fill.
     val solid = if (style == Backdrop.COLOR) Backdrop.solidColor(photo) else null
     val motion = s.backdropMotion && !s.reduceMotion
     val frosted = ambientFrostShown(s, LocalIsDark.current)
-    val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-    val glassOff = !s.liquidGlass && !s.frostedGlass && !prismTokens.isPrismSynth
-    val prismSynthScreen = prismTokens.isPrismSynth && solid == null && style == Backdrop.DEFAULT
-    val liveLiquidAmbient = com.prism.music.custom.CustomLiquidGlass.isEnabled() &&
-        com.prism.music.custom.CustomSettings.rememberLiquidAmbientBackdrop()
-    val sharedClock = if (!prismSynthScreen && ((style == Backdrop.DEFAULT && frosted && liveLiquidAmbient) || style.kind == BackdropKind.LIQUID_GLASS)) {
-        drift(motion, 26_000, 0.18f)
-    } else null
+    val glassOff = !s.liquidGlass && !s.frostedGlass
+    val useObsidianDefault = solid == null && (style == Backdrop.DEFAULT || style.kind == BackdropKind.LIQUID_GLASS)
+    val obsidianClock = if (useObsidianDefault) drift(motion, 28_000, 0.15f) else null
+    val moodPalette = com.prism.music.ui.theme.obsidian.ObsidianTheme.mood
     val density = LocalDensity.current
     var height by remember { mutableStateOf(0.dp) }
     val dark = LocalIsDark.current
     val draw: @Composable (Modifier) -> Unit = { m ->
-        CompositionLocalProvider(com.prism.music.custom.LocalBackdropClock provides sharedClock) {
-            Box(m.fillMaxSize()) {
-                when {
-                    prismSynthScreen -> com.prism.music.custom.HomeFluidAuroraBackground(Modifier.fillMaxSize())
-                    solid != null -> Box(Modifier.fillMaxSize().drawBehind { drawSolid(solid) })
-                    style != Backdrop.DEFAULT -> BackdropLayer(style, photo, s.backdropDim, motion, Modifier.fillMaxSize())
-                    frosted -> AmbientFrost(Modifier.fillMaxSize())
-                    else -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-                }
+        Box(m.fillMaxSize()) {
+            when {
+                useObsidianDefault -> com.prism.music.ui.theme.obsidian.ObsidianBackdrop(
+                    palette = moodPalette,
+                    driftPhase = { obsidianClock?.value ?: 0.15f },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                solid != null -> Box(Modifier.fillMaxSize().drawBehind { drawSolid(solid) })
+                style != Backdrop.DEFAULT -> BackdropLayer(style, photo, s.backdropDim, motion, Modifier.fillMaxSize())
+                frosted -> AmbientFrost(Modifier.fillMaxSize())
+                else -> Box(Modifier.fillMaxSize().background(com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas))
             }
         }
     }
-    val page = remember(style, photo, frosted, height, s.backdropDim, motion, liveLiquidAmbient, dark, prismSynthScreen) { PageBackdrop(height, draw) }
+    val page = remember(style, photo, frosted, height, s.backdropDim, motion, dark, useObsidianDefault, moodPalette) {
+        PageBackdrop(height, draw)
+    }
     Box(Modifier.fillMaxSize().onSizeChanged { height = with(density) { it.height.toDp() } }) {
-        // The frost only changes with the song, so it's kept as a picture in a layer: drawn afresh, its gradients and grain
-        // over the whole screen cost a Galaxy A16's GPU about 15 ms of every frame, even a blinking cursor's (#355).
-        if (prismSynthScreen) draw(Modifier.fillMaxSize())
-        else if (style != Backdrop.DEFAULT) draw(Modifier.fillMaxSize())
-        else if (frosted && liveLiquidAmbient && motion) draw(Modifier.fillMaxSize())
-        else if (frosted) draw(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen })
-        else draw(Modifier.fillMaxSize())
+        draw(Modifier.fillMaxSize())
         com.prism.music.custom.GlobalAppMoodBackdrop(
             modifier = Modifier.fillMaxSize().zIndex(0f),
             darkSurface = when {
-                prismSynthScreen -> true
+                useObsidianDefault -> true
                 solid != null -> solidIsDark(solid)
                 else -> dark
             },
         )
-        // The background reaches under the navigation rail (wide windows); the page itself starts beside it.
         Box(Modifier.fillMaxSize().zIndex(1f).padding(start = LocalChromeStart.current)) {
-            // Over any background (the ambient frost or a picked one), the page's panels and buttons are glass unless Glass is OFF.
-            CompositionLocalProvider(LocalFrosted provides (!glassOff && (frosted || style != Backdrop.DEFAULT || prismSynthScreen)), LocalPageBackdrop provides page, LocalChromeStart provides 0.dp) {
-                // On a solid color (or PRISM SYNTH obsidian in light mode) the page's text, icons and glass stay legible.
+            CompositionLocalProvider(
+                LocalFrosted provides (!glassOff && (frosted || style != Backdrop.DEFAULT || useObsidianDefault)),
+                LocalPageBackdrop provides page,
+                LocalChromeStart provides 0.dp,
+            ) {
                 when {
                     solid != null -> SolidInk(solid, bars = true) { content() }
-                    prismSynthScreen && !dark -> SolidInk(prismTokens.obsidianBaseColor, bars = true) { content() }
                     else -> content()
                 }
             }
         }
-    }
-}
-
-/**
- * 홈·보관함·탐색·리플레이 상단에 현재 재생 중인 곡 커버 팔레트(또는 테마 멀티톤) 기반의
- * 은은한 오로라 글로우를 깔아 상단 유리 아이콘·칩이 빛을 머금을 수 있게 합니다.
- * 전체 화면 캔버스 안에서 반경이 화면 중간 이전에 0%로 완전히 소멸하도록 설계해
- * 수평 경계선(잘림)이나 스크롤 헤더 이음새 없이 자연스럽게 스며듭니다.
- */
-@Composable
-private fun TopAmbientAuroraGlow(
-    modifier: Modifier,
-    dark: Boolean,
-) {
-    val c = LocalContainer.current
-    val current by c.player.currentSong.collectAsState()
-    val palette = com.prism.music.ui.components.rememberArtPalette(current?.thumbnail)
-    val scheme = MaterialTheme.colorScheme
-    val rawPrimary = palette?.vibrant ?: scheme.primary
-    val rawSecondary = palette?.dominant ?: scheme.secondary
-    val orbA = com.prism.music.custom.CustomLiquidGlass.harmonizeAccentForGlass(rawPrimary, dark)
-    val orbB = com.prism.music.custom.CustomLiquidGlass.harmonizeAccentForGlass(rawSecondary, dark)
-    val alphaA = if (dark) 0.13f else 0.08f
-    val alphaB = if (dark) 0.09f else 0.06f
-    androidx.compose.foundation.Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        if (w <= 0f || h <= 0f) return@Canvas
-        val rA = minOf(w * 0.85f, h * 0.44f).coerceAtLeast(1f)
-        val rB = minOf(w * 0.78f, h * 0.38f).coerceAtLeast(1f)
-        drawRect(
-            brush = Brush.radialGradient(
-                colorStops = arrayOf(
-                    0.0f to orbA.copy(alpha = alphaA),
-                    0.35f to orbA.copy(alpha = alphaA * 0.52f),
-                    0.70f to orbA.copy(alpha = alphaA * 0.14f),
-                    1.0f to Color.Transparent,
-                ),
-                center = Offset(w * 0.22f, h * 0.05f),
-                radius = rA,
-            ),
-        )
-        drawRect(
-            brush = Brush.radialGradient(
-                colorStops = arrayOf(
-                    0.0f to orbB.copy(alpha = alphaB),
-                    0.38f to orbB.copy(alpha = alphaB * 0.48f),
-                    0.72f to orbB.copy(alpha = alphaB * 0.12f),
-                    1.0f to Color.Transparent,
-                ),
-                center = Offset(w * 0.82f, h * 0.07f),
-                radius = rB,
-            ),
-        )
     }
 }
 
@@ -483,36 +422,35 @@ fun DetailScreenBackdrop(
     val (style, photo) = resolveDetailBackdrop(settings)
     val solid = if (style == Backdrop.COLOR) Backdrop.solidColor(photo) else null
     val motion = settings.backdropMotion && !settings.reduceMotion
-    val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismTokens.isPrismSynth
-    val prismSynthDetail = prismTokens.isPrismSynth && solid == null && style == Backdrop.DEFAULT
+    val glassOff = !settings.liquidGlass && !settings.frostedGlass
+    val useObsidian = solid == null && style.kind == BackdropKind.LIQUID_GLASS
+    val obsidianClock = if (useObsidian) drift(motion, 28_000, 0.15f) else null
+    val moodPalette = com.prism.music.ui.theme.obsidian.ObsidianTheme.mood
     val dark = LocalIsDark.current
-    val sharedClock = if (!prismSynthDetail && style.kind == BackdropKind.LIQUID_GLASS) {
-        drift(motion, 26_000, 0.18f)
-    } else null
     val draw: @Composable (Modifier) -> Unit = { m ->
-        CompositionLocalProvider(com.prism.music.custom.LocalBackdropClock provides sharedClock) {
-            when {
-                prismSynthDetail -> com.prism.music.custom.HomeFluidAuroraBackground(m.fillMaxSize())
-                solid != null -> Box(m.fillMaxSize().drawBehind { drawSolid(solid) })
-                style != Backdrop.DEFAULT -> BackdropLayer(style, photo, settings.backdropDim, motion, m)
-                else -> ambientFallback(m)
-            }
+        when {
+            useObsidian -> com.prism.music.ui.theme.obsidian.ObsidianBackdrop(
+                palette = moodPalette,
+                driftPhase = { obsidianClock?.value ?: 0.15f },
+                modifier = m.fillMaxSize(),
+            )
+            solid != null -> Box(m.fillMaxSize().drawBehind { drawSolid(solid) })
+            style != Backdrop.DEFAULT -> BackdropLayer(style, photo, settings.backdropDim, motion, m)
+            else -> ambientFallback(m)
         }
     }
     draw(Modifier.fillMaxSize())
     com.prism.music.custom.GlobalAppMoodBackdrop(
         modifier = Modifier.fillMaxSize().zIndex(0f),
         darkSurface = when {
-            prismSynthDetail -> true
+            useObsidian -> true
             solid != null -> solidIsDark(solid)
             else -> dark
         },
     )
-    CompositionLocalProvider(LocalFrosted provides (!glassOff && (settings.frostedPages || style != Backdrop.DEFAULT || prismSynthDetail))) {
+    CompositionLocalProvider(LocalFrosted provides (!glassOff && (settings.frostedPages || style != Backdrop.DEFAULT))) {
         when {
             solid != null -> SolidInk(solid, bars = true) { Box(Modifier.fillMaxSize().zIndex(1f)) { content(draw) } }
-            prismSynthDetail && !dark -> SolidInk(prismTokens.obsidianBaseColor, bars = true) { Box(Modifier.fillMaxSize().zIndex(1f)) { content(draw) } }
             else -> Box(Modifier.fillMaxSize().zIndex(1f)) { content(draw) }
         }
     }
@@ -555,7 +493,14 @@ fun BackdropLayer(style: Backdrop, photo: String?, dim: Float, motion: Boolean, 
             // and the player, which darkens whatever it's given with [dim]).
             Backdrop.COLOR -> { val solid = Backdrop.solidColor(photo) ?: bg; Box(Modifier.fillMaxSize().drawBehind { drawSolid(solid) }) }
             else -> when (style.kind) {
-                BackdropKind.LIQUID_GLASS -> com.prism.music.custom.LiquidGlassBackdrop(style, palette, dark, black, motion, dim, Modifier.fillMaxSize())
+                BackdropKind.LIQUID_GLASS -> {
+                    val clock = drift(motion, 28_000, 0.15f)
+                    com.prism.music.ui.theme.obsidian.ObsidianBackdrop(
+                        palette = com.prism.music.ui.theme.obsidian.ObsidianTheme.mood,
+                        driftPhase = { clock.value },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 BackdropKind.FIELDS -> Fields(palette, dark, motion, if (black) 0.45f else 1f)
                 BackdropKind.BLEND -> style.colors(dark).map { Color(it) }.map { if (black) androidx.compose.ui.graphics.lerp(Color.Black, it, 0.45f) else it }.let { (top, bottom) ->
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom))))
@@ -564,17 +509,9 @@ fun BackdropLayer(style: Backdrop, photo: String?, dim: Float, motion: Boolean, 
                     else Pattern(style.kind, dark, motion, if (black) 0.5f else 1f)
             }
         }
-        // Keeps text readable: a wash of the theme's background, stronger toward the bottom. The light
-        // palettes are pale already, so they take a lighter wash; the patterns are quiet and take less still.
         val base = if (dark) dim else dim * 0.85f
         val wash = if (style.group == BackdropGroup.SIMPLE) base * 0.5f else base
-        // A solid color asked for as it is (no softness) gets nothing over it: the wash's foot would grey it.
-        // Liquid Glass backdrops handle contrast and softness cleanly inside their own optical shader.
-        val liquidAmbientPreview = style == Backdrop.DEFAULT &&
-            ambientFrostShown(LocalAppSettings.current, dark) &&
-            com.prism.music.custom.CustomLiquidGlass.isEnabled() &&
-            com.prism.music.custom.CustomSettings.rememberLiquidAmbientBackdrop()
-        if (style.kind != BackdropKind.LIQUID_GLASS && !liquidAmbientPreview && (style != Backdrop.COLOR || dim > 0f)) Box(
+        if (style.kind != BackdropKind.LIQUID_GLASS && style != Backdrop.DEFAULT && (style != Backdrop.COLOR || dim > 0f)) Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(listOf(bg.copy(alpha = wash * 0.7f), bg.copy(alpha = wash), bg.copy(alpha = (wash + 0.25f).coerceAtMost(0.95f))))
             ),

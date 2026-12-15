@@ -231,10 +231,9 @@ object AiTranslationSettingsUi {
     private fun glassCardModifier(shape: RoundedCornerShape, accentBorder: Boolean = false): Modifier {
         val dark = LocalIsDark.current
         val settings = LocalAppSettings.current
-        val prismSynthOn = LocalPrismDesignTokens.current.isPrismSynth
-        val glassOn = settings.liquidGlass || settings.frostedGlass || prismSynthOn
+        val glassOn = settings.liquidGlass || settings.frostedGlass
         val scheme = MaterialTheme.colorScheme
-        val accent = CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark || prismSynthOn)
+        val accent = CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark)
         val fill = if (glassOn) {
             CustomLiquidGlass.recessedGlassFill(dark, scheme.surfaceContainerHigh, alpha = if (dark) 0.42f else 0.72f)
         } else {
@@ -250,13 +249,13 @@ object AiTranslationSettingsUi {
                         Modifier.specularGlassBorder(
                             shape = shape,
                             dark = dark,
-                            width = 1.dp,
+                            width = 0.75.dp,
                             accentTint = if (accentBorder) accent else Color.Unspecified,
                         )
                     }
                 } else {
                     Modifier.border(
-                        width = 1.dp,
+                        width = 0.75.dp,
                         color = if (accentBorder) scheme.primary.copy(alpha = 0.35f) else scheme.outlineVariant.copy(alpha = 0.55f),
                         shape = shape,
                     )

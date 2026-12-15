@@ -4,7 +4,6 @@ import com.prism.music.tr
 import com.prism.music.custom.CustomLiquidGlass.coverHolographicTilt
 import com.prism.music.custom.CustomLiquidGlass.extendedGlassRim
 import com.prism.music.custom.CustomLiquidGlass.liquidGlassPress
-import com.prism.music.custom.chromaticPrismOverlay
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.prism.music.data.prefs.CanvasPrefs
@@ -146,7 +145,6 @@ import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import com.prism.music.R
-import com.prism.music.custom.crystalReadabilityIconShadow
 import com.prism.music.data.canvas.CanvasArtwork
 import com.prism.music.data.model.Song
 import com.prism.music.data.model.hiRes
@@ -946,7 +944,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         // ------------------------------------------------ Backdrop
         val playerHaze = remember { HazeState() }
         val playerGlassOn = com.prism.music.custom.CustomLiquidGlass.shouldSampleBackdrop()
-        val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
         val darkTheme = com.prism.music.ui.theme.LocalIsDark.current
         val backdropPaletteColors = remember(auroraAlbumColors) {
             listOf(auroraAlbumColors.c0, auroraAlbumColors.c1, auroraAlbumColors.c2)
@@ -978,21 +975,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     },
                 ),
         ) {
-        if (prismTokens.isPrismSynth && !inkLight && settings.player.background == com.prism.music.data.prefs.PlayerBackground.MESH) {
-            com.prism.music.custom.FluidAuroraBackground(
-                primary = auroraAlbumColors.c0,
-                secondary = auroraAlbumColors.c1,
-                tertiary = auroraAlbumColors.c2,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (fullBlur > 0f) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(prismTokens.obsidianBaseColor.copy(alpha = 0.28f * fullBlur)),
-                )
-            }
-        } else when (settings.player.background) {
+        when (settings.player.background) {
             com.prism.music.data.prefs.PlayerBackground.MESH -> {
                 ArtworkMeshBackdrop(
                     mesh, Modifier.fillMaxSize(), seam = if (heroMode) heroHeight else 0.dp,
@@ -2386,8 +2369,7 @@ private fun FullscreenVideo(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val fsSettings = com.prism.music.ui.theme.LocalAppSettings.current
-                        val fsPrismSynth = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
-                        val fsGlassOff = !fsSettings.liquidGlass && !fsSettings.frostedGlass && !fsPrismSynth
+                        val fsGlassOff = !fsSettings.liquidGlass && !fsSettings.frostedGlass
                         val hasSyncedLyrics = lyricsState.lines.any { it.timeMs >= 0 }
                         if (!song.isEpisode && (hasSyncedLyrics || lyricsState.loading)) {
                             // 3단 자막 토글: 원문+번역 -> 번역만 -> 끄기
@@ -2401,12 +2383,12 @@ private fun FullscreenVideo(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .then(
-                                        when {
-                                            fsPrismSynth -> Modifier.chromaticPrismOverlay(shape = CircleShape, active = showVideoLyrics)
-                                            fsGlassOff -> Modifier
-                                                .background(if (showVideoLyrics) Color(0xFF2C3340) else Color(0xFF181C24))
-                                                .border(0.75.dp, Color.White.copy(alpha = if (showVideoLyrics) 0.24f else 0.12f), CircleShape)
-                                            else -> Modifier
+                                        if (fsGlassOff) {
+                                            Modifier
+                                                .background(if (showVideoLyrics) Color(0xFF282830) else Color(0xFF1E1E24))
+                                                .border(0.75.dp, Color.White.copy(alpha = if (showVideoLyrics) 0.22f else 0.12f), CircleShape)
+                                        } else {
+                                            Modifier
                                                 .background(if (showVideoLyrics) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.45f))
                                                 .extendedGlassRim(CircleShape, dark = true, active = showVideoLyrics)
                                         },
@@ -2449,10 +2431,10 @@ private fun FullscreenVideo(
                         Box(
                             Modifier.size(44.dp).clip(CircleShape)
                                 .then(
-                                    when {
-                                        fsPrismSynth -> Modifier.chromaticPrismOverlay(shape = CircleShape, active = false)
-                                        fsGlassOff -> Modifier.background(Color(0xFF181C24)).border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-                                        else -> Modifier.background(Color.Black.copy(alpha = 0.45f)).extendedGlassRim(CircleShape, dark = true)
+                                    if (fsGlassOff) {
+                                        Modifier.background(Color(0xFF1E1E24)).border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                    } else {
+                                        Modifier.background(Color.Black.copy(alpha = 0.45f)).extendedGlassRim(CircleShape, dark = true)
                                     },
                                 )
                                 .clickable(onClick = onExit),
@@ -2461,15 +2443,14 @@ private fun FullscreenVideo(
                     }
                 }
                 val centerSettings = com.prism.music.ui.theme.LocalAppSettings.current
-                val centerPrismSynth = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
-                val centerGlassOff = !centerSettings.liquidGlass && !centerSettings.frostedGlass && !centerPrismSynth
+                val centerGlassOff = !centerSettings.liquidGlass && !centerSettings.frostedGlass
                 Box(
                     Modifier.align(Alignment.Center).size(72.dp).clip(CircleShape)
                         .then(
-                            when {
-                                centerPrismSynth -> Modifier.chromaticPrismOverlay(shape = CircleShape, active = isPlaying)
-                                centerGlassOff -> Modifier.background(Color(0xFF181C24)).border(0.9.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                                else -> Modifier.background(Color.Black.copy(alpha = 0.4f)).extendedGlassRim(CircleShape, dark = true)
+                            if (centerGlassOff) {
+                                Modifier.background(Color(0xFF1E1E24)).border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                            } else {
+                                Modifier.background(Color.Black.copy(alpha = 0.4f)).extendedGlassRim(CircleShape, dark = true)
                             },
                         )
                         .clickable(remember { MutableInteractionSource() }, indication = null) { controlsTick++; pc.togglePlay() },
@@ -2746,15 +2727,11 @@ internal fun PlayerQuickPill(
     val interaction = remember { MutableInteractionSource() }
     val isPressed by interaction.collectIsPressedAsState()
     val bgAlpha by animateFloatAsState(if (active) 0.22f else 0.12f, label = "pillBg")
-    val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-    val crystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
-    val crystalAny = prismTokens.isCrystalCut || crystalTone
-    val inkAlpha by animateFloatAsState(if (active || crystalAny) 1f else 0.90f, label = "pillInk")
-    val synthRipple = if (prismTokens.isPrismSynth) com.prism.music.custom.rememberRefractiveRipple(bounded = true) else null
+    val inkAlpha by animateFloatAsState(if (active) 1f else 0.90f, label = "pillInk")
     com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
         modifier = modifier
             .height(36.dp)
-            .then(if (prismTokens.isPrismSynth) Modifier else Modifier.liquidGlassPress(interaction, scaleDown = 0.95f)),
+            .liquidGlassPress(interaction, scaleDown = 0.95f),
         shape = CircleShape,
         active = active,
         pressed = isPressed,
@@ -2765,7 +2742,7 @@ internal fun PlayerQuickPill(
         Row(
             Modifier
                 .fillMaxSize()
-                .clickable(interaction, indication = synthRipple, onClickLabel = contentDescription) {
+                .clickable(interaction, indication = null, onClickLabel = contentDescription) {
                     haptics.click()
                     onClick()
                 }
@@ -2777,7 +2754,7 @@ internal fun PlayerQuickPill(
                 icon,
                 contentDescription,
                 tint = Color.White.copy(alpha = inkAlpha),
-                modifier = Modifier.size(16.dp).crystalReadabilityIconShadow(),
+                modifier = Modifier.size(16.dp),
             )
             if (label != null) {
                 Text(
@@ -2786,7 +2763,6 @@ internal fun PlayerQuickPill(
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
-                        shadow = if (crystalAny) com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW else null,
                     ),
                     maxLines = 1,
                     softWrap = false,

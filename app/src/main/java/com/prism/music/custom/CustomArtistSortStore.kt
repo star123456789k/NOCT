@@ -255,12 +255,11 @@ fun SortArtistEditSheet(
     }
 
     PauseBackgroundEffectsWhileOpen()
-    val crystalCutOn = LocalPrismDesignTokens.current.isCrystalCut
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = CustomLiquidGlass.glassSheetContainerColor(MaterialTheme.colorScheme.surface),
-        contentColor = if (crystalCutOn) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface,
+        contentColor = com.prism.music.ui.theme.obsidian.ObsidianTheme.colors.textPrimary,
         scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { CustomLiquidGlass.GlassDragHandle() },

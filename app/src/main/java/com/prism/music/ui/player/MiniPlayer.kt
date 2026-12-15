@@ -58,7 +58,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.prism.music.custom.CustomLiquidGlass
-import com.prism.music.custom.crystalReadabilityIconShadow
 import com.prism.music.data.prefs.MiniPlayerStyle
 import com.prism.music.data.prefs.MiniProgress
 import com.prism.music.data.prefs.PlayerGesture
@@ -246,9 +245,8 @@ fun MiniPlayer(
                 )
             },
         )
-        val prismSynthOn = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
         val miniInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-        val miniIndication = if (prismSynthOn) com.prism.music.custom.rememberRefractiveRipple(bounded = true) else androidx.compose.foundation.LocalIndication.current
+        val miniIndication = androidx.compose.foundation.LocalIndication.current
         Row(
             // Holding it brings up the song's actions (like, add to playlist, share…) without opening the player.
             Modifier.fillMaxSize().combinedClickable(
@@ -269,7 +267,7 @@ fun MiniPlayer(
                     Modifier.size(artSize).miniCover()
                         .graphicsLayer { alpha = if (returning) 0f else 1f }
                         .let { m ->
-                            if (glassOn && !prismSynthOn) with(CustomLiquidGlass) { m.extendedGlassRim(artShape, dark = dark, width = 0.75.dp) } else m
+                            if (glassOn) with(CustomLiquidGlass) { m.extendedGlassRim(artShape, dark = dark, width = 0.75.dp) } else m
                         }
                 },
                 artShape,
@@ -285,17 +283,13 @@ fun MiniPlayer(
                 // #328: as the version picked to play in its place, if any.
                 val song = com.prism.music.data.SongVersions.shownOf(playing)
                 val miniTranslated = com.prism.music.custom.CustomTitleTranslator.rememberListTranslatedTitle(song)
-                val miniCrystalTone = CustomLiquidGlass.isCrystalTone()
-                val miniCrystalShadow = if (com.prism.music.custom.LocalPrismDesignTokens.current.isCrystalCut || miniCrystalTone) {
-                    com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW
-                } else null
                 Column(Modifier.fillMaxWidth()) {
                     Text(
                         song.title,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = com.prism.music.custom.CustomScriptLocale.applyScriptLocale(
-                            MaterialTheme.typography.titleSmall.copy(shadow = miniCrystalShadow),
+                            MaterialTheme.typography.titleSmall,
                             song.title,
                         ),
                     )
@@ -311,7 +305,7 @@ fun MiniPlayer(
                                         text = song.artistText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodySmall.copy(shadow = miniCrystalShadow),
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = if (hasMiniTrans) scheme.onSurfaceVariant.copy(alpha = 0.72f) else scheme.onSurfaceVariant,
                                         modifier = if (hasMiniTrans) Modifier.widthIn(max = 112.dp) else Modifier.weight(1f),
                                     )
@@ -319,7 +313,7 @@ fun MiniPlayer(
                                         Text(
                                             text = " · ",
                                             maxLines = 1,
-                                            style = MaterialTheme.typography.bodySmall.copy(shadow = miniCrystalShadow),
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = scheme.onSurfaceVariant.copy(alpha = 0.55f),
                                         )
                                     }
@@ -331,7 +325,6 @@ fun MiniPlayer(
                                         overflow = TextOverflow.Ellipsis,
                                         style = MaterialTheme.typography.bodySmall.copy(
                                             fontWeight = FontWeight.Medium,
-                                            shadow = miniCrystalShadow,
                                         ),
                                         color = scheme.onSurface.copy(alpha = 0.92f),
                                         modifier = Modifier.weight(1f),
@@ -343,7 +336,7 @@ fun MiniPlayer(
                 }
             }
             if (settings.miniPrevButton) {
-                IconButton(onClick = { haptics.click(); pc.previous() }, modifier = Modifier.size(40.dp)) { Icon(PrismIcons.Previous, tr(R.string.widget_previous), Modifier.crystalReadabilityIconShadow()) }
+                IconButton(onClick = { haptics.click(); pc.previous() }, modifier = Modifier.size(40.dp)) { Icon(PrismIcons.Previous, tr(R.string.widget_previous)) }
             }
             // Play / pause can be left off (Reddit, 1.8.1): a tap still opens the player.
             if (!settings.view.miniPlayButton) {
@@ -370,18 +363,17 @@ fun MiniPlayer(
                 ) { Icon(if (playing) PrismIcons.Pause else PrismIcons.Play, tr(R.string.play_pause), Modifier.size(24.dp), tint = scheme.surface) }
             } else {
                 IconButton(onClick = { haptics.click(); pc.togglePlay() }, modifier = Modifier.size(44.dp)) {
-                    Icon(if (playing) PrismIcons.Pause else PrismIcons.Play, tr(R.string.play_pause), Modifier.size(if (style == MiniPlayerStyle.SLIM) 26.dp else 28.dp).crystalReadabilityIconShadow())
+                    Icon(if (playing) PrismIcons.Pause else PrismIcons.Play, tr(R.string.play_pause), Modifier.size(if (style == MiniPlayerStyle.SLIM) 26.dp else 28.dp))
                 }
             }
             if (settings.miniSkipButtons) {
-                IconButton(onClick = { haptics.click(); pc.next() }, modifier = Modifier.size(40.dp)) { Icon(PrismIcons.Next, tr(R.string.widget_next), Modifier.crystalReadabilityIconShadow()) }
+                IconButton(onClick = { haptics.click(); pc.next() }, modifier = Modifier.size(40.dp)) { Icon(PrismIcons.Next, tr(R.string.widget_next)) }
             }
         }
         if (settings.miniProgress == MiniProgress.LINE) {
             val lineGlassOn = CustomLiquidGlass.isEnabled()
-            val lineCrystal = CustomLiquidGlass.isCrystalTone()
             val lineScale = CustomLiquidGlass.intensityScale()
-            val lineGlow = ((if (lineCrystal) 0.28f else 0.20f) * lineScale).coerceIn(0f, 0.36f)
+            val lineGlow = (0.20f * lineScale).coerceIn(0f, 0.36f)
             Canvas(Modifier.fillMaxWidth().height(if (lineGlassOn) 3.dp else 2.dp).align(Alignment.BottomCenter).padding(horizontal = if (style == MiniPlayerStyle.PILL) 28.dp else 18.dp)) {
                 drawLine(scheme.onSurface.copy(alpha = 0.12f), Offset(0f, 0f), Offset(size.width, 0f), 2.5.dp.toPx(), StrokeCap.Round)
                 // Progress in split light (deeper on light glass).
@@ -393,7 +385,7 @@ fun MiniPlayer(
                             activeBrush,
                             Offset(0f, 0f),
                             Offset(size.width * f, 0f),
-                            (if (lineCrystal) 6.5.dp else 5.5.dp).toPx(),
+                            5.5.dp.toPx(),
                             StrokeCap.Round,
                             alpha = lineGlow,
                         )
@@ -402,7 +394,7 @@ fun MiniPlayer(
                         activeBrush, Offset(0f, 0f), Offset(size.width * f, 0f), 2.5.dp.toPx(), StrokeCap.Round,
                     )
                     if (lineGlassOn) {
-                        val coreAlpha = ((if (lineCrystal) 0.56f else 0.34f) * lineScale).coerceIn(0f, 0.65f)
+                        val coreAlpha = (0.34f * lineScale).coerceIn(0f, 0.65f)
                         drawLine(
                             Color.White.copy(alpha = coreAlpha),
                             Offset(0f, -0.5.dp.toPx()),

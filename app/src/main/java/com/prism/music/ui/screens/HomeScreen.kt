@@ -1,7 +1,9 @@
 package com.prism.music.ui.screens
 
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
+
 import com.prism.music.R
-import com.prism.music.custom.chromaticPrismOverlay
 import com.prism.music.tr
 import com.prism.music.data.db.mergeUploads
 import com.prism.music.ui.theme.lit
@@ -784,17 +786,10 @@ private fun ContextLine() {
         else -> return
     }
     val dark = com.prism.music.ui.theme.LocalIsDark.current
-    val prismSynthOn = com.prism.music.custom.LocalPrismDesignTokens.current.isPrismSynth
     Row(
         Modifier.padding(top = 10.dp).clip(CircleShape)
-            .then(
-                if (prismSynthOn) {
-                    Modifier.chromaticPrismOverlay(shape = CircleShape, active = false)
-                } else {
-                    Modifier.background(com.prism.music.ui.components.glassFill(1.3f))
-                        .border(1.dp, com.prism.music.ui.components.glassEdge(), CircleShape)
-                },
-            )
+            .background(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2)
+            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
             .clickable(onClickLabel = label, onClick = open).padding(start = 12.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

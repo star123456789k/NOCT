@@ -1,11 +1,12 @@
 package com.prism.music.ui.screens
 
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
+
 import com.prism.music.R
 import com.prism.music.tr
 import com.prism.music.trp
 import com.prism.music.custom.CustomLiquidGlass
-import com.prism.music.custom.chromaticPrismOverlay
-import com.prism.music.custom.crystalReadabilityIconShadow
 import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.PrismIcons
 import androidx.compose.animation.animateContentSize
@@ -603,54 +604,20 @@ private fun Hero(
 /** Clear '팔로우' / '팔로우 중' pill replacing the ambiguous star button. */
 @Composable
 private fun HeroFollowPill(following: Boolean, onClick: () -> Unit) {
-    val settings = LocalAppSettings.current
-    val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-    val prismSynthOn = prismTokens.isPrismSynth
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
-    val extended = com.prism.music.custom.CustomLiquidGlass.isEnabled()
     val scheme = MaterialTheme.colorScheme
     val label = if (following) com.prism.music.trBi("팔로우 중", "Following") else com.prism.music.trBi("팔로우", "Follow")
-    val bg = when {
-        prismSynthOn -> Color.Transparent
-        glassOff -> if (following) scheme.primaryContainer else scheme.surfaceContainerHigh
-        following -> scheme.primary.copy(alpha = 0.24f)
-        else -> frostFill(if (extended) 1.65f else 1.5f)
-    }
-    val fg = when {
-        prismSynthOn -> if (following) scheme.primary else Color.White
-        glassOff -> if (following) scheme.onPrimaryContainer else scheme.onSurface
-        following -> scheme.primary
-        else -> scheme.onSurface
-    }
-    val clickMod = if (prismSynthOn) {
-        val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-        Modifier.clickable(
-            interactionSource = interaction,
-            indication = com.prism.music.custom.rememberRefractiveRipple(bounded = true),
-            onClickLabel = label,
-            onClick = onClick,
-        )
-    } else {
-        Modifier.clickable(onClickLabel = label, onClick = onClick)
-    }
+    val bg = if (following) com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorFill else com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2
+    val fg = if (following) com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorInk else com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary
     Row(
         modifier = Modifier
             .height(50.dp)
             .clip(CircleShape)
+            .background(bg)
             .then(
-                when {
-                    prismSynthOn -> Modifier.chromaticPrismOverlay(
-                        shape = CircleShape,
-                        active = following,
-                        accentColor = if (following) scheme.primary else Color.Unspecified,
-                    )
-                    glassOff -> Modifier.background(bg).border(0.8.dp, scheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
-                    following -> Modifier.background(bg).border(1.dp, scheme.primary.copy(alpha = 0.55f), CircleShape)
-                    extended -> Modifier.background(bg).extendedGlassRim(CircleShape)
-                    else -> Modifier.background(bg).border(0.7.dp, Color.White.copy(alpha = if (LocalIsDark.current) 0.14f else 0.6f), CircleShape)
-                },
+                if (following) Modifier
+                else Modifier.obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2),
             )
-            .then(clickMod)
+            .clickable(onClickLabel = label, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -658,16 +625,12 @@ private fun HeroFollowPill(following: Boolean, onClick: () -> Unit) {
         Icon(
             if (following) PrismIcons.Check else PrismIcons.Add,
             contentDescription = null,
-            modifier = Modifier.size(18.dp).crystalReadabilityIconShadow(),
+            modifier = Modifier.size(18.dp),
             tint = fg,
         )
-        val crystalTone = com.prism.music.custom.CustomLiquidGlass.isCrystalTone()
-        val crystalAny = prismTokens.isCrystalCut || crystalTone
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(
-                shadow = if (crystalAny) com.prism.music.custom.PrismDesignTokens.CRYSTAL_READABILITY_SHADOW else null,
-            ),
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             color = fg,
             maxLines = 1,
@@ -678,37 +641,13 @@ private fun HeroFollowPill(following: Boolean, onClick: () -> Unit) {
 /** Round frosted button for the hero row. */
 @Composable
 private fun HeroButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) {
-    val settings = LocalAppSettings.current
-    val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-    val prismSynthOn = prismTokens.isPrismSynth
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass && !prismSynthOn
-    val extended = com.prism.music.custom.CustomLiquidGlass.isEnabled()
-    val scheme = MaterialTheme.colorScheme
-    val resolvedTint = if (prismSynthOn) Color.White else tint
-    val clickMod = if (prismSynthOn) {
-        val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-        Modifier.clickable(
-            interactionSource = interaction,
-            indication = com.prism.music.custom.rememberRefractiveRipple(bounded = true),
-            onClickLabel = description,
-            onClick = onClick,
-        )
-    } else {
-        Modifier.clickable(onClickLabel = description, onClick = onClick)
-    }
     Box(
         Modifier.size(48.dp).clip(CircleShape)
-            .then(
-                when {
-                    prismSynthOn -> Modifier.chromaticPrismOverlay(shape = CircleShape, active = false)
-                    glassOff -> Modifier.background(scheme.surfaceContainerHigh).border(0.8.dp, scheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
-                    extended -> Modifier.background(frostFill(1.65f)).extendedGlassRim(CircleShape)
-                    else -> Modifier.background(frostFill(1.5f)).border(0.7.dp, Color.White.copy(alpha = if (LocalIsDark.current) 0.14f else 0.6f), CircleShape)
-                },
-            )
-            .then(clickMod),
+            .background(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2)
+            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+            .clickable(onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, description, Modifier.size(22.dp).crystalReadabilityIconShadow(), tint = resolvedTint) }
+    ) { Icon(icon, description, Modifier.size(22.dp), tint = tint) }
 }
 
 /** The big Play: white on dark pages, ink on light ones, like Apple's. */

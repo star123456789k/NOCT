@@ -28,9 +28,6 @@ private val Context.dataStore by preferencesDataStore("prism_settings")
 
 enum class ThemeMode(val label: String) { SYSTEM(tr(R.string.system)), LIGHT(tr(R.string.light)), DARK(tr(R.string.dark)) }
 enum class ColorSource(val label: String) { ARTWORK(tr(R.string.widget_now_playing)), DYNAMIC(tr(R.string.wallpaper)), CUSTOM(tr(R.string.custom)) }
-// CLEAR: see-through glass. Its own word (1.8.0): the shared "clear" is the verb ("Clear history"), and translations
-// read it as "erase" (消去, Hapus…).
-enum class GlassKind(val label: String) { REGULAR(tr(R.string.regular)), CLEAR(tr(R.string.glass_clear)) }
 /** Appearance → Color → Spectrum: the split light through the app, or white light (neutral greys and ink, no accent). */
 enum class LightStyle(val label: String) { SPECTRUM(tr(R.string.spectrum)), WHITE(tr(R.string.white_light)) }
 /** Appearance → Color → Background (1.7.2): how much color the page itself carries. */
@@ -907,22 +904,13 @@ data class ViewLook(
 enum class ListRows(val label: String) { PLAIN(tr(R.string.list_rows_plain)), LINES(tr(R.string.list_rows_lines)), ALTERNATING(tr(R.string.list_rows_alternating)) }
 
 /**
- * #252, #326 (1.8.2). [blur] and [frost] are multiples of what Prism draws, so at their defaults (1) the glass is what it
- * was in 1.8.1; [more] is off. All of it needs Android 12's blur, except that [more]'s cards and chips use no blur at all.
+ * Unified Obsidian Smoked Glass surface toggle.
+ * Legacy `glass_blur` and `glass_frost` keys on existing devices are safely ignored.
  */
 data class GlassLook(
-    /** How strongly Frosted Glass and Liquid Glass · Regular blur what's behind them. Clear's blur is fixed. */
-    val blur: Float = 1f,
-    /** How much of the glass's own milky or dark veil is laid over what's behind it (0 none). */
-    val frost: Float = 1f,
-    /** #326: the look on cards, chips, round buttons and the Undo bars too. */
+    /** Apply Smoked Obsidian glass styling to cards, chips, round buttons and Undo bars. */
     val more: Boolean = true,
-) {
-    companion object {
-        val BLUR_RANGE = 0.3f..2f
-        val FROST_RANGE = 0f..2f
-    }
-}
+)
 
 /** The Replay card's bars (#286): one for each month of this year so far, each of the last 12 weeks, or the last 14 days. */
 enum class ReplayGraph(val label: String, val count: Int) {
@@ -1713,7 +1701,6 @@ data class AppSettings(
      */
     val pageColors: Boolean = false,
     val liquidGlass: Boolean = true,
-    val glassKind: GlassKind = GlassKind.REGULAR,
     /** Blurred, non-refractive glass. Mutually exclusive with Liquid Glass. */
     val frostedGlass: Boolean = false,
     /** Taps and swipes on player controls give a little buzz. */
@@ -1730,14 +1717,8 @@ data class AppSettings(
     val hideVolumeBar: Boolean = true,
     /** "Playing from …" above the artwork in the player. */
     val showPlayingFrom: Boolean = true,
-    /** Each screen's background (screen name -> "STYLE", "PHOTO|path" or "COLOR|#RRGGBB"); missing means the default. */
-    val backdrops: Map<String, String> = mapOf(
-        "HOME" to "PRISM_CRYSTAL",
-        "SEARCH" to "PRISM_CRYSTAL",
-        "LIBRARY" to "PRISM_CRYSTAL",
-        "REPLAY" to "PRISM_CRYSTAL",
-        "SETTINGS" to "PRISM_CRYSTAL",
-    ),
+    /** Each screen's background (screen name -> "STYLE", "PHOTO|path" or "COLOR|#RRGGBB"); missing means Obsidian default. */
+    val backdrops: Map<String, String> = emptyMap(),
     /** How much the theme color washes over custom backgrounds (0 = none). */
     val backdropDim: Float = 0.61330885f,
     val backdropMotion: Boolean = true,
@@ -2071,7 +2052,6 @@ class SettingsRepository(
         val colorSource = stringPreferencesKey("color_source")
         val accent = intPreferencesKey("accent")
         val liquidGlass = booleanPreferencesKey("liquid_glass")
-        val glassKind = stringPreferencesKey("glass_kind")
         val lightStyle = stringPreferencesKey("light_style")
         val accentExact = booleanPreferencesKey("accent_exact")
         val accentLight = intPreferencesKey("accent_light")
@@ -2421,9 +2401,7 @@ class SettingsRepository(
         // 1.8.1 ([ViewLook.replayGraph], [ViewLook.replayStoryFont]; [BehaviorPrefs]' history choices).
         val replayGraph = stringPreferencesKey("replay_card_graph")
         val replayStoryFont = booleanPreferencesKey("replay_story_font")
-        // 1.8.2 ([ViewLook.glass], [ViewLook.gradientDepth]).
-        val glassBlur = floatPreferencesKey("glass_blur")
-        val glassFrost = floatPreferencesKey("glass_frost")
+        // 1.8.2 ([ViewLook.glass], [ViewLook.gradientDepth]). Legacy glass_blur/glass_frost keys are ignored safely.
         val glassMore = booleanPreferencesKey("glass_more")
         val gradientDepth = floatPreferencesKey("player_gradient_depth")
         val historyPausedUntil = longPreferencesKey("history_paused_until")
@@ -2522,7 +2500,7 @@ class SettingsRepository(
                 crossfadeMark, blendCovers, buttonsPill, playerHiddenParts, crossfadeShape,
                 downloadsAlbums, artistLinks, backdropFade,
                 crossfadeMark, blendCovers, buttonsPill, playerHiddenParts, crossfadeShape, replayGraph, replayStoryFont,
-                glassBlur, glassFrost, glassMore, gradientDepth,
+                glassMore, gradientDepth,
                 lockScreenPlayerLook, albumHeroCover, listRows,
             ) + lyricsLook.map { it.first }
         }
@@ -2538,7 +2516,7 @@ class SettingsRepository(
                 colorSource to 's', accent to 'i', lightStyle to 's', accentExact to 'b', accentLight to 'i', spectrumPreset to 's',
                 spectrumStops to 's', spectrumBands to 'b', surfaceTint to 's', surfaceTintStrength to 'f', surfaceColor to 'i', contrast to 's',
                 artworkSwatch to 's', artworkVivid to 'b', artworkChange to 's', pageColors to 'b',
-                liquidGlass to 'b', glassKind to 's', frostedGlass to 'b', frostedPages to 'b', backdrops to 's', backdropDim to 'f',
+                liquidGlass to 'b', frostedGlass to 'b', frostedPages to 'b', backdrops to 's', backdropDim to 'f',
                 backdropMotion to 'b', reduceMotion to 'b',
                 fontChoice to 's', appFontName to 's', lyricsFont to 's', textScale to 'f', corners to 's', uiDensity to 's', titleSize to 's', cardSize to 's',
                 navStyle to 's', navLabels to 's', navHideOnScroll to 'b', navTabs to 's', startTab to 's',
@@ -2562,7 +2540,7 @@ class SettingsRepository(
                 coverFlightBack to 'b', videoButtonsHide to 'b', bleedRoomy to 'b', queueLengths to 'b', queuePlayedMoves to 'b', queueTidy to 'b',
                 downloadsAlbums to 'b', artistLinks to 'b', backdropFade to 'b',
                 crossfadeShape to 'b', replayGraph to 's', replayStoryFont to 'b',
-                glassBlur to 'f', glassFrost to 'f', glassMore to 'b', gradientDepth to 'f',
+                glassMore to 'b', gradientDepth to 'f',
                 // 1.8.4 (D53, D55).
                 lockScreenPlayerLook to 'b', albumHeroCover to 'b',
                 // 1.8.8.5 (#488, #559).
@@ -2731,7 +2709,6 @@ class SettingsRepository(
             colorSource = p.enum(K.colorSource, d.colorSource),
             accent = p[K.accent] ?: d.accent,
             liquidGlass = p[K.liquidGlass] ?: d.liquidGlass,
-            glassKind = p.enum(K.glassKind, d.glassKind),
             lightStyle = p.enum(K.lightStyle, d.lightStyle),
             accentExact = p[K.accentExact] ?: d.accentExact,
             accentLight = p[K.accentLight] ?: d.accentLight,
@@ -2876,9 +2853,6 @@ class SettingsRepository(
                 replayGraph = p.enum(K.replayGraph, d.view.replayGraph),
                 replayStoryFont = p[K.replayStoryFont] ?: d.view.replayStoryFont,
                 glass = GlassLook(
-                    // A Look shared by someone else can hold any number.
-                    blur = (p[K.glassBlur] ?: d.view.glass.blur).coerceIn(GlassLook.BLUR_RANGE),
-                    frost = (p[K.glassFrost] ?: d.view.glass.frost).coerceIn(GlassLook.FROST_RANGE),
                     more = p[K.glassMore] ?: d.view.glass.more,
                 ),
                 gradientDepth = (p[K.gradientDepth] ?: d.view.gradientDepth).coerceIn(0f, 1f),
@@ -3488,14 +3462,6 @@ class SettingsRepository(
     fun setLiquidGlass(v: Boolean) = edit { it[K.liquidGlass] = v; if (v) it[K.frostedGlass] = false }
     fun setFrostedGlass(v: Boolean) = edit { it[K.frostedGlass] = v; if (v) it[K.liquidGlass] = false }
     fun setHaptics(v: Boolean) = edit { it[K.haptics] = v }
-    fun setGlassKind(v: GlassKind) = edit { it[K.glassKind] = v.name }
-    /** A glass choice in one write, so Undo takes all of it back: as separate writes it could leave the kind behind. */
-    fun setGlassChoice(liquid: Boolean, kind: GlassKind?, frosted: Boolean?) = edit { p ->
-        kind?.let { p[K.glassKind] = it.name }
-        frosted?.let { p[K.frostedGlass] = it }
-        p[K.liquidGlass] = liquid
-        if (liquid) p[K.frostedGlass] = false
-    }
     fun setLightStyle(v: LightStyle) = edit { it[K.lightStyle] = v.name }
     fun setAccentExact(v: Boolean) = edit { it[K.accentExact] = v }
     fun setAccentLight(v: Int) = edit { it[K.accentLight] = v }
@@ -3820,8 +3786,6 @@ class SettingsRepository(
     fun setExplicitContent(v: ExplicitContent) = edit { it[K.explicitContent] = v.name }
     fun setReplayGraph(v: ReplayGraph) = edit { it[K.replayGraph] = v.name }
     fun setReplayStoryFont(v: Boolean) = edit { it[K.replayStoryFont] = v }
-    fun setGlassBlur(v: Float) = edit { it[K.glassBlur] = v }
-    fun setGlassFrost(v: Float) = edit { it[K.glassFrost] = v }
     fun setGlassMore(v: Boolean) = edit { it[K.glassMore] = v }
     fun setGradientDepth(v: Float) = edit { it[K.gradientDepth] = v }
     /** #296: history paused until [until] (0: on again). */

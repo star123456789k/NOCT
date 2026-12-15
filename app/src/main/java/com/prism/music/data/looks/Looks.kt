@@ -269,13 +269,13 @@ object BuiltInLooks {
 /** How a look setting and its value read in the undo bar and History ("Corners → Sharp"). */
 object LookLabels {
     private val titles = mapOf(
-        "glass_blur" to tr(R.string.glass_blur), "glass_frost" to tr(R.string.glass_frost), "glass_more" to tr(R.string.glass_on_more_of_the_screen), "player_gradient_depth" to tr(R.string.gradient_depth),
+        "glass_more" to tr(R.string.glass_on_more_of_the_screen), "player_gradient_depth" to tr(R.string.gradient_depth),
         "theme_mode" to tr(R.string.theme), "pure_black" to tr(R.string.pure_black), "color_source" to tr(R.string.accent_from), "accent" to tr(R.string.accent_color),
         "light_style" to tr(R.string.light), "accent_exact" to tr(R.string.exactly_as_picked), "accent_light" to tr(R.string.light_mode_accent), "spectrum_preset" to tr(R.string.spectrum),
         "spectrum_stops" to tr(R.string.your_light_s_colors), "spectrum_bands" to tr(R.string.spectrum_in_bands), "surface_tint" to tr(R.string.page_background),
         "surface_tint_strength" to tr(R.string.background_strength), "surface_color" to tr(R.string.background_color), "contrast_level" to tr(R.string.contrast),
         "artwork_swatch" to tr(R.string.cover_color), "artwork_vivid" to tr(R.string.always_colorful), "artwork_change" to tr(R.string.between_songs),
-        "page_picture_accent" to tr(R.string.pages_in_their_picture_s_color), "playing_page_color" to tr(R.string.playing_song_in_the_page_s_color), "liquid_glass" to tr(R.string.liquid_glass), "glass_kind" to tr(R.string.glass_style),
+        "page_picture_accent" to tr(R.string.pages_in_their_picture_s_color), "playing_page_color" to tr(R.string.playing_song_in_the_page_s_color), "liquid_glass" to tr(R.string.liquid_glass),
         "frosted_glass" to tr(R.string.frosted_glass), "frosted_pages" to tr(R.string.frosted_pages), "backdrops" to tr(R.string.backgrounds), "backdrop_dim" to tr(R.string.background_softness),
         "backdrop_motion" to tr(R.string.gentle_motion), "reduce_motion" to tr(R.string.reduce_motion), "font_choice" to tr(R.string.font), "app_font_name" to tr(R.string.your_font_2),
         "lyrics_font" to tr(R.string.lyrics_font), "text_scale" to tr(R.string.text_size), "corners" to tr(R.string.corners), "ui_density" to tr(R.string.spacing), "title_size" to tr(R.string.page_titles),
@@ -352,7 +352,6 @@ object LookLabels {
             "contrast_level" to e(com.prism.music.data.prefs.ContrastLevel.entries) { it.label },
             "artwork_swatch" to e(com.prism.music.data.prefs.ArtworkSwatch.entries) { it.label },
             "artwork_change" to e(com.prism.music.data.prefs.ArtworkChange.entries) { it.label },
-            "glass_kind" to e(com.prism.music.data.prefs.GlassKind.entries) { it.label },
             "font_choice" to e(com.prism.music.data.prefs.FontChoice.entries) { it.label },
             "lyrics_font" to e(com.prism.music.data.prefs.FontChoice.entries) { it.label } + ("" to tr(R.string.app_font)),
             "corners" to e(com.prism.music.data.prefs.Corners.entries) { it.label },
@@ -417,7 +416,7 @@ object LookLabels {
     private val percent = setOf(
         "text_scale", "lyrics_scale", "backdrop_dim", "player_backdrop_show", "surface_tint_strength", "mesh_speed", "mesh_intensity", "player_blur",
         "scrubber_thickness", "mini_fill_strength", "lyrics_blur_amount", "lyrics_spacing", "lyrics_others_alpha", "lyrics_backing_size", "lyrics_extra_size",
-        "corner_scale", "glass_blur", "glass_frost", "player_gradient_depth",
+        "corner_scale", "player_gradient_depth",
     )
     private val colors = setOf("accent", "accent_light", "surface_color", "lyrics_sung_custom", "lyrics_other_custom", "lyrics_bg_color", "lyrics_bg_color2")
 
@@ -463,7 +462,7 @@ object LookLabels {
             "surface_tint", "surface_tint_strength", "surface_color", "contrast_level", "artwork_swatch", "artwork_vivid", "artwork_change", "page_picture_accent", "playing_page_color",
         ),
         "type" to setOf("font_choice", "app_font_name", "lyrics_font", "text_scale", "type_classic"),
-        "backgrounds" to setOf("liquid_glass", "glass_kind", "frosted_glass", "frosted_pages", "backdrops", "backdrop_dim", "backdrop_motion", "reduce_motion", "backdrop_fade", "glass_blur", "glass_frost", "glass_more"),
+        "backgrounds" to setOf("liquid_glass", "frosted_glass", "frosted_pages", "backdrops", "backdrop_dim", "backdrop_motion", "reduce_motion", "backdrop_fade", "glass_more"),
         "layout" to setOf(
             "corners", "ui_density", "title_size", "card_size", "nav_style", "nav_labels", "nav_hide_on_scroll", "nav_tabs", "start_tab",
             "mini_player_style", "mini_skip_buttons", "mini_prev_button", "mini_play_button", "mini_progress", "mini_progress_color", "mini_fill_strength", "library_view", "library_views", "library_columns", "library_subtitles", "home_header", "home_header_height", "playlist_hero_cover", "replay_theme_colors", "replay_card",

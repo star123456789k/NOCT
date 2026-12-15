@@ -128,19 +128,12 @@ class ThirdReviewUpgradesTest {
     }
 
     @Test
-    fun liquidGlassGuardrail_stepsDownIntensityAndCrystalUnderPowerSaveOrThermalPressure() {
-        // Normal conditions keep full intensity and Crystal dispersion
+    fun liquidGlassGuardrail_stepsDownIntensityUnderPowerSaveOrThermalPressure() {
+        // Normal conditions keep full intensity and live backdrop sampling
         assertEquals(
             1.32f,
             CustomLiquidGlass.effectiveGlassIntensityScale(1.32f, isPowerSaveMode = false, thermalStatus = PowerManager.THERMAL_STATUS_NONE),
             0.001f,
-        )
-        assertTrue(
-            CustomLiquidGlass.shouldAllowCrystalDispersion(
-                crystalEnabled = true,
-                isPowerSaveMode = false,
-                thermalStatus = PowerManager.THERMAL_STATUS_LIGHT,
-            ),
         )
         assertFalse(
             CustomLiquidGlass.shouldThrottleBackdropSampling(
@@ -149,20 +142,13 @@ class ThirdReviewUpgradesTest {
             ),
         )
 
-        // Power Save mode steps down intensity, disables heavy Crystal dispersion, and throttles live backdrop sampling
+        // Power Save mode steps down intensity and throttles live backdrop sampling
         val powerSaveScale = CustomLiquidGlass.effectiveGlassIntensityScale(
             baseScale = 1.32f,
             isPowerSaveMode = true,
             thermalStatus = PowerManager.THERMAL_STATUS_NONE,
         )
         assertTrue("Expected power-save intensity to step down below 0.90, was $powerSaveScale", powerSaveScale <= 0.85f)
-        assertFalse(
-            CustomLiquidGlass.shouldAllowCrystalDispersion(
-                crystalEnabled = true,
-                isPowerSaveMode = true,
-                thermalStatus = PowerManager.THERMAL_STATUS_NONE,
-            ),
-        )
         assertTrue(
             CustomLiquidGlass.shouldThrottleBackdropSampling(
                 isPowerSaveMode = true,

@@ -1,7 +1,6 @@
 package com.prism.music
 
 import com.prism.music.custom.CustomSettings
-import com.prism.music.custom.VisualThemeStyle
 import com.prism.music.data.prefs.AddToQueue
 import com.prism.music.data.prefs.AppSettings
 import com.prism.music.data.prefs.ArtworkChange
@@ -9,7 +8,6 @@ import com.prism.music.data.prefs.ArtworkSwatch
 import com.prism.music.data.prefs.ColorSource
 import com.prism.music.data.prefs.ContrastLevel
 import com.prism.music.data.prefs.FontChoice
-import com.prism.music.data.prefs.GlassKind
 import com.prism.music.data.prefs.HomeHeader
 import com.prism.music.data.prefs.HomeSections
 import com.prism.music.data.prefs.LibraryTile
@@ -59,19 +57,9 @@ class StockDefaultSettingsTest {
         assertEquals(ArtworkSwatch.MUTED, d.artworkSwatch)
         assertEquals(ArtworkChange.SLOW, d.artworkChange)
         assertTrue(d.liquidGlass)
-        assertEquals(GlassKind.REGULAR, d.glassKind)
         assertFalse(d.frostedGlass)
         assertTrue(d.frostedPages)
-        assertEquals(
-            mapOf(
-                "HOME" to "PRISM_CRYSTAL",
-                "SEARCH" to "PRISM_CRYSTAL",
-                "LIBRARY" to "PRISM_CRYSTAL",
-                "REPLAY" to "PRISM_CRYSTAL",
-                "SETTINGS" to "PRISM_CRYSTAL",
-            ),
-            d.backdrops,
-        )
+        assertTrue(d.backdrops.isEmpty())
         assertEquals(0.61330885f, d.backdropDim, 1e-5f)
         assertTrue(d.view.glass.more)
         assertTrue(d.replayThemeColors)
@@ -200,8 +188,7 @@ class StockDefaultSettingsTest {
     }
 
     @Test
-    fun customSettings_andVisualThemeDefaults_matchStarCustomPrefs() {
-        assertEquals(VisualThemeStyle.PRISM_SYNTH, VisualThemeStyle.DEFAULT)
+    fun customSettings_defaults_matchStarCustomPrefs() {
         assertEquals(0.9494966f, CustomSettings.DEFAULT_STRIP_SCALE, 1e-5f)
         assertEquals(1.2181402f, CustomSettings.DEFAULT_STRIP_TRANS_SCALE, 1e-5f)
         assertEquals(23.87476f, CustomSettings.DEFAULT_STRIP_TOP_GAP, 1e-5f)

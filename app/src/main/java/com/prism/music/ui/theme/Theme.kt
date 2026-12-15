@@ -464,16 +464,16 @@ private const val GREY_COVER_SATURATION = 0.15f
 private const val MIN_SWATCH_SHARE = 0.02f
 
 @Composable
-fun PrismTheme(settings: AppSettings, artworkColor: Color?, content: @Composable () -> Unit) {
+fun PrismTheme(
+    settings: AppSettings,
+    artworkColor: Color?,
+    moodPalette: com.prism.music.ui.theme.obsidian.ObsidianMoodPalette = com.prism.music.ui.theme.obsidian.ObsidianMoodPalette.TitaniumMoonlight,
+    content: @Composable () -> Unit,
+) {
     val dark = isAppDark(settings)
     val context = LocalContext.current
-    // White light: neutral surfaces (no tint from the accent) and, where the spectrum would be, the accent color as in
-    // Prism's earlier look; with a white accent, greys and ink only (PrismTokens). Written before anything below reads
-    // it, so the first frame is already right.
     val white = settings.lightStyle == com.prism.music.data.prefs.LightStyle.WHITE
     if (PrismTokens.white != white) PrismTokens.white = white
-    // Your light (1.7.2): the split light's own colors, worked out once per change.
-    // From the cover (#123): a new light with each cover (no fade: the whole app would redraw every frame of one).
     val coverStops = if (settings.spectrumPreset == SpectrumPresets.COVER) SpectrumPresets.coverStops else null
     val light = remember(settings.spectrumPreset, settings.spectrumStops, settings.spectrumBands, coverStops) {
         SpectrumPresets.light(settings.spectrumPreset, settings.spectrumStops, settings.spectrumBands)
@@ -489,10 +489,12 @@ fun PrismTheme(settings: AppSettings, artworkColor: Color?, content: @Composable
     val whiteAccent = colors.whiteAccent
     if (PrismTokens.whiteAccent?.now != whiteAccent?.now || (PrismTokens.whiteAccent == null) != (whiteAccent == null)) PrismTokens.whiteAccent = whiteAccent
 
-    // Shapes (1.7.7) are part of it: a cover shape, the corner slider or the buttons' shape applies at once.
     val ui = remember(settings.corners, settings.shapes, settings.uiDensity, settings.cardSize, settings.titleSize, settings.reduceMotion) { PrismUi.from(settings) }
     val typography = remember(settings.fontChoice, settings.fontStamp, settings.type) { appTypography(settings) }
-    // Settings → Appearance → Text → "Lyrics font" (#12): null keeps each lyric style's own face.
+    val bodyFontFamily = remember(settings.fontChoice, settings.fontStamp) { AppFonts.family(settings.fontChoice) }
+    val titleFontFamily = remember(settings.fontChoice, settings.fontStamp, settings.type.titleFont) {
+        settings.type.titleFont?.let { AppFonts.family(it) } ?: bodyFontFamily
+    }
     val lyricsFont = remember(settings.lyrics.font, settings.fontStamp) {
         when (settings.lyrics.font) {
             "" -> null
@@ -501,20 +503,7 @@ fun PrismTheme(settings: AppSettings, artworkColor: Color?, content: @Composable
         }
     }
     val density = LocalDensity.current
-    // The app's own text size sits on top of the phone's.
     val scaled = remember(density, settings.textScale) { Density(density.density, density.fontScale * settings.textScale) }
-    val visualThemeStyle = com.prism.music.custom.CustomSettings.rememberVisualThemeStyle()
-    val liquidGlassTone = com.prism.music.custom.CustomSettings.rememberLiquidGlassTone()
-    val liquidGlassCrystal = com.prism.music.custom.CustomSettings.rememberLiquidGlassCrystal()
-    val prismPerfConstrained = settings.performanceMode || settings.performancePauses(com.prism.music.data.prefs.PerformancePart.GLASS)
-    val prismDesignTokens = remember(visualThemeStyle, liquidGlassTone, liquidGlassCrystal, prismPerfConstrained) {
-        com.prism.music.custom.PrismDesignTokens.resolve(
-            style = visualThemeStyle,
-            intensityLevel = liquidGlassTone,
-            performanceConstrained = prismPerfConstrained,
-            crystalCutEnabled = liquidGlassCrystal,
-        )
-    }
 
     CompositionLocalProvider(
         LocalAppSettings provides settings,
@@ -523,12 +512,15 @@ fun PrismTheme(settings: AppSettings, artworkColor: Color?, content: @Composable
         LocalDensity provides scaled,
         LocalLyricsFont provides lyricsFont,
         LocalArtworkColor provides artworkColor,
-        com.prism.music.custom.LocalPrismDesignTokens provides prismDesignTokens,
     ) {
-        MaterialTheme(colorScheme = scheme, typography = typography, shapes = ui.materialShapes) {
-            // Text and icons outside a Surface read LocalContentColor, which
-            // otherwise defaults to black — unreadable in dark mode.
-            CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)
+        com.prism.music.ui.theme.obsidian.ObsidianTheme(
+            moodPalette = moodPalette,
+            bodyFontFamily = bodyFontFamily,
+            titleFontFamily = titleFontFamily,
+        ) {
+            MaterialTheme(colorScheme = scheme, typography = typography, shapes = ui.materialShapes) {
+                CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)
+            }
         }
     }
 }

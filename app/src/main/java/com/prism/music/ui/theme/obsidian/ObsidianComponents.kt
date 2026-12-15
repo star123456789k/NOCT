@@ -1,0 +1,542 @@
+package com.prism.music.ui.theme.obsidian
+
+import android.graphics.BlurMaskFilter
+import android.graphics.Paint as AndroidPaint
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * Surface hierarchy tiers for [ObsidianSurface].
+ */
+enum class ObsidianSurfaceLevel {
+    /** Level 0: OLED-safe canvas ground (#09090B). */
+    Level0,
+    /** Level 1: Static container/group card (#141417) with Level 1 top-only specular stroke. */
+    Level1,
+    /** Level 2: Clickable control/chip/search container (#1E1E24) with Level 2 specular stroke. */
+    Level2,
+    /** Level 2 vertical micro-gradient (#23232A -> #1B1B20) with Level 2 specular stroke. */
+    Level2Gradient,
+    /** Level 3: Pressed, hovered, or elevated popover (#282830). */
+    Level3,
+    /** Anodized Smoked Obsidian non-blur glass for fast scrolling & floating bars. */
+    SmokedGlass,
+    /** Floating optical glass bar/sheet specular treatment. */
+    FloatingGlass,
+    /** High-Contrast Anchor (#FFFFFF fill + #000000 ink). */
+    HighContrastAnchor,
+}
+
+/**
+ * Top-Only Specular vertical gradient stroke profiles (0.75dp).
+ * Strictly avoids uniform 1dp gray borders across all four sides.
+ */
+enum class ObsidianStrokeTier {
+    None,
+    /** Level 1 static card: Top white@0.09 -> Mid(35%) white@0.02 -> Bottom 0.00. */
+    Level1,
+    /** Level 2 button/chip: Top white@0.16 -> Mid(45%) white@0.03 -> Bottom 0.00. */
+    Level2,
+    /** Anodized Smoked Obsidian: Top white@0.18 -> Bottom white@0.02. */
+    SmokedGlass,
+    /** Floating glass bar/sheet: Top white@0.22 -> Mid(30%) white@0.05 -> Bottom white@0.02. */
+    FloatingGlass,
+    ;
+
+    companion object {
+        val LEVEL_1: ObsidianStrokeTier = Level1
+        val LEVEL_2: ObsidianStrokeTier = Level2
+        val SMOKED_GLASS: ObsidianStrokeTier = SmokedGlass
+        val FLOATING_GLASS: ObsidianStrokeTier = FloatingGlass
+    }
+}
+
+private val SpecularStrokeWidthDp = 0.75.dp
+
+/**
+ * Cached Top-Only Specular 0.75dp vertical gradient stroke rendered inside [Modifier.drawWithCache].
+ */
+fun Modifier.obsidianSpecularStroke(
+    shape: Shape,
+    tier: ObsidianStrokeTier,
+    strokeWidth: Dp = SpecularStrokeWidthDp,
+): Modifier {
+    if (tier == ObsidianStrokeTier.None) return this
+    return drawWithCache {
+        val widthPx = strokeWidth.toPx()
+        val halfStroke = widthPx * 0.5f
+        val insetSize = Size(
+            width = (size.width - widthPx).coerceAtLeast(0f),
+            height = (size.height - widthPx).coerceAtLeast(0f),
+        )
+        val brush = when (tier) {
+            ObsidianStrokeTier.Level1 -> Brush.verticalGradient(
+                0.00f to Color.White.copy(alpha = 0.09f),
+                0.35f to Color.White.copy(alpha = 0.02f),
+                1.00f to Color.Transparent,
+                startY = 0f,
+                endY = size.height,
+            )
+            ObsidianStrokeTier.Level2 -> Brush.verticalGradient(
+                0.00f to Color.White.copy(alpha = 0.16f),
+                0.45f to Color.White.copy(alpha = 0.03f),
+                1.00f to Color.Transparent,
+                startY = 0f,
+                endY = size.height,
+            )
+            ObsidianStrokeTier.SmokedGlass -> Brush.verticalGradient(
+                0.00f to Color.White.copy(alpha = 0.18f),
+                1.00f to Color.White.copy(alpha = 0.02f),
+                startY = 0f,
+                endY = size.height,
+            )
+            ObsidianStrokeTier.FloatingGlass -> Brush.verticalGradient(
+                0.00f to Color.White.copy(alpha = 0.22f),
+                0.30f to Color.White.copy(alpha = 0.05f),
+                1.00f to Color.White.copy(alpha = 0.02f),
+                startY = 0f,
+                endY = size.height,
+            )
+            ObsidianStrokeTier.None -> SolidColor(Color.Transparent)
+        }
+        val outline = shape.createOutline(insetSize, layoutDirection, this)
+        val stroke = Stroke(width = widthPx)
+        onDrawWithContent {
+            drawContent()
+            if (insetSize.width > 0f && insetSize.height > 0f) {
+                drawContext.canvas.save()
+                drawContext.canvas.translate(halfStroke, halfStroke)
+                drawOutline(outline = outline, brush = brush, style = stroke)
+                drawContext.canvas.restore()
+            }
+        }
+    }
+}
+
+/**
+ * Drop shadow drawn outside the container using cached [BlurMaskFilter] (`#000000 @ 0.65f`,
+ * blur `24.dp`, offsetY `8.dp` by default) without Material 3 tonal elevation side-effects.
+ */
+fun Modifier.obsidianDropShadow(
+    shape: Shape,
+    color: Color = Color(0xFF000000).copy(alpha = 0.65f),
+    blurRadius: Dp = 24.dp,
+    offsetY: Dp = 8.dp,
+): Modifier = drawWithCache {
+    val blurPx = blurRadius.toPx().coerceAtLeast(1f)
+    val dyPx = offsetY.toPx()
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        this.color = color.toArgb()
+        maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+    }
+    val genericPath = when (outline) {
+        is Outline.Generic -> outline.path
+        is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
+        is Outline.Rectangle -> null
+    }
+    onDrawBehind {
+        drawIntoCanvas { canvas ->
+            val native = canvas.nativeCanvas
+            native.save()
+            native.translate(0f, dyPx)
+            when (outline) {
+                is Outline.Rectangle -> native.drawRect(
+                    outline.rect.left,
+                    outline.rect.top,
+                    outline.rect.right,
+                    outline.rect.bottom,
+                    paint,
+                )
+                is Outline.Rounded -> {
+                    val rr = outline.roundRect
+                    if (rr.topLeftCornerRadius == rr.topRightCornerRadius &&
+                        rr.topLeftCornerRadius == rr.bottomLeftCornerRadius &&
+                        rr.topLeftCornerRadius == rr.bottomRightCornerRadius
+                    ) {
+                        native.drawRoundRect(
+                            rr.left,
+                            rr.top,
+                            rr.right,
+                            rr.bottom,
+                            rr.topLeftCornerRadius.x,
+                            rr.topLeftCornerRadius.y,
+                            paint,
+                        )
+                    } else if (genericPath != null) {
+                        val androidPath = android.graphics.Path()
+                        val radii = floatArrayOf(
+                            rr.topLeftCornerRadius.x, rr.topLeftCornerRadius.y,
+                            rr.topRightCornerRadius.x, rr.topRightCornerRadius.y,
+                            rr.bottomRightCornerRadius.x, rr.bottomRightCornerRadius.y,
+                            rr.bottomLeftCornerRadius.x, rr.bottomLeftCornerRadius.y,
+                        )
+                        androidPath.addRoundRect(
+                            rr.left, rr.top, rr.right, rr.bottom,
+                            radii,
+                            android.graphics.Path.Direction.CW,
+                        )
+                        native.drawPath(androidPath, paint)
+                    }
+                }
+                is Outline.Generic -> {
+                    native.drawRect(0f, 0f, size.width, size.height, paint)
+                }
+            }
+            native.restore()
+        }
+    }
+}
+
+/**
+ * Anodized Smoked Obsidian recipe for non-blur, 120fps fast-scroll glass chrome:
+ * - Vertical fill: Top `#1E1E24 @ 0.94f` -> Bottom `#111115 @ 0.96f`
+ * - Specular stroke: `0.75.dp` Top `white @ 0.18f` -> Bottom `white @ 0.02f`
+ * - Drop shadow: `#000000 @ 0.65f`, blur `24.dp`, offsetY `8.dp`
+ */
+fun Modifier.anodizedSmokedObsidian(
+    shape: Shape,
+    withShadow: Boolean = true,
+    floatingStroke: Boolean = false,
+): Modifier {
+    val shadowMod = if (withShadow) {
+        Modifier.obsidianDropShadow(
+            shape = shape,
+            color = Color(0xFF000000).copy(alpha = 0.65f),
+            blurRadius = 24.dp,
+            offsetY = 8.dp,
+        )
+    } else {
+        Modifier
+    }
+    return this
+        .then(shadowMod)
+        .clip(shape)
+        .drawWithCache {
+            val fillBrush = Brush.verticalGradient(
+                0.0f to Color(0xFF1E1E24).copy(alpha = 0.94f),
+                1.0f to Color(0xFF111115).copy(alpha = 0.96f),
+                startY = 0f,
+                endY = size.height,
+            )
+            onDrawBehind {
+                drawRect(brush = fillBrush)
+            }
+        }
+        .obsidianSpecularStroke(
+            shape = shape,
+            tier = if (floatingStroke) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.SmokedGlass,
+        )
+}
+
+/**
+ * Pure non-M3 container surface built directly on [Box] with cached OLED-safe fills and
+ * Top-Only Specular vertical gradient strokes (zero Material 3 `tonalElevation`).
+ */
+@Composable
+fun ObsidianSurface(
+    modifier: Modifier = Modifier,
+    level: ObsidianSurfaceLevel = ObsidianSurfaceLevel.Level1,
+    shape: Shape = ObsidianTheme.shapes.card,
+    strokeTier: ObsidianStrokeTier? = null,
+    withShadow: Boolean = level == ObsidianSurfaceLevel.SmokedGlass || level == ObsidianSurfaceLevel.FloatingGlass,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    contentAlignment: Alignment = Alignment.TopStart,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val colors = ObsidianTheme.colors
+    val pressed by interactionSource.collectIsPressedAsState()
+    val effectiveLevel = if (onClick != null && enabled && pressed && (level == ObsidianSurfaceLevel.Level2 || level == ObsidianSurfaceLevel.Level2Gradient)) {
+        ObsidianSurfaceLevel.Level3
+    } else {
+        level
+    }
+
+    val resolvedStroke = strokeTier ?: when (effectiveLevel) {
+        ObsidianSurfaceLevel.Level0, ObsidianSurfaceLevel.HighContrastAnchor -> ObsidianStrokeTier.None
+        ObsidianSurfaceLevel.Level1 -> ObsidianStrokeTier.Level1
+        ObsidianSurfaceLevel.Level2, ObsidianSurfaceLevel.Level2Gradient, ObsidianSurfaceLevel.Level3 -> ObsidianStrokeTier.Level2
+        ObsidianSurfaceLevel.SmokedGlass -> ObsidianStrokeTier.SmokedGlass
+        ObsidianSurfaceLevel.FloatingGlass -> ObsidianStrokeTier.FloatingGlass
+    }
+
+    val contentColor = if (effectiveLevel == ObsidianSurfaceLevel.HighContrastAnchor) {
+        colors.anchorContent
+    } else {
+        colors.textPrimary
+    }
+
+    val surfaceModifier = when (effectiveLevel) {
+        ObsidianSurfaceLevel.SmokedGlass -> modifier.anodizedSmokedObsidian(
+            shape = shape,
+            withShadow = withShadow,
+            floatingStroke = false,
+        )
+        ObsidianSurfaceLevel.FloatingGlass -> modifier.anodizedSmokedObsidian(
+            shape = shape,
+            withShadow = withShadow,
+            floatingStroke = true,
+        )
+        ObsidianSurfaceLevel.Level2Gradient -> {
+            val top = colors.surface2Top
+            val bottom = colors.surface2Bottom
+            modifier
+                .then(if (withShadow) Modifier.obsidianDropShadow(shape) else Modifier)
+                .clip(shape)
+                .drawWithCache {
+                    val brush = Brush.verticalGradient(
+                        0.0f to top,
+                        1.0f to bottom,
+                        startY = 0f,
+                        endY = size.height,
+                    )
+                    onDrawBehind { drawRect(brush) }
+                }
+                .obsidianSpecularStroke(shape, resolvedStroke)
+        }
+        else -> {
+            val fill = when (effectiveLevel) {
+                ObsidianSurfaceLevel.Level0 -> colors.canvas
+                ObsidianSurfaceLevel.Level1 -> colors.surface1
+                ObsidianSurfaceLevel.Level2 -> colors.surface2
+                ObsidianSurfaceLevel.Level3 -> colors.surface3
+                ObsidianSurfaceLevel.HighContrastAnchor -> colors.anchorFill
+                ObsidianSurfaceLevel.Level2Gradient,
+                ObsidianSurfaceLevel.SmokedGlass,
+                ObsidianSurfaceLevel.FloatingGlass -> colors.surface1
+            }
+            modifier
+                .then(if (withShadow) Modifier.obsidianDropShadow(shape) else Modifier)
+                .clip(shape)
+                .background(fill)
+                .obsidianSpecularStroke(shape, resolvedStroke)
+        }
+    }
+
+    val interactiveModifier = if (onClick != null) {
+        surfaceModifier.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            enabled = enabled,
+            role = Role.Button,
+            onClick = onClick,
+        )
+    } else {
+        surfaceModifier
+    }
+
+    Box(
+        modifier = interactiveModifier,
+        contentAlignment = contentAlignment,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            content()
+        }
+    }
+}
+
+/**
+ * Custom pill/chip/CTA button built without M3 `FilterChip` or `Button`.
+ *
+ * - Default unselected: Level 2 subtle vertical gradient (`#23232A` -> `#1B1B20`) + Level 2 Top-Only specular stroke.
+ * - Pressed: Level 3 (`#282830`).
+ * - Selected (`useHighContrastAnchor = true`): High-Contrast Anchor (`#FFFFFF` fill + `#000000` ink).
+ */
+@Composable
+fun ObsidianPill(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    useHighContrastAnchor: Boolean = true,
+    enabled: Boolean = true,
+    minHeight: Dp = 48.dp,
+    shape: RoundedCornerShape = ObsidianTheme.shapes.pill,
+    leading: (@Composable RowScope.() -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val colors = ObsidianTheme.colors
+    val typography = ObsidianTheme.typography
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val level = when {
+        selected && useHighContrastAnchor -> ObsidianSurfaceLevel.HighContrastAnchor
+        pressed && enabled -> ObsidianSurfaceLevel.Level3
+        selected -> ObsidianSurfaceLevel.Level3
+        else -> ObsidianSurfaceLevel.Level2Gradient
+    }
+    val textColor = when {
+        !enabled -> colors.textTertiary
+        selected && useHighContrastAnchor -> colors.anchorContent
+        selected -> colors.textPrimary
+        else -> colors.textSecondary
+    }
+
+    ObsidianSurface(
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = minHeight)
+            .semantics {
+                role = Role.Button
+                this.selected = selected
+            },
+        level = level,
+        shape = shape,
+        strokeTier = if (selected && useHighContrastAnchor) ObsidianStrokeTier.None else ObsidianStrokeTier.Level2,
+        withShadow = false,
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CompositionLocalProvider(LocalContentColor provides textColor) {
+                leading?.invoke(this)
+                BasicText(
+                    text = label,
+                    style = typography.labelLarge.copy(color = textColor),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                trailing?.invoke(this)
+            }
+        }
+    }
+}
+
+/**
+ * Custom text field built directly on [BasicTextField] (no Material 3 `OutlinedTextField`).
+ *
+ * Uses OLED-safe Level 2 container (`#1E1E24`) with cached `0.75.dp` Top-Only Specular stroke.
+ */
+@Composable
+fun ObsidianTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    singleLine: Boolean = true,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    textStyle: TextStyle = ObsidianTheme.typography.bodyLarge,
+    shape: RoundedCornerShape = ObsidianTheme.shapes.field,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    leading: (@Composable RowScope.() -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val colors = ObsidianTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val strokeTier = if (focused) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2
+    val bgLevel = if (focused) ObsidianSurfaceLevel.Level3 else ObsidianSurfaceLevel.Level2
+
+    ObsidianSurface(
+        modifier = modifier.defaultMinSize(minHeight = 48.dp),
+        level = bgLevel,
+        shape = shape,
+        strokeTier = strokeTier,
+        withShadow = false,
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (leading != null) {
+                CompositionLocalProvider(LocalContentColor provides if (focused) colors.textPrimary else colors.textSecondary) {
+                    leading()
+                }
+            }
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty() && placeholder.isNotEmpty()) {
+                    BasicText(
+                        text = placeholder,
+                        style = textStyle.copy(color = colors.textTertiary),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    enabled = enabled,
+                    readOnly = readOnly,
+                    singleLine = singleLine,
+                    maxLines = maxLines,
+                    textStyle = textStyle.copy(color = if (enabled) colors.textPrimary else colors.textTertiary),
+                    keyboardOptions = keyboardOptions,
+                    keyboardActions = keyboardActions,
+                    visualTransformation = visualTransformation,
+                    interactionSource = interactionSource,
+                    cursorBrush = SolidColor(colors.textPrimary),
+                )
+            }
+            if (trailing != null) {
+                CompositionLocalProvider(LocalContentColor provides colors.textSecondary) {
+                    trailing()
+                }
+            }
+        }
+    }
+}

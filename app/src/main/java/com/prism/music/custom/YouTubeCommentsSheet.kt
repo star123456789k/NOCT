@@ -90,16 +90,13 @@ fun YouTubeCommentsSheet(
     PauseBackgroundEffectsWhileOpen()
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    val prismTokens = LocalPrismDesignTokens.current
-    val prismSynthOn = prismTokens.isPrismSynth
-    val crystalCutOn = prismTokens.isCrystalCut
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = CustomLiquidGlass.glassReadingSheetContainerColor(MaterialTheme.colorScheme.surface),
-        contentColor = if (crystalCutOn) Color.White else MaterialTheme.colorScheme.onSurface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
         shape = sheetShape,
@@ -109,16 +106,6 @@ fun YouTubeCommentsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(sheetShape)
-                .then(
-                    if (prismSynthOn) {
-                        Modifier.chromaticPrismOverlay(
-                            shape = sheetShape,
-                            active = false,
-                            rimWidth = if (crystalCutOn) 1.8.dp else 1.5.dp,
-                            obsidianAlpha = 0f,
-                        )
-                    } else Modifier
-                )
                 .navigationBarsPadding()
                 .padding(bottom = 12.dp)
         ) {
@@ -128,40 +115,17 @@ fun YouTubeCommentsSheet(
             ) {
                 CustomLiquidGlass.GlassDragHandle()
             }
-            if (crystalCutOn) {
-                val baseTextStyle = androidx.compose.material3.LocalTextStyle.current
-                androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.material3.LocalContentColor provides Color.White,
-                    androidx.compose.material3.LocalTextStyle provides baseTextStyle.copy(
-                        color = Color.White,
-                        shadow = PrismDesignTokens.CRYSTAL_READABILITY_SHADOW,
-                    ),
-                ) {
-                    YouTubeCommentsBody(
-                        videoId = videoId,
-                        songTitle = songTitle,
-                        fillHeight = false,
-                        onClose = {
-                            scope.launch {
-                                sheetState.hide()
-                                onDismiss()
-                            }
-                        },
-                    )
-                }
-            } else {
-                YouTubeCommentsBody(
-                    videoId = videoId,
-                    songTitle = songTitle,
-                    fillHeight = false,
-                    onClose = {
-                        scope.launch {
-                            sheetState.hide()
-                            onDismiss()
-                        }
-                    },
-                )
-            }
+            YouTubeCommentsBody(
+                videoId = videoId,
+                songTitle = songTitle,
+                fillHeight = false,
+                onClose = {
+                    scope.launch {
+                        sheetState.hide()
+                        onDismiss()
+                    }
+                },
+            )
         }
     }
 }
@@ -179,8 +143,6 @@ fun YouTubeCommentsDockedPanel(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val prismTokens = LocalPrismDesignTokens.current
-    val prismSynthOn = prismTokens.isPrismSynth
     val dark = com.prism.music.ui.theme.LocalIsDark.current
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val containerColor = CustomLiquidGlass.glassReadingSheetContainerColor(MaterialTheme.colorScheme.surface)
@@ -236,22 +198,15 @@ fun YouTubeCommentsDockedPanel(
                 .fillMaxSize()
                 .clip(sheetShape)
                 .then(
-                    when {
-                        prismSynthOn -> Modifier.chromaticPrismOverlay(
-                            shape = sheetShape,
-                            active = false,
-                            rimWidth = 1.5.dp,
-                            obsidianAlpha = 0f,
-                        )
-                        CustomLiquidGlass.isEnabled() -> with(CustomLiquidGlass) {
+                    if (CustomLiquidGlass.isEnabled()) {
+                        with(CustomLiquidGlass) {
                             Modifier.specularGlassBorder(
                                 shape = sheetShape,
                                 dark = dark,
-                                width = 1.dp,
+                                width = 0.75.dp,
                             )
                         }
-                        else -> Modifier
-                    }
+                    } else Modifier
                 )
                 .navigationBarsPadding()
                 .padding(bottom = 8.dp),
@@ -1296,12 +1251,12 @@ private fun CommentsHeader(
                         else MaterialTheme.colorScheme.onSurface.copy(alpha = if (sortDark) 0.06f else 0.05f),
                     )
                     .then(
-                        if (CustomLiquidGlass.isEnabled() || LocalPrismDesignTokens.current.isPrismSynth) {
+                        if (CustomLiquidGlass.isEnabled()) {
                             with(CustomLiquidGlass) {
                                 Modifier.specularGlassBorder(
                                     shape = CircleShape,
                                     dark = sortDark,
-                                    width = 1.dp,
+                                    width = 0.75.dp,
                                     accentTint = if (selected) sortAccent else Color.Unspecified,
                                 )
                             }

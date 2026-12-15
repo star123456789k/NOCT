@@ -1195,7 +1195,7 @@ internal fun ReactiveBackdropLayer(
     modifier: Modifier = Modifier,
 ) {
     val glassOptics = com.prism.music.custom.CustomLiquidGlass.visualizerOpticsStrength()
-    val crystalBoost = com.prism.music.custom.CustomLiquidGlass.crystalVisualizerStrength()
+    val crystalBoost = 0f
     Canvas(modifier.fillMaxSize()) {
         @Suppress("UNUSED_VARIABLE")
         val tick = state.frameTick.longValue
@@ -1852,17 +1852,13 @@ internal fun ReactiveCoverAura(
     val ptY = remember { FloatArray(MAX_PATH_PTS) }
     val sampleOut = remember { FloatArray(4) }
     val glassOptics = com.prism.music.custom.CustomLiquidGlass.visualizerOpticsStrength()
-    val prismTokens = com.prism.music.custom.LocalPrismDesignTokens.current
-    val prismSynth = prismTokens.isPrismSynth
-    val prismDispersion = prismTokens.prismDispersionScale
-    val prismAuraGain = prismTokens.auraGlowScale
 
     Canvas(modifier) {
         @Suppress("UNUSED_VARIABLE")
         val tick = state.frameTick.longValue
         val eAmp = state.emotionTracker?.auraAmplitudeMultiplier() ?: 1f
         val eGlow = state.emotionTracker?.glowLuminanceMultiplier() ?: 1f
-        val vis = (visibility().coerceIn(0f, 1f) * state.smoothPresence() * eGlow * prismAuraGain).coerceIn(0f, 1.38f)
+        val vis = (visibility().coerceIn(0f, 1f) * state.smoothPresence() * eGlow).coerceIn(0f, 1.38f)
         if (vis <= 0.005f || size.width <= 1f || size.height <= 1f) return@Canvas
 
         val safeMelodyReach = (maxOutwardPx * eAmp).coerceAtLeast(10.dp.toPx())
@@ -1880,8 +1876,6 @@ internal fun ReactiveCoverAura(
                 ptY = ptY,
                 sampleOut = sampleOut,
                 glassOptics = glassOptics,
-                prismSynth = prismSynth,
-                prismDispersion = prismDispersion,
                 backdropLuminance = backdropLuminance,
             )
             VisualizerStyle.BASS -> drawBassSolidSpectrum(
@@ -1894,8 +1888,6 @@ internal fun ReactiveCoverAura(
                 ptX = ptX,
                 ptY = ptY,
                 glassOptics = glassOptics,
-                prismSynth = prismSynth,
-                prismDispersion = prismDispersion,
                 backdropLuminance = backdropLuminance,
             )
             VisualizerStyle.AUTO -> {
@@ -1917,8 +1909,6 @@ internal fun ReactiveCoverAura(
                         ptY = ptY,
                         sampleOut = sampleOut,
                         glassOptics = glassOptics,
-                        prismSynth = prismSynth,
-                        prismDispersion = prismDispersion,
                         backdropLuminance = backdropLuminance,
                     )
                 }
@@ -1933,8 +1923,6 @@ internal fun ReactiveCoverAura(
                         ptX = ptX,
                         ptY = ptY,
                         glassOptics = glassOptics,
-                        prismSynth = prismSynth,
-                        prismDispersion = prismDispersion,
                         backdropLuminance = backdropLuminance,
                     )
                 }
@@ -2000,8 +1988,6 @@ private fun DrawScope.drawMelodyCoverAura(
     ptY: FloatArray,
     sampleOut: FloatArray,
     glassOptics: Float = 0f,
-    prismSynth: Boolean = false,
-    prismDispersion: Float = 1f,
     backdropLuminance: Float = 0.5f,
 ) {
     if (state.melodyClassicBuild42) {
@@ -2017,8 +2003,6 @@ private fun DrawScope.drawMelodyCoverAura(
             ptY = ptY,
             sampleOut = sampleOut,
             glassOptics = glassOptics,
-            prismSynth = prismSynth,
-            prismDispersion = prismDispersion,
             backdropLuminance = backdropLuminance,
         )
         return
@@ -2130,25 +2114,21 @@ private fun DrawScope.drawMelodyCoverAura(
             else -> warmRgb
         }
         val strokeAlpha = (when (layer) {
-            0 -> if (prismSynth) 0.60f else 0.56f
-            1 -> if (prismSynth) 0.42f else 0.38f
-            else -> if (prismSynth) 0.30f else 0.25f
+            0 -> 0.56f
+            1 -> 0.38f
+            else -> 0.25f
         } * shimmer * effVis).coerceIn(0f, 0.74f)
 
         val widthPx = (when (layer) {
-            0 -> (if (prismSynth) 1.55f else 1.75f) + midHigh * 0.62f
-            1 -> (if (prismSynth) 1.30f else 1.45f) + bass * 0.32f
-            else -> (if (prismSynth) 1.15f else 1.25f)
+            0 -> 1.75f + midHigh * 0.62f
+            1 -> 1.45f + bass * 0.32f
+            else -> 1.25f
         }).dp.toPx()
 
-        if (layer <= 1 || prismSynth) {
+        if (layer <= 1) {
             screenStroke.shader = null
-            screenStroke.strokeWidth = widthPx * (if (prismSynth) 3.4f else 3.1f)
-            val glowA = when (layer) {
-                0 -> if (prismSynth) 0.20f else 0.16f
-                1 -> if (prismSynth) 0.13f else 0.10f
-                else -> 0.10f * prismDispersion
-            }
+            screenStroke.strokeWidth = widthPx * 3.1f
+            val glowA = if (layer == 0) 0.16f else 0.10f
             screenStroke.color = withArgbAlpha(strokeRgb, glowA * (0.76f + midHigh * 0.42f) * effVis)
             nc.drawPath(silkPath, screenStroke)
         }
@@ -2159,13 +2139,9 @@ private fun DrawScope.drawMelodyCoverAura(
 
         // 정교한 광학 필라멘트 하이라이트: 0번 주 리본에 절제된 진주광 크레스트 + 1번 리본 보조 광선
         if (layer == 0) {
-            val crestStrength = when {
-                prismSynth -> maxOf(glassOptics, 0.70f * prismDispersion)
-                glassOptics > 0.05f -> glassOptics
-                else -> 0.46f
-            }
+            val crestStrength = if (glassOptics > 0.05f) glassOptics else 0.46f
             screenStroke.shader = null
-            screenStroke.strokeWidth = (if (prismSynth) 0.85f else 0.75f).dp.toPx()
+            screenStroke.strokeWidth = 0.75.dp.toPx()
             screenStroke.color = withArgbAlpha(
                 iceRgb,
                 ((0.16f + midHigh * 0.18f + bass * 0.08f) * effVis * crestStrength).coerceIn(0f, 0.40f),
@@ -2198,7 +2174,7 @@ private fun DrawScope.drawMelodyCoverAura(
                 }
                 screenFill.alpha = 255
             }
-        } else if (layer == 1 && (midHigh > 0.14f || prismSynth)) {
+        } else if (layer == 1 && midHigh > 0.14f) {
             screenStroke.shader = null
             screenStroke.strokeWidth = 0.60.dp.toPx()
             screenStroke.color = withArgbAlpha(iceRgb, ((0.10f + midHigh * 0.14f) * effVis).coerceIn(0f, 0.26f))
@@ -2222,8 +2198,6 @@ private fun DrawScope.drawMelodyCoverAuraBuild42(
     ptY: FloatArray,
     sampleOut: FloatArray,
     glassOptics: Float = 0f,
-    prismSynth: Boolean = false,
-    prismDispersion: Float = 1f,
     backdropLuminance: Float = 0.5f,
 ) {
     val w = size.width
@@ -2297,17 +2271,17 @@ private fun DrawScope.drawMelodyCoverAuraBuild42(
             else -> ColorUtils.blendARGB(accRgb, albRgb, 0.48f)
         }
         val strokeAlpha = (when (layer) {
-            0 -> if (prismSynth) 0.56f else 0.50f
-            1 -> if (prismSynth) 0.36f else 0.32f
-            else -> if (prismSynth) 0.25f else 0.20f
+            0 -> 0.50f
+            1 -> 0.32f
+            else -> 0.20f
         } * shimmer * effVis).coerceIn(0f, 0.72f)
 
-        val widthPx = (if (layer == 0) (if (prismSynth) 1.55f else 1.75f) + midHigh * 0.60f else if (layer == 1) 1.30f else 1.10f).dp.toPx()
+        val widthPx = (if (layer == 0) 1.75f + midHigh * 0.60f else if (layer == 1) 1.30f else 1.10f).dp.toPx()
 
-        if (layer == 0 || prismSynth) {
+        if (layer == 0) {
             screenStroke.shader = null
-            screenStroke.strokeWidth = widthPx * (if (prismSynth) 3.3f else 3.0f)
-            screenStroke.color = withArgbAlpha(strokeRgb, (if (layer == 0) (0.14f + midHigh * 0.12f) else 0.09f * prismDispersion) * effVis)
+            screenStroke.strokeWidth = widthPx * 3.0f
+            screenStroke.color = withArgbAlpha(strokeRgb, (0.14f + midHigh * 0.12f) * effVis)
             nc.drawPath(silkPath, screenStroke)
         }
         srcStroke.shader = null
@@ -2316,11 +2290,7 @@ private fun DrawScope.drawMelodyCoverAuraBuild42(
         nc.drawPath(silkPath, srcStroke)
 
         if (layer == 0) {
-            val crestStrength = when {
-                prismSynth -> maxOf(glassOptics, 0.68f * prismDispersion)
-                glassOptics > 0.05f -> glassOptics
-                else -> 0.44f
-            }
+            val crestStrength = if (glassOptics > 0.05f) glassOptics else 0.44f
             screenStroke.shader = null
             screenStroke.strokeWidth = 0.76.dp.toPx()
             screenStroke.color = withArgbAlpha(pearlRgb, ((0.16f + midHigh * 0.16f) * effVis * crestStrength).coerceIn(0f, 0.38f))
@@ -2344,8 +2314,6 @@ private fun DrawScope.drawBassSolidSpectrum(
     ptX: FloatArray,
     ptY: FloatArray,
     glassOptics: Float = 0f,
-    prismSynth: Boolean = false,
-    prismDispersion: Float = 1f,
     backdropLuminance: Float = 0.5f,
 ) {
     val w = size.width
@@ -2381,11 +2349,11 @@ private fun DrawScope.drawBassSolidSpectrum(
 
     // 유리 광학 하이라이트 + 킥 임펄스를 통합한 단일 림 스트로크 색상·두께 계산
     val adaptiveRimRgb = when {
-        state.kickImpulse > 0.18f && (glassOptics > 0.05f || prismSynth) -> {
+        state.kickImpulse > 0.18f && glassOptics > 0.05f -> {
             val whiteMix = ColorUtils.blendARGB(brightRgb, android.graphics.Color.WHITE, (0.36f * maxOf(glassOptics, 0.65f)).coerceIn(0f, 0.48f))
             ColorUtils.blendARGB(whiteMix, 0xFF93C5FD.toInt(), (state.kickImpulse * 0.42f).coerceIn(0f, 0.45f))
         }
-        glassOptics > 0.05f || prismSynth -> ColorUtils.blendARGB(brightRgb, android.graphics.Color.WHITE, (0.34f * maxOf(glassOptics, 0.60f)).coerceIn(0f, 0.46f))
+        glassOptics > 0.05f -> ColorUtils.blendARGB(brightRgb, android.graphics.Color.WHITE, (0.34f * maxOf(glassOptics, 0.60f)).coerceIn(0f, 0.46f))
         else -> ColorUtils.blendARGB(brightRgb, android.graphics.Color.WHITE, 0.18f)
     }
     val adaptiveRimAlpha = ((0.48f + state.bassBounce * 0.22f + glassOptics * 0.10f + state.kickImpulse * 0.14f) * effVis).coerceIn(0f, 0.84f)
@@ -2473,7 +2441,7 @@ private fun DrawScope.drawBassSolidSpectrum(
         // 3) 외곽 네온 글로우 + 통합 크레스트 림 하이라이트 + 미세 스펙큘러 엣지
         val spectralGlowRgb = accRgb
         screenStroke.shader = null
-        screenStroke.strokeWidth = if (prismSynth) glowStrokePx * 1.15f else glowStrokePx
+        screenStroke.strokeWidth = glowStrokePx
         screenStroke.color = withArgbAlpha(spectralGlowRgb, (0.26f + state.bassBounce * 0.22f) * effVis)
         nc.drawPath(crestPath, screenStroke)
 

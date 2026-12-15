@@ -118,12 +118,11 @@ fun AestheticCoverStudioSheet(
         config.customAccent != null
 
     PauseBackgroundEffectsWhileOpen()
-    val crystalCutOn = LocalPrismDesignTokens.current.isCrystalCut
     ModalBottomSheet(
         onDismissRequest = { if (!saving) onDismiss() },
         sheetState = sheetState,
         containerColor = CustomLiquidGlass.glassSheetContainerColor(MaterialTheme.colorScheme.surface),
-        contentColor = if (crystalCutOn) Color.White else MaterialTheme.colorScheme.onSurface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { CustomLiquidGlass.GlassDragHandle() },

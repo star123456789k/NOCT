@@ -1879,8 +1879,7 @@ fun MoodEffectOverlayLayer(
         else -> 0.86f
     }
     val glassOptics = CustomLiquidGlass.visualizerOpticsStrength()
-    val crystalBoost = CustomLiquidGlass.crystalVisualizerStrength()
-    val prismTokens = LocalPrismDesignTokens.current
+    val crystalBoost = 0f
 
     Canvas(modifier.fillMaxSize()) {
         @Suppress("UNUSED_VARIABLE")
@@ -1891,19 +1890,13 @@ fun MoodEffectOverlayLayer(
         val pEase = anim.presence * anim.presence * (3f - 2f * anim.presence)
         val darkBg = darkBackdropStrength.coerceIn(0f, 1f)
         renderCache.darkBackdropStrength = darkBg
-        // 어두운 플레이어 배경에서는 PRISM SYNTH 감쇠를 풀고 파티클 발광 가시성만 보정해 배경은 깊게 유지하면서 입자만 또렷하게 살림
-        val effectiveParticleMul = renderCache.effectivePrismParticleMul(
-            baseMul = prismTokens.moodParticleAlphaMultiplier,
-            prismSynth = prismTokens.isPrismSynth,
-        )
         val darkParticleBoost = 1f + darkBg * 0.48f
-        val vis = (visibility().coerceIn(0f, 1f) * pEase * intensityMul * eGlow * effectiveParticleMul * darkParticleBoost).coerceIn(0f, 1.85f)
+        val vis = (visibility().coerceIn(0f, 1f) * pEase * intensityMul * eGlow * darkParticleBoost).coerceIn(0f, 1.85f)
         if (vis <= 0.006f) return@Canvas
 
-        // 어두운 배경에서는 Screen 합성 + 미세 명도 보정으로 보석·별·광입자만 영롱하게 띄우고, 전체 배경 워시는 0으로 유지
+        // 어두운 배경에서는 명도 보정으로 광입자만 영롱하게 띄우고, 전체 배경 워시는 0으로 유지
         renderCache.setSurfaceBlendMode(
             light = false,
-            prismSynthScreen = prismTokens.moodParticleScreenBlend,
             darkPop = darkBg >= 0.30f,
         )
         renderCache.backgroundWashScale = 0f
@@ -2198,8 +2191,7 @@ fun GlobalAppMoodBackdrop(
     }
     val surfaceScale = if (darkSurface) 1.18f else 0.90f
     val glassOptics = CustomLiquidGlass.visualizerOpticsStrength()
-    val crystalBoost = CustomLiquidGlass.crystalVisualizerStrength()
-    val prismTokens = LocalPrismDesignTokens.current
+    val crystalBoost = 0f
 
     val palette = rememberArtPalette(state.currentSongThumbnail)
     val scheme = MaterialTheme.colorScheme
@@ -2215,19 +2207,14 @@ fun GlobalAppMoodBackdrop(
         val p = state.anim.presence.coerceIn(0f, 1f)
         val pEase = p * p * (3f - 2f * p)
         renderCache.darkBackdropStrength = if (darkSurface) 0.72f else 0f
-        val effectiveParticleMul = renderCache.effectivePrismParticleMul(
-            baseMul = prismTokens.moodParticleAlphaMultiplier,
-            prismSynth = prismTokens.isPrismSynth,
-        )
-        val vis = (pEase * intensityMul * surfaceScale * effectiveParticleMul).coerceIn(0f, 1.45f)
+        val vis = (pEase * intensityMul * surfaceScale).coerceIn(0f, 1.45f)
         if (vis <= 0.006f) return@Canvas
 
         renderCache.setSurfaceBlendMode(
-            light = !darkSurface && !prismTokens.isPrismSynth,
-            prismSynthScreen = prismTokens.moodParticleScreenBlend,
+            light = !darkSurface,
             darkPop = darkSurface,
         )
-        renderCache.backgroundWashScale = if (prismTokens.isPrismSynth || darkSurface) 0f else 0.22f
+        renderCache.backgroundWashScale = if (darkSurface) 0f else 0.22f
         renderCache.maxAmbientParticles = 38
 
         val t = state.anim.timeSec

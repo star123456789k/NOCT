@@ -24,9 +24,6 @@ import androidx.compose.ui.unit.dp
 import com.prism.music.custom.CustomLiquidGlass
 import com.prism.music.custom.CustomMoodEffects
 import com.prism.music.custom.LocalExtendedHazeState
-import com.prism.music.custom.LocalPrismDesignTokens
-import com.prism.music.custom.PrismDesignTokens
-import com.prism.music.custom.VisualThemeStyle
 import com.prism.music.data.prefs.AppSettings
 import com.prism.music.ui.components.ActionGroup
 import com.prism.music.ui.components.ActionHeader
@@ -39,6 +36,7 @@ import com.prism.music.ui.theme.LocalHazeState
 import com.prism.music.ui.theme.PrismIcons
 import com.prism.music.ui.theme.PrismTheme
 import com.prism.music.ui.theme.glassSource
+import com.prism.music.ui.theme.obsidian.ObsidianTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import org.junit.Rule
@@ -55,7 +53,6 @@ class ActionSheetCrashTest {
     val composeRule = createComposeRule()
 
     private fun renderInFullShell(
-        tokens: PrismDesignTokens,
         settings: AppSettings = AppSettings(),
         withArtUrl: Boolean = true,
     ) {
@@ -67,26 +64,19 @@ class ActionSheetCrashTest {
                 CompositionLocalProvider(
                     LocalHazeState provides haze,
                     LocalExtendedHazeState provides extHaze,
-                    LocalPrismDesignTokens provides tokens,
                 ) {
                     val modalOverlayOpen by CustomMoodEffects.overlayPausedFlow.collectAsState()
-                    val mainPrismTokens = LocalPrismDesignTokens.current
                     val modalGlassEnabled = CustomLiquidGlass.isEnabled()
-                    val modalBackdropBlurEnabled = modalOverlayOpen &&
-                        (modalGlassEnabled || mainPrismTokens.isPrismSynth)
+                    val modalBackdropBlurEnabled = modalOverlayOpen && modalGlassEnabled
                     val modalBackdropBlur by animateDpAsState(
-                        targetValue = when {
-                            !modalBackdropBlurEnabled -> 0.dp
-                            mainPrismTokens.isCrystalCut -> CustomLiquidGlass.CRYSTAL_MODAL_BACKDROP_BLUR_DP.dp
-                            else -> CustomLiquidGlass.MODAL_BACKDROP_BLUR_DP.dp
-                        },
+                        targetValue = if (modalBackdropBlurEnabled) CustomLiquidGlass.MODAL_BACKDROP_BLUR_DP.dp else 0.dp,
                         animationSpec = tween(220),
                         label = "modalBackdropBlur",
                     )
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
+                            .background(ObsidianTheme.colors.canvas)
                             .then(
                                 if (modalBackdropBlur > 0.5.dp) {
                                     Modifier.blur(modalBackdropBlur, BlurredEdgeTreatment.Rectangle)
@@ -112,7 +102,7 @@ class ActionSheetCrashTest {
                             ActionSheet(
                                 art = if (withArtUrl) "https://example.com/cover.jpg" else null,
                                 onDismiss = { openSheet = false },
-                            ) { close ->
+                            ) { _ ->
                                 ActionHeader(
                                     art = if (withArtUrl) "https://example.com/cover.jpg" else null,
                                     title = "Test Song",
@@ -157,83 +147,39 @@ class ActionSheetCrashTest {
     }
 
     @Test
-    fun actionSheet_rendersInPrismSynthCrystalCutWithoutCrash() {
-        renderInFullShell(
-            PrismDesignTokens.resolve(
-                style = VisualThemeStyle.PRISM_SYNTH,
-                intensityLevel = 1,
-                crystalCutEnabled = true,
-            ),
-        )
+    fun actionSheet_rendersInObsidianSmokedGlassWithoutCrash() {
+        renderInFullShell(settings = AppSettings(liquidGlass = true, frostedGlass = false))
     }
 
     @Test
-    fun actionSheet_rendersInPrismSynthObsidianWithoutCrash() {
-        renderInFullShell(
-            PrismDesignTokens.resolve(
-                style = VisualThemeStyle.PRISM_SYNTH,
-                intensityLevel = 1,
-                crystalCutEnabled = false,
-            ),
-        )
-    }
-
-    @Test
-    fun actionSheet_rendersInLiquidGlassWithoutCrash() {
-        renderInFullShell(
-            PrismDesignTokens.resolve(
-                style = VisualThemeStyle.LIQUID_GLASS,
-                intensityLevel = 1,
-                crystalCutEnabled = false,
-            ),
-        )
+    fun actionSheet_rendersWithoutArtworkUrlWithoutCrash() {
+        renderInFullShell(settings = AppSettings(liquidGlass = true, frostedGlass = false), withArtUrl = false)
     }
 
     @Test
     fun actionSheet_rendersWithGlassOffWithoutCrash() {
-        renderInFullShell(
-            tokens = PrismDesignTokens.resolve(
-                style = VisualThemeStyle.LIQUID_GLASS,
-                intensityLevel = 1,
-                crystalCutEnabled = false,
-            ),
-            settings = AppSettings(liquidGlass = false, frostedGlass = false),
-        )
+        renderInFullShell(settings = AppSettings(liquidGlass = false, frostedGlass = false))
     }
 
     @Test
-    fun customLiquidGlassHelpers_toggleCrystalAndGlassWithoutSlotTableCrash() {
+    fun customLiquidGlassHelpers_toggleGlassWithoutSlotTableCrash() {
         var liquidGlass by mutableStateOf(false)
-        var crystalCut by mutableStateOf(false)
         composeRule.setContent {
-            val tokens = PrismDesignTokens.resolve(
-                style = if (crystalCut) VisualThemeStyle.PRISM_SYNTH else VisualThemeStyle.LIQUID_GLASS,
-                intensityLevel = 1,
-                crystalCutEnabled = crystalCut,
-            )
             PrismTheme(
                 settings = AppSettings(liquidGlass = liquidGlass, frostedGlass = false),
                 artworkColor = Color(0xFF4A90E2),
             ) {
-                CompositionLocalProvider(LocalPrismDesignTokens provides tokens) {
-                    val enabled = CustomLiquidGlass.isEnabled()
-                    val crystal = CustomLiquidGlass.isCrystalTone()
-                    val scale = CustomLiquidGlass.intensityScale()
-                    val optics = CustomLiquidGlass.visualizerOpticsStrength()
-                    val crystalViz = CustomLiquidGlass.crystalVisualizerStrength()
-                    val scrim = CustomLiquidGlass.readingSheetScrimColor()
-                    Text("$enabled:$crystal:$scale:$optics:$crystalViz:${scrim.alpha}")
-                }
+                val enabled = CustomLiquidGlass.isEnabled()
+                val scale = CustomLiquidGlass.intensityScale()
+                val optics = CustomLiquidGlass.visualizerOpticsStrength()
+                val scrim = CustomLiquidGlass.readingSheetScrimColor()
+                Text("$enabled:$scale:$optics:${scrim.alpha}")
             }
         }
         composeRule.waitForIdle()
         liquidGlass = true
         composeRule.waitForIdle()
-        crystalCut = true
-        composeRule.waitForIdle()
         liquidGlass = false
-        composeRule.waitForIdle()
-        crystalCut = false
         composeRule.waitForIdle()
     }
 }

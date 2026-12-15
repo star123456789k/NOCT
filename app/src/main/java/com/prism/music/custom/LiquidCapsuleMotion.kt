@@ -90,27 +90,6 @@ object LiquidCapsuleMotion {
     }
 
     /**
-     * Computes momentary chromatic prism dispersion afterimage intensity (`0f..1f`)
-     * and signed travel direction (`-1f` moving left, `+1f` moving right, `0f` at rest)
-     * while the sliding glass capsule travels between tabs.
-     */
-    fun computeTravelDispersion(
-        currentX: Float,
-        targetX: Float,
-        capsuleWidthPx: Float,
-        reduceMotion: Boolean = false,
-    ): Pair<Float, Float> {
-        if (reduceMotion || capsuleWidthPx <= 1f) return 0f to 0f
-        val delta = targetX - currentX
-        val distance = abs(delta)
-        if (distance <= REST_EPSILON_PX) return 0f to 0f
-        val normalized = (distance / (capsuleWidthPx * 0.85f)).coerceIn(0f, 1f)
-        val intensity = sin(normalized * (PI / 2.0)).toFloat().coerceIn(0f, 1f)
-        val direction = if (delta >= 0f) 1f else -1f
-        return intensity to direction
-    }
-
-    /**
      * Resolves `(childWidth, childHeight, layoutWidth, layoutHeight)` for the sliding
      * capsule under arbitrary parent constraints (including `matchParentSize()` fixed
      * constraints) so Compose never applies a silent centering `apparentToRealOffset`.
@@ -292,15 +271,3 @@ fun Modifier.liquidSlidingCapsule(
             scaleY = 1f
         }
     }
-
-/**
- * Retained as a source-compatible no-op: sliding glass capsules move cleanly in PRISM SYNTH
- * without flashing a neon cyan/magenta chromatic afterimage during travel.
- */
-@Suppress("UNUSED_PARAMETER")
-fun Modifier.prismCapsuleTravelDispersion(
-    state: LiquidCapsuleState,
-    shape: Shape,
-    reduceMotion: Boolean = false,
-): Modifier = this
-

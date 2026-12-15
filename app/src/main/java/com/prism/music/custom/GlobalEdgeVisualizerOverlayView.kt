@@ -40,12 +40,8 @@ class GlobalEdgeVisualizerOverlayView(context: Context) : View(context) {
     private var style: VisualizerStyle = VisualizerStyle.AUTO
     private var melodyClassic: Boolean = false
     private var intensityMul: Float = FloatingLyricsConfig.DEFAULT_EDGE_INTENSITY
-    private var liquidGlassEnabled: Boolean =
-        CustomSettings.isExtendedLiquidGlassEnabled(context) && CustomSettings.isGlassIslandBlurEnabled(context)
-    private var glassStrength: Float =
-        CustomSettings.liquidGlassIntensityMultiplier(CustomSettings.getLiquidGlassTone(context))
-    private var liquidGlassCrystal: Boolean =
-        CustomSettings.isLiquidGlassCrystalEnabled(context)
+    private var liquidGlassEnabled: Boolean = true
+    private var glassStrength: Float = 1.0f
 
     private var accentColor: Int = Color.rgb(167, 139, 250)
     private var color0: Int = Color.rgb(167, 139, 250)
@@ -204,12 +200,11 @@ class GlobalEdgeVisualizerOverlayView(context: Context) : View(context) {
         postInvalidateOnAnimation()
     }
 
-    fun setLiquidGlassStyle(enabled: Boolean, strength: Float, crystal: Boolean = false) {
+    fun setLiquidGlassStyle(enabled: Boolean, strength: Float) {
         val clamped = strength.coerceIn(0.5f, 1.4f)
-        if (liquidGlassEnabled == enabled && glassStrength == clamped && liquidGlassCrystal == crystal) return
+        if (liquidGlassEnabled == enabled && glassStrength == clamped) return
         liquidGlassEnabled = enabled
         glassStrength = clamped
-        liquidGlassCrystal = crystal
         postInvalidateOnAnimation()
     }
 
@@ -672,13 +667,11 @@ class GlobalEdgeVisualizerOverlayView(context: Context) : View(context) {
         canvas.drawPath(borderPath, specularRimPaint)
 
         if (liquidGlassEnabled) {
-            val blendTarget = if (liquidGlassCrystal) Color.rgb(153, 246, 255) else Color.WHITE
-            val threadCol = ColorUtils.blendARGB(primaryTint, blendTarget, if (liquidGlassCrystal) 0.78f else 0.72f)
-            val mult = if (liquidGlassCrystal) 1.32f else 1.0f
-            val threadAlpha = ((0.26f + midHighSmooth * 0.22f + beatPulse * 0.16f) * vis * glassStrength * mult * 255f).roundToInt().coerceIn(0, if (liquidGlassCrystal) 195 else 145)
+            val threadCol = ColorUtils.blendARGB(primaryTint, Color.WHITE, 0.72f)
+            val threadAlpha = ((0.26f + midHighSmooth * 0.22f + beatPulse * 0.16f) * vis * glassStrength * 255f).roundToInt().coerceIn(0, 145)
             if (threadAlpha > 4) {
                 glassCorePaint.color = ColorUtils.setAlphaComponent(threadCol, threadAlpha)
-                glassCorePaint.strokeWidth = ((if (liquidGlassCrystal) 1.05f else 0.85f) * density).coerceAtLeast(1f)
+                glassCorePaint.strokeWidth = (0.85f * density).coerceAtLeast(1f)
                 canvas.drawPath(borderPath, glassCorePaint)
             }
         }
