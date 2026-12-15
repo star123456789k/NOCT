@@ -52,8 +52,15 @@ object CustomSongStats {
         val toggledText: String?,
     )
 
+    data class DisplayPlayCount(
+        val count: Long,
+        val isCatalogAggregate: Boolean,
+    )
+
     private val likeCache = ConcurrentHashMap<String, LikeCountInfo>()
     private val playCountCache = ConcurrentHashMap<String, Long>()
+    private val ytmPlayCountCache = ConcurrentHashMap<String, Long>()
+    private val ytmPlayMissCache = ConcurrentHashMap.newKeySet<String>()
     private val topSongsPlaylistIds = ConcurrentHashMap.newKeySet<String>()
     private val playFetchGate = Semaphore(4)
     private val diskLock = Any()
@@ -118,6 +125,8 @@ object CustomSongStats {
         synchronized(diskLock) {
             likeCache.clear()
             playCountCache.clear()
+            ytmPlayCountCache.clear()
+            ytmPlayMissCache.clear()
             loadFromDiskLocked(context.applicationContext)
             diskLoaded = true
         }
@@ -146,8 +155,17 @@ object CustomSongStats {
                     if (id.isNotBlank() && v > 0L) playCountCache[id] = v
                 }
             }
+            root.optJSONObject("ytmPlays")?.let { ytmPlaysObj ->
+                val keys = ytmPlaysObj.keys()
+                while (keys.hasNext()) {
+                    val id = keys.next()
+                    val v = ytmPlaysObj.optLong(id, NO_COUNT)
+                    if (id.isNotBlank() && v > 0L) ytmPlayCountCache[id] = v
+                }
+            }
             CustomDiskIo.trimConcurrentMap(likeCache, MAX_PERSISTED_ENTRIES)
             CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
+            CustomDiskIo.trimConcurrentMap(ytmPlayCountCache, MAX_PERSISTED_ENTRIES)
         }
     }
 
@@ -167,6 +185,7 @@ object CustomSongStats {
             runCatching {
                 CustomDiskIo.trimConcurrentMap(likeCache, MAX_PERSISTED_ENTRIES)
                 CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
+                CustomDiskIo.trimConcurrentMap(ytmPlayCountCache, MAX_PERSISTED_ENTRIES)
                 val root = JSONObject()
                 val likesObj = JSONObject()
                 likeCache.entries.toList().takeLast(MAX_PERSISTED_ENTRIES).forEach { (id, info) ->
@@ -179,8 +198,13 @@ object CustomSongStats {
                 playCountCache.entries.filter { it.value > 0L }.takeLast(MAX_PERSISTED_ENTRIES).forEach { (id, count) ->
                     playsObj.put(id, count)
                 }
+                val ytmPlaysObj = JSONObject()
+                ytmPlayCountCache.entries.filter { it.value > 0L }.takeLast(MAX_PERSISTED_ENTRIES).forEach { (id, count) ->
+                    ytmPlaysObj.put(id, count)
+                }
                 root.put("likes", likesObj)
                 root.put("plays", playsObj)
+                root.put("ytmPlays", ytmPlaysObj)
                 CustomDiskIo.writeTextAtomic(File(cacheDir(context.applicationContext), CACHE_FILE), root.toString())
             }
         }
@@ -192,9 +216,9 @@ object CustomSongStats {
             persistJob?.cancel()
             persistJob = null
         }
-        if (!diskLoaded && likeCache.isEmpty() && playCountCache.isEmpty()) return
+        if (!diskLoaded && likeCache.isEmpty() && playCountCache.isEmpty() && ytmPlayCountCache.isEmpty()) return
         ensureLoaded(context)
-        if (likeCache.isNotEmpty() || playCountCache.isNotEmpty()) {
+        if (likeCache.isNotEmpty() || playCountCache.isNotEmpty() || ytmPlayCountCache.isNotEmpty()) {
             persistToDisk(context)
         }
     }
@@ -202,7 +226,10 @@ object CustomSongStats {
     fun seedPlayCount(songId: String, plays: Long?) {
         if (plays != null && plays > 0L) {
             playCountCache[songId] = plays
+            ytmPlayCountCache[songId] = plays
+            ytmPlayMissCache.remove(songId)
             CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
+            CustomDiskIo.trimConcurrentMap(ytmPlayCountCache, MAX_PERSISTED_ENTRIES)
         }
     }
 
@@ -212,10 +239,81 @@ object CustomSongStats {
             val p = item.plays
             if (p != null && p > 0L) {
                 playCountCache[item.song.id] = p
+                ytmPlayCountCache[item.song.id] = p
+                ytmPlayMissCache.remove(item.song.id)
                 added = true
             }
         }
-        if (added) CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
+        if (added) {
+            CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
+            CustomDiskIo.trimConcurrentMap(ytmPlayCountCache, MAX_PERSISTED_ENTRIES)
+        }
+    }
+
+    /** UI 스레드 안전: YouTube Music 카탈로그 합산 재생수 메모리 캐시 조회. */
+    fun peekYtmPlayCount(videoId: String): Long? = ytmPlayCountCache[videoId]?.takeIf { it > 0L }
+
+    /**
+     * YouTube Music 카탈로그 합산 재생수([catalogPlays])와 단일 업로드 조회수([singleVideoViews]) 중
+     * 곡 정보 시트에 표시할 값을 선택합니다.
+     * - 합산 재생수가 약식 표기 반올림 오차(6%)를 넘어 단일 영상 조회수보다 크면 합산 재생수를 채택합니다.
+     * - 차이가 근소하거나 합산 재생수가 없으면 정확한 정수인 단일 업로드 조회수를 유지합니다.
+     */
+    fun pickDisplayPlayCount(catalogPlays: Long?, singleVideoViews: Long?): DisplayPlayCount? {
+        val cat = catalogPlays?.takeIf { it > 0L }
+        val views = singleVideoViews?.takeIf { it > 0L }
+        return when {
+            cat != null && (views == null || cat > (views * 1.06).toLong()) ->
+                DisplayPlayCount(cat, isCatalogAggregate = true)
+            views != null ->
+                DisplayPlayCount(views, isCatalogAggregate = false)
+            else -> null
+        }
+    }
+
+    suspend fun resolveYtmPlayCount(
+        ytm: YouTubeMusic,
+        context: Context,
+        song: Song,
+        videoId: String,
+    ): Long? {
+        if (song.isVideo || song.isLocal || song.isRss || song.isEpisode || song.isUpload) return null
+        return withContext(Dispatchers.IO) {
+            ensureLoaded(context)
+            (ytmPlayCountCache[videoId] ?: ytmPlayCountCache[song.id])?.takeIf { it > 0L }?.let { return@withContext it }
+            if (videoId in ytmPlayMissCache) return@withContext null
+            var succeeded = false
+            val fetched = try {
+                playFetchGate.withPermit {
+                    ytm.catalogPlayCount(
+                        videoId = videoId,
+                        albumId = song.album?.id,
+                        title = song.title,
+                        artist = song.primaryArtist.ifBlank { song.artistText },
+                    ).also { succeeded = true }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            val valid = fetched?.takeIf { it > 0L }
+            if (valid != null) {
+                ytmPlayCountCache[videoId] = valid
+                if (song.id != videoId) ytmPlayCountCache[song.id] = valid
+                playCountCache[videoId] = valid
+                ytmPlayMissCache.remove(videoId)
+                CustomDiskIo.trimConcurrentMap(ytmPlayCountCache, MAX_PERSISTED_ENTRIES)
+                CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
+                schedulePersist(context)
+                return@withContext valid
+            }
+            if (succeeded) {
+                if (ytmPlayMissCache.size > MAX_PERSISTED_ENTRIES) ytmPlayMissCache.clear()
+                ytmPlayMissCache.add(videoId)
+            }
+            null
+        }
     }
 
     fun hasLikeCached(context: Context, videoId: String): Boolean {

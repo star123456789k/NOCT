@@ -357,6 +357,10 @@ interface CountedPlayDao {
     @Query("SELECT COUNT(*) FROM counted_plays WHERE origin IN (:o) AND songId = :id")
     suspend fun songPlays(o: List<String>, id: String): Int
 
+    /** Total plays across all upload IDs representing the same song (album/single/video counterpart). */
+    @Query("SELECT COUNT(*) FROM counted_plays WHERE origin IN (:o) AND songId IN (:ids)")
+    suspend fun songPlaysIn(o: List<String>, ids: List<String>): Int
+
     // An artist's page (1.8.2): their songs by the artist's id or their main artist's name, as Replay names artists.
 
     @Query(

@@ -387,6 +387,9 @@ class PlayerConnection(private val context: Context, private val c: AppContainer
         controllerFuture = null
     }
 
+    /** Returns the currently playing song id if the active listen has already reached the play-count threshold. */
+    fun activeCountedSongId(): String? = service?.activeCountedSongId()
+
     /**
      * Starts the playback service (not just binds to it) so it keeps running as
      * a media service — with its notification and system media controls — after

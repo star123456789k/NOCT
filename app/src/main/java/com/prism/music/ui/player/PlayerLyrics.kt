@@ -2007,17 +2007,17 @@ fun LyricsPanel(
             .nestedScroll(controlsOnScroll)
             .pointerInput(controlsOpen) { if (!controlsOpen) detectTapGestures { onRevealControls() } }
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.11f to Color.Black,
-                        bottomFadeStart to Color.Black,
-                        bottomFadeEnd to Color.Transparent,
-                    ),
-                    blendMode = BlendMode.DstIn,
+            .drawWithCache {
+                val fadeBrush = Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.11f to Color.Black,
+                    bottomFadeStart to Color.Black,
+                    bottomFadeEnd to Color.Transparent,
                 )
+                onDrawWithContent {
+                    drawContent()
+                    drawRect(fadeBrush, blendMode = BlendMode.DstIn)
+                }
             },
         // Lower down, room for the last line to settle (lifted, #341, it needs a little more than the rest of the page).
         contentPadding = PaddingValues(top = settleAt, bottom = if (look.position == 0f) 420.dp else maxOf(420.dp, maxHeight)),

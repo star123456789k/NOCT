@@ -532,12 +532,18 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
                                 if (cfg.style != SectionStyle.GRID) StyledEntries(cfg.style, m.map { mood ->
                                     val col = Color(mood.color or 0xFF000000).lit()
                                     HomeEntry(mood.id + mood.params, mood.title, fill = Brush.linearGradient(listOf(col, col.copy(alpha = 0.6f).compositeOver(Color.Black))), onFill = true, icon = PrismIcons.Mood) { openItem(mood) }
-                                }) else LazyHorizontalGrid(
-                                    GridCells.Fixed(2), Modifier.height(150.dp),
-                                    contentPadding = PaddingValues(horizontal = 16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    items(m) { mood -> MoodTile(mood, Modifier.width(150.dp).height(68.dp)) { openItem(mood) } }
+                                }) else {
+                                    val moodKeys = com.prism.music.ui.components.rowKeys(m) { "${it.id}:${it.params.orEmpty()}" }
+                                    LazyHorizontalGrid(
+                                        GridCells.Fixed(2), Modifier.height(150.dp),
+                                        contentPadding = PaddingValues(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        items(m.size, key = { moodKeys[it] }) { i ->
+                                            val mood = m[i]
+                                            MoodTile(mood, Modifier.width(150.dp).height(68.dp)) { openItem(mood) }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -984,6 +990,7 @@ internal fun SongSection(
     val current by c.player.currentSong.collectAsState()
     val start: (Int) -> Unit = { i -> play?.invoke(songs, i) ?: c.player.playTapped(songs, i, QueueSource(QueueKind.OTHER, title)) }
     val indexOf: (BrowseItem) -> Int = { item -> songs.indexOfFirst { it.id == item.id }.coerceAtLeast(0) }
+    val songKeys = com.prism.music.ui.components.rowKeys(songs) { it.id }
     SectionHeader(title, strapline = strapline, onMore = onMore)
     when (cfg.style) {
         // Grid (#44): two rows of covers, where List is four rows of songs.
@@ -992,7 +999,7 @@ internal fun SongSection(
             GridCells.Fixed(if (songs.size > 2) 2 else 1), Modifier.height(if (songs.size > 2) 2 * 212.dp else 212.dp),
             contentPadding = PaddingValues(horizontal = 12.dp),
         ) {
-            items(songs.size) { i -> ItemCard(SongItem(songs[i]), (if (i == 0) firstAnchor?.mark else null) ?: Modifier, width = 140.dp) { start(i) } }
+            items(songs.size, key = { songKeys[it] }) { i -> ItemCard(SongItem(songs[i]), (if (i == 0) firstAnchor?.mark else null) ?: Modifier, width = 140.dp) { start(i) } }
         }
         SectionStyle.LIST -> {
             val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
@@ -1009,7 +1016,7 @@ internal fun SongSection(
                 contentPadding = PaddingValues(horizontal = 4.dp),
                 flingBehavior = if (snap) snapping else androidx.compose.foundation.gestures.ScrollableDefaults.flingBehavior(),
             ) {
-                items(songs.size) { i ->
+                items(songs.size, key = { songKeys[it] }) { i ->
                     // The song playing is marked, as in a playlist (#242: Quick picks never showed it).
                     val playCount = if (showPlayCount) {
                         com.prism.music.custom.CustomSongStats.rememberPlayCountText(songs[i], knownPlays = playsBySongId[songs[i].id])
@@ -1218,8 +1225,11 @@ internal fun HeroRow(items: List<BrowseItem>, open: (BrowseItem) -> Unit) {
         if (item is SongItem || target == null) open(item)
         else com.prism.music.ui.components.playPlayable(c, context, target, item.title, shuffle = false)
     }
+    val shownItems = items.take(10)
+    val heroKeys = com.prism.music.ui.components.rowKeys(shownItems) { "${it::class.simpleName}:${it.id}" }
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(items.take(10)) { item ->
+        items(shownItems.size, key = { heroKeys[it] }) { i ->
+            val item = shownItems[i]
             Box(
                 Modifier.width(300.dp).aspectRatio(1.25f).clip(ui.shape(24.dp))
                     .combinedClickable(onClick = { open(item) }, onLongClick = item.playable()?.let { p -> { menu(p) } }),
@@ -1427,11 +1437,12 @@ private fun TopGenresSection(cfg: HomeSectionConfig) {
         })
         return
     }
+    val genreKeys = com.prism.music.ui.components.rowKeys(genres) { "genre:${it.first}" }
     LazyHorizontalGrid(
         GridCells.Fixed(2), Modifier.height(140.dp), contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(genres.size) { i ->
+        items(genres.size, key = { genreKeys[it] }) { i ->
             val (g, n) = genres[i]
             val col = Color(palette[i % palette.size]).lit()
             Box(

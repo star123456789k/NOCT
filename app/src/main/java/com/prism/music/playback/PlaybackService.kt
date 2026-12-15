@@ -1198,6 +1198,10 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             stalledAt = 0
         }
         if (playbackState == Player.STATE_READY) checkLength()
+        if (playbackState == Player.STATE_ENDED) {
+            flushPlayTime()
+            saveEpisodePosition()
+        }
     }
 
     /** The song whose length was last checked against what's playing ([checkLength]). */
@@ -2377,6 +2381,12 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
 
     /** How long the song being tracked has been heard so far (what [flushPlayTime] would count now). */
     private fun heardMs(): Long = accumulatedMs + (if (playStartedAt > 0) SystemClock.elapsedRealtime() - playStartedAt else 0L)
+
+    /** Returns the currently playing song id if the active listen has already met play-count rules and is not yet flushed. */
+    internal fun activeCountedSongId(): String? {
+        val song = trackedSong ?: return null
+        return if (com.prism.music.data.HistoryPause.keepsPlay(c.settings.current.behavior, heardMs(), song.isEpisode)) song.id else null
+    }
 
     /** Nothing is being heard as a play: a song passed over at once ([onMediaItemTransition]) isn't tracked. */
     private fun untrack() {

@@ -21,7 +21,17 @@ import com.prism.music.data.model.Song
 import com.prism.music.data.model.UNKNOWN_ARTIST
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "songs")
+@Entity(
+    tableName = "songs",
+    indices = [
+        Index(value = ["liked", "likedAt"]),
+        Index("lastPlayed"),
+        Index("albumId"),
+        Index("artistId"),
+        Index("primaryArtist"),
+        Index("smartDownload"),
+    ],
+)
 data class SongEntity(
     @PrimaryKey val id: String,
     val title: String,
@@ -271,14 +281,52 @@ data class SongPlays(
 val SongPlays.mainArtist: String
     get() = primaryArtist.ifBlank { if (artistName == UNKNOWN_ARTIST) "" else artistName.substringBefore(", ") }
 
+private val MERGE_BRACKETS = Regex("\\s*[(\\[][^)\\]]*[)\\]]")
+private val MERGE_SPACES = Regex("\\s+")
+
+internal fun mergeUploadTitleKey(title: String): String =
+    title.lowercase().replace(MERGE_BRACKETS, "").replace(MERGE_SPACES, " ").trim()
+
+data class SongUploadCandidate(
+    val id: String,
+    val title: String,
+    val artistName: String,
+    val primaryArtist: String,
+    val artistId: String?,
+) {
+    val mainArtist: String
+        get() = primaryArtist.ifBlank { if (artistName == UNKNOWN_ARTIST) "" else artistName.substringBefore(", ") }
+}
+
+internal fun matchingUploadSongIds(
+    song: Song,
+    knownIds: Set<String>,
+    candidates: List<SongUploadCandidate>,
+): Set<String> {
+    val out = LinkedHashSet<String>()
+    knownIds.forEach { if (it.isNotBlank()) out += it }
+    if (song.id.isNotBlank()) out += song.id
+    val wantTitle = mergeUploadTitleKey(song.title)
+    val wantArtist = song.primaryArtist.trim().lowercase()
+    val wantArtistId = song.artists.firstOrNull()?.id?.trim().orEmpty()
+    if (wantTitle.isEmpty() || (wantArtist.isEmpty() && wantArtistId.isEmpty())) return out
+    for (c in candidates) {
+        if (c.id.isBlank()) continue
+        if (mergeUploadTitleKey(c.title) != wantTitle) continue
+        val sameArtistId = wantArtistId.isNotEmpty() && !c.artistId.isNullOrBlank() && c.artistId.trim() == wantArtistId
+        val sameArtistName = wantArtist.isNotEmpty() && c.mainArtist.trim().equals(wantArtist, ignoreCase = true)
+        if (sameArtistId || sameArtistName) out += c.id
+    }
+    return out
+}
+
 /**
  * One entry per song however many uploads of it were played (YouTube often has two "Beat It"s: the album's and a
  * single's): same title without its brackets, same main artist. The most played upload stands for the song, with the
  * plays and time of all of them; most listened first, as the query orders them.
  */
 fun List<SongPlays>.mergeUploads(): List<SongPlays> {
-    fun key(s: SongPlays) = s.title.lowercase().replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]"), "").replace(Regex("\\s+"), " ").trim() +
-        "|" + s.mainArtist.lowercase()
+    fun key(s: SongPlays) = mergeUploadTitleKey(s.title) + "|" + s.mainArtist.lowercase()
     return groupBy { if (it.mainArtist.isBlank()) it.songId else key(it) }.values
         .map { same -> same.maxBy { it.ms }.copy(plays = same.sumOf { it.plays }, ms = same.sumOf { it.ms }) }
         .sortedWith(compareByDescending<SongPlays> { it.ms }.thenByDescending { it.plays })
@@ -362,6 +410,14 @@ interface SongDao {
 
     @Query("SELECT * FROM songs WHERE id IN (:ids)")
     suspend fun getAll(ids: List<String>): List<SongEntity>
+
+    @Query(
+        """SELECT id, title, artistName, primaryArtist, artistId FROM songs
+           WHERE id IN (:knownIds)
+              OR (:artistId != '' AND artistId = :artistId)
+              OR (:primaryArtist != '' AND primaryArtist = :primaryArtist COLLATE NOCASE)"""
+    )
+    suspend fun uploadCandidates(knownIds: List<String>, artistId: String, primaryArtist: String): List<SongUploadCandidate>
 
     @Upsert
     suspend fun upsert(song: SongEntity)
@@ -827,7 +883,7 @@ interface RomanizedDao {
         ImportedPlayEntity::class, ImportMatchEntity::class, SongTraitsEntity::class, SongTagEntity::class, CanvasClipEntity::class,
         TransitionEntity::class],
     views = [CountedPlay::class],
-    version = 13,
+    version = 14,
     exportSchema = true,
 )
 abstract class PrismDatabase : RoomDatabase() {
@@ -953,6 +1009,17 @@ abstract class PrismDatabase : RoomDatabase() {
             object : Migration(12, 13) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("CREATE TABLE IF NOT EXISTS `transitions` (`playlistId` TEXT NOT NULL, `fromId` TEXT NOT NULL, `toId` TEXT NOT NULL, `outMs` INTEGER NOT NULL, `inMs` INTEGER NOT NULL, `lengthMs` INTEGER NOT NULL, `style` TEXT NOT NULL, `snap` INTEGER NOT NULL, `changedAt` INTEGER NOT NULL, `usedAt` INTEGER NOT NULL, PRIMARY KEY(`playlistId`, `fromId`, `toId`))")
+                }
+            },
+            // Secondary indices on songs for liked, recent, album, artist and smart-download lookups.
+            object : Migration(13, 14) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_liked_likedAt` ON `songs` (`liked`, `likedAt`)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_lastPlayed` ON `songs` (`lastPlayed`)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_albumId` ON `songs` (`albumId`)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_artistId` ON `songs` (`artistId`)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_primaryArtist` ON `songs` (`primaryArtist`)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_smartDownload` ON `songs` (`smartDownload`)")
                 }
             },
         )

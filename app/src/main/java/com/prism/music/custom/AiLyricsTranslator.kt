@@ -867,6 +867,8 @@ Do NOT include explanations or markdown fences."""
             val parsed = parseTranslatedLines(raw, 1)
             val sample = parsed[0] ?: raw.take(80)
             Result.success(sample)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }

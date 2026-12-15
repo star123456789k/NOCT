@@ -202,7 +202,10 @@ class LyricsTranslator(private val http: OkHttpClient, private val dir: File? = 
         val d = dir ?: return
         runCatching {
             d.mkdirs()
-            File(d, "$key.json").writeText(JSON.encodeToString(Translation.serializer(), t))
+            com.prism.music.custom.CustomDiskIo.writeTextAtomic(
+                File(d, "$key.json"),
+                JSON.encodeToString(Translation.serializer(), t),
+            )
             // The songs translated longest ago go first past a few hundred (each file is a few kilobytes).
             val all = d.listFiles().orEmpty()
             if (all.size > KEEP) all.sortedBy { it.lastModified() }.take(all.size - KEEP).forEach { it.delete() }

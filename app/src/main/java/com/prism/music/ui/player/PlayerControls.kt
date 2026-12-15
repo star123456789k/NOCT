@@ -95,8 +95,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -347,22 +352,293 @@ fun ThinSlider(
         }
 
         if (useLiquidPlayed) {
-            val playedFraction = value.coerceIn(0f, 1f)
-            val playedCapsuleShape = remember(playedFraction) {
-                object : androidx.compose.ui.graphics.Shape {
-                    override fun createOutline(
-                        size: Size,
-                        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-                        density: androidx.compose.ui.unit.Density,
-                    ): androidx.compose.ui.graphics.Outline {
-                        val w = if (playedFraction <= 0f) 0f else (size.width * playedFraction).coerceAtLeast(size.height).coerceAtMost(size.width)
-                        val r = CornerRadius(size.height / 2f, size.height / 2f)
-                        return androidx.compose.ui.graphics.Outline.Rounded(
-                            androidx.compose.ui.geometry.RoundRect(0f, 0f, w, size.height, r),
-                        )
+            val playedFractionState = remember { mutableFloatStateOf(0f) }
+            playedFractionState.floatValue = value.coerceIn(0f, 1f)
+            val secondaryState = remember { mutableFloatStateOf(0f) }
+            secondaryState.floatValue = secondary.coerceIn(0f, 1f)
+            val dragMorphState = remember { mutableFloatStateOf(0f) }
+            dragMorphState.floatValue = dragMorph.coerceIn(0f, 1f)
+            val pulseNow by rememberUpdatedState(pulse)
+            val synthClockNow by rememberUpdatedState(synthPulseClock)
+            val ribbonsNow by rememberUpdatedState(ribbons)
+            val chapterMarksNow by rememberUpdatedState(chapterMarks)
+            val sponsorSegmentsNow by rememberUpdatedState(sponsorSegments)
+            val marksNowDraw by rememberUpdatedState(marks)
+            val thumbNow by rememberUpdatedState(thumb)
+            val thumbShapeNow by rememberUpdatedState(thumbShape)
+            val draggingNow by rememberUpdatedState(dragging)
+            val valueNow by rememberUpdatedState(value)
+            val playedClipPath = remember { Path() }
+
+            val overlayDrawMod = remember(
+                fill,
+                harmonizedPrimary,
+                harmonizedSecondary,
+                glassScale,
+                prismSynthOn,
+                prismTokens,
+                wave == null,
+                shape != null,
+                outline,
+            ) {
+                Modifier.drawWithCache {
+                    val r = CornerRadius(size.height / 2f)
+                    val s = glassScale.coerceIn(0.6f, 1.35f)
+                    val disp = prismTokens.prismDispersionScale
+                    val glowTint = androidx.compose.ui.graphics.lerp(harmonizedPrimary, Color.White, 0.54f)
+                    val midTint = androidx.compose.ui.graphics.lerp(harmonizedSecondary, Color.White, 0.66f)
+                    val blendedTipGlow = androidx.compose.ui.graphics.lerp(harmonizedPrimary, Color(0xFF28F3FF), 0.40f)
+                    val blendedTailGlow = androidx.compose.ui.graphics.lerp(harmonizedSecondary, Color(0xFFFF4FD8), 0.40f)
+
+                    val glowSolidBrush = androidx.compose.ui.graphics.SolidColor(glowTint)
+                    val bodyBrush = fill ?: Brush.horizontalGradient(
+                        0.0f to Color.White.copy(alpha = 0.24f),
+                        0.58f to midTint.copy(alpha = 0.30f),
+                        1.0f to Color.White.copy(alpha = 0.38f),
+                        startX = 0f,
+                        endX = size.width.coerceAtLeast(1f),
+                    )
+                    val meniscusBrush = Brush.verticalGradient(
+                        0.0f to Color.White.copy(alpha = (0.46f * s).coerceAtMost(0.64f)),
+                        0.38f to Color.White.copy(alpha = 0.06f),
+                        0.72f to Color.Transparent,
+                        1.0f to glowTint.copy(alpha = (0.24f * s).coerceAtMost(0.38f)),
+                        startY = 0f,
+                        endY = size.height,
+                    )
+                    val specularRimBrush = Brush.verticalGradient(
+                        0.0f to Color.White.copy(alpha = (0.78f * s).coerceAtMost(0.92f)),
+                        0.48f to Color.White.copy(alpha = 0.22f),
+                        1.0f to glowTint.copy(alpha = (0.42f * s).coerceAtMost(0.58f)),
+                        startY = 0f,
+                        endY = size.height,
+                    )
+                    val baseRimStroke = Stroke(0.85.dp.toPx())
+                    val dragRimStroke = Stroke(1.05.dp.toPx())
+                    val topLineY = 0.75.dp.toPx()
+                    val topLineWidth = 0.85.dp.toPx()
+                    val ambientGrowBase = 1.2.dp.toPx()
+
+                    val pulseSpan = (size.width * 0.22f).coerceIn(36.dp.toPx(), 96.dp.toPx())
+                    val synthPulseBrush = Brush.horizontalGradient(
+                        0.00f to Color.Transparent,
+                        0.24f to blendedTipGlow.copy(alpha = 0.78f),
+                        0.50f to Color.White,
+                        0.76f to blendedTailGlow.copy(alpha = 0.72f),
+                        1.00f to Color.Transparent,
+                        startX = 0f,
+                        endX = pulseSpan * 2f,
+                    )
+
+                    val maxThumbW = 18.dp.toPx()
+                    val maxThumbH = (size.height + 6.dp.toPx()).coerceAtLeast(16.dp.toPx())
+                    val thumbHaloRadius = maxThumbH * 1.15f
+                    val thumbHaloBrush = Brush.radialGradient(
+                        0.0f to Color(0xFF28F3FF).copy(alpha = 0.38f),
+                        0.55f to Color(0xFFFF4FD8).copy(alpha = 0.20f),
+                        1.0f to Color.Transparent,
+                        center = Offset.Zero,
+                        radius = thumbHaloRadius,
+                    )
+                    val thumbHighlightBrush = Brush.verticalGradient(
+                        0.0f to Color.White.copy(alpha = 0.68f),
+                        0.45f to Color.White.copy(alpha = 0.14f),
+                        1.0f to Color.Transparent,
+                        startY = 0f,
+                        endY = maxThumbH,
+                    )
+                    val thumbRimBrush = Brush.linearGradient(
+                        0.0f to Color(0xFF28F3FF).copy(alpha = (0.90f * disp).coerceIn(0f, 0.96f)),
+                        0.48f to Color.White.copy(alpha = 0.92f),
+                        1.0f to Color(0xFFFF4FD8).copy(alpha = (0.88f * disp).coerceIn(0f, 0.94f)),
+                        start = Offset.Zero,
+                        end = Offset(maxThumbW, maxThumbH),
+                    )
+                    val thumbRimStroke = Stroke(1.25.dp.toPx())
+                    val barClipPath = Path()
+
+                    onDrawBehind {
+                        val playedFraction = playedFractionState.floatValue
+                        val sec = secondaryState.floatValue
+                        val morph = dragMorphState.floatValue
+                        val filled = size.width * playedFraction
+                        if (sec > 0f) {
+                            drawRoundRect(
+                                Color.White.copy(alpha = 0.09f),
+                                size = Size(size.width * sec, size.height),
+                                cornerRadius = r,
+                            )
+                        }
+                        if (filled > 0f) {
+                            val playedW = filled.coerceAtLeast(size.height).coerceAtMost(size.width)
+                            val beat = pulseNow?.invoke()?.coerceIn(0f, 1f) ?: 0f
+
+                            // 비트·드래그에 반응하는 은은한 유리 외곽 블룸
+                            val ambientGrow = ambientGrowBase + size.height * (0.78f * beat + 0.40f * morph)
+                            drawRoundRect(
+                                glowSolidBrush,
+                                Offset(0f, -ambientGrow * 0.50f),
+                                Size(playedW, size.height + ambientGrow),
+                                CornerRadius(size.height / 2f + ambientGrow * 0.50f),
+                                alpha = (0.10f * s + 0.14f * beat + 0.09f * morph).coerceAtMost(0.30f),
+                            )
+
+                            // 진행된 바 본체: 어두운 미재생 유리 위에서 확실히 구분되면서도 맑게 비치는 밝은 유리 틴트
+                            drawRoundRect(
+                                bodyBrush,
+                                size = Size(playedW, size.height),
+                                cornerRadius = r,
+                                alpha = (0.88f + 0.12f * morph).coerceAtMost(1f),
+                            )
+
+                            // 리퀴드 글래스 상단 곡면 메니스커스 반사 + 하단 커스틱 광택
+                            drawRoundRect(
+                                meniscusBrush,
+                                size = Size(playedW, size.height),
+                                cornerRadius = r,
+                                alpha = (0.90f + 0.10f * morph + 0.08f * beat).coerceAtMost(1f),
+                            )
+
+                            // 진행된 캡슐 전체(우측 둥근 끝 포함)를 감싸는 방향성 스펙큘러 유리 테두리
+                            drawRoundRect(
+                                specularRimBrush,
+                                size = Size(playedW, size.height),
+                                cornerRadius = r,
+                                alpha = (0.90f + 0.10f * morph).coerceAtMost(1f),
+                                style = if (morph > 0.35f) dragRimStroke else baseRimStroke,
+                            )
+
+                            // 상단 굴절 하이라이트 선
+                            if (playedW > size.height * 1.2f) {
+                                drawLine(
+                                    Color.White.copy(alpha = (0.64f * s).coerceIn(0.42f, 0.84f)),
+                                    Offset(r.x * 0.65f, topLineY),
+                                    Offset((playedW - r.x * 0.65f).coerceAtLeast(r.x), topLineY),
+                                    strokeWidth = topLineWidth,
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+
+                            // PRISM SYNTH: 신스 펄스 바 — 유리 관 내부를 따라 흐르는 빛 에너지 펄스 (Draw-Phase 전용, 리컴포지션·할당 0회)
+                            if (prismSynthOn && playedW > size.height * 0.8f) {
+                                val t = synthClockNow?.timeSeconds ?: 0f
+                                val travel = ((t * 0.44f) % 1.38f) - 0.19f
+                                val pulseCenter = playedW * travel
+                                val pulseAlpha = ((0.44f + 0.18f * beat + 0.14f * morph) * disp).coerceIn(0.22f, 0.78f)
+                                barClipPath.rewind()
+                                barClipPath.addRoundRect(
+                                    androidx.compose.ui.geometry.RoundRect(0f, 0f, playedW, size.height, r),
+                                )
+                                clipPath(barClipPath) {
+                                    translate(left = pulseCenter - pulseSpan) {
+                                        drawRect(
+                                            brush = synthPulseBrush,
+                                            topLeft = Offset.Zero,
+                                            size = Size(pulseSpan * 2f, size.height),
+                                            alpha = pulseAlpha,
+                                            blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
+                                        )
+                                    }
+                                }
+                            }
+                            ribbonsNow?.let { drawRibbonStrands(strands, filled, it(), brush = null) }
+                        }
+
+                        // 유튜브 챕터(타임스탬프) 경계 구분 노치
+                        if (chapterMarksNow.isNotEmpty() && wave == null) {
+                            val gapW = 1.8.dp.toPx()
+                            chapterMarksNow.forEach { m ->
+                                val x = size.width * m.coerceIn(0.01f, 0.99f)
+                                drawLine(
+                                    Color.Black.copy(alpha = 0.72f),
+                                    Offset(x, 0f),
+                                    Offset(x, size.height),
+                                    gapW,
+                                    StrokeCap.Butt,
+                                )
+                            }
+                        }
+                        // SponsorBlock 세그먼트 구간 오버레이 표시
+                        if (sponsorSegmentsNow.isNotEmpty() && wave == null) {
+                            sponsorSegmentsNow.forEach { seg ->
+                                val startX = size.width * seg.startFraction.coerceIn(0f, 1f)
+                                val endX = size.width * seg.endFraction.coerceIn(0f, 1f)
+                                val segW = (endX - startX).coerceAtLeast(2.dp.toPx())
+                                if (segW > 0f) {
+                                    drawRoundRect(
+                                        color = Color(seg.colorArgb).copy(alpha = 0.72f),
+                                        topLeft = Offset(startX, 0f),
+                                        size = Size(segW.coerceAtMost(size.width - startX), size.height),
+                                        cornerRadius = r,
+                                    )
+                                }
+                            }
+                        }
+                        marksNowDraw.forEach { m ->
+                            val x = size.width * m.coerceIn(0f, 1f)
+                            drawLine(Color.White.copy(alpha = 0.34f), Offset(x, -1.5.dp.toPx()), Offset(x, size.height + 1.5.dp.toPx()), 1.dp.toPx(), StrokeCap.Round)
+                        }
+                        if (thumbNow && thumbShapeNow == com.prism.music.data.prefs.ScrubberThumb.LINE) {
+                            val ride = if (shape != null && outline != null && wave == null) BlendShape.knobScale(shape.height(valueNow.coerceIn(0f, 1f))) else 1f
+                            val base = (if (draggingNow) 9.dp else 7.dp).toPx()
+                            val x = filled.coerceIn(2.dp.toPx(), (size.width - 2.dp.toPx()).coerceAtLeast(2.dp.toPx()))
+                            val y = size.height / 2
+                            val half = maxOf(size.height / 2 + 4.dp.toPx(), base * 0.85f) * ride
+                            val w = (if (draggingNow) 3.5.dp else 2.5.dp).toPx()
+                            drawLine(Color.Black.copy(alpha = 0.18f), Offset(x, y - half + 1f), Offset(x, y + half + 1f), w + 1.5f, StrokeCap.Round)
+                            drawLine(Color.White, Offset(x, y - half), Offset(x, y + half), w, StrokeCap.Round)
+                        }
+
+                        // PRISM SYNTH: 드래그 시 프리즘 굴절 썸 (고광택 흑요석/크리스탈 캡슐 + 청록↔마젠타 분광 림)
+                        if (prismSynthOn && morph > 0.02f) {
+                            val thumbW = (13.dp + 5.dp * morph).toPx()
+                            val thumbH = (size.height + 6.dp.toPx() * morph).coerceAtLeast(16.dp.toPx())
+                            val thumbCx = filled.coerceIn(thumbW * 0.5f, (size.width - thumbW * 0.5f).coerceAtLeast(thumbW * 0.5f))
+                            val thumbTop = (size.height - thumbH) * 0.5f
+                            val thumbCorner = CornerRadius(thumbH * 0.5f, thumbH * 0.5f)
+                            val thumbRect = Offset(thumbCx - thumbW * 0.5f, thumbTop)
+                            val thumbSize = Size(thumbW, thumbH)
+
+                            // 외곽 프리즘 굴절 광륜
+                            translate(left = thumbCx, top = size.height * 0.5f) {
+                                drawCircle(
+                                    brush = thumbHaloBrush,
+                                    radius = thumbHaloRadius,
+                                    center = Offset.Zero,
+                                    alpha = (morph * disp).coerceIn(0f, 1f),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
+                                )
+                            }
+                            // 흑요석 반투명 렌즈 본체
+                            drawRoundRect(
+                                color = prismTokens.obsidianBaseColor.copy(alpha = 0.62f * morph),
+                                topLeft = thumbRect,
+                                size = thumbSize,
+                                cornerRadius = thumbCorner,
+                            )
+                            // 상단 곡면 글래스 하이라이트 + 프리즘 분광 림
+                            translate(left = thumbRect.x, top = thumbRect.y) {
+                                drawRoundRect(
+                                    brush = thumbHighlightBrush,
+                                    topLeft = Offset.Zero,
+                                    size = thumbSize,
+                                    cornerRadius = thumbCorner,
+                                    alpha = morph,
+                                )
+                                drawRoundRect(
+                                    brush = thumbRimBrush,
+                                    topLeft = Offset.Zero,
+                                    size = thumbSize,
+                                    cornerRadius = thumbCorner,
+                                    alpha = morph,
+                                    style = thumbRimStroke,
+                                )
+                            }
+                        }
                     }
                 }
             }
+
             Box(barMod) {
                 // 1. 진행 안 된 바: 미니 가사 영역·상단 4개 빠른 버튼과 동일한 어두운 리퀴드 글래스
                 com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
@@ -376,192 +652,34 @@ fun ThinSlider(
                     fallbackBorder = Color.White.copy(alpha = 0.16f),
                 ) {}
 
-                // 2. 진행된 바 실시간 리퀴드 굴절 레이어: 이전 미재생 바보다 아주 조금 더 밝은 투명 리퀴드 글래스
-                if (playedFraction > 0f) {
-                    com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .graphicsLayer {
-                                this.shape = playedCapsuleShape
-                                this.clip = true
-                            },
-                        shape = CircleShape,
-                        active = true,
-                        pressed = dragging,
-                        elevation = 0.dp,
-                        glassTint = Color.White.copy(alpha = if (crystalGlassOn) 0.22f else 0.26f),
-                        fallbackBg = Color.White.copy(alpha = 0.26f),
-                        fallbackBorder = Color.White.copy(alpha = 0.44f),
-                    ) {}
-                }
+                // 2. 진행된 바 실시간 리퀴드 굴절 레이어: Draw Phase 클리핑으로 매 틱 Shape 재할당/리컴포지션 방지
+                com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawWithContent {
+                            val f = playedFractionState.floatValue
+                            if (f <= 0f) return@drawWithContent
+                            val w = (size.width * f).coerceAtLeast(size.height).coerceAtMost(size.width)
+                            val r = CornerRadius(size.height / 2f, size.height / 2f)
+                            playedClipPath.rewind()
+                            playedClipPath.addRoundRect(
+                                androidx.compose.ui.geometry.RoundRect(0f, 0f, w, size.height, r),
+                            )
+                            clipPath(playedClipPath) {
+                                this@drawWithContent.drawContent()
+                            }
+                        },
+                    shape = CircleShape,
+                    active = true,
+                    pressed = dragging,
+                    elevation = 0.dp,
+                    glassTint = Color.White.copy(alpha = if (crystalGlassOn) 0.22f else 0.26f),
+                    fallbackBg = Color.White.copy(alpha = 0.26f),
+                    fallbackBorder = Color.White.copy(alpha = 0.44f),
+                ) {}
 
                 // 3. 광학 리퀴드 하이라이트(메니스커스·스펙큘러 림·비트 반응) + 버퍼/챕터 마커
-                Canvas(Modifier.fillMaxSize()) {
-                    val r = CornerRadius(size.height / 2f)
-                    val filled = size.width * playedFraction
-                    val s = glassScale.coerceIn(0.6f, 1.35f)
-                    if (secondary > 0f) {
-                        drawRoundRect(
-                            Color.White.copy(alpha = 0.09f),
-                            size = Size(size.width * secondary.coerceIn(0f, 1f), size.height),
-                            cornerRadius = r,
-                        )
-                    }
-                    if (filled > 0f) {
-                        val playedW = filled.coerceAtLeast(size.height).coerceAtMost(size.width)
-                        val beat = pulse?.invoke()?.coerceIn(0f, 1f) ?: 0f
-                        val glowTint = androidx.compose.ui.graphics.lerp(harmonizedPrimary, Color.White, 0.54f)
-                        val midTint = androidx.compose.ui.graphics.lerp(harmonizedSecondary, Color.White, 0.66f)
-
-                        // 비트·드래그에 반응하는 은은한 유리 외곽 블룸
-                        val ambientGrow = (1.2.dp.toPx() + size.height * (0.78f * beat + 0.40f * dragMorph))
-                        drawRoundRect(
-                            androidx.compose.ui.graphics.SolidColor(glowTint),
-                            Offset(0f, -ambientGrow * 0.50f),
-                            Size(playedW, size.height + ambientGrow),
-                            CornerRadius(size.height / 2f + ambientGrow * 0.50f),
-                            alpha = (0.10f * s + 0.14f * beat + 0.09f * dragMorph).coerceAtMost(0.30f),
-                        )
-
-                        // 진행된 바 본체: 어두운 미재생 유리 위에서 확실히 구분되면서도 맑게 비치는 밝은 유리 틴트
-                        val liquidBodyBrush = fill ?: Brush.horizontalGradient(
-                            0.0f to Color.White.copy(alpha = (0.20f + 0.06f * dragMorph).coerceAtMost(0.30f)),
-                            0.58f to midTint.copy(alpha = (0.26f + 0.08f * dragMorph).coerceAtMost(0.38f)),
-                            1.0f to Color.White.copy(alpha = (0.34f + 0.10f * dragMorph).coerceAtMost(0.46f)),
-                            startX = 0f,
-                            endX = playedW.coerceAtLeast(1f),
-                        )
-                        drawRoundRect(liquidBodyBrush, size = Size(playedW, size.height), cornerRadius = r)
-
-                        // 리퀴드 글래스 상단 곡면 메니스커스 반사 + 하단 커스틱 광택
-                        drawRoundRect(
-                            Brush.verticalGradient(
-                                0.0f to Color.White.copy(alpha = (0.46f * s + 0.12f * dragMorph).coerceAtMost(0.64f)),
-                                0.38f to Color.White.copy(alpha = 0.06f),
-                                0.72f to Color.Transparent,
-                                1.0f to glowTint.copy(alpha = (0.24f * s + 0.08f * beat).coerceAtMost(0.38f)),
-                                startY = 0f,
-                                endY = size.height,
-                            ),
-                            size = Size(playedW, size.height),
-                            cornerRadius = r,
-                        )
-
-                        // 진행된 캡슐 전체(우측 둥근 끝 포함)를 감싸는 방향성 스펙큘러 유리 테두리
-                        drawRoundRect(
-                            Brush.verticalGradient(
-                                0.0f to Color.White.copy(alpha = (0.78f * s + 0.10f * dragMorph).coerceAtMost(0.92f)),
-                                0.48f to Color.White.copy(alpha = 0.22f),
-                                1.0f to glowTint.copy(alpha = (0.42f * s).coerceAtMost(0.58f)),
-                                startY = 0f,
-                                endY = size.height,
-                            ),
-                            size = Size(playedW, size.height),
-                            cornerRadius = r,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke((0.85f + 0.20f * dragMorph).dp.toPx()),
-                        )
-
-                        // 상단 굴절 하이라이트 선
-                        if (playedW > size.height * 1.2f) {
-                            drawLine(
-                                Color.White.copy(alpha = (0.64f * s).coerceIn(0.42f, 0.84f)),
-                                Offset(r.x * 0.65f, 0.75.dp.toPx()),
-                                Offset((playedW - r.x * 0.65f).coerceAtLeast(r.x), 0.75.dp.toPx()),
-                                strokeWidth = 0.85.dp.toPx(),
-                                cap = StrokeCap.Round,
-                            )
-                        }
-
-                        // PRISM SYNTH: 신스 펄스 바 — 유리 관 내부를 따라 흐르는 빛 에너지 펄스 (Draw-Phase 전용, 리컴포지션 0회)
-                        if (prismSynthOn && playedW > size.height * 0.8f) {
-                            val disp = prismTokens.prismDispersionScale
-                            val t = synthPulseClock?.timeSeconds ?: 0f
-                            val travel = ((t * 0.44f) % 1.38f) - 0.19f
-                            val pulseCenter = playedW * travel
-                            val pulseSpan = (size.width * 0.22f).coerceIn(36.dp.toPx(), 96.dp.toPx())
-                            val pulseAlpha = ((0.44f + 0.18f * beat + 0.14f * dragMorph) * disp).coerceIn(0.22f, 0.78f)
-                            // 앨범 강조색 60% + 시안 프리즘 40% 블렌딩으로 따뜻한 커버와 미니 플레이어 진행 바 색감 통일
-                            val blendedTipGlow = androidx.compose.ui.graphics.lerp(harmonizedPrimary, Color(0xFF28F3FF), 0.40f)
-                            val blendedTailGlow = androidx.compose.ui.graphics.lerp(harmonizedSecondary, Color(0xFFFF4FD8), 0.40f)
-                            drawRoundRect(
-                                brush = Brush.horizontalGradient(
-                                    0.00f to Color.Transparent,
-                                    0.24f to blendedTipGlow.copy(alpha = pulseAlpha * 0.78f),
-                                    0.50f to Color.White.copy(alpha = pulseAlpha),
-                                    0.76f to blendedTailGlow.copy(alpha = pulseAlpha * 0.72f),
-                                    1.00f to Color.Transparent,
-                                    startX = pulseCenter - pulseSpan,
-                                    endX = pulseCenter + pulseSpan,
-                                ),
-                                size = Size(playedW, size.height),
-                                cornerRadius = r,
-                                blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
-                            )
-                        }
-                        ribbons?.let { drawRibbonStrands(strands, filled, it(), brush = null) }
-                    }
-                    drawForegroundMarkers(filled)
-
-                    // PRISM SYNTH: 드래그 시 프리즘 굴절 썸 (고광택 흑요석/크리스탈 캡슐 + 청록↔마젠타 분광 림)
-                    if (prismSynthOn && dragMorph > 0.02f) {
-                        val disp = prismTokens.prismDispersionScale
-                        val thumbW = (13.dp + 5.dp * dragMorph).toPx()
-                        val thumbH = (size.height + 6.dp.toPx() * dragMorph).coerceAtLeast(16.dp.toPx())
-                        val thumbCx = filled.coerceIn(thumbW * 0.5f, (size.width - thumbW * 0.5f).coerceAtLeast(thumbW * 0.5f))
-                        val thumbTop = (size.height - thumbH) * 0.5f
-                        val thumbCorner = CornerRadius(thumbH * 0.5f, thumbH * 0.5f)
-                        val thumbRect = Offset(thumbCx - thumbW * 0.5f, thumbTop)
-                        val thumbSize = Size(thumbW, thumbH)
-
-                        // 외곽 프리즘 굴절 광륜
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                0.0f to Color(0xFF28F3FF).copy(alpha = (0.38f * dragMorph * disp).coerceIn(0f, 0.52f)),
-                                0.55f to Color(0xFFFF4FD8).copy(alpha = (0.20f * dragMorph * disp).coerceIn(0f, 0.30f)),
-                                1.0f to Color.Transparent,
-                                center = Offset(thumbCx, size.height * 0.5f),
-                                radius = thumbH * 1.15f,
-                            ),
-                            radius = thumbH * 1.15f,
-                            center = Offset(thumbCx, size.height * 0.5f),
-                            blendMode = androidx.compose.ui.graphics.BlendMode.Screen,
-                        )
-                        // 흑요석 반투명 렌즈 본체
-                        drawRoundRect(
-                            color = prismTokens.obsidianBaseColor.copy(alpha = 0.62f * dragMorph),
-                            topLeft = thumbRect,
-                            size = thumbSize,
-                            cornerRadius = thumbCorner,
-                        )
-                        // 상단 곡면 글래스 하이라이트
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(
-                                0.0f to Color.White.copy(alpha = 0.68f * dragMorph),
-                                0.45f to Color.White.copy(alpha = 0.14f * dragMorph),
-                                1.0f to Color.Transparent,
-                                startY = thumbTop,
-                                endY = thumbTop + thumbH,
-                            ),
-                            topLeft = thumbRect,
-                            size = thumbSize,
-                            cornerRadius = thumbCorner,
-                        )
-                        // 청록 ↔ 화이트 ↔ 마젠타 프리즘 분광 림
-                        drawRoundRect(
-                            brush = Brush.linearGradient(
-                                0.0f to Color(0xFF28F3FF).copy(alpha = (0.90f * dragMorph * disp).coerceIn(0f, 0.96f)),
-                                0.48f to Color.White.copy(alpha = 0.92f * dragMorph),
-                                1.0f to Color(0xFFFF4FD8).copy(alpha = (0.88f * dragMorph * disp).coerceIn(0f, 0.94f)),
-                                start = thumbRect,
-                                end = Offset(thumbRect.x + thumbW, thumbRect.y + thumbH),
-                            ),
-                            topLeft = thumbRect,
-                            size = thumbSize,
-                            cornerRadius = thumbCorner,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(1.25.dp.toPx()),
-                        )
-                    }
-                }
+                Spacer(Modifier.fillMaxSize().then(overlayDrawMod))
             }
         } else {
             Canvas(barMod) {

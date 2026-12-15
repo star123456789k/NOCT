@@ -258,7 +258,9 @@ fun AiSongAnalysisSheet(
     }
 
     LaunchedEffect(song.id, configKey) {
-        val cached = AiSongAnalyzer.getCached(context, song.id, lyricsLines)
+        val cached = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            AiSongAnalyzer.getCached(context, song.id, lyricsLines)
+        }
         if (cached != null) {
             result = cached
             error = null

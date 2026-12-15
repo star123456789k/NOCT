@@ -657,6 +657,8 @@ class YouTubeMusic(
                 // A track played as its song keeps its play count under the song's id.
                 val songFor = songsOf.values.associate { (song, video) -> video to song.id }
                 if (songFor.isEmpty()) plays else plays.mapKeys { (id, _) -> songFor[id] ?: id }
+            }.also { plays ->
+                plays.forEach { (id, p) -> com.prism.music.custom.CustomSongStats.seedPlayCount(id, p) }
             },
             artistThumbnail = header.obj("straplineThumbnail").bestThumbnail(),
             savedToLibrary = libraryToggle(header),
@@ -1311,6 +1313,67 @@ class YouTubeMusic(
         val music = runCatching { SongFacts.parse(videoId, api.postAnonymous("player", body)) }
         if (web.isFailure && music.isFailure) throw music.exceptionOrNull()!!
         return (web.getOrNull() ?: SongFacts()).orElse(music.getOrNull() ?: SongFacts())
+    }
+
+    /**
+     * Resolves YouTube Music's aggregated catalog play count (across topic audio, MVs, and UGC) from the album page
+     * or song search when available, seeding [com.prism.music.custom.CustomSongStats] for sibling tracks as well.
+     */
+    suspend fun catalogPlayCount(
+        videoId: String,
+        albumId: String? = null,
+        title: String = "",
+        artist: String = "",
+    ): Long? {
+        val wantBare = if (title.isNotBlank()) com.prism.music.data.SongVersions.bare(title) else ""
+        if (!albumId.isNullOrBlank()) {
+            val albumMatched = try {
+                val res = browse(albumId)
+                var byId: Long? = null
+                var byTitle: Long? = null
+                for (r in res.findAll("musicResponsiveListItemRenderer")) {
+                    val rowVid = r.str("playlistItemData", "videoId")
+                        ?: r.obj("overlay", "musicItemThumbnailOverlayRenderer", "content", "musicPlayButtonRenderer", "playNavigationEndpoint", "watchEndpoint").str("videoId")
+                    val p = Parser.playCount(r)?.takeIf { it > 0L } ?: continue
+                    if (!rowVid.isNullOrBlank()) {
+                        com.prism.music.custom.CustomSongStats.seedPlayCount(rowVid, p)
+                        if (rowVid == videoId) byId = p
+                    }
+                    if (byId == null && byTitle == null && wantBare.isNotEmpty()) {
+                        val rowTitle = r.arr("flexColumns")?.firstOrNull()
+                            ?.obj("musicResponsiveListItemFlexColumnRenderer", "text").runs()
+                            .joinToString("") { it.str("text") ?: "" }
+                        if (rowTitle.isNotBlank() && com.prism.music.data.SongVersions.bare(rowTitle) == wantBare) {
+                            byTitle = p
+                        }
+                    }
+                }
+                byId ?: byTitle
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (title.isBlank()) throw e
+                null
+            }
+            if (albumMatched != null && albumMatched > 0L) return albumMatched
+        }
+        if (title.isBlank()) return null
+        val query = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" ")
+        val res = search(query, SearchFilter.SONGS)
+        val songItems = res.items.filterIsInstance<SongItem>()
+        com.prism.music.custom.CustomSongStats.seedPlayCounts(songItems)
+        songItems.firstOrNull { it.song.id == videoId && (it.plays ?: 0L) > 0L }?.plays?.let { return it }
+        if (wantBare.isEmpty()) return null
+        return songItems.firstOrNull { item ->
+            val p = item.plays ?: return@firstOrNull false
+            if (p <= 0L) return@firstOrNull false
+            if (com.prism.music.data.SongVersions.bare(item.song.title) != wantBare) return@firstOrNull false
+            val itemPrimary = item.song.primaryArtist
+            artist.isBlank() ||
+                itemPrimary.equals(artist, ignoreCase = true) ||
+                item.song.artistText.contains(artist, ignoreCase = true) ||
+                (itemPrimary.isNotBlank() && artist.contains(itemPrimary, ignoreCase = true))
+        }?.plays
     }
 
     /** Only the artists the account subscribes to (follows) on YouTube Music. */

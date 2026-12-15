@@ -188,9 +188,9 @@ object Parser {
             val explicit = r.arr("badges")?.any {
                 it.str("musicInlineBadgeRenderer", "icon", "iconType") == "MUSIC_EXPLICIT_BADGE"
             } == true
-            // How often it's been played: a song row's own column ("189M plays", "7963만회 재생"), a video's views in
-            // its subtitle after the artist ("Jack Johnson • 120M views • 3:08").
-            val plays = cols.drop(2).map { c -> c.joinToString("") { it.str("text") ?: "" } }.firstOrNull { it.any(Char::isDigit) }?.let(SearchRank::count)
+            // How often it's been played: a song row's own column ("189M plays", "7963만회 재생"), or a subtitle segment;
+            // failing that, a video's views in its subtitle after the artist ("Jack Johnson • 120M views • 3:08").
+            val plays = playCount(r)
                 ?: if (!isVideoType(vt)) null else countAfterArtist(cols.getOrNull(1)?.joinToString("") { it.str("text") ?: "" }.orEmpty(), skip = 1)
             return SongItem(
                 Song(

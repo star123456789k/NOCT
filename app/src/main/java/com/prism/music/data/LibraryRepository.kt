@@ -53,10 +53,10 @@ private const val MAX_READ_TRIES = 20L
 class LibraryRepository(private val c: AppContainer) {
     private val songs = c.db.songs()
 
-    val likedIds: StateFlow<Set<String>> = songs.likedIdsFlow().resilient("liked ids").map { it.toSet() }
+    val likedIds: StateFlow<Set<String>> = songs.likedIdsFlow().resilient("liked ids").distinctUntilChanged().map { it.toSet() }
         .stateIn(c.scope, SharingStarted.Eagerly, emptySet())
 
-    val liked = songs.likedFlow().resilient("liked songs").map { list -> list.map { it.toSong() } }
+    val liked = songs.likedFlow().resilient("liked songs").distinctUntilChanged().map { list -> list.map { it.toSong() } }
         .stateIn(c.scope, SharingStarted.Eagerly, emptyList())
 
     /**
@@ -69,7 +69,7 @@ class LibraryRepository(private val c: AppContainer) {
             if (merge) LikedMerge.merge(list, c.queue.counterparts) else list
         }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(c.scope, SharingStarted.Eagerly, emptyList())
 
-    val recent = songs.recentFlow(40).resilient("recent songs").map { list -> list.map { it.toSong() } }
+    val recent = songs.recentFlow(40).resilient("recent songs").distinctUntilChanged().map { list -> list.map { it.toSong() } }
         .stateIn(c.scope, SharingStarted.Eagerly, emptyList())
 
     /** Ids of the phone's own files, most recently played first. */
@@ -302,6 +302,8 @@ class LibraryRepository(private val c: AppContainer) {
             c.likedPlaylist.syncInBackground(full = true)
             // New songs in playlists kept downloaded (#298).
             if (c.settings.current.behavior.keptPlaylists.isNotEmpty()) c.scope.launch(Dispatchers.IO) { runCatching { c.keptPlaylists.syncAll() } }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             lastError.value = e.friendlyMessage()
             syncState.value = SyncState.ERROR

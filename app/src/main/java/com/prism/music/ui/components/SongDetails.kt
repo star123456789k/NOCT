@@ -35,11 +35,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prism.music.R
+import com.prism.music.custom.CustomSongStats
 import com.prism.music.custom.CustomVideoDetails
 import com.prism.music.custom.TimestampClickableText
 import com.prism.music.custom.VideoExtraInfo
+import com.prism.music.data.db.matchingUploadSongIds
 import com.prism.music.data.innertube.SongFacts
 import com.prism.music.data.model.Song
+import com.prism.music.isKoreanLocale
 import com.prism.music.tr
 import com.prism.music.ui.theme.LocalContainer
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +75,16 @@ fun SongDetailsSheet(song: Song, onDismiss: () -> Unit) {
         val facts by produceState<Result<SongFacts>?>(null, id) {
             value = withContext(Dispatchers.IO) { runCatching { c.ytm.songFacts(id) } }
         }
+        val ytmCatalogPlays by produceState<Long?>(
+            if (shown.isVideo) null else (CustomSongStats.peekYtmPlayCount(id) ?: CustomSongStats.peekYtmPlayCount(song.id)),
+            id, song.id, shown.isVideo,
+        ) {
+            if (shown.isVideo) {
+                value = null
+                return@produceState
+            }
+            value = CustomSongStats.resolveYtmPlayCount(c.ytm, context, shown, id)
+        }
         val extraInfo by produceState<VideoExtraInfo?>(CustomVideoDetails.getCached(id), id, facts) {
             val fallbackDesc = facts?.getOrNull()?.description
             if (!fallbackDesc.isNullOrBlank()) {
@@ -79,9 +92,28 @@ fun SongDetailsSheet(song: Song, onDismiss: () -> Unit) {
             }
             value = CustomVideoDetails.load(c.innerTube, id, fallbackDescription = fallbackDesc)
         }
-        // Your own plays need no network, and count what Replay counts.
-        val mine by produceState(0, song.id) {
-            value = withContext(Dispatchers.IO) { runCatching { c.db.counted().songPlays(c.imports.countedOrigins(), song.id) }.getOrDefault(0) }
+        // Your own plays need no network, and count what Replay counts (including duplicate uploads + active listen).
+        val mine by produceState(0, song.id, id) {
+            val activeId = c.player.activeCountedSongId()
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val knownIds = linkedSetOf<String>().apply {
+                        add(song.id)
+                        if (id.isNotBlank()) add(id)
+                        c.plays.videoOf(song.id)?.takeIf { it.isNotBlank() }?.let(::add)
+                        c.queue.counterparts[song.id]?.takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                    val candidates = c.db.songs().uploadCandidates(
+                        knownIds = knownIds.toList(),
+                        artistId = song.artists.firstOrNull()?.id?.trim().orEmpty(),
+                        primaryArtist = song.primaryArtist.trim(),
+                    )
+                    val allIds = matchingUploadSongIds(song, knownIds, candidates)
+                    val dbCount = c.db.counted().songPlaysIn(c.imports.countedOrigins(), allIds.toList())
+                    val activeBonus = if (activeId != null && activeId in allIds) 1 else 0
+                    dbCount + activeBonus
+                }.getOrDefault(0)
+            }
         }
 
         val seekToTimestamp: (Long, String) -> Unit = { ms, label ->
@@ -106,13 +138,26 @@ fun SongDetailsSheet(song: Song, onDismiss: () -> Unit) {
             }
             val r = facts
             val f = r?.getOrNull()
+            val displayPlays = if (shown.isVideo) {
+                f?.count?.takeIf { it > 0L }?.let { CustomSongStats.DisplayPlayCount(it, isCatalogAggregate = false) }
+            } else {
+                CustomSongStats.pickDisplayPlayCount(ytmCatalogPlays, f?.count)
+            }
             val description = extraInfo?.description?.takeIf { it.isNotBlank() } ?: f?.description?.takeIf { it.isNotBlank() }
             val chapters = remember(extraInfo, description) {
                 extraInfo?.chapters.orEmpty().ifEmpty { CustomVideoDetails.extractChaptersFromDescription(description) }
             }
 
-            if (r == null && extraInfo == null) PrismSpinner(Modifier.size(22.dp), stroke = 2.dp)
-            f?.count?.let { DetailRow(if (shown.isVideo) tr(R.string.song_details_views) else tr(R.string.song_details_plays), wholeNumber(it)) }
+            if (r == null && extraInfo == null && displayPlays == null) PrismSpinner(Modifier.size(22.dp), stroke = 2.dp)
+            displayPlays?.let { dp ->
+                val appLocale = if (isKoreanLocale()) Locale.KOREAN else Locale.ENGLISH
+                val formatted = if (dp.isCatalogAggregate) {
+                    CustomSongStats.formatPlayCount(dp.count, appLocale)
+                } else {
+                    wholeNumber(dp.count)
+                }
+                DetailRow(if (shown.isVideo) tr(R.string.song_details_views) else tr(R.string.song_details_plays), formatted)
+            }
             f?.releasedOn?.let { DetailRow(tr(R.string.song_details_released), longDate(it)) }
             // When the upload went up isn't when the song came out, so it isn't called that.
             if (f?.releasedOn == null) f?.publishedOn?.let { DetailRow(tr(R.string.song_details_on_youtube_since), longDate(it)) }
@@ -217,9 +262,9 @@ fun SongDetailsSheet(song: Song, onDismiss: () -> Unit) {
                 }
             }
 
-            if (r?.isFailure == true && description.isNullOrBlank() && chapters.isEmpty()) {
+            if (r?.isFailure == true && displayPlays == null && description.isNullOrBlank() && chapters.isEmpty()) {
                 Text(tr(R.string.song_details_couldnt_load), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else if (f?.isEmpty == true && description.isNullOrBlank() && chapters.isEmpty() && mine == 0) {
+            } else if (f?.isEmpty == true && displayPlays == null && description.isNullOrBlank() && chapters.isEmpty() && mine == 0) {
                 Text(tr(R.string.song_details_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

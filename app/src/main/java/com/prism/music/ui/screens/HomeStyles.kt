@@ -110,6 +110,7 @@ fun StyledItems(style: SectionStyle, listed: List<BrowseItem>, open: (BrowseItem
     // #216: "Hide them" leaves explicit songs off Home's shelves (albums, artists and playlists stay).
     val items = com.prism.music.data.ExplicitFilter.items(com.prism.music.ui.theme.LocalAppSettings.current.behavior.explicitContent, listed)
     if (items.isEmpty()) return
+    val keys = rowKeys(items) { "${it::class.simpleName}:${it.id}" }
     when (style) {
         SectionStyle.CAROUSEL -> ItemCarousel(items, open)
         SectionStyle.HERO -> HeroRow(items, open)
@@ -119,12 +120,12 @@ fun StyledItems(style: SectionStyle, listed: List<BrowseItem>, open: (BrowseItem
             GridCells.Fixed(if (items.size > 2) 2 else 1), Modifier.height(if (items.size > 2) GRID_ROW * 2 else GRID_ROW),
             contentPadding = PaddingValues(horizontal = 12.dp),
         ) {
-            items(items.size) { i -> ItemCard(items[i], width = GRID_CARD) { open(items[i]) } }
+            items(items.size, key = { keys[it] }) { i -> ItemCard(items[i], width = GRID_CARD) { open(items[i]) } }
         }
         SectionStyle.LIST -> {
             val rows = items.size.coerceIn(1, 4)
             LazyHorizontalGrid(GridCells.Fixed(rows), Modifier.height(LIST_ROW * rows), contentPadding = PaddingValues(horizontal = 4.dp)) {
-                items(items.size) { i -> Box(Modifier.width(LIST_WIDTH)) { ResultRow(items[i]) { open(items[i]) } } }
+                items(items.size, key = { keys[it] }) { i -> Box(Modifier.width(LIST_WIDTH)) { ResultRow(items[i]) { open(items[i]) } } }
             }
         }
     }

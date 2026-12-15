@@ -271,6 +271,33 @@ internal class ReactiveDrawCache {
         sideShaders[side] = created
         return created
     }
+
+    // 소프트 엣지 글로우 4면 LinearGradient 캐시 (paint.alpha로 매 프레임 강도만 갱신 -> 할당 0)
+    private val edgeFrameKeys = LongArray(4)
+    private val edgeFrameShaders = arrayOfNulls<AndroidShader>(4)
+
+    fun edgeFrameGradient(side: Int, w: Float, h: Float, accentRgb: Int): AndroidShader {
+        val rgbOnly = accentRgb and 0x00FFFFFF
+        var k = (side.toLong() + 53L) * -7046029254386353131L
+        k = (k xor w.toInt().toLong()) * -7046029254386353131L
+        k = (k xor h.toInt().toLong()) * -7046029254386353131L
+        k = (k xor rgbOnly.toLong()) * -7046029254386353131L
+        val existing = edgeFrameShaders[side]
+        if (existing != null && edgeFrameKeys[side] == k) return existing
+        val topH = (h * 0.26f).coerceAtLeast(1f)
+        val sideW = (w * 0.28f).coerceAtLeast(1f)
+        val solidC = withArgbAlpha(rgbOnly, 1f)
+        val clearC = rgbOnly
+        val created = when (side) {
+            0 -> AndroidLinearGradient(0f, 0f, 0f, topH, solidC, clearC, AndroidShader.TileMode.CLAMP)
+            1 -> AndroidLinearGradient(0f, h - topH, 0f, h, clearC, solidC, AndroidShader.TileMode.CLAMP)
+            2 -> AndroidLinearGradient(0f, 0f, sideW, 0f, solidC, clearC, AndroidShader.TileMode.CLAMP)
+            else -> AndroidLinearGradient(w - sideW, 0f, w, 0f, clearC, solidC, AndroidShader.TileMode.CLAMP)
+        }
+        edgeFrameKeys[side] = k
+        edgeFrameShaders[side] = created
+        return created
+    }
 }
 
 // ---------------------------------------------------------------------------- 앨범 아트 3색 오로라 팔레트
@@ -1338,7 +1365,7 @@ private fun DrawScope.drawMelodyBackdrop(
         fillP.alpha = 255
 
         val edgeAlpha = (0.14f + rms * 0.10f + midHigh * 0.05f + bassMix * (0.12f + bassPulse * 0.12f)) * vis * bgScale
-        drawSoftEdgeFrameGlow(accent, edgeAlpha)
+        drawSoftEdgeFrameGlow(cache, accent, edgeAlpha)
     }
 
     // 분위기 자동 이펙트가 활성일 때는 보케 밀도·강도를 부드럽게 낮춰 GPU 필레이트 확보
@@ -1479,7 +1506,7 @@ private fun DrawScope.drawMelodyBackdropBuild42(
         fillP.shader = null
         fillP.alpha = 255
 
-        drawSoftEdgeFrameGlow(accent, (0.10f + rms * 0.07f + bassMix * (0.10f + bassPulse * 0.10f)) * vis * bgScale)
+        drawSoftEdgeFrameGlow(cache, accent, (0.10f + rms * 0.07f + bassMix * (0.10f + bassPulse * 0.10f)) * vis * bgScale)
     }
 
     val moodPresence = com.prism.music.custom.CustomMoodEffects.activeVisualPresence.coerceIn(0f, 1f)
@@ -1559,7 +1586,7 @@ private fun DrawScope.drawBassBackdrop(
                 ),
             )
         } else {
-            drawSoftEdgeFrameGlow(accent, (0.18f + rms * 0.08f + bass * 0.14f) * nebVis * bgScale)
+            drawSoftEdgeFrameGlow(cache, accent, (0.18f + rms * 0.08f + bass * 0.14f) * nebVis * bgScale)
             val minSide = min(size.width, size.height)
             val nebulaR = minSide * 0.90f
             val nCx = size.width * 0.5f
@@ -1648,26 +1675,35 @@ private fun DrawScope.drawBassBackdrop(
     strokeP.alpha = 255
 }
 
-private fun DrawScope.drawSoftEdgeFrameGlow(accent: Color, alpha: Float) {
+private fun DrawScope.drawSoftEdgeFrameGlow(cache: ReactiveDrawCache, accent: Color, alpha: Float) {
     if (alpha <= 0.005f) return
-    val topH = size.height * 0.26f
-    val sideW = size.width * 0.28f
-    drawRect(
-        Brush.verticalGradient(listOf(accent.copy(alpha = alpha), Color.Transparent), 0f, topH),
-        blendMode = BlendMode.Screen,
-    )
-    drawRect(
-        Brush.verticalGradient(listOf(Color.Transparent, accent.copy(alpha = alpha * 0.96f)), size.height - topH, size.height),
-        blendMode = BlendMode.Screen,
-    )
-    drawRect(
-        Brush.horizontalGradient(listOf(accent.copy(alpha = alpha * 0.88f), Color.Transparent), 0f, sideW),
-        blendMode = BlendMode.Screen,
-    )
-    drawRect(
-        Brush.horizontalGradient(listOf(Color.Transparent, accent.copy(alpha = alpha * 0.88f)), size.width - sideW, size.width),
-        blendMode = BlendMode.Screen,
-    )
+    val w = size.width
+    val h = size.height
+    if (w <= 1f || h <= 1f) return
+    val topH = h * 0.26f
+    val sideW = w * 0.28f
+    val accRgb = accent.toArgb()
+    val nc = drawContext.canvas.nativeCanvas
+    val p = cache.screenFillPaint
+
+    p.shader = cache.edgeFrameGradient(0, w, h, accRgb)
+    p.alpha = (alpha * 255f).roundToInt().coerceIn(0, 255)
+    nc.drawRect(0f, 0f, w, topH, p)
+
+    p.shader = cache.edgeFrameGradient(1, w, h, accRgb)
+    p.alpha = (alpha * 0.96f * 255f).roundToInt().coerceIn(0, 255)
+    nc.drawRect(0f, h - topH, w, h, p)
+
+    p.shader = cache.edgeFrameGradient(2, w, h, accRgb)
+    p.alpha = (alpha * 0.88f * 255f).roundToInt().coerceIn(0, 255)
+    nc.drawRect(0f, 0f, sideW, h, p)
+
+    p.shader = cache.edgeFrameGradient(3, w, h, accRgb)
+    p.alpha = (alpha * 0.88f * 255f).roundToInt().coerceIn(0, 255)
+    nc.drawRect(w - sideW, 0f, w, h, p)
+
+    p.shader = null
+    p.alpha = 255
 }
 
 @Composable

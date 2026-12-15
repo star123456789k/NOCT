@@ -800,12 +800,14 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
             val isNewestMode = remember(sortOptions, localSortByLikes) {
                 isNewestSortSelected(sortOptions, localSortByLikes)
             }
-            val displayedComments = remember(comments.toList(), sortOptions, localSortByLikes, isNewestMode) {
-                reorderCommentsForSort(
-                    comments = comments.toList(),
-                    isNewestMode = isNewestMode,
-                    fromServerSort = sortOptions.isNotEmpty(),
-                )
+            val displayedComments by remember(sortOptions, localSortByLikes, isNewestMode) {
+                androidx.compose.runtime.derivedStateOf {
+                    reorderCommentsForSort(
+                        comments = comments.toList(),
+                        isNewestMode = isNewestMode,
+                        fromServerSort = sortOptions.isNotEmpty(),
+                    )
+                }
             }
             LaunchedEffect(isNewestMode, sessionVersion) {
                 if (displayedComments.isNotEmpty()) {
