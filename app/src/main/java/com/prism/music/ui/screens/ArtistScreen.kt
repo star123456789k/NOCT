@@ -860,7 +860,7 @@ private fun TopSongsGrid(
                                             lineHeight = listTransSize * 1.25f,
                                             fontWeight = FontWeight.Medium,
                                         ),
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_TRANSLATED_TITLE_ALPHA),
                                         modifier = Modifier.weight(1f),
                                     )
                                 } else {
@@ -875,7 +875,7 @@ private fun TopSongsGrid(
                                         overflow = TextOverflow.Ellipsis,
                                         textAlign = TextAlign.End,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_ARTIST_ALPHA),
                                         modifier = Modifier.widthIn(max = if (!translatedTitle.isNullOrBlank()) 124.dp else 180.dp),
                                     )
                                 }
@@ -885,7 +885,6 @@ private fun TopSongsGrid(
                             Icon(PrismIcons.More, tr(R.string.more), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    if (i < columns[col].lastIndex) HorizontalDivider(Modifier.padding(start = 60.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                 }
             }
         }
@@ -1028,7 +1027,7 @@ private fun AboutCard(page: ArtistPage, genre: String?, onOpen: () -> Unit) {
                 Text("MORE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
             }
             facts.forEachIndexed { i, (k, v) ->
-                if (bio != null || i > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                if (bio != null || i > 0) Spacer(Modifier.height(14.dp))
                 Text(k.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                 Text(v, style = MaterialTheme.typography.bodyLarge)
             }
@@ -1054,12 +1053,12 @@ private fun InfoSheet(page: ArtistPage, genre: String?, favorite: Boolean, onFav
                 IconButton(onClick = onShare) { Icon(PrismIcons.Share, tr(R.string.share_artist)) }
             }
             facts(page, genre).forEach { (k, v) ->
-                HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Spacer(Modifier.height(14.dp))
                 Text(k.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                 Text(v, style = MaterialTheme.typography.bodyLarge)
             }
             page.description?.takeIf { it.isNotBlank() }?.let {
-                HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Spacer(Modifier.height(16.dp))
                 Text(it, style = MaterialTheme.typography.bodyMedium)
             }
         }

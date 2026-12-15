@@ -176,4 +176,62 @@ class ObsidianDesignSystemTest {
         ObsidianMoodExtractor.putCached(key, custom)
         assertSame(custom, ObsidianMoodExtractor.getCached(key))
     }
+
+    @Test
+    fun songSubtitleAnnotatedString_alignsSingleBaselineWith3TierContrastHierarchy() {
+        val subtitle = com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(
+            artist = "YOASOBI",
+            translatedTitle = "아이돌",
+        )
+        assertEquals("YOASOBI · 아이돌", subtitle.text)
+        assertEquals(3, subtitle.spanStyles.size)
+
+        val artistSpan = subtitle.spanStyles[0].item
+        val sepSpan = subtitle.spanStyles[1].item
+        val translatedSpan = subtitle.spanStyles[2].item
+
+        // Line 1 is 100% white; Line 2 artist is ~50% gray, translated title is ~70% silver (strictly softer than Line 1)
+        assertEquals(0.50f, artistSpan.color.alpha, 0.01f)
+        assertEquals(0.36f, sepSpan.color.alpha, 0.01f)
+        assertEquals(0.70f, translatedSpan.color.alpha, 0.01f)
+        assertTrue(translatedSpan.color.alpha > artistSpan.color.alpha)
+        assertTrue(translatedSpan.color.alpha < 1.0f)
+
+        // Handles artist-only and translation-only without stray separator dots
+        val artistOnly = com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(artist = "Aimer", translatedTitle = null)
+        assertEquals("Aimer", artistOnly.text)
+        val transOnly = com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(artist = "  ", translatedTitle = "잔향산가")
+        assertEquals("잔향산가", transOnly.text)
+    }
+
+    @Test
+    fun prismIcons_unifyAuxiliaryLineIconStrokeWeightTo1_8Dp() {
+        assertEquals(1.8f, com.prism.music.ui.theme.PrismIcons.OBSIDIAN_ICON_STROKE_DP, 0.001f)
+        // Thin auxiliary SVG strokes (1.0..1.55) unify cleanly to 1.8dp at Regular weight
+        assertEquals(1.8f, com.prism.music.ui.theme.PrismIcons.resolvedStrokeWidth(1.5f, weightScale = 1.0f), 0.01f)
+        assertEquals(1.8f, com.prism.music.ui.theme.PrismIcons.resolvedStrokeWidth(1.25f, weightScale = 1.0f), 0.01f)
+        assertEquals(1.8f, com.prism.music.ui.theme.PrismIcons.resolvedStrokeWidth(1.0f, weightScale = 1.0f), 0.01f)
+    }
+
+    @Test
+    fun songDataModels_areComposeStableWithImmutableValueSemantics() {
+        val artist = com.prism.music.data.model.ArtistRef(name = "YOASOBI", id = "ar1")
+        val album = com.prism.music.data.model.AlbumRef(title = "THE BOOK", id = "al1")
+        val song = com.prism.music.data.model.Song(
+            id = "s1",
+            title = "Idol",
+            artists = listOf(artist),
+            album = album,
+            durationSec = 213,
+        )
+        val item = com.prism.music.data.model.SongItem(song = song, plays = 1000L)
+        assertEquals("YOASOBI", song.artistText)
+        assertEquals(song.id, item.id)
+        assertEquals(song, song.copy())
+        // Compose compiler emits static $stable = 0 on @Immutable classes
+        val stableField = com.prism.music.data.model.Song::class.java.getDeclaredField("\$stable")
+        stableField.isAccessible = true
+        assertEquals(0, stableField.getInt(null))
+    }
 }
+

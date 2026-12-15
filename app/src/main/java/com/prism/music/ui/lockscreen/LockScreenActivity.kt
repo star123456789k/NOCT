@@ -130,6 +130,12 @@ class LockScreenActivity : ComponentActivity() {
         // The page is always dark, so the bars' icons are always light, even when the phone is in light mode.
         val darkBars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = darkBars, navigationBarStyle = darkBars)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+        }
         super.onCreate(savedInstanceState)
         live = this
         if (!intent.getBooleanExtra(LockScreenGate.FROM_NOTIFICATION, false)) LockScreenGate.directStartWorked(this)

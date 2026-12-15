@@ -450,66 +450,53 @@ internal fun PlayerCredits(song: Song, onMore: () -> Unit, onCollapse: () -> Uni
                     )
                     .padding(top = 2.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (showArtistText) {
-                        val artistLine = artistLinkText(shown.artistText, linked, settings.view.artistLinks) { a -> onCollapse(); nav.go(Routes.artist(a)) }
-                        if (showTranslatedLine) {
-                            Text(
-                                artistLine,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.W500,
-                                    fontSize = 15.sp,
-                                    lineHeight = 20.sp,
-                                    textAlign = TextAlign.Start,
-                                ),
-                                color = Color.White.copy(alpha = 0.60f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 160.dp),
-                            )
-                            Text(
-                                " · ",
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = transSize,
-                                    lineHeight = transSize * 1.28f,
-                                ),
-                                color = Color.White.copy(alpha = 0.50f),
-                                maxLines = 1,
-                            )
-                        } else {
-                            PlayerMarquee(
-                                artistLine,
-                                MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.W500,
-                                    fontSize = 17.sp,
-                                    lineHeight = 22.sp,
-                                    textAlign = TextAlign.Start,
-                                ),
-                                Color.White.copy(alpha = 0.62f),
-                                scrolls,
-                                Modifier.weight(1f),
-                                delayMs = 5500,
-                            )
-                        }
-                    }
-                    if (showTranslatedLine) {
-                        PlayerMarquee(
-                            translatedTitle!!,
-                            MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = transSize,
-                                lineHeight = transSize * 1.28f,
+                val wideCombined = if (showArtistText && showTranslatedLine) {
+                    val artistLine = artistLinkText(shown.artistText, linked, settings.view.artistLinks) { a -> onCollapse(); nav.go(Routes.artist(a)) }
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_ARTIST_ALPHA)))
+                        append(artistLine)
+                        pop()
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_SEPARATOR_ALPHA)))
+                        append(" · ")
+                        pop()
+                        pushStyle(
+                            androidx.compose.ui.text.SpanStyle(
+                                color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_TRANSLATED_TITLE_ALPHA),
                                 fontWeight = FontWeight.Medium,
                             ),
-                            Color.White.copy(alpha = 0.92f),
-                            scrolls,
-                            Modifier.weight(1f),
-                            delayMs = 4500,
                         )
+                        append(translatedTitle!!)
+                        pop()
                     }
+                } else if (showArtistText) {
+                    artistLinkText(shown.artistText, linked, settings.view.artistLinks) { a -> onCollapse(); nav.go(Routes.artist(a)) }
+                } else {
+                    com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(
+                        translatedTitle = translatedTitle,
+                        baseColor = Color.White,
+                    )
                 }
+                PlayerMarquee(
+                    wideCombined,
+                    if (showTranslatedLine) {
+                        MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = transSize,
+                            lineHeight = transSize * 1.28f,
+                            textAlign = TextAlign.Start,
+                        )
+                    } else {
+                        MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.W500,
+                            fontSize = 17.sp,
+                            lineHeight = 22.sp,
+                            textAlign = TextAlign.Start,
+                        )
+                    },
+                    Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_ARTIST_ALPHA),
+                    scrolls,
+                    Modifier.fillMaxWidth(),
+                    delayMs = if (showTranslatedLine) 4500 else 5500,
+                )
                 if (settings.shows(PlayerPart.ARTIST)) {
                     com.prism.music.ui.components.PrismDropdownMenu(pickArtist, { pickArtist = false }, onMedia = true) {
                         linked.forEach { a ->

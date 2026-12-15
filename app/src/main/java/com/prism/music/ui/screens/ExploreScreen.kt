@@ -365,36 +365,21 @@ private fun AppleChartSongRow(
                     if (track.explicit) {
                         Icon(PrismIcons.Explicit, tr(R.string.explicit), Modifier.size(13.dp).padding(end = 3.dp), tint = scheme.onSurfaceVariant)
                     }
-                    if (track.artist.isNotBlank()) {
-                        Text(
-                            track.artist,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (hasTranslation) scheme.onSurfaceVariant.copy(alpha = 0.72f) else scheme.onSurfaceVariant,
-                            modifier = if (hasTranslation) Modifier.widthIn(max = 124.dp) else Modifier.weight(1f),
-                        )
-                        if (hasTranslation) {
-                            Text(
-                                " · ",
-                                maxLines = 1,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurfaceVariant.copy(alpha = 0.55f),
-                            )
-                        }
-                    }
-                    if (hasTranslation) {
+                    val subtitleText = com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(
+                        artist = track.artist,
+                        translatedTitle = translatedTitle,
+                        baseColor = scheme.onSurface,
+                    )
+                    if (subtitleText.isNotEmpty()) {
                         val listTransSize = (12.5f * titleTransScale.coerceIn(0.75f, 1.35f)).sp
                         Text(
-                            translatedTitle!!,
+                            text = subtitleText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = listTransSize,
-                                lineHeight = listTransSize * 1.25f,
-                                fontWeight = FontWeight.Medium,
+                                fontSize = if (hasTranslation) listTransSize else MaterialTheme.typography.bodySmall.fontSize,
+                                lineHeight = if (hasTranslation) listTransSize * 1.25f else MaterialTheme.typography.bodySmall.lineHeight,
                             ),
-                            color = scheme.onSurface.copy(alpha = 0.92f),
                             modifier = Modifier.weight(1f),
                         )
                     }

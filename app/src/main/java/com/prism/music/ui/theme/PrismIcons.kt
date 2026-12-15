@@ -151,8 +151,18 @@ object PrismIcons {
     // Drawn as SVG in design/icons (24-unit grid, 1.5-unit lines, round ends; see its README) and built from
     // PrismIconData, which the build generates from those files. To change an icon, change its drawing.
 
-    /** Classic's line against today's drawings' (1.8 / 1.5). */
-    private const val CLASSIC_LINE = 1.2f
+    /** Unified Obsidian auxiliary line icon stroke baseline (1.8dp on 24dp grid, matching playback controls & Korean typography). */
+    internal const val OBSIDIAN_ICON_STROKE_DP = 1.8f
+    private const val OBSIDIAN_STROKE_SCALE = OBSIDIAN_ICON_STROKE_DP / 1.5f
+
+    /**
+     * Resolves an SVG path's raw stroke width into the unified Obsidian line weight (`1.8.dp` baseline at Regular weight)
+     * so thin auxiliary icons (Share, Video, Queue, Chevron, Settings, More) balance visually with bold controls.
+     */
+    internal fun resolvedStrokeWidth(rawWidth: Float, weightScale: Float = IconStyle.weight.scale): Float {
+        val normalized = if (rawWidth in 1.0f..1.55f) OBSIDIAN_ICON_STROKE_DP else rawWidth * OBSIDIAN_STROKE_SCALE
+        return (normalized * weightScale).coerceIn(1.35f, 2.4f)
+    }
 
     /** How strongly a selected twin's tinted shapes are filled. */
     private const val TINT = 0.18f
@@ -169,8 +179,6 @@ object PrismIcons {
         if (pack == IconPack.CLASSIC && name != "Lyrics") ClassicIcons.find(if (filled) "${name}Filled" else name)?.let { return it }
         val s = PrismIconData.spec(name)
         val ink = SolidColor(Color.Black)
-        // Icons Classic has no drawing for: today's, at its line (1.8 units against today's 1.5).
-        val classicLine = if (pack == IconPack.CLASSIC) CLASSIC_LINE else 1f
         // Filled: every icon as its solid twin. Duotone: the shapes a twin fills get a light tone inside.
         val twin = filled || (style == IconFill.FILLED && s.twin != 0)
         if (pack == IconPack.DOTS) return dotted(name, if (twin) s.dotsFilled else s.dots, filled, s.mirror)
@@ -192,7 +200,7 @@ object PrismIcons {
                 addPath(
                     nodes,
                     fill = if (fill) ink else null, fillAlpha = alpha,
-                    stroke = ink, strokeLineWidth = p.width * IconStyle.weight.scale * classicLine,
+                    stroke = ink, strokeLineWidth = resolvedStrokeWidth(p.width, IconStyle.weight.scale),
                     strokeLineCap = if (round) StrokeCap.Round else StrokeCap.Butt,
                     strokeLineJoin = if (round) StrokeJoin.Round else StrokeJoin.Miter,
                 )

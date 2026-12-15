@@ -2188,7 +2188,7 @@ fun FailedDownloadsSheet(onDismiss: () -> Unit) {
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).pane(ui.card)) {
             failed.take(MAX_FAILED_ROWS).forEachIndexed { i, (id, d) ->
-                if (i > 0) HorizontalDivider(Modifier.padding(start = 70.dp), color = scheme.onSurface.copy(alpha = 0.07f))
+                if (i > 0) Spacer(Modifier.height(4.dp))
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Artwork(d.song?.thumbnail, Modifier.size(46.dp), ui.art, size = 226)
                     Spacer(Modifier.width(12.dp))

@@ -138,7 +138,7 @@ fun MiniPlayer(
     val tint = com.prism.music.navFill(settings.navBarFill)
     val surface: @Composable (Modifier, @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) -> Unit = { m, content ->
         if (bare) Box(m, content = content)
-        else GlassSurface(m, shape = shape, tint = tint, scrimFloor = true, content = content)
+        else GlassSurface(m, shape = shape, tint = tint, scrimFloor = true, liveBlur = false, content = content)
     }
 
     surface(
@@ -288,49 +288,25 @@ fun MiniPlayer(
                         song.title,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        color = if (dark) com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary else scheme.onSurface,
                         style = com.prism.music.custom.CustomScriptLocale.applyScriptLocale(
                             MaterialTheme.typography.titleSmall,
                             song.title,
                         ),
                     )
                     if (style != MiniPlayerStyle.SLIM || song.artistText.isNotBlank() || !miniTranslated.isNullOrBlank()) {
-                        val hasMiniTrans = !miniTranslated.isNullOrBlank()
-                        if (hasMiniTrans || song.artistText.isNotBlank()) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (song.artistText.isNotBlank()) {
-                                    Text(
-                                        text = song.artistText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (hasMiniTrans) scheme.onSurfaceVariant.copy(alpha = 0.72f) else scheme.onSurfaceVariant,
-                                        modifier = if (hasMiniTrans) Modifier.widthIn(max = 112.dp) else Modifier.weight(1f),
-                                    )
-                                    if (hasMiniTrans) {
-                                        Text(
-                                            text = " · ",
-                                            maxLines = 1,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = scheme.onSurfaceVariant.copy(alpha = 0.55f),
-                                        )
-                                    }
-                                }
-                                if (hasMiniTrans) {
-                                    Text(
-                                        text = miniTranslated!!,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            fontWeight = FontWeight.Medium,
-                                        ),
-                                        color = scheme.onSurface.copy(alpha = 0.92f),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
+                        val subtitleText = com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(
+                            artist = song.artistText,
+                            translatedTitle = miniTranslated,
+                            baseColor = if (dark) Color.White else scheme.onSurface,
+                        )
+                        if (subtitleText.isNotEmpty()) {
+                            Text(
+                                text = subtitleText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                     }
                 }
@@ -371,38 +347,22 @@ fun MiniPlayer(
             }
         }
         if (settings.miniProgress == MiniProgress.LINE) {
-            val lineGlassOn = CustomLiquidGlass.isEnabled()
-            val lineScale = CustomLiquidGlass.intensityScale()
-            val lineGlow = (0.20f * lineScale).coerceIn(0f, 0.36f)
-            Canvas(Modifier.fillMaxWidth().height(if (lineGlassOn) 3.dp else 2.dp).align(Alignment.BottomCenter).padding(horizontal = if (style == MiniPlayerStyle.PILL) 28.dp else 18.dp)) {
-                drawLine(scheme.onSurface.copy(alpha = 0.12f), Offset(0f, 0f), Offset(size.width, 0f), 2.5.dp.toPx(), StrokeCap.Round)
-                // Progress in split light (deeper on light glass).
+            val horizontalInset = if (style == MiniPlayerStyle.PILL) 32.dp else 24.dp
+            val activeColor = if (dark) Color.White else scheme.onSurface
+            val trackColor = activeColor.copy(alpha = 0.14f)
+            Canvas(
+                Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .padding(start = horizontalInset, end = horizontalInset, bottom = 2.dp)
+                    .height(1.dp),
+            ) {
+                val y = size.height * 0.5f
+                val stroke = 1.dp.toPx()
+                drawLine(trackColor, Offset(0f, y), Offset(size.width, y), stroke, StrokeCap.Round)
                 val f = fraction()
                 if (f > 0f) {
-                    val activeBrush = progressBrush ?: com.prism.music.ui.theme.PrismTokens.spectrum(dark, 0f, size.width)
-                    if (lineGlassOn && lineGlow > 0.01f) {
-                        drawLine(
-                            activeBrush,
-                            Offset(0f, 0f),
-                            Offset(size.width * f, 0f),
-                            5.5.dp.toPx(),
-                            StrokeCap.Round,
-                            alpha = lineGlow,
-                        )
-                    }
-                    drawLine(
-                        activeBrush, Offset(0f, 0f), Offset(size.width * f, 0f), 2.5.dp.toPx(), StrokeCap.Round,
-                    )
-                    if (lineGlassOn) {
-                        val coreAlpha = (0.34f * lineScale).coerceIn(0f, 0.65f)
-                        drawLine(
-                            Color.White.copy(alpha = coreAlpha),
-                            Offset(0f, -0.5.dp.toPx()),
-                            Offset(size.width * f, -0.5.dp.toPx()),
-                            0.65.dp.toPx(),
-                            StrokeCap.Round,
-                        )
-                    }
+                    drawLine(activeColor, Offset(0f, y), Offset(size.width * f, y), stroke, StrokeCap.Round)
                 }
             }
         }

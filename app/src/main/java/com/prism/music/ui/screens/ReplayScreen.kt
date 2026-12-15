@@ -709,10 +709,14 @@ private fun HeroCard(d: ReplayData, period: Period, notYet: Boolean, loading: Bo
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (!topTranslated.isNullOrBlank()) {
-                            Text(topTranslated, color = Color.White.copy(alpha = 0.86f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val heroSubtitle = com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(
+                            artist = "${minutes(top.ms)} · ${top.artistName}",
+                            translatedTitle = topTranslated,
+                            baseColor = Color.White,
+                        )
+                        if (heroSubtitle.isNotEmpty()) {
+                            Text(heroSubtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text("${minutes(top.ms)} · ${top.artistName}", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -848,38 +852,18 @@ private fun ReplaySongRow(i: Int, s: SongPlays, modifier: Modifier = Modifier, o
                 overflow = TextOverflow.Ellipsis,
                 style = com.prism.music.custom.CustomScriptLocale.applyScriptLocale(MaterialTheme.typography.bodyLarge, s.title),
             )
-            if (!translatedTitle.isNullOrBlank()) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (s.artistName.isNotBlank()) {
-                        Text(
-                            s.artistName,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                            modifier = Modifier.widthIn(max = 124.dp),
-                        )
-                        Text(
-                            " · ",
-                            maxLines = 1,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                        )
-                    }
-                    Text(
-                        translatedTitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            } else {
-                Text(s.artistName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val replaySubtitle = com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(
+                artist = s.artistName,
+                translatedTitle = translatedTitle,
+                baseColor = MaterialTheme.colorScheme.onSurface,
+            )
+            if (replaySubtitle.isNotEmpty()) {
+                Text(
+                    text = replaySubtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
         Column(horizontalAlignment = Alignment.End) {

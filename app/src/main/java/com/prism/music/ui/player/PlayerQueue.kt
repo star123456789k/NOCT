@@ -334,7 +334,7 @@ fun InlineQueue(onRevealPlayer: () -> Unit, onHidePlayer: () -> Unit, modifier: 
             if (!headings) item(key = "h-gap") { Spacer(Modifier.height(8.dp)) }
             val rows = SectionRows(selected, toggle, startSelecting, { menuFor = it }, locked, onDragStart = onHidePlayer, settings.view.queueLengths, settings.view.queueTidy, dragging)
             if (played.isNotEmpty()) {
-                if (headings) item(key = "h-played") { Heading(tr(R.string.played), Modifier.padding(top = 12.dp, bottom = 6.dp)) }
+                if (headings) item(key = "h-played") { Heading(tr(R.string.played), Modifier.padding(top = 16.dp, bottom = 8.dp)) }
                 // #294, #331: "Move songs you've played": handles here too, moving only among themselves.
                 if (settings.view.queuePlayedMoves) queueSection(played, shuffled, onRemove = remove, rows = rows, played = true)
                 else items(played, key = { "played-" + it.uid }) { entry ->
@@ -348,7 +348,7 @@ fun InlineQueue(onRevealPlayer: () -> Unit, onHidePlayer: () -> Unit, modifier: 
                 }
             }
             if (now != null) {
-                if (headings) item(key = "h-now") { Heading(tr(R.string.now_playing), Modifier.padding(top = 12.dp, bottom = 6.dp)) }
+                if (headings) item(key = "h-now") { Heading(tr(R.string.now_playing), Modifier.padding(top = 20.dp, bottom = 8.dp)) }
                 item(key = "now-" + now.uid) {
                     QueueRow(
                         now.song, isCurrent = true, onClick = { if (selecting) toggle(now) }, onRemove = null, badge = badge(now.song),
@@ -358,11 +358,11 @@ fun InlineQueue(onRevealPlayer: () -> Unit, onHidePlayer: () -> Unit, modifier: 
                 }
             }
             if (queued.isNotEmpty()) {
-                if (headings) item(key = "h-queued") { Heading(tr(R.string.next_in_queue), Modifier.padding(top = 16.dp, bottom = 6.dp)) }
+                if (headings) item(key = "h-queued") { Heading(tr(R.string.next_in_queue), Modifier.padding(top = 24.dp, bottom = 8.dp)) }
                 queueSection(queued, shuffled, badge = badge, onRemove = remove, rows = rows)
             }
             if (upcoming.isNotEmpty()) {
-                if (headings) item(key = "h-next") { Heading(tr(R.string.next_from, source.title.ifBlank { now?.song?.album?.title ?: tr(R.string.queue) }), Modifier.padding(top = 16.dp, bottom = 6.dp)) }
+                if (headings) item(key = "h-next") { Heading(tr(R.string.next_from, source.title.ifBlank { now?.song?.album?.title ?: tr(R.string.queue) }), Modifier.padding(top = 24.dp, bottom = 8.dp)) }
                 queueSection(upcoming, shuffled, badge = badge, onRemove = remove, rows = rows)
             }
             if (settings.autoplay || autoplay.isNotEmpty()) {
@@ -824,37 +824,20 @@ internal fun QueueRow(
             // #328: as the version picked to play in its place, if any.
             val shown = com.prism.music.data.SongVersions.shownOf(song)
             val translatedTitle = com.prism.music.custom.CustomTitleTranslator.rememberListTranslatedTitle(shown)
-            Text(shown.title, style = MaterialTheme.typography.titleMedium, color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.92f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.fillMaxWidth().padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                val hasTrans = !translatedTitle.isNullOrBlank()
-                if (shown.artistText.isNotBlank()) {
-                    Text(
-                        shown.artistText,
-                        style = if (hasTrans) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.56f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = if (hasTrans) Modifier.widthIn(max = 124.dp) else Modifier.weight(1f),
-                    )
-                    if (hasTrans) {
-                        Text(
-                            " · ",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.45f),
-                            maxLines = 1,
-                        )
-                    }
-                }
-                if (hasTrans) {
-                    Text(
-                        translatedTitle!!,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = Color.White.copy(alpha = 0.90f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+            Text(shown.title, style = MaterialTheme.typography.titleMedium, color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.94f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val queueSubtitle = com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(
+                artist = shown.artistText,
+                translatedTitle = translatedTitle,
+                baseColor = Color.White,
+            )
+            if (queueSubtitle.isNotEmpty()) {
+                Text(
+                    text = queueSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 1.dp),
+                )
             }
         }
         if (showLength && song.durationSec > 0) {

@@ -745,7 +745,12 @@ private fun HomeTopRow(greeting: String, today: String, showGreeting: Boolean) {
     ) {
         if (showGreeting) Column(Modifier.weight(1f)) {
             com.prism.music.ui.components.Eyebrow(today)
-            Text(greeting, style = com.prism.music.ui.components.pageTitleStyle(), maxLines = 2)
+            Text(
+                greeting,
+                style = com.prism.music.ui.components.pageTitleStyle(),
+                color = if (com.prism.music.ui.theme.LocalIsDark.current) com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+            )
             val profile by LocalContainer.current.account.profile.collectAsState()
             val name = profile?.name ?: settings.accountName
             if (settings.greetingShowName && name.isNotBlank()) Text(

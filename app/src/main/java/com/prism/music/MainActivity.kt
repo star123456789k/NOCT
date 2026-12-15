@@ -186,7 +186,14 @@ open class MainActivity : ComponentActivity() {
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        val darkBars = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = darkBars, navigationBarStyle = darkBars)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+        }
         super.onCreate(savedInstanceState)
         // Prism TV (1.8.0): on a TV, Prism's screens are TvActivity's (made for a remote); whatever opened this one (a
         // link, the media notification, an old shortcut) opens that instead.
@@ -572,10 +579,10 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
         val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
         val cutoutStart = WindowInsets.displayCutout.union(WindowInsets.navigationBars).asPaddingValues().calculateStartPadding(layoutDirection)
         val railInset = if (useRail) cutoutStart + RAIL_MARGIN + RAIL_WIDTH + 4.dp else 0.dp
-        // Room the pages leave at the bottom for the bar, the mini player and the system's own bar.
+        // Room the pages leave at the bottom: miniPlayerHeight + navBarHeight + navigationBarsPadding + 24.dp
         val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val bottomPadding = navInset +
-            (if (useRail || hideBottomTabBar) 16.dp else navHeight(settings.navStyle, settings.navBarSize) + (if (settings.navStyle == NavBarStyle.DOCKED) 0.dp else 16.dp)) +
+        val bottomPadding = navInset + 24.dp +
+            (if (useRail || hideBottomTabBar) 0.dp else navHeight(settings.navStyle, settings.navBarSize) + (if (settings.navStyle == NavBarStyle.DOCKED) 0.dp else 16.dp)) +
             (if (song != null && !inSettingsScreen) miniHeight(settings.miniPlayerStyle) + 8.dp else 0.dp) +
             (if (inSession && !inSettingsScreen) 42.dp else 0.dp)
 
@@ -975,25 +982,17 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     val dark = com.prism.music.ui.theme.LocalIsDark.current
                     val showAnyBottomBar = !hideBottomTabBar || showMiniPlayer || (inSession && !playerOpen && !inSettingsScreen && route != Routes.TOGETHER)
                     if (showAnyBottomBar && !playerOpen) {
-                        val scrimColor = if (dark) com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel0 else MaterialTheme.colorScheme.surface
-                        val midA = if (dark) 0.42f else 0.46f
-                        val deepA = if (dark) 0.76f else 0.78f
-                        val edgeA = if (dark) 0.84f else 0.86f
-                        Box(
-                            Modifier
+                        val scrimColor = if (dark) com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas else MaterialTheme.colorScheme.surface
+                        val scrimHeight = navInset +
+                            (if (hideBottomTabBar) 112.dp else 176.dp) +
+                            (if (showMiniPlayer) 24.dp else 0.dp)
+                        com.prism.music.ui.theme.obsidian.ObsidianBottomVignetteScrim(
+                            height = scrimHeight,
+                            color = scrimColor,
+                            modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(navInset + if (hideBottomTabBar) 96.dp else 150.dp)
                                 .then(underPlayer)
-                                .graphicsLayer { alpha = if (com.prism.music.ui.theme.hiddenByKeyboard(keyboard.getBottom(this), size.height)) 0f else 1f }
-                                .background(
-                                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                                        0.0f to Color.Transparent,
-                                        0.34f to scrimColor.copy(alpha = midA),
-                                        0.72f to scrimColor.copy(alpha = deepA),
-                                        1.0f to scrimColor.copy(alpha = edgeA),
-                                    ),
-                                ),
+                                .graphicsLayer { alpha = if (com.prism.music.ui.theme.hiddenByKeyboard(keyboard.getBottom(this), size.height)) 0f else 1f },
                         )
                     }
                     Column(
@@ -1358,18 +1357,18 @@ private fun TabBar(
                 }
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                if (joined != null) GlassSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = tint, scrimFloor = true) {
+                if (joined != null) GlassSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = tint, scrimFloor = true, liveBlur = false) {
                     Column {
                         joined()
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.75.dp).background(MaterialTheme.colorScheme.hairline))
+                        Spacer(Modifier.height(2.dp))
                         tabsRow()
                     }
-                } else GlassSurface(Modifier.fillMaxWidth(1f - 0.30f * compact).height(height), shape = RoundedCornerShape(height / 2), tint = tint, scrimFloor = true) {
+                } else GlassSurface(Modifier.fillMaxWidth(1f - 0.30f * compact).height(height), shape = RoundedCornerShape(height / 2), tint = tint, scrimFloor = true, liveBlur = false) {
                     tabsRow()
                 }
             }
         }
-        // Spectrum's bar (1.7): flat, a hairline on top, the split-light line over the current tab. Glass, if it's on.
+        // Spectrum's bar (1.7): flat, soft top specular, the split-light line over the current tab. 120fps Anodized Smoked Obsidian.
         NavBarStyle.DOCKED -> {
             val scheme = MaterialTheme.colorScheme
             val row: @Composable () -> Unit = {
@@ -1380,10 +1379,9 @@ private fun TabBar(
                     tabs.forEach { tab -> TabItem(tab, isSelected(tab, route), settings.navLabels, compact, Modifier.weight(1f).fillMaxHeight(), line = true) { onSelect(tab.route) } }
                 }
             }
-            if (settings.liquidGlass || settings.frostedGlass) GlassSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(0.dp), elevation = 0.dp, tint = tint, refract = false) { row() }
+            if (settings.liquidGlass || settings.frostedGlass) GlassSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(0.dp), elevation = 0.dp, tint = tint, refract = false, liveBlur = false) { row() }
             else Box(
-                Modifier.fillMaxWidth().background(if (tint.isSpecified) tint else scheme.background)
-                    .drawBehind { drawLine(scheme.hairline, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx() * 0.75f) },
+                Modifier.fillMaxWidth().background(if (tint.isSpecified) tint else com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1),
             ) { row() }
         }
         NavBarStyle.MINIMAL -> {
@@ -1407,7 +1405,7 @@ private fun TabBar(
                 else minLensAlpha.animateTo(target, tween(180))
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                GlassSurface(Modifier.height(barSize.minimal.dp), shape = RoundedCornerShape((barSize.minimal / 2).dp), tint = tint, scrimFloor = true) {
+                GlassSurface(Modifier.height(barSize.minimal.dp), shape = RoundedCornerShape((barSize.minimal / 2).dp), tint = tint, scrimFloor = true, liveBlur = false) {
                     Box(
                         Modifier
                             .fillMaxHeight()

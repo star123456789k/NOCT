@@ -142,32 +142,37 @@ fun Artwork(
     }
 }
 
-/** A section title's style: medium weight, so headings read as headings beside the rows under them (#104). */
+/** A section title's style: semibold weight for crisp editorial hierarchy without divider lines. */
 @Composable
-fun sectionTitleStyle(): androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+fun sectionTitleStyle(): androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleLarge.copy(
+    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+)
 
 /**
  * A shelf's heading, as Apple Music sets them (and the artist pages do): a quiet strapline over the title. When it opens
  * the whole shelf, the whole row is the button, its chevron at the far end where a thumb reaches it (#107, as on
- * YouTube Music).
+ * YouTube Music). Generous top spacing creates editorial rhythm without horizontal divider rules.
  */
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, strapline: String? = null, onMore: (() -> Unit)? = null) {
     val ui = com.prism.music.ui.theme.LocalUi.current
     val scheme = MaterialTheme.colorScheme
+    val dark = com.prism.music.ui.theme.LocalIsDark.current
     val headerMod = modifier.fillMaxWidth()
-        .padding(start = 8.dp, end = 8.dp, top = ui.gap(18.dp), bottom = ui.gap(4.dp))
+        .padding(start = 8.dp, end = 8.dp, top = ui.gap(24.dp), bottom = ui.gap(6.dp))
         .clip(RoundedCornerShape(12.dp))
         .then(if (onMore != null) Modifier.clickable(onClickLabel = tr(R.string.see_all), onClick = onMore) else Modifier)
         .padding(start = 12.dp, end = 4.dp, top = ui.gap(8.dp), bottom = ui.gap(8.dp))
     Column(headerMod) {
         if (!strapline.isNullOrBlank()) Text(
             strapline, style = MaterialTheme.typography.labelMedium,
-            color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (dark) com.prism.music.ui.theme.obsidian.ObsidianColors.TextTertiary else scheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 title, Modifier.weight(1f), style = sectionTitleStyle(),
+                color = if (dark) com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary else scheme.onSurface,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (onMore != null) Icon(PrismIcons.ChevronRight, tr(R.string.see_all), Modifier.size(26.dp), tint = scheme.onSurfaceVariant)
@@ -395,7 +400,7 @@ fun SongRowLayout(
                                         fontWeight = FontWeight.Medium,
                                         shadow = rowCrystalShadow,
                                     ),
-                                    color = scheme.onSurface.copy(alpha = 0.92f),
+                                    color = scheme.onSurface.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_TRANSLATED_TITLE_ALPHA),
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -405,7 +410,7 @@ fun SongRowLayout(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodySmall.copy(shadow = rowCrystalShadow),
-                                    color = scheme.onSurfaceVariant,
+                                    color = scheme.onSurface.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_ARTIST_ALPHA),
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -419,7 +424,7 @@ fun SongRowLayout(
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.End,
                                 style = MaterialTheme.typography.bodySmall.copy(shadow = rowCrystalShadow),
-                                color = scheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                color = scheme.onSurface.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_ARTIST_ALPHA),
                                 modifier = Modifier.widthIn(max = 124.dp),
                             )
                         }
@@ -438,7 +443,7 @@ fun SongRowLayout(
                             fontWeight = FontWeight.Medium,
                             shadow = rowCrystalShadow,
                         ),
-                        color = scheme.onSurface.copy(alpha = 0.92f),
+                        color = scheme.onSurface.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_TRANSLATED_TITLE_ALPHA),
                         modifier = Modifier.padding(top = 1.dp),
                     )
                 }
@@ -460,7 +465,7 @@ fun SongRowLayout(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall.copy(shadow = rowCrystalShadow),
-                            color = scheme.onSurfaceVariant,
+                            color = scheme.onSurface.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_ARTIST_ALPHA),
                             modifier = Modifier.weight(1f),
                         )
                         Spacer(Modifier.width(8.dp))
@@ -473,7 +478,7 @@ fun SongRowLayout(
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.End,
                         style = MaterialTheme.typography.bodySmall.copy(shadow = rowCrystalShadow),
-                        color = scheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        color = scheme.onSurface.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_ARTIST_ALPHA),
                         modifier = Modifier.widthIn(max = 120.dp),
                     )
                 }
@@ -498,43 +503,21 @@ fun SongRowLayout(
                         if (song.explicit) Icon(PrismIcons.Explicit, tr(R.string.explicit), mark, tint = scheme.ink3)
                         if (liked) Icon(PrismIcons.HeartFilled, tr(R.string.liked), mark, tint = scheme.ink3)
                         if (videoSaved) Icon(PrismIcons.Video, tr(R.string.video_saved), mark, tint = scheme.ink3)
-                        if (hasTranslation) {
-                            if (subtitleLabel.isNotBlank()) {
-                                Text(
-                                    subtitleLabel,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodySmall.copy(shadow = rowCrystalShadow),
-                                    color = scheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                    modifier = Modifier.widthIn(max = 124.dp),
-                                )
-                                Text(
-                                    " · ",
-                                    maxLines = 1,
-                                    style = MaterialTheme.typography.bodySmall.copy(shadow = rowCrystalShadow),
-                                    color = scheme.onSurfaceVariant.copy(alpha = 0.55f),
-                                )
-                            }
+                        val combinedSubtitle = com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(
+                            artist = subtitleLabel,
+                            translatedTitle = translatedTitle,
+                            baseColor = scheme.onSurface,
+                        )
+                        if (combinedSubtitle.isNotEmpty()) {
                             Text(
-                                translatedTitle!!.trim(),
+                                text = combinedSubtitle,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = listTransSize,
-                                    lineHeight = listTransSize * 1.25f,
-                                    fontWeight = FontWeight.Medium,
+                                    fontSize = if (hasTranslation) listTransSize else MaterialTheme.typography.bodySmall.fontSize,
+                                    lineHeight = if (hasTranslation) listTransSize * 1.25f else MaterialTheme.typography.bodySmall.lineHeight,
                                     shadow = rowCrystalShadow,
                                 ),
-                                color = scheme.onSurface.copy(alpha = 0.92f),
-                                modifier = Modifier.weight(1f),
-                            )
-                        } else if (subtitleLabel.isNotBlank()) {
-                            Text(
-                                subtitleLabel,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall.copy(shadow = rowCrystalShadow),
-                                color = scheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -657,22 +640,20 @@ fun ItemCard(item: BrowseItem, modifier: Modifier = Modifier, width: Dp = Dp.Uns
                     ),
                     modifier = if (round) Modifier.align(Alignment.CenterHorizontally) else Modifier,
                 )
-                if (!cardTranslatedTitle.isNullOrBlank()) {
+                val cardSubtitle = com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(
+                    artist = item.subtitle.takeIf { it.isNotBlank() }?.let { com.prism.music.data.model.shownKinds(it) },
+                    translatedTitle = cardTranslatedTitle,
+                    baseColor = MaterialTheme.colorScheme.onSurface,
+                )
+                if (cardSubtitle.isNotEmpty()) {
                     Text(
-                        cardTranslatedTitle,
+                        text = cardSubtitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+                        style = MaterialTheme.typography.bodySmall,
                         modifier = if (round) Modifier.align(Alignment.CenterHorizontally) else Modifier,
                     )
                 }
-                if (item.subtitle.isNotBlank()) Text(
-                    com.prism.music.data.model.shownKinds(item.subtitle), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (!cardTranslatedTitle.isNullOrBlank()) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = if (round) Modifier.align(Alignment.CenterHorizontally) else Modifier,
-                )
             }
         }
     }

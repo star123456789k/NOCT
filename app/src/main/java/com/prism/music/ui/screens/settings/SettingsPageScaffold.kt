@@ -305,8 +305,10 @@ fun SettingsPageScaffold(
         ) {
             item(key = TITLE_KEY) {
                 Text(
-                    title, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 14.dp).testTag(SettingsTags.PAGE_TITLE).semantics { heading() },
+                    title,
+                    Modifier.padding(start = 4.dp, end = 4.dp, bottom = 14.dp).testTag(SettingsTags.PAGE_TITLE).semantics { heading() },
                     style = pageTitleStyle(),
+                    color = if (com.prism.music.ui.theme.LocalIsDark.current) com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary else scheme.onSurface,
                 )
             }
             if (hasPreview) item(key = PREVIEW_KEY) { Spacer(Modifier.height(full + 12.dp)) }
@@ -331,38 +333,19 @@ fun SettingsPageScaffold(
             }
         }
         if (preview != null) PinnedPreview(previewOffset, listState, full, statusTop + BAR, side, pinned, preview)
-        // 플레이리스트 화면과 동일하게 스크롤 시 검은 단색 바 대신 자연스러운 상단 블러 + 디졸브 엣지 적용
+        val barColor = if (com.prism.music.ui.theme.LocalIsDark.current) com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas else scheme.surface
         if (!pinned && hasBackdrop) TopScrollEdge({ bar }, BAR)
-        if (!pinned && android.os.Build.VERSION.SDK_INT >= 31 && bar > 0.005f) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(statusTop + BAR + 34.dp)
-                    .graphicsLayer { alpha = bar }
-                    .dissolveBottom(0.58f)
-                    .hazeBlur(
-                        input = HazeInput.Backdrop(listHaze),
-                        style = topBlurStyle,
-                        performanceMode = HazePerformanceMode.Performance,
-                    ),
+        if (!pinned && !hasBackdrop) {
+            com.prism.music.ui.theme.obsidian.ObsidianTopFadeScrim(
+                height = statusTop + BAR + 34.dp,
+                color = barColor,
+                alphaProvider = { 0.30f + 0.70f * bar },
             )
         }
-        val barColor = scheme.surface
         Box(
             Modifier.fillMaxWidth()
                 .drawBehind {
-                    if (pinned) {
-                        drawRect(barColor)
-                    } else if (bar > 0.005f && !hasBackdrop) {
-                        // 백드롭이 없는 화면(단독 프리뷰/테스트)에서도 딱딱한 사각형 대신 부드러운 상단 그라데이션 페이드 적용
-                        drawRect(
-                            Brush.verticalGradient(
-                                0.0f to barColor.copy(alpha = 0.74f * bar),
-                                0.65f to barColor.copy(alpha = 0.36f * bar),
-                                1.0f to Color.Transparent,
-                            ),
-                        )
-                    }
+                    if (pinned) drawRect(barColor)
                 }
                 .statusBarsPadding().height(BAR),
         ) {

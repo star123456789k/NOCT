@@ -86,14 +86,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 
-/** The style for big page titles, following the Title size setting. */
+/**
+ * Unified top-level page title specification shared across all main tabs
+ * (Home, Library, Explore, Search, Replay, Settings).
+ */
 @Composable
-fun pageTitleStyle(): TextStyle = when (LocalUi.current.titleSize) {
-    TitleSize.LARGE -> MaterialTheme.typography.headlineLarge
-    TitleSize.MEDIUM -> MaterialTheme.typography.headlineMedium
-    TitleSize.SMALL -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal)
-}
+fun pageTitleStyle(): TextStyle = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.headlineLarge.copy(
+    fontFamily = MaterialTheme.typography.headlineLarge.fontFamily,
+    fontSize = 28.sp,
+    lineHeight = 34.sp,
+    fontWeight = FontWeight.Bold,
+    letterSpacing = (-0.02).em,
+    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+)
 
 /** A top-level page's heading: a big title, an optional quiet line under it, and round actions on the right. */
 @Composable
@@ -104,15 +111,25 @@ fun ScreenHeader(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val ui = LocalUi.current
+    val dark = LocalIsDark.current
     Row(
         modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 14.dp, top = ui.gap(14.dp), bottom = ui.gap(6.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = pageTitleStyle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                title,
+                style = pageTitleStyle(),
+                color = if (dark) ObsidianColors.TextPrimary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (!subtitle.isNullOrBlank()) Text(
-                subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (dark) ObsidianColors.TextSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
@@ -249,11 +266,17 @@ fun SubPage(
         ) {
             Box(Modifier.fillMaxWidth().background(pinnedBg).padding(start = horizontalPadding + gutter, end = horizontalPadding + gutter, bottom = 6.dp)) { pinned() }
         }
-        // On the ambient frost the content melts away under the bar; on a plain page the bar turns solid once scrolled
-        // (fully, while a preview is pinned under it).
+        // Smooth touch-pass-through top gradient scrim so scrolling content melts softly behind the back button & title.
+        if (!showPinned && !melts) {
+            com.prism.music.ui.theme.obsidian.ObsidianTopFadeScrim(
+                height = statusTop + 60.dp + 32.dp,
+                color = if (LocalIsDark.current) ObsidianColors.Canvas else scheme.surface,
+                alphaProvider = { 0.35f + 0.65f * bar },
+            )
+        }
         Box(
             Modifier.fillMaxWidth()
-                .background(if (showPinned) pinnedBg else if (melts) Color.Transparent else scheme.surface.copy(alpha = 0.92f * bar))
+                .background(if (showPinned) pinnedBg else Color.Transparent)
                 .statusBarsPadding()
                 .height(60.dp),
         ) {

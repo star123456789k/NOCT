@@ -308,11 +308,7 @@ internal fun AccountCard() {
     }
     // Another channel of the same Google account (brand accounts), or another Google account altogether.
     if (s.isLoggedIn) {
-        androidx.compose.material3.HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            thickness = 0.5.dp,
-            color = ink.copy(alpha = 0.16f),
-        )
+        Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 8.dp)) {
             PrismTextButton(onClick = { switching = true }) {
                 Icon(PrismIcons.Person, null, Modifier.size(18.dp), tint = ink); Spacer(Modifier.width(6.dp)); Text(tr(R.string.switch_account), color = ink)

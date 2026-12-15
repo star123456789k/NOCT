@@ -78,14 +78,16 @@ fun GlassSurface(
     refract: Boolean = true,
     enhancedOverlay: Boolean = true,
     scrimFloor: Boolean = false,
+    liveBlur: Boolean = true,
     contentAlignment: Alignment = Alignment.TopStart,
     chromeOverlay: Modifier? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val settings = LocalAppSettings.current
-    val haze = LocalHazeState.current.takeUnless { inPage }
+    val haze = LocalHazeState.current.takeUnless { inPage || !liveBlur }
     val glassOn = settings.liquidGlass || settings.frostedGlass
-    val useLiveBlur = glassOn &&
+    val useLiveBlur = liveBlur &&
+        glassOn &&
         haze != null &&
         Build.VERSION.SDK_INT >= BLUR_SDK &&
         !settings.performanceMode &&
@@ -154,7 +156,7 @@ fun GlassSurface(
             content = content,
         )
     } else {
-        val baseModifier = if (tint.isSpecified && tint.alpha > 0.01f) {
+        val baseModifier = if (liveBlur && tint.isSpecified && tint.alpha > 0.01f) {
             modifier
                 .then(
                     if (onMedia || elevation <= 0.dp) Modifier
@@ -174,8 +176,15 @@ fun GlassSurface(
                 .anodizedSmokedObsidian(
                     shape = shape,
                     withShadow = !onMedia && elevation > 0.dp,
+                    floatingStroke = !inPage && refract,
                 )
-                .then(chromeOverlay ?: Modifier)
+                .then(
+                    if (!refract && chromeOverlay == null) {
+                        Modifier.topHairlineStroke(ObsidianColors.StrokeSmokedTop)
+                    } else {
+                        chromeOverlay ?: Modifier
+                    },
+                )
         }
         Box(
             modifier = baseModifier,

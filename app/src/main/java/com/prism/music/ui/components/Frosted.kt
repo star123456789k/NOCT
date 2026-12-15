@@ -582,9 +582,17 @@ fun quietFill(fallback: Color = MaterialTheme.colorScheme.onSurface.copy(alpha =
  */
 @Composable
 fun TopScrollEdge(visible: () -> Float, bar: Dp = 0.dp) {
-    val backdrop = LocalPageBackdrop.current ?: return
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    ScrollEdge(visible, top + bar + 34.dp, backdrop.height) { m -> backdrop.draw(m) }
+    val backdrop = LocalPageBackdrop.current
+    if (backdrop != null) {
+        ScrollEdge(visible, top + bar + 34.dp, backdrop.height) { m -> backdrop.draw(m) }
+    } else {
+        com.prism.music.ui.theme.obsidian.ObsidianTopFadeScrim(
+            height = top + bar + 36.dp,
+            color = if (LocalIsDark.current) com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas else MaterialTheme.colorScheme.surface,
+            alphaProvider = visible,
+        )
+    }
 }
 
 /** Fades the bottom of whatever it's on to nothing, from [start] (0–1 down the height) to the foot. */

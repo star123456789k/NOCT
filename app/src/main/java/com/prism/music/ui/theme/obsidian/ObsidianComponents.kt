@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -41,15 +43,21 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -540,3 +548,115 @@ fun ObsidianTextField(
         }
     }
 }
+
+/**
+ * Strictly non-interactive (touch-pass-through) top progressive vignette scrim.
+ * Masks scrolling content behind headers and back buttons without any `pointerInput` interception.
+ */
+@Composable
+fun ObsidianTopFadeScrim(
+    height: Dp,
+    modifier: Modifier = Modifier,
+    color: Color = ObsidianColors.Canvas,
+    alphaProvider: () -> Float = { 1f },
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .graphicsLayer { alpha = alphaProvider().coerceIn(0f, 1f) }
+            .drawWithCache {
+                val brush = Brush.verticalGradient(
+                    0.00f to color.copy(alpha = 0.98f),
+                    0.48f to color.copy(alpha = 0.80f),
+                    0.78f to color.copy(alpha = 0.28f),
+                    1.00f to Color.Transparent,
+                    startY = 0f,
+                    endY = size.height,
+                )
+                onDrawBehind { drawRect(brush = brush) }
+            },
+    )
+}
+
+/**
+ * Strictly non-interactive (touch-pass-through) bottom progressive vignette scrim.
+ * Placed directly beneath the floating mini player and dock bar so list content never peeks
+ * sharply through the 8dp gap or rounded bottom corners.
+ */
+@Composable
+fun ObsidianBottomVignetteScrim(
+    height: Dp,
+    modifier: Modifier = Modifier,
+    color: Color = ObsidianColors.Canvas,
+    alphaProvider: () -> Float = { 1f },
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .graphicsLayer { alpha = alphaProvider().coerceIn(0f, 1f) }
+            .drawWithCache {
+                val brush = Brush.verticalGradient(
+                    0.00f to Color.Transparent,
+                    0.26f to color.copy(alpha = 0.44f),
+                    0.58f to color.copy(alpha = 0.90f),
+                    0.82f to color.copy(alpha = 0.98f),
+                    1.00f to color,
+                    startY = 0f,
+                    endY = size.height,
+                )
+                onDrawBehind { drawRect(brush = brush) }
+            },
+    )
+}
+
+/** Standard 3-tier song subtitle opacity constants for OLED readability without glare. */
+const val OBSIDIAN_ARTIST_ALPHA: Float = 0.50f
+const val OBSIDIAN_SEPARATOR_ALPHA: Float = 0.36f
+const val OBSIDIAN_TRANSLATED_TITLE_ALPHA: Float = 0.70f
+
+/**
+ * Builds a single-baseline [AnnotatedString] for a song item's 2nd line (`artist · translatedTitle`).
+ *
+ * Hierarchy:
+ * - Line 1 (song title): 100% pure white (`#FFFFFF`)
+ * - Line 2 artist: ~50% muted gray (`OBSIDIAN_ARTIST_ALPHA`)
+ * - Line 2 translated title: ~70% silver (`OBSIDIAN_TRANSLATED_TITLE_ALPHA`, Medium) — softer than Line 1
+ */
+fun buildSongSubtitleAnnotatedString(
+    artist: String? = null,
+    translatedTitle: String? = null,
+    extraMeta: String? = null,
+    baseColor: Color = Color.White,
+    artistAlpha: Float = OBSIDIAN_ARTIST_ALPHA,
+    separatorAlpha: Float = OBSIDIAN_SEPARATOR_ALPHA,
+    translatedAlpha: Float = OBSIDIAN_TRANSLATED_TITLE_ALPHA,
+    translatedFontWeight: FontWeight = FontWeight.Medium,
+): AnnotatedString = buildAnnotatedString {
+    val cleanArtist = artist?.trim().orEmpty()
+    val cleanTranslated = translatedTitle?.trim().orEmpty()
+    val cleanExtra = extraMeta?.trim().orEmpty()
+    val artistStyle = SpanStyle(color = baseColor.copy(alpha = artistAlpha))
+    val sepStyle = SpanStyle(color = baseColor.copy(alpha = separatorAlpha))
+    val translatedStyle = SpanStyle(
+        color = baseColor.copy(alpha = translatedAlpha),
+        fontWeight = translatedFontWeight,
+    )
+
+    var wroteAny = false
+    if (cleanArtist.isNotEmpty()) {
+        withStyle(artistStyle) { append(cleanArtist) }
+        wroteAny = true
+    }
+    if (cleanTranslated.isNotEmpty()) {
+        if (wroteAny) withStyle(sepStyle) { append(" · ") }
+        withStyle(translatedStyle) { append(cleanTranslated) }
+        wroteAny = true
+    }
+    if (cleanExtra.isNotEmpty()) {
+        if (wroteAny) withStyle(sepStyle) { append(" · ") }
+        withStyle(artistStyle) { append(cleanExtra) }
+    }
+}
+

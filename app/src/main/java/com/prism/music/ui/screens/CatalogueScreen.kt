@@ -299,7 +299,6 @@ private fun SectionsList(layout: List<HomeSectionConfig>, changed: Boolean, save
     Column(Modifier.fillMaxWidth().testTag(CUSTOMIZE_HOME_SECTIONS).semantics { settingsRowValue = shown; settingsRowChanged = changed }) {
         com.prism.music.ui.components.ReorderList(layout, { it.key }, { save(it) }) { cfg, i, held, mod ->
             Column(mod) {
-                if (i > 0 && !held) HorizontalDivider(Modifier.padding(start = 52.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 SectionRow(
                     cfg,
                     canUp = i > 0,
@@ -312,7 +311,7 @@ private fun SectionsList(layout: List<HomeSectionConfig>, changed: Boolean, save
                 )
             }
         }
-        if (layout.isNotEmpty()) HorizontalDivider(Modifier.padding(start = 52.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        if (layout.isNotEmpty()) Spacer(Modifier.height(4.dp))
         Row(
             Modifier.fillMaxWidth().clickable(onClick = onAdd).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,

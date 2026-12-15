@@ -1,16 +1,20 @@
 package com.prism.music.data.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
 /** What a song without an artist (a file with no artist tag) shows. Shown only: never counted as an artist. */
 const val UNKNOWN_ARTIST = "Unknown artist"
 
+@Immutable
 @Serializable
 data class ArtistRef(val name: String, val id: String? = null)
 
+@Immutable
 @Serializable
 data class AlbumRef(val title: String, val id: String? = null)
 
+@Immutable
 @Serializable
 data class Song(
     val id: String,
@@ -62,6 +66,7 @@ sealed interface BrowseItem {
  * A song or video in a list. [plays]: how often it's been played, as a search result says ("189M plays", a video's
  * "120M views"), in any language; null where nothing says (1.8.0: search ranks songs of the same title by it).
  */
+@Immutable
 data class SongItem(val song: Song, val plays: Long? = null) : BrowseItem {
     override val id get() = song.id
     override val title get() = song.title
