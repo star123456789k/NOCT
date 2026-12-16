@@ -327,7 +327,12 @@ fun SettingsPageScaffold(
             }
             items(entries.size, key = { "entry:" + entries[it].key }) { i ->
                 val e = entries[i]
-                Box(Modifier.padding(bottom = 18.dp)) {
+                val gap = when {
+                    i == entries.lastIndex -> 12.dp
+                    e.key == "find" -> 20.dp
+                    else -> SettingsEditorialTokens.SectionSpacing
+                }
+                Box(Modifier.padding(bottom = gap)) {
                     if (e.isGroup) SettingsGroup(e.title, info = e.info, highlight = mayGlow && found == i, content = e.content) else e.content()
                 }
             }
@@ -349,7 +354,7 @@ fun SettingsPageScaffold(
                 }
                 .statusBarsPadding().height(BAR),
         ) {
-            if (showBack) RoundAction(PrismIcons.ArrowBack, tr(R.string.back), Modifier.align(Alignment.CenterStart).padding(start = 12.dp), glass = true) {
+            if (showBack) RoundAction(PrismIcons.ArrowBack, tr(R.string.back), Modifier.align(Alignment.CenterStart).padding(start = 12.dp), bare = true) {
                 if (onBack != null) onBack() else nav?.back()
             }
             // The small title gets all the room the bar's buttons leave (not twice the wider side's).
@@ -361,9 +366,9 @@ fun SettingsPageScaffold(
                 modifier = Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = bar },
             )
             Row(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (onSearch != null) RoundAction(PrismIcons.Search, tr(R.string.search_settings), Modifier.testTag(SettingsTags.PAGE_SEARCH), glass = true, onClick = onSearch)
+                if (onSearch != null) RoundAction(PrismIcons.Search, tr(R.string.search_settings), Modifier.testTag(SettingsTags.PAGE_SEARCH), bare = true, onClick = onSearch)
                 if (reset != null || menu.isNotEmpty()) Box {
-                    RoundAction(PrismIcons.More, tr(R.string.more), Modifier.testTag(SettingsTags.PAGE_MORE), glass = true) { menuOpen = true }
+                    RoundAction(PrismIcons.More, tr(R.string.more), Modifier.testTag(SettingsTags.PAGE_MORE), bare = true) { menuOpen = true }
                     com.prism.music.ui.components.PrismDropdownMenu(menuOpen, { menuOpen = false }) {
                         if (reset != null) DropdownMenuItem(
                             text = { Text(tr(R.string.reset_this_page)) }, enabled = reset.changes.isNotEmpty(),
@@ -473,7 +478,12 @@ private fun PinnedPreview(
         Modifier.fillMaxWidth().padding(top = top)
             .offset { IntOffset(0, (offset.value ?: 0).coerceAtLeast(0)) }
             // Pinned, it sits on the page's own color edge to edge, so rows passing under it don't show beside it.
-            .then(if (pinned) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier)
+            .then(
+                if (pinned) Modifier.background(
+                    if (LocalIsDark.current) com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas
+                    else MaterialTheme.colorScheme.surface,
+                ) else Modifier,
+            )
             // A drag that starts on the preview still scrolls the page.
             .scrollable(listState, Orientation.Vertical, reverseDirection = true)
             .padding(start = side, end = side, bottom = if (pinned) 6.dp else 0.dp),

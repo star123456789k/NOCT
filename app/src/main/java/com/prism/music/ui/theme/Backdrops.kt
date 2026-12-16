@@ -327,14 +327,16 @@ fun StatusBarIcons(lightBar: Boolean) {
 }
 
 /**
- * Core browse/discovery tabs stay anchored on Level 0 Matte Obsidian (#09090B) so
+ * Core non-player screens stay anchored on Level 0 Matte Obsidian (#09090B) so
  * the currently playing track's dynamic palette never bleeds into Home, Library,
- * Explore (uses SEARCH backdrop), or Search.
+ * Explore (uses SEARCH backdrop), Search, Replay, or Settings.
  */
 internal fun isMatteObsidianCanvasScreen(screen: BackdropScreen): Boolean =
     screen == BackdropScreen.HOME ||
         screen == BackdropScreen.LIBRARY ||
-        screen == BackdropScreen.SEARCH
+        screen == BackdropScreen.SEARCH ||
+        screen == BackdropScreen.REPLAY ||
+        screen == BackdropScreen.SETTINGS
 
 /**
  * Draws [screen]'s chosen background behind [content]. With frosted pages on, the default is the

@@ -2,7 +2,10 @@ package com.prism.music
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import com.prism.music.ui.player.obsidianLyricsOverflowFade
 import com.prism.music.ui.theme.obsidian.ObsidianColors
@@ -332,12 +335,81 @@ class ObsidianDesignSystemTest {
     }
 
     @Test
-    fun matteObsidianCanvasLock_blocksDynamicBleedOnHomeLibraryExploreAndSearch() {
+    fun matteObsidianCanvasLock_blocksDynamicBleedOnHomeLibrarySearchReplayAndSettings() {
         assertTrue(com.prism.music.ui.theme.isMatteObsidianCanvasScreen(com.prism.music.ui.theme.BackdropScreen.HOME))
         assertTrue(com.prism.music.ui.theme.isMatteObsidianCanvasScreen(com.prism.music.ui.theme.BackdropScreen.LIBRARY))
         assertTrue(com.prism.music.ui.theme.isMatteObsidianCanvasScreen(com.prism.music.ui.theme.BackdropScreen.SEARCH))
-        assertFalse(com.prism.music.ui.theme.isMatteObsidianCanvasScreen(com.prism.music.ui.theme.BackdropScreen.REPLAY))
-        assertFalse(com.prism.music.ui.theme.isMatteObsidianCanvasScreen(com.prism.music.ui.theme.BackdropScreen.SETTINGS))
+        assertTrue(com.prism.music.ui.theme.isMatteObsidianCanvasScreen(com.prism.music.ui.theme.BackdropScreen.REPLAY))
+        assertTrue(com.prism.music.ui.theme.isMatteObsidianCanvasScreen(com.prism.music.ui.theme.BackdropScreen.SETTINGS))
+    }
+
+    @Test
+    fun replayEditorial_heroDurationUsesSingleBaselineTnumAndProportionalUnits() {
+        assertEquals(Color(0xFF111115), com.prism.music.ui.screens.REPLAY_HERO_BASE_COLOR)
+        assertEquals(0.60f, com.prism.music.ui.screens.REPLAY_HERO_UNIT_SCALE, 0.001f)
+        assertEquals(Color(0xFFD4D4DC), com.prism.music.ui.screens.MILESTONE_MONOCHROME_SILVER)
+        assertEquals(Color(0xFFFF9E64), com.prism.music.ui.screens.MILESTONE_STREAK_EMBER_ACCENT)
+
+        val annotated = com.prism.music.ui.screens.buildEditorialListenTimeAnnotatedString(
+            rawText = "61시간 11분",
+            numberSize = 42.sp,
+        )
+        assertEquals("61시간 11분", annotated.text)
+        assertEquals(4, annotated.spanStyles.size)
+
+        val firstNum = annotated.spanStyles[0].item
+        val firstUnit = annotated.spanStyles[1].item
+        val secondNum = annotated.spanStyles[2].item
+        val secondUnit = annotated.spanStyles[3].item
+
+        assertEquals(42.sp, firstNum.fontSize)
+        assertEquals(FontWeight.Bold, firstNum.fontWeight)
+        assertEquals("tnum", firstNum.fontFeatureSettings)
+
+        assertEquals((42f * 0.60f).sp, firstUnit.fontSize)
+        assertEquals(FontWeight.Medium, firstUnit.fontWeight)
+
+        assertEquals(42.sp, secondNum.fontSize)
+        assertEquals(FontWeight.Bold, secondNum.fontWeight)
+        assertEquals("tnum", secondNum.fontFeatureSettings)
+
+        assertEquals((42f * 0.60f).sp, secondUnit.fontSize)
+        assertEquals(FontWeight.Medium, secondUnit.fontWeight)
+    }
+
+    @Test
+    fun settingsEditorialMonochrome_enforcesBareIconsIslandSpacingAndMax4ItemsPerCard() {
+        val tokens = com.prism.music.ui.screens.settings.SettingsEditorialTokens
+        assertEquals(22.dp, tokens.BareIconSize)
+        assertEquals(Color(0xFFD4D4DC), tokens.BareIconTint)
+        assertTrue(tokens.SectionSpacing in 28.dp..32.dp)
+        assertEquals(54.dp, tokens.InsetDividerStart)
+        assertEquals(Color.White.copy(alpha = 0.05f), tokens.DividerColor)
+        assertEquals(12.sp, tokens.SectionHeaderSize)
+        assertEquals(0.05.em, tokens.SectionHeaderTracking)
+        assertEquals(Color(0xFF7E7E8A), tokens.SectionHeaderColor)
+        assertEquals(15.sp, tokens.MenuTitleSize)
+        assertEquals(Color(0xFFF4F4F6), tokens.MenuTitleColor)
+        assertEquals(13.sp, tokens.SubtitleValueSize)
+        assertEquals(Color(0xFF80808C), tokens.SubtitleValueColor)
+        assertEquals(Color.White.copy(alpha = 0.22f), tokens.ChevronColor)
+        assertEquals(4, tokens.MaxItemsPerCard)
+
+        val sections = com.prism.music.ui.screens.settings.splitSettingsRootSections(
+            com.prism.music.ui.screens.settings.SettingsMap.groups,
+        )
+        assertTrue("All Settings root cards must have <= 4 items", sections.all { it.pages.size <= 4 })
+        assertEquals(
+            com.prism.music.ui.screens.settings.SettingsPageId.entries,
+            sections.flatMap { it.pages },
+        )
+
+        assertTrue(com.prism.music.ui.screens.settings.shouldShowSettingsValueInline("한국어"))
+        assertTrue(com.prism.music.ui.screens.settings.shouldShowSettingsValueInline("다크"))
+        assertTrue(com.prism.music.ui.screens.settings.shouldShowSettingsValueInline("자동"))
+        assertFalse(com.prism.music.ui.screens.settings.shouldShowSettingsValueInline("옵시디언 글래스 · 다크"))
+        assertFalse(com.prism.music.ui.screens.settings.shouldShowSettingsValueInline("한국어", largeFont = true))
+        assertFalse(com.prism.music.ui.screens.settings.shouldShowSettingsValueInline(""))
     }
 
     @Test

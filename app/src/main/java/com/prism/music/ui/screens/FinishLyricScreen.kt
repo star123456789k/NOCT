@@ -60,9 +60,13 @@ import com.prism.music.tr
 import com.prism.music.ui.components.Artwork
 import com.prism.music.ui.components.PrismButton
 import com.prism.music.ui.components.PrismOutlinedButton
+import androidx.compose.ui.graphics.Color
 import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.PrismIcons
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import com.prism.music.AppContainer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -135,27 +139,28 @@ fun FinishLyricCard(modifier: Modifier = Modifier, from: Long = 0L, to: Long = -
 @Composable
 internal fun FinishLyricCardContent(enabled: Boolean, pool: FinishLyricPool?, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     if (!enabled || pool == null || !pool.playable) return
-    val scheme = MaterialTheme.colorScheme
     val title = tr(R.string.finish_lyric_title)
+    val cardShape = RoundedCornerShape(20.dp)
     Row(
         modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(scheme.surfaceContainerHigh)
+            .clip(cardShape)
+            .background(ObsidianColors.SurfaceLevel1)
+            .obsidianSpecularStroke(cardShape, ObsidianStrokeTier.Level1)
             .clickable(onClickLabel = tr(R.string.finish_lyric_start), role = Role.Button, onClick = onOpen)
             .padding(16.dp)
             .testTag(FinishLyricTags.CARD),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(PrismIcons.Lyrics, null, Modifier.size(32.dp), tint = scheme.primary)
+        Icon(PrismIcons.Lyrics, null, Modifier.size(26.dp), tint = Color(0xFFD4D4DC))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(tr(R.string.finish_lyric_card_text), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = ObsidianColors.TextPrimary)
+            Text(tr(R.string.finish_lyric_card_text), style = MaterialTheme.typography.bodyMedium, color = ObsidianColors.TextSecondary)
         }
         Spacer(Modifier.width(8.dp))
-        Icon(PrismIcons.Play, null, Modifier.size(24.dp), tint = scheme.primary)
+        Icon(PrismIcons.Play, null, Modifier.size(22.dp), tint = ObsidianColors.TextPrimary)
     }
 }
 

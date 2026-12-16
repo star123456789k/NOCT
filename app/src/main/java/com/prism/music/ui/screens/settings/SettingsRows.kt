@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ParentDataModifier
 import androidx.compose.ui.platform.LocalDensity
@@ -52,7 +53,10 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -63,14 +67,16 @@ import com.prism.music.ui.components.PrismSwitch
 import com.prism.music.ui.components.Segmented
 import com.prism.music.ui.components.glassEdge
 import com.prism.music.ui.components.glassFill
-import com.prism.music.ui.components.spectrumRing
 import com.prism.music.ui.screens.InfoMark
 import com.prism.music.ui.screens.InfoText
 import com.prism.music.ui.screens.ShowOption
+import com.prism.music.ui.theme.LocalIsDark
 import com.prism.music.ui.theme.LocalUi
 import com.prism.music.ui.theme.PrismIcons
-import com.prism.music.ui.theme.PrismTokens
 import com.prism.music.ui.theme.hairline
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 
 /**
  * The settings kit of 1.8.4 ("Settings, made simple"). A page is a [SettingsPageScaffold] of [SettingsGroup] cards, and a
@@ -137,8 +143,9 @@ internal data class HairlineInset(val start: Dp) : ParentDataModifier {
 /** The small dot that marks a value that differs from how Prism comes. */
 @Composable
 fun ChangedDot(modifier: Modifier = Modifier) {
+    val dotColor = if (LocalIsDark.current) SettingsEditorialTokens.BareIconTint else MaterialTheme.colorScheme.primary
     Box(
-        modifier.padding(start = 6.dp).size(6.dp).clip(CircleShape).background(PrismTokens.spectrumRing())
+        modifier.padding(start = 6.dp).size(5.dp).clip(CircleShape).background(dotColor)
             .testTag(SettingsTags.CHANGED_DOT).semantics { contentDescription = tr(R.string.changed) },
     )
 }
@@ -148,7 +155,7 @@ fun ChangedDot(modifier: Modifier = Modifier) {
 private fun RowFrame(
     type: String,
     title: String,
-    /** The line under the title, or null for none (the row is then 56 dp). */
+    /** The line under the title, or null for none (the row is then slim 52 dp). */
     value: String?,
     /** The value for [SettingsRowValue] (what a chip or a slider shows isn't on a value line). */
     spoken: String,
@@ -159,36 +166,65 @@ private fun RowFrame(
     /** What a tap on the whole row does (clickable, toggleable), or nothing for rows with their own controls. */
     interaction: Modifier = Modifier,
     icon: ImageVector? = null,
-    /** False where the row places the dot itself (a slider's, beside its value). */
+    /** False where the row places the dot itself (a slider's or inline trailing value). */
     dot: Boolean = changed,
     /** A row with controls under its title line is as tall as they make it. */
     stacked: Boolean = false,
-    /** The title's color: the accent for a row that acts at once ([LinkRow]'s `action`), else the page's ink. */
+    /** The title's color: crisp primary ink (or accent in light mode) for direct action rows. */
     accentTitle: Boolean = false,
     trailing: (@Composable RowScope.() -> Unit)? = null,
     below: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val ui = LocalUi.current
+    val dark = LocalIsDark.current
     val scheme = MaterialTheme.colorScheme
     var open by rememberSaveable(title, type) { mutableStateOf(false) }
-    // The page-spacing setting still scales rows; never under a finger's reach.
-    val min = if (stacked) 44.dp else ui.gap(if (value != null) 64.dp else 56.dp).coerceAtLeast(48.dp)
+    val titleColor = when {
+        dark && accentTitle -> ObsidianColors.TextPrimary
+        dark -> SettingsEditorialTokens.MenuTitleColor
+        accentTitle -> scheme.primary
+        else -> scheme.onSurface
+    }
+    val valueColor = if (dark) SettingsEditorialTokens.SubtitleValueColor else scheme.onSurfaceVariant
+    val iconTint = if (dark) SettingsEditorialTokens.BareIconTint else scheme.onSurfaceVariant
+    val titleStyle = MaterialTheme.typography.bodyLarge.copy(
+        fontSize = SettingsEditorialTokens.MenuTitleSize,
+        fontWeight = if (accentTitle) FontWeight.SemiBold else FontWeight.Medium,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+    val valueStyle = MaterialTheme.typography.bodySmall.copy(
+        fontSize = SettingsEditorialTokens.SubtitleValueSize,
+        fontWeight = FontWeight.Normal,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+    // Slim rows: 52.dp when single-line (or inline trailing value), 60.dp when carrying a subtitle below.
+    val min = if (stacked) 44.dp else ui.gap(if (value != null) 60.dp else 52.dp).coerceAtLeast(48.dp)
     Column(
-        modifier.fillMaxWidth().then(HairlineInset(if (icon != null) 56.dp else 16.dp))
+        modifier.fillMaxWidth().then(HairlineInset(if (icon != null) SettingsEditorialTokens.InsetDividerStart else SettingsEditorialTokens.RowHorizontalPadding))
             .testTag(type).semantics { settingsRowValue = spoken; settingsRowChanged = changed }
             .then(interaction).then(if (enabled) Modifier else Modifier.alpha(0.38f)),
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = min).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) { Icon(icon, null, Modifier.size(24.dp), tint = scheme.onSurfaceVariant); Spacer(Modifier.width(16.dp)) }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = min)
+                .padding(horizontal = SettingsEditorialTokens.RowHorizontalPadding, vertical = if (value == null) 10.dp else 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Icon(icon, null, Modifier.size(SettingsEditorialTokens.BareIconSize), tint = iconTint)
+                Spacer(Modifier.width(SettingsEditorialTokens.BareIconGap))
+            }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // No line limit: at large text the title wraps and the row grows.
-                    Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, color = if (accentTitle) scheme.primary else scheme.onSurface)
+                    Text(title, Modifier.weight(1f, fill = false), style = titleStyle, color = titleColor)
                     if (dot && value == null) ChangedDot()
                     if (info != null) InfoMark(open, title) { open = !open }
                 }
-                if (value != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(value, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface.copy(alpha = 0.7f))
+                if (value != null) Row(
+                    Modifier.padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(value, Modifier.weight(1f, fill = false), style = valueStyle, color = valueColor)
                     if (dot) ChangedDot()
                 }
             }
@@ -241,17 +277,39 @@ fun PickRow(
     showValue: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val dark = LocalIsDark.current
     val scheme = MaterialTheme.colorScheme
+    val large = LocalDensity.current.fontScale >= 1.3f
+    val inlineValue = showValue && thumbnail == null && shouldShowSettingsValueInline(value, large)
+    val valueColor = if (dark) SettingsEditorialTokens.SubtitleValueColor else scheme.onSurfaceVariant
+    val chevronColor = if (dark) SettingsEditorialTokens.ChevronColor else scheme.onSurfaceVariant.copy(alpha = 0.45f)
+    val valueStyle = MaterialTheme.typography.bodySmall.copy(
+        fontSize = SettingsEditorialTokens.SubtitleValueSize,
+        fontWeight = FontWeight.Normal,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
     RowFrame(
-        SettingsTags.ROW_PICK, title, if (showValue) value else null, value, info, changed, enabled, modifier,
+        SettingsTags.ROW_PICK,
+        title,
+        if (showValue && !inlineValue) value else null,
+        value,
+        info,
+        changed,
+        enabled,
+        modifier,
         interaction = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        dot = changed && !inlineValue,
         trailing = {
             if (thumbnail != null) {
                 val frame = RoundedCornerShape(8.dp)
                 Box(Modifier.size(44.dp, 30.dp).clip(frame).border(1.dp, scheme.hairline, frame), contentAlignment = Alignment.Center) { thumbnail() }
                 Spacer(Modifier.width(8.dp))
+            } else if (inlineValue) {
+                Text(value, style = valueStyle, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (changed) ChangedDot()
+                Spacer(Modifier.width(6.dp))
             }
-            Icon(PrismIcons.ChevronRight, null, Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
+            Icon(PrismIcons.ChevronRight, null, Modifier.size(18.dp), tint = chevronColor)
         },
     )
 }
@@ -292,7 +350,17 @@ fun SliderRow(
     RowFrame(
         SettingsTags.ROW_SLIDER, title, null, shown, info, changed, enabled, modifier, dot = false, stacked = true,
         trailing = {
-            Text(shown, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+            val valueColor = if (LocalIsDark.current) SettingsEditorialTokens.SubtitleValueColor else MaterialTheme.colorScheme.onSurfaceVariant
+            Text(
+                shown,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = SettingsEditorialTokens.SubtitleValueSize,
+                    fontWeight = FontWeight.Normal,
+                    fontFeatureSettings = "tnum",
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
+                color = valueColor,
+            )
             if (changed) ChangedDot()
         },
         below = {
@@ -362,14 +430,39 @@ private fun KitChips(modifier: Modifier = Modifier, chips: @Composable () -> Uni
  */
 @Composable
 private fun KitChip(selected: Boolean, label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
+    val dark = LocalIsDark.current
     val scheme = MaterialTheme.colorScheme
     // The pill's round ends at one line; a rounded box when it grows.
     val shape = RoundedCornerShape(18.dp)
-    val bg by animateColorAsState(glassFill(if (selected) 2.6f else 1.2f), tween(180), label = "chipBg")
-    val fg by animateColorAsState(if (selected) scheme.onSurface else scheme.onSurfaceVariant, tween(180), label = "chipFg")
+    val bg by animateColorAsState(
+        when {
+            dark && selected -> ObsidianColors.AnchorFill
+            dark -> ObsidianColors.SurfaceLevel2
+            else -> glassFill(if (selected) 2.6f else 1.2f)
+        },
+        tween(180),
+        label = "chipBg",
+    )
+    val fg by animateColorAsState(
+        when {
+            dark && selected -> ObsidianColors.AnchorInk
+            dark -> SettingsEditorialTokens.MenuTitleColor
+            selected -> scheme.onSurface
+            else -> scheme.onSurfaceVariant
+        },
+        tween(180),
+        label = "chipFg",
+    )
     Row(
         modifier.heightIn(min = 36.dp).clip(shape).background(bg)
-            .then(if (selected) Modifier.spectrumRing(shape) else Modifier.border(1.dp, glassEdge(), shape))
+            .then(
+                when {
+                    dark && selected -> Modifier
+                    dark -> Modifier.obsidianSpecularStroke(shape, ObsidianStrokeTier.Level2)
+                    selected -> Modifier.border(1.dp, scheme.onSurface.copy(alpha = 0.25f), shape)
+                    else -> Modifier.border(1.dp, glassEdge(), shape)
+                },
+            )
             .semantics { this.selected = selected }
             .clickable(onClick = onClick).padding(horizontal = 15.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -435,12 +528,38 @@ fun LinkRow(
     action: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val dark = LocalIsDark.current
+    val scheme = MaterialTheme.colorScheme
+    val large = LocalDensity.current.fontScale >= 1.3f
+    val inlineValue = !action && value != null && shouldShowSettingsValueInline(value, large)
+    val valueColor = if (dark) SettingsEditorialTokens.SubtitleValueColor else scheme.onSurfaceVariant
+    val chevronColor = if (dark) SettingsEditorialTokens.ChevronColor else scheme.onSurfaceVariant.copy(alpha = 0.45f)
+    val valueStyle = MaterialTheme.typography.bodySmall.copy(
+        fontSize = SettingsEditorialTokens.SubtitleValueSize,
+        fontWeight = FontWeight.Normal,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
     val mark: (@Composable RowScope.() -> Unit)? = if (action) null else ({
-        Icon(if (external) PrismIcons.OpenInNew else PrismIcons.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (inlineValue && value != null) {
+            Text(value, style = valueStyle, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (changed) ChangedDot()
+            Spacer(Modifier.width(6.dp))
+        }
+        Icon(if (external) PrismIcons.OpenInNew else PrismIcons.ChevronRight, null, Modifier.size(18.dp), tint = chevronColor)
     })
     RowFrame(
-        SettingsTags.ROW_LINK, title, value, value.orEmpty(), info, changed, enabled, modifier,
-        interaction = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick), icon = icon,
-        accentTitle = action, trailing = mark,
+        SettingsTags.ROW_LINK,
+        title,
+        if (inlineValue) null else value,
+        value.orEmpty(),
+        info,
+        changed,
+        enabled,
+        modifier,
+        interaction = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        icon = icon,
+        dot = changed && !inlineValue,
+        accentTitle = action,
+        trailing = mark,
     )
 }

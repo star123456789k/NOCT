@@ -118,10 +118,9 @@ internal fun ReplayTimeline.heading(): String = when (unit) {
  */
 @Composable
 internal fun TimelineChart(t: ReplayTimeline, modifier: Modifier) {
-    val primary = MaterialTheme.colorScheme.primary
-    val tertiary = MaterialTheme.colorScheme.tertiary
-    val faint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-    val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    val faint = Color.White.copy(alpha = 0.06f)
+    val ink = com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary
+    val peakMs = remember(t) { t.values.maxOrNull() ?: 0L }
     val anim = remember(t) { Animatable(0f) }
     LaunchedEffect(t) { anim.animateTo(1f, tween(900)) }
     val labeled = remember(t) { ReplayBuckets.labeled(t.buckets.size, t.unit) }
@@ -131,27 +130,50 @@ internal fun TimelineChart(t: ReplayTimeline, modifier: Modifier) {
             val n = t.values.size
             if (n == 0) return@Canvas
             val max = t.values.max().coerceAtLeast(1L).toFloat()
-            // Thin gaps for many bars, MonthChart's 8 dp for a few.
             val gap = (if (n > 14) 3.dp else if (n > 8) 5.dp else 8.dp).toPx()
             val w = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
             val radius = CornerRadius(minOf(6.dp.toPx(), w / 2))
             t.values.forEachIndexed { i, ms ->
                 val x = i * (w + gap)
                 if (t.buckets[i].start > t.now) {
-                    drawRoundRect(faint, Offset(x, size.height - w.coerceAtMost(6.dp.toPx())), Size(w, w.coerceAtMost(6.dp.toPx())), radius)
+                    val stubH = w.coerceAtMost(4.dp.toPx())
+                    drawRoundRect(faint, Offset(x, size.height - stubH), Size(w, stubH), radius)
                     return@forEachIndexed
                 }
                 val h = size.height * (ms / max) * anim.value
                 if (h <= 0f) return@forEachIndexed
                 val barTop = size.height - h
-                drawRoundRect(Brush.verticalGradient(listOf(tertiary, primary), startY = barTop, endY = size.height), Offset(x, barTop), Size(w, h), radius)
+                val isPeak = ms > 0L && ms == peakMs
+                val brush = if (isPeak) {
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color(0xFFFFFFFF),
+                            0.26f to Color(0xFFE6EAF2).copy(alpha = 0.64f),
+                            0.72f to Color(0xFFB8C0D0).copy(alpha = 0.16f),
+                            1.00f to Color.Transparent,
+                        ),
+                        startY = barTop,
+                        endY = size.height,
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color(0xFFDCE1EC).copy(alpha = 0.70f),
+                            0.36f to Color(0xFFB4BCCB).copy(alpha = 0.26f),
+                            0.76f to Color(0xFF949CAE).copy(alpha = 0.08f),
+                            1.00f to Color.Transparent,
+                        ),
+                        startY = barTop,
+                        endY = size.height,
+                    )
+                }
+                drawRoundRect(brush, Offset(x, barTop), Size(w, h), radius)
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
             labels.forEach { l ->
                 Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                    // A label is wider than its bar when there are many: it runs over its neighbours, which have none.
-                    if (l.isNotEmpty()) Text(l, Modifier.wrapContentWidth(unbounded = true), style = MaterialTheme.typography.labelSmall, color = ink, maxLines = 1, softWrap = false)
+                    if (l.isNotEmpty()) Text(l, Modifier.wrapContentWidth(unbounded = true), style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.timeCompact, color = ink, maxLines = 1, softWrap = false)
                 }
             }
         }

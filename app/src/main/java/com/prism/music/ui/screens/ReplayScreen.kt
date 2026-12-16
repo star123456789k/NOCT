@@ -1,7 +1,21 @@
 package com.prism.music.ui.screens
 
+import com.prism.music.ui.theme.obsidian.ObsidianColors
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.ObsidianTheme
+import com.prism.music.ui.theme.obsidian.concentricRadius
+import com.prism.music.ui.theme.obsidian.concentricShape
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 
 import com.prism.music.R
 import com.prism.music.tr
@@ -452,65 +466,80 @@ internal fun ReplayContent(
         val hasHeroPrimaryCta = !(period.isYear && !c.rewind.isOpen(period.year))
         item(key = "hero") { HeroCard(d, period, !hasHeroPrimaryCta, storyLoading, openStory) }
         item {
-            val dark = com.prism.music.ui.theme.LocalIsDark.current
-            val glassAccent = com.prism.music.custom.CustomLiquidGlass.harmonizeAccentForGlass(MaterialTheme.colorScheme.primary, dark)
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val songs = remember(d) { d.top250.map { it.toSong() } }
                 val replaySource = QueueSource(QueueKind.REPLAY, tr(R.string.replay_3, period.label))
-                if (hasHeroPrimaryCta) {
-                    // 상단 HeroCard의 'Rewind/Replay 보기' 순백색 CTA를 유일한 앵커로 유지하고, '최애곡 재생'은 밝은 반투명 유리 버튼으로 위계를 분리합니다.
-                    Row(
+                // High-Contrast Anchor (#FFFFFF fill + #000000 ink) for primary Play CTA
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(CircleShape)
+                        .background(ObsidianColors.AnchorFill)
+                        .clickable { c.player.playQueue(songs, 0, replaySource) }
+                        .padding(horizontal = 14.dp)
+                        .testTag("replay_play_top_glass_cta"),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(PrismIcons.Play, null, tint = ObsidianColors.AnchorInk, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        com.prism.music.trBi("최애곡 재생", "Play top songs"),
+                        style = ObsidianTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = ObsidianColors.AnchorInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                // Level 2 (#1E1E24) + Top-Only Specular for secondary Shuffle CTA
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(CircleShape)
+                        .background(ObsidianColors.SurfaceLevel2)
+                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                        .clickable { c.player.playQueue(songs, 0, replaySource, shuffle = true) }
+                        .padding(horizontal = 14.dp)
+                        .testTag("replay_shuffle_top_cta"),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(PrismIcons.Shuffle, null, tint = ObsidianColors.TextPrimary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        com.prism.music.trBi("최애곡 셔플", "Shuffle top songs"),
+                        style = ObsidianTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                        color = ObsidianColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (c.settings.current.isLoggedIn) {
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(glassAccent.copy(alpha = if (dark) 0.22f else 0.16f))
-                            .then(
-                                with(com.prism.music.custom.CustomLiquidGlass) {
-                                    Modifier.specularGlassBorder(CircleShape, dark = dark, width = 1.dp, accentTint = glassAccent)
+                            .background(ObsidianColors.SurfaceLevel2)
+                            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                            .clickable {
+                                scope.launch {
+                                    val name = if (period.isYear) tr(R.string.top_songs_of, period.year) else tr(R.string.replay_3, period.label)
+                                    val id = runCatching { c.ytm.createPlaylist(name, songs.take(100).map { it.id }, tr(R.string.made_with_prism_replay)) }.getOrNull()
+                                    Toast.makeText(context, if (id != null) tr(R.string.saved_to_youtube_music, name) else tr(R.string.couldn_t_create_playlist), Toast.LENGTH_SHORT).show()
+                                    if (id != null) {
+                                        c.library.created(id, name, minOf(songs.size, 100))
+                                        nav.go(Routes.playlist(id))
+                                    }
                                 }
-                            )
-                            .clickable { c.player.playQueue(songs, 0, replaySource) }
-                            .padding(horizontal = 14.dp)
-                            .testTag("replay_play_top_glass_cta"),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(PrismIcons.Play, null, tint = glassAccent, modifier = Modifier.size(19.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            com.prism.music.trBi("최애곡 재생", "Play top songs"),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                } else {
-                    PrismButton(onClick = { c.player.playQueue(songs, 0, replaySource) }, Modifier.weight(1f).height(48.dp)) {
-                        Icon(PrismIcons.Play, null); Spacer(Modifier.width(6.dp))
-                        Text(com.prism.music.trBi("최애곡 재생", "Play top songs"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                PrismFilledTonalButton(onClick = { c.player.playQueue(songs, 0, replaySource, shuffle = true) }, Modifier.weight(1f).height(48.dp)) {
-                    Icon(PrismIcons.Shuffle, null); Spacer(Modifier.width(6.dp))
-                    Text(com.prism.music.trBi("최애곡 셔플", "Shuffle top songs"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (c.settings.current.isLoggedIn) androidx.compose.material3.FilledTonalIconButton(
-                    onClick = {
-                        scope.launch {
-                            val name = if (period.isYear) tr(R.string.top_songs_of, period.year) else tr(R.string.replay_3, period.label)
-                            val id = runCatching { c.ytm.createPlaylist(name, songs.take(100).map { it.id }, tr(R.string.made_with_prism_replay)) }.getOrNull()
-                            Toast.makeText(context, if (id != null) tr(R.string.saved_to_youtube_music, name) else tr(R.string.couldn_t_create_playlist), Toast.LENGTH_SHORT).show()
-                            if (id != null) {
-                                c.library.created(id, name, minOf(songs.size, 100))
-                                nav.go(Routes.playlist(id))
                             }
-                        }
-                    },
-                    modifier = Modifier.size(48.dp),
-                ) { Icon(PrismIcons.PlaylistAdd, tr(R.string.save_as_a_playlist)) }
+                            .testTag("replay_save_playlist_cta"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(PrismIcons.PlaylistAdd, tr(R.string.save_as_a_playlist), tint = ObsidianColors.TextPrimary, modifier = Modifier.size(20.dp))
+                    }
+                }
             }
         }
         // AI 개인화 음악 리포트 (기존 DB·로컬 캐시 통계 집계 + 기간/데이터 지문별 로컬 캐시)
@@ -584,13 +613,21 @@ internal fun ReplayContent(
                                 placeholderIcon = PrismIcons.Person,
                             )
                             Text(
-                                "${i + 1}", color = Color.White, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.align(Alignment.BottomStart).clip(CircleShape).background(com.prism.music.ui.theme.PrismTokens.spectrumRing()).padding(horizontal = 9.dp, vertical = 2.dp),
+                                "${i + 1}",
+                                color = ObsidianColors.TextPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                style = ObsidianTheme.typography.labelTabular,
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .clip(CircleShape)
+                                    .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.94f))
+                                    .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp),
                             )
                         }
                         Spacer(Modifier.height(6.dp))
-                        Text(a.artistName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(listenTime(a.ms), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(a.artistName, style = MaterialTheme.typography.titleSmall, color = ObsidianColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listenTime(a.ms), style = ObsidianTheme.typography.timeCompact, color = ObsidianColors.TextSecondary)
                     }
                 }
             }
@@ -598,23 +635,76 @@ internal fun ReplayContent(
         if (d.genres.isNotEmpty()) item {
             SectionHeader(tr(R.string.top_genres))
             val max = d.genres.maxOf { it.second }.coerceAtLeast(1)
-            // The bar runs primary → tertiary; with a pale accent (white) its labels go dark.
-            val barInk = inkOn(MaterialTheme.colorScheme.primary)
-            val endInk = inkOn(MaterialTheme.colorScheme.tertiary)
-            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val cardShape = RoundedCornerShape(20.dp)
+            Column(
+                Modifier
+                    .padding(horizontal = 16.dp)
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(ObsidianColors.SurfaceLevel1)
+                    .obsidianSpecularStroke(cardShape, ObsidianStrokeTier.Level1)
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 d.genres.forEachIndexed { i, (g, ms) ->
                     val anim = remember(g, period) { Animatable(0f) }
                     val targetFraction = genreBarFraction(ms, max)
-                    LaunchedEffect(g, period, targetFraction) { anim.animateTo(targetFraction, tween(900, delayMillis = i * 90)) }
-                    Box(Modifier.fillMaxWidth().height(40.dp).clip(com.prism.music.ui.theme.LocalUi.current.shape(12.dp)).background(com.prism.music.ui.components.quietFill())) {
-                        Box(Modifier.fillMaxWidth(anim.value).height(40.dp).background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary))))
-                        // The labels twice: in the page's ink, then in the bar's ink clipped to the bar, so a name
-                        // that runs past the end of a short bar changes color where the bar stops.
-                        GenreLabels(com.prism.music.data.meta.Genres.shown(g), listenTime(ms), Color.Unspecified, Color.Unspecified, Modifier)
-                        GenreLabels(
-                            com.prism.music.data.meta.Genres.shown(g), listenTime(ms), barInk, endInk,
-                            Modifier.drawWithContent { clipRect(right = size.width * anim.value) { this@drawWithContent.drawContent() } },
-                        )
+                    LaunchedEffect(g, period, targetFraction) { anim.animateTo(targetFraction, tween(900, delayMillis = i * 80)) }
+                    val isTop = i == 0
+                    Column(
+                        modifier = Modifier.fillMaxWidth().testTag("replay_genre_row_$i"),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = com.prism.music.data.meta.Genres.shown(g),
+                                style = ObsidianTheme.typography.titleSmall.copy(
+                                    fontSize = 14.5.sp,
+                                    fontWeight = if (isTop) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = if (isTop) ObsidianColors.TextPrimary else Color(0xFFE6E6EC),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            )
+                            Text(
+                                text = listenTime(ms),
+                                style = ObsidianTheme.typography.timeDisplay.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isTop) FontWeight.SemiBold else FontWeight.Medium,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = if (isTop) ObsidianColors.TextPrimary else ObsidianColors.TextSecondary,
+                                maxLines = 1,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(ObsidianColors.SurfaceLevel2),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(anim.value.coerceIn(0f, 1f))
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            if (isTop) {
+                                                listOf(Color(0xFFB4BCD0).copy(alpha = 0.65f), Color(0xFFFFFFFF))
+                                            } else {
+                                                listOf(Color(0xFF7D8496).copy(alpha = 0.45f), Color(0xFFD2D7E2).copy(alpha = 0.85f))
+                                            },
+                                        ),
+                                    ),
+                            )
+                        }
                     }
                 }
             }
@@ -650,62 +740,231 @@ internal fun ReplayContent(
     }
 }
 
+internal val REPLAY_HERO_BASE_COLOR = Color(0xFF111115)
+internal const val REPLAY_HERO_UNIT_SCALE = 0.60f
+
+/**
+ * Formats listening duration strings (e.g. "61시간 11분", "61h 11m", "1,204") into a single
+ * baseline-aligned [AnnotatedString] with tabular figures (`tnum`): numeric runs are large & Bold,
+ * while unit suffixes ("시간", "분", "h", "m") render at 60% size & Medium for editorial proportion.
+ */
+internal fun buildEditorialListenTimeAnnotatedString(
+    rawText: String,
+    numberSize: TextUnit = 42.sp,
+    unitScale: Float = REPLAY_HERO_UNIT_SCALE,
+    numberColor: Color = ObsidianColors.TextPrimary,
+    unitColor: Color = ObsidianColors.TextSecondary,
+): AnnotatedString = buildAnnotatedString {
+    val numberStyle = SpanStyle(
+        fontSize = numberSize,
+        fontWeight = FontWeight.Bold,
+        color = numberColor,
+        fontFeatureSettings = "tnum",
+    )
+    val unitStyle = SpanStyle(
+        fontSize = (numberSize.value * unitScale).sp,
+        fontWeight = FontWeight.Medium,
+        color = unitColor,
+    )
+    var i = 0
+    while (i < rawText.length) {
+        val isNum = rawText[i].isDigit() || rawText[i] == ',' || rawText[i] == '.' || rawText[i] == '<'
+        val start = i
+        while (i < rawText.length) {
+            val ch = rawText[i]
+            val curIsNum = ch.isDigit() || ch == ',' || ch == '.' || ch == '<'
+            if (curIsNum != isNum) break
+            i++
+        }
+        val segment = rawText.substring(start, i)
+        if (isNum) {
+            withStyle(numberStyle) { append(segment) }
+        } else {
+            withStyle(unitStyle) { append(segment) }
+        }
+    }
+}
+
 @Composable
 private fun HeroCard(d: ReplayData, period: Period, notYet: Boolean, loading: Boolean, onOpen: () -> Unit) {
     val total = listenTotal(d.totalMs)
     val anim = remember(period) { Animatable(0f) }
     LaunchedEffect(period, total.value) { anim.animateTo(total.value.toFloat(), tween(1400)) }
     val top = d.songs.firstOrNull()
-    val themed = LocalAppSettings.current.replayThemeColors
-    val scheme = MaterialTheme.colorScheme
-    val heroShape = com.prism.music.ui.theme.LocalUi.current.shape(com.prism.music.ui.theme.AppCorners.ExtraLarge)
+    val heroOuterRadius = 24.dp
+    val heroPadding = 22.dp
+    val heroShape = RoundedCornerShape(heroOuterRadius)
+    val innerCardRadius = concentricRadius(outer = heroOuterRadius, padding = 8.dp)
+    val innerCardShape = RoundedCornerShape(innerCardRadius)
+    val innerArtShape = concentricShape(outer = innerCardRadius, padding = 8.dp)
     Box(
-        Modifier.padding(16.dp).fillMaxWidth().clip(heroShape)
-            .background(
-                Brush.linearGradient(
-                    if (themed) listOf(scheme.primaryContainer.copy(alpha = 1f).compositeDark(), scheme.primary.compositeDark(0.55f), scheme.tertiary.compositeDark(0.55f))
-                    else listOf(Color(0xFF1B0F3B).lit(), Color(0xFF7C5CFF).lit(), Color(0xFFFF3B5C).lit())
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .fillMaxWidth()
+            .clip(heroShape)
+            .drawWithCache {
+                val baseFill = REPLAY_HERO_BASE_COLOR
+                val auroraTopRight = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color(0xFF7B8EC8).copy(alpha = 0.16f),
+                        0.55f to Color(0xFF475480).copy(alpha = 0.06f),
+                        1.00f to Color.Transparent,
+                    ),
+                    center = Offset(size.width * 0.88f, size.height * 0.08f),
+                    radius = size.maxDimension * 0.82f,
                 )
-            )
-            .obsidianSpecularStroke(heroShape, ObsidianStrokeTier.Level1)
-            .clickable(enabled = !notYet, onClick = onOpen)
-            .padding(24.dp),
-    ) {
-        Column {
-            Text(
-                (if (period.isYear) tr(R.string.rewind_x, period.year) else tr(R.string.replay_x, period.label)).uppercase(),
-                color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium,
-                modifier = Modifier.testTag(ReplayTags.HERO_LABEL),
-            )
-            Spacer(Modifier.height(4.dp))
-            val displayBigStyle = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum")
-            Column(Modifier.toggleListenUnit()) {
-                Text(total.text(anim.value.toLong()), color = Color.White, style = displayBigStyle, maxLines = 1)
-                Text(tr(R.string.listened_2, total.unit).trim(),color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.titleMedium)
+                val auroraBottomLeft = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color(0xFFB5C0D6).copy(alpha = 0.10f),
+                        0.60f to Color(0xFF5D6582).copy(alpha = 0.03f),
+                        1.00f to Color.Transparent,
+                    ),
+                    center = Offset(size.width * 0.12f, size.height * 0.92f),
+                    radius = size.maxDimension * 0.72f,
+                )
+                val sheen = Brush.verticalGradient(
+                    0.00f to Color.White.copy(alpha = 0.045f),
+                    0.35f to Color.Transparent,
+                    1.00f to Color.Black.copy(alpha = 0.14f),
+                    startY = 0f,
+                    endY = size.height,
+                )
+                onDrawBehind {
+                    drawRect(baseFill)
+                    drawRect(auroraTopRight)
+                    drawRect(auroraBottomLeft)
+                    drawRect(sheen)
+                }
             }
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                // In the listener's own number format ("1,358", "1.358"), as the rest of Prism writes counts.
+            .obsidianSpecularStroke(heroShape, ObsidianStrokeTier.Level2)
+            .clickable(enabled = !notYet, onClick = onOpen)
+            .padding(heroPadding),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    (if (period.isYear) tr(R.string.rewind_x, period.year) else tr(R.string.replay_x, period.label)).uppercase(),
+                    color = Color(0xFF9EA4B4),
+                    style = ObsidianTheme.typography.labelSmall.copy(
+                        fontSize = 12.sp,
+                        letterSpacing = 0.08.em,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    modifier = Modifier.testTag(ReplayTags.HERO_LABEL),
+                )
+                if (!notYet) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.90f))
+                            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (loading) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                Modifier.size(13.dp),
+                                color = ObsidianColors.TextPrimary,
+                                strokeWidth = 1.8.dp,
+                            )
+                        } else {
+                            Icon(PrismIcons.Play, null, Modifier.size(14.dp), tint = ObsidianColors.TextPrimary)
+                        }
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            if (period.isYear) tr(R.string.watch_your_rewind) else tr(R.string.watch_your_replay),
+                            color = ObsidianColors.TextPrimary,
+                            style = ObsidianTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            val rawDurationText = total.text(anim.value.toLong())
+            val editorialDuration = buildEditorialListenTimeAnnotatedString(
+                rawText = rawDurationText,
+                numberSize = 42.sp,
+                unitScale = REPLAY_HERO_UNIT_SCALE,
+                numberColor = ObsidianColors.TextPrimary,
+                unitColor = ObsidianColors.TextSecondary,
+            )
+            Column(Modifier.fillMaxWidth().toggleListenUnit()) {
+                Text(
+                    text = editorialDuration,
+                    style = ObsidianTheme.typography.statHero.copy(
+                        fontSize = 42.sp,
+                        lineHeight = 48.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = tr(R.string.listened_2, total.unit).trim(),
+                    color = ObsidianColors.TextSecondary,
+                    style = ObsidianTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+            // Full-width balanced 3-column metrics strip across 100% of the hero card width
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.06f),
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, 0f),
+                            strokeWidth = 0.75.dp.toPx(),
+                        )
+                    }
+                    .padding(top = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 val n = java.text.NumberFormat.getIntegerInstance()
-                Stat(n.format(d.plays), trp(R.plurals.plays_word, d.plays))
-                Stat(n.format(d.songCount), trp(R.plurals.songs_word, d.songCount))
-                Stat(n.format(d.activeDays), trp(R.plurals.days_word, d.activeDays))
+                Stat(n.format(d.plays), trp(R.plurals.plays_word, d.plays), Modifier.weight(1f))
+                Box(Modifier.width(0.75.dp).height(30.dp).background(Color.White.copy(alpha = 0.07f)))
+                Stat(n.format(d.songCount), trp(R.plurals.songs_word, d.songCount), Modifier.weight(1f))
+                Box(Modifier.width(0.75.dp).height(30.dp).background(Color.White.copy(alpha = 0.07f)))
+                Stat(n.format(d.activeDays), trp(R.plurals.days_word, d.activeDays), Modifier.weight(1f))
             }
             if (top != null) {
                 Spacer(Modifier.height(18.dp))
                 Row(
-                    Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.14f)).padding(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(innerCardShape)
+                        .background(Color(0xFF1A1A21).copy(alpha = 0.78f))
+                        .obsidianSpecularStroke(innerCardShape, ObsidianStrokeTier.Level1)
+                        .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Artwork(top.thumbnail, Modifier.size(52.dp), com.prism.music.ui.theme.AppCorners.SmallShape, size = 226)
+                    Artwork(top.thumbnail, Modifier.size(52.dp), innerArtShape, size = 226)
                     Spacer(Modifier.width(12.dp))
                     val topTranslated = com.prism.music.custom.CustomTitleTranslator.rememberListTranslatedTitle(top.toSong())
-                    Column {
-                        Text(tr(R.string.your_1_song), color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            tr(R.string.your_1_song),
+                            color = Color(0xFF9EA4B4),
+                            style = ObsidianTheme.typography.labelSmall.copy(fontSize = 11.5.sp, letterSpacing = 0.03.em),
+                        )
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             top.title,
-                            color = Color.White,
-                            style = com.prism.music.custom.CustomScriptLocale.applyScriptLocale(MaterialTheme.typography.titleMedium, top.title),
+                            color = ObsidianColors.TextPrimary,
+                            style = com.prism.music.custom.CustomScriptLocale.applyScriptLocale(
+                                ObsidianTheme.typography.titleMedium.copy(fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold),
+                                top.title,
+                            ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -720,19 +979,13 @@ private fun HeroCard(d: ReplayData, period: Period, notYet: Boolean, loading: Bo
                     }
                 }
             }
-            Spacer(Modifier.height(18.dp))
-            // The story: Prism's take on Wrapped / Replay. A year's is its Rewind, which opens on 1 December.
-            if (notYet) Text(
-                tr(R.string.your_rewind_opens_on_december_1, period.year),
-                color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium,
-            ) else Row(
-                Modifier.clip(CircleShape).background(Color.White).padding(start = 14.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (loading) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = Color.Black, strokeWidth = 2.dp)
-                else Icon(PrismIcons.Play, null, Modifier.size(20.dp), tint = Color.Black)
-                Spacer(Modifier.width(8.dp))
-                Text(if (period.isYear) tr(R.string.watch_your_rewind) else tr(R.string.watch_your_replay), color = Color.Black, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+            if (notYet) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    tr(R.string.your_rewind_opens_on_december_1, period.year),
+                    color = ObsidianColors.TextSecondary,
+                    style = ObsidianTheme.typography.labelMedium,
+                )
             }
         }
     }
@@ -807,19 +1060,16 @@ private fun inkOn(bg: Color): Color = if (bg.luminance() > 0.18f) Color(0xFF1111
 private fun Color.compositeDark(amount: Float = 0.7f): Color = Color(red * (1 - amount), green * (1 - amount), blue * (1 - amount), 1f)
 
 @Composable
-private fun GenreLabels(name: String, time: String, nameInk: Color, timeInk: Color, modifier: Modifier) {
-    Box(modifier.fillMaxSize()) {
-        Text(name, style = MaterialTheme.typography.labelLarge, color = nameInk, modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
-        Text(time, style = MaterialTheme.typography.labelMedium, color = timeInk, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp))
-    }
-}
-
-@Composable
-private fun Stat(value: String, label: String) {
-    val valueStyle = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum")
-    Column {
-        Text(value, color = Color.White, style = valueStyle)
-        Text(label, color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium)
+private fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
+    val valueStyle = ObsidianTheme.typography.statNumber.copy(
+        fontSize = 21.sp,
+        lineHeight = 25.sp,
+        fontWeight = FontWeight.Bold,
+        fontFeatureSettings = "tnum",
+    )
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(value, color = ObsidianColors.TextPrimary, style = valueStyle, maxLines = 1)
+        Text(label, color = ObsidianColors.TextTertiary, style = ObsidianTheme.typography.labelMedium.copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -840,8 +1090,14 @@ private fun ReplaySongRow(i: Int, s: SongPlays, modifier: Modifier = Modifier, o
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "${i + 1}", Modifier.width(36.dp), style = MaterialTheme.typography.titleLarge,
-            color = if (i < 3) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium,
+            "${i + 1}",
+            Modifier.width(36.dp),
+            style = ObsidianTheme.typography.statNumber.copy(
+                fontSize = 18.sp,
+                fontWeight = if (i < 3) FontWeight.Bold else FontWeight.Medium,
+                fontFeatureSettings = "tnum",
+            ),
+            color = if (i < 3) ObsidianColors.TextPrimary else ObsidianColors.TextTertiary,
         )
         Artwork(s.thumbnail, Modifier.size(52.dp), ui.smallArt, size = 226)
         Spacer(Modifier.width(12.dp))
@@ -1190,15 +1446,18 @@ private fun ClockSection(period: Period, held: MutableState<ClockData?>, still: 
         val sizes = dayNames.map { measurer.measure(it, labelStyle, maxLines = 1, softWrap = false).size }
         with(density) { maxOf(CLOCK_ROW, sizes.maxOf { it.height }.toDp() + 2.dp) to maxOf(40.dp, sizes.maxOf { it.width }.toDp() + 6.dp) }
     }
+    val emptyClockCell = Color(0xFF1A1A20)
+    val silverClockCell = Color(0xFFD6DAE4)
+    val glowAccent = Color(0xFF9CB4FF)
     Column(Modifier.fillMaxWidth().testTag(ReplayTags.CLOCK)) {
         Box(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().recordCard(layer, scheme.surface).padding(bottom = 12.dp)) {
+            Column(Modifier.fillMaxWidth().recordCard(layer, ObsidianColors.Canvas).padding(bottom = 12.dp)) {
                 SectionHeader(title)
                 Row(Modifier.padding(horizontal = 20.dp)) {
                     Column(Modifier.width(namesW)) {
                         dayNames.forEach { name ->
                             Box(Modifier.height(rowH), contentAlignment = Alignment.CenterStart) {
-                                Text(name, Modifier.testTag(ReplayTags.CLOCK_DAY), style = labelStyle, color = scheme.onSurfaceVariant, maxLines = 1)
+                                Text(name, Modifier.testTag(ReplayTags.CLOCK_DAY), style = labelStyle, color = ObsidianColors.TextTertiary, maxLines = 1)
                             }
                         }
                     }
@@ -1222,26 +1481,73 @@ private fun ClockSection(period: Period, held: MutableState<ClockData?>, still: 
                             rows.forEachIndexed { ri, wd ->
                                 for (hr in 0 until 24) {
                                     val ms = d.cells[wd * 24 + hr]
-                                    val color = if (ms > 0 && d.max > 0) scheme.primary.copy(alpha = (0.2f + 0.8f * ms / d.max.toFloat()) * a) else emptyCell
-                                    drawRoundRect(color, Offset(ClockGrid.hourLeft(hr, size.width, rtl) + g / 2, ri * h + g / 2), Size(w - g, h - g), r)
+                                    val cellLeft = ClockGrid.hourLeft(hr, size.width, rtl) + g / 2
+                                    val cellTop = ri * h + g / 2
+                                    val cellW = w - g
+                                    val cellH = h - g
+                                    if (ms > 0 && d.max > 0) {
+                                        val ratio = (ms / d.max.toFloat()).coerceIn(0f, 1f)
+                                        if (ratio >= 0.80f) {
+                                            val center = Offset(cellLeft + cellW / 2f, cellTop + cellH / 2f)
+                                            val glowR = maxOf(cellW, cellH) * 1.45f
+                                            drawCircle(
+                                                brush = Brush.radialGradient(
+                                                    colors = listOf(glowAccent.copy(alpha = 0.28f * a), Color.Transparent),
+                                                    center = center,
+                                                    radius = glowR,
+                                                ),
+                                                radius = glowR,
+                                                center = center,
+                                            )
+                                            drawRoundRect(
+                                                Color.White.copy(alpha = (0.86f + 0.14f * ratio) * a),
+                                                Offset(cellLeft, cellTop),
+                                                Size(cellW, cellH),
+                                                r,
+                                            )
+                                        } else {
+                                            drawRoundRect(
+                                                silverClockCell.copy(alpha = (0.16f + 0.56f * ratio) * a),
+                                                Offset(cellLeft, cellTop),
+                                                Size(cellW, cellH),
+                                                r,
+                                            )
+                                        }
+                                    } else {
+                                        drawRoundRect(emptyClockCell, Offset(cellLeft, cellTop), Size(cellW, cellH), r)
+                                    }
                                 }
                             }
-                            hour?.let { drawRoundRect(scheme.onSurface, Offset(ClockGrid.hourLeft(it, size.width, rtl), 0f), Size(w, size.height), r, style = Stroke(1.5.dp.toPx())) }
+                            hour?.let {
+                                drawRoundRect(
+                                    Color.White.copy(alpha = 0.85f),
+                                    Offset(ClockGrid.hourLeft(it, size.width, rtl), 0f),
+                                    Size(w, size.height),
+                                    r,
+                                    style = Stroke(1.25.dp.toPx()),
+                                )
+                            }
                         }
                         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                             listOf(0, 6, 12, 18).forEach {
-                                Text(ClockGrid.hourLabel(it, is24, locale), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1)
+                                Text(
+                                    ClockGrid.hourLabel(it, is24, locale),
+                                    Modifier.weight(1f),
+                                    style = ObsidianTheme.typography.timeCompact,
+                                    color = ObsidianColors.TextTertiary,
+                                    maxLines = 1,
+                                )
                             }
                         }
                     }
                 }
                 Text(
                     hourLine, Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp).testTag(ReplayTags.CLOCK_BUSIEST),
-                    style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium, color = ObsidianColors.TextSecondary,
                 )
                 if (dayLine != null) Text(
                     dayLine, Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp).testTag(ReplayTags.CLOCK_BUSIEST_DAY),
-                    style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium, color = ObsidianColors.TextSecondary,
                 )
             }
             SectionShare(layer, title, period, ReplayTags.CLOCK_SHARE, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 8.dp))
@@ -1321,8 +1627,9 @@ private fun CalendarSection(period: Period, held: MutableState<CalendarData?>, s
         if (t == null) "${dateText(day)} · ${tr(R.string.cal_no_music)}"
         else "${dateText(day)} · ${listenTime(t.ms, hours)} · ${trp(R.plurals.n_plays, t.plays)}"
     } ?: busiestLine
+    val emptyCalendarCell = Color(0xFF1A1A20)
     Box(Modifier.fillMaxWidth().testTag(ReplayTags.CALENDAR)) {
-        Column(Modifier.fillMaxWidth().recordCard(layer, scheme.surface).padding(bottom = 12.dp)) {
+        Column(Modifier.fillMaxWidth().recordCard(layer, ObsidianColors.Canvas).padding(bottom = 12.dp)) {
             SectionHeader(title)
             BoxWithConstraints(Modifier.padding(horizontal = 20.dp).fillMaxWidth()) {
                 val density = LocalDensity.current
@@ -1348,17 +1655,23 @@ private fun CalendarSection(period: Period, held: MutableState<CalendarData?>, s
                             val day = ym.atDay(n)
                             val (col, row) = CalendarGrid.cellOf(day, firstDay)
                             val level = CalendarGrid.level(d.days[day]?.ms ?: 0, d.max)
-                            val color = if (level == 0) emptyCell else scheme.primary.copy(alpha = (0.2f * level + 0.2f) * a)
+                            val color = when (level) {
+                                0 -> emptyCalendarCell
+                                1 -> Color(0xFFB8BECB).copy(alpha = 0.24f * a)
+                                2 -> Color(0xFFC8CEDB).copy(alpha = 0.45f * a)
+                                3 -> Color(0xFFE2E6F0).copy(alpha = 0.72f * a)
+                                else -> Color.White.copy(alpha = 0.96f * a)
+                            }
                             val at = layout.cellOrigin(i, col, row)
                             drawRoundRect(color, at, Size(layout.cell, layout.cell), r)
-                            if (day == picked) drawRoundRect(scheme.onSurface, at, Size(layout.cell, layout.cell), r, style = Stroke(1.5.dp.toPx()))
+                            if (day == picked) drawRoundRect(Color.White, at, Size(layout.cell, layout.cell), r, style = Stroke(1.25.dp.toPx()))
                         }
                     }
                 }
             }
             if (line != null) Text(
                 line, Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp).testTag(ReplayTags.CALENDAR_DAY),
-                style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium, color = ObsidianColors.TextSecondary,
             )
         }
         SectionShare(layer, title, period, ReplayTags.CALENDAR_SHARE, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 8.dp))
@@ -1386,7 +1699,7 @@ private fun MilestonesSection(held: MutableState<List<ShownMilestone>?>) {
             tr(R.string.ms_and_more, all.size - first.size),
             Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)).clickable { more = true }
                 .padding(horizontal = 12.dp, vertical = 10.dp).testTag(ReplayTags.MILESTONES_MORE),
-            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelLarge, color = ObsidianColors.TextPrimary,
         )
     }
     if (more) {
@@ -1401,18 +1714,22 @@ private fun MilestonesSection(held: MutableState<List<ShownMilestone>?>) {
     }
 }
 
+internal val MILESTONE_MONOCHROME_SILVER = Color(0xFFD4D4DC)
+internal val MILESTONE_STREAK_EMBER_ACCENT = Color(0xFFFF9E64)
+
 @Composable
 private fun MilestoneRow(m: ShownMilestone) {
     val ui = com.prism.music.ui.theme.LocalUi.current
-    val scheme = MaterialTheme.colorScheme
     val date = remember(m.milestone.at) { formatAt(m.milestone.at, com.prism.music.localDates("yMMMd")) }
-    val (badgeIcon, badgeTint) = when (m.milestone.kind) {
-        com.prism.music.data.MilestoneKind.STREAK -> PrismIcons.FlameFilled to Color(0xFFFF8A3D)
-        com.prism.music.data.MilestoneKind.HOURS -> PrismIcons.Timer to scheme.primary
-        com.prism.music.data.MilestoneKind.SONGS -> PrismIcons.Song to scheme.secondary
-        com.prism.music.data.MilestoneKind.SONG_PLAYS -> PrismIcons.Play to scheme.primary
-        com.prism.music.data.MilestoneKind.TOP_ARTIST -> PrismIcons.Person to scheme.tertiary
+    val isIconicStreak = m.milestone.kind == com.prism.music.data.MilestoneKind.STREAK
+    val badgeIcon = when (m.milestone.kind) {
+        com.prism.music.data.MilestoneKind.STREAK -> PrismIcons.FlameFilled
+        com.prism.music.data.MilestoneKind.HOURS -> PrismIcons.Timer
+        com.prism.music.data.MilestoneKind.SONGS -> PrismIcons.Song
+        com.prism.music.data.MilestoneKind.SONG_PLAYS -> PrismIcons.Play
+        com.prism.music.data.MilestoneKind.TOP_ARTIST -> PrismIcons.Person
     }
+    val badgeTint = if (isIconicStreak) MILESTONE_STREAK_EMBER_ACCENT else MILESTONE_MONOCHROME_SILVER
     Row(
         // Read as one line by TalkBack.
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = ui.gap(6.dp)).testTag(ReplayTags.MILESTONE),
@@ -1425,7 +1742,25 @@ private fun MilestoneRow(m: ShownMilestone) {
                 modifier = Modifier
                     .size(48.dp)
                     .clip(ui.smallArt)
-                    .background(badgeTint.copy(alpha = 0.16f)),
+                    .background(ObsidianColors.SurfaceLevel2)
+                    .then(
+                        if (isIconicStreak) {
+                            Modifier.drawBehind {
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(MILESTONE_STREAK_EMBER_ACCENT.copy(alpha = 0.24f), Color.Transparent),
+                                        center = center,
+                                        radius = size.minDimension * 0.65f,
+                                    ),
+                                    radius = size.minDimension * 0.65f,
+                                    center = center,
+                                )
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .obsidianSpecularStroke(ui.smallArt, ObsidianStrokeTier.Level2),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1438,12 +1773,20 @@ private fun MilestoneRow(m: ShownMilestone) {
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(m.text, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(date, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            Text(m.text, style = MaterialTheme.typography.bodyLarge, color = ObsidianColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(date, style = ObsidianTheme.typography.timeCompact, color = ObsidianColors.TextTertiary)
         }
         if (m.fresh) Text(
-            tr(R.string.ms_new), Modifier.padding(start = 8.dp).clip(CircleShape).background(scheme.primaryContainer).padding(horizontal = 10.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelSmall, color = scheme.onPrimaryContainer, maxLines = 1,
+            tr(R.string.ms_new),
+            Modifier
+                .padding(start = 8.dp)
+                .clip(CircleShape)
+                .background(ObsidianColors.SurfaceLevel2)
+                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = ObsidianColors.TextPrimary,
+            maxLines = 1,
         )
     }
 }
@@ -1494,19 +1837,22 @@ internal fun padMonthlyChartSlots(months: List<MonthTotal>, minSlots: Int = 6): 
 
 @Composable
 private fun MonthChart(months: List<MonthTotal>, modifier: Modifier) {
-    val dark = com.prism.music.ui.theme.LocalIsDark.current
-    val primary = com.prism.music.custom.CustomLiquidGlass.harmonizeAccentForGlass(MaterialTheme.colorScheme.primary, dark)
-    val tertiary = com.prism.music.custom.CustomLiquidGlass.harmonizeAccentForGlass(MaterialTheme.colorScheme.tertiary, dark)
-    val label = MaterialTheme.colorScheme.onSurfaceVariant
-    val emptyStub = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    val label = ObsidianColors.TextSecondary
+    val mutedLabel = ObsidianColors.TextTertiary
+    val emptyStub = Color.White.copy(alpha = 0.06f)
     val slots = remember(months) { padMonthlyChartSlots(months, minSlots = 6) }
+    val peakMs = remember(slots) { slots.maxOfOrNull { it.ms } ?: 0L }
     val anim = remember(slots) { Animatable(0f) }
     LaunchedEffect(slots) { anim.animateTo(1f, tween(900)) }
     val hours = LocalAppSettings.current.replayHours
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val valueStyle = MaterialTheme.typography.labelSmall.copy(color = label, fontFeatureSettings = "tnum")
-    val values = remember(slots, hours, valueStyle) {
-        slots.map { measurer.measure(monthBarLabel(it.ms, hours), valueStyle, maxLines = 1, softWrap = false) }
+    val valueStyle = ObsidianTheme.typography.timeCompact.copy(color = label)
+    val peakValueStyle = ObsidianTheme.typography.timeCompact.copy(color = ObsidianColors.TextPrimary, fontWeight = FontWeight.SemiBold)
+    val values = remember(slots, hours, valueStyle, peakValueStyle, peakMs) {
+        slots.map {
+            val st = if (it.ms > 0L && it.ms == peakMs) peakValueStyle else valueStyle
+            measurer.measure(monthBarLabel(it.ms, hours), st, maxLines = 1, softWrap = false)
+        }
     }
     val shortFormat = remember(slots.size) { com.prism.music.localDates(if (slots.size <= 6) "MMM" else "MMMMM") }
     Column(modifier) {
@@ -1515,68 +1861,58 @@ private fun MonthChart(months: List<MonthTotal>, modifier: Modifier) {
             val max = slots.maxOf { it.ms }.coerceAtLeast(1)
             val gap = (if (slots.size > 8) 6.dp else 10.dp).toPx()
             val slotW = ((size.width - gap * (slots.size - 1)) / slots.size).coerceAtLeast(1f)
-            val barW = minOf(slotW, 40.dp.toPx())
+            val barW = minOf(slotW, 38.dp.toPx())
             val room = (values.maxOfOrNull { it.size.height } ?: 0) + 6.dp.toPx()
             val full = (size.height - room).coerceAtLeast(0f)
-            val radius = CornerRadius(minOf(10.dp.toPx(), barW / 2f))
+            val radius = CornerRadius(minOf(9.dp.toPx(), barW / 2f))
             slots.forEachIndexed { i, m ->
                 val slotLeft = i * (slotW + gap)
                 val barLeft = slotLeft + (slotW - barW) / 2f
                 if (m.ms <= 0L) {
-                    val stubH = 4.dp.toPx()
+                    val stubH = 3.dp.toPx()
                     drawRoundRect(
                         color = emptyStub,
                         topLeft = Offset(barLeft, size.height - stubH),
                         size = Size(barW, stubH),
-                        cornerRadius = CornerRadius(2.dp.toPx()),
+                        cornerRadius = CornerRadius(1.5.dp.toPx()),
                     )
                 } else {
                     val h = (full * (m.ms / max.toFloat()) * anim.value).coerceAtLeast(6.dp.toPx())
                     val barTop = size.height - h
-                    val topAlpha = if (dark) 0.44f else 0.36f
-                    val botAlpha = if (dark) 0.18f else 0.14f
-                    drawRoundRect(
-                        Brush.verticalGradient(
-                            colors = listOf(tertiary.copy(alpha = topAlpha), primary.copy(alpha = botAlpha)),
-                            startY = barTop,
-                            endY = size.height,
-                        ),
-                        topLeft = Offset(barLeft, barTop),
-                        size = Size(barW, h),
-                        cornerRadius = radius,
-                    )
-                    drawRoundRect(
+                    val isPeak = m.ms == peakMs
+                    // Borderless vertical luminance bar: crisp white/silver highlight at top melting smoothly into canvas
+                    val barBrush = if (isPeak) {
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to Color.White.copy(alpha = if (dark) 0.18f else 0.40f),
-                                0.38f to Color.Transparent,
-                                1.0f to Color.Transparent,
+                                0.00f to Color(0xFFFFFFFF),
+                                0.24f to Color(0xFFE6EAF2).copy(alpha = 0.64f),
+                                0.68f to Color(0xFFB8C0D0).copy(alpha = 0.16f),
+                                1.00f to Color.Transparent,
                             ),
                             startY = barTop,
                             endY = size.height,
-                        ),
-                        topLeft = Offset(barLeft, barTop),
-                        size = Size(barW, h),
-                        cornerRadius = radius,
-                    )
-                    drawRoundRect(
+                        )
+                    } else {
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to Color.White.copy(alpha = if (dark) 0.18f else 0.60f),
-                                0.45f to Color.White.copy(alpha = 0.03f),
-                                1.0f to Color.Transparent,
+                                0.00f to Color(0xFFDCE1EC).copy(alpha = 0.72f),
+                                0.34f to Color(0xFFB4BCCB).copy(alpha = 0.28f),
+                                0.74f to Color(0xFF949CAE).copy(alpha = 0.08f),
+                                1.00f to Color.Transparent,
                             ),
                             startY = barTop,
                             endY = size.height,
-                        ),
+                        )
+                    }
+                    drawRoundRect(
+                        brush = barBrush,
                         topLeft = Offset(barLeft, barTop),
                         size = Size(barW, h),
                         cornerRadius = radius,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(0.75.dp.toPx()),
                     )
                     val text = values[i]
                     val x = (barLeft + (barW - text.size.width) / 2f).coerceIn(0f, (size.width - text.size.width).coerceAtLeast(0f))
-                    drawText(text, topLeft = Offset(x, (barTop - text.size.height - 3.dp.toPx()).coerceAtLeast(0f)), alpha = anim.value)
+                    drawText(text, topLeft = Offset(x, (barTop - text.size.height - 4.dp.toPx()).coerceAtLeast(0f)), alpha = anim.value)
                 }
             }
         }
@@ -1592,8 +1928,8 @@ private fun MonthChart(months: List<MonthTotal>, modifier: Modifier) {
                 Text(
                     labelText,
                     Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (m.ms > 0L) label else label.copy(alpha = 0.55f),
+                    style = ObsidianTheme.typography.timeCompact,
+                    color = if (m.ms > 0L) label else mutedLabel.copy(alpha = 0.65f),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     maxLines = 1,
                     softWrap = false,

@@ -57,6 +57,9 @@ import com.prism.music.ui.theme.screensOnly
 import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.LocalUi
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -233,7 +236,12 @@ private fun SettingsDestination(bottomPadding: Dp, target: SettingsTarget, showB
 }
 
 @Composable
-internal fun Chevron() = Icon(PrismIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun Chevron() = Icon(
+    PrismIcons.ChevronRight,
+    null,
+    Modifier.size(18.dp),
+    tint = if (com.prism.music.ui.theme.LocalIsDark.current) com.prism.music.ui.screens.settings.SettingsEditorialTokens.ChevronColor else MaterialTheme.colorScheme.onSurfaceVariant,
+)
 
 // ---------------------------------------------------------------------------- Account
 
@@ -278,51 +286,87 @@ internal fun AccountCard() {
         },
         dismissButton = { PrismTextButton({ confirmSignOut = false; signOut() }) { Text(tr(R.string.just_sign_out)) } },
     )
-    Column(Modifier.fillMaxWidth().featurePane(ui.card)) {
+    val dark = com.prism.music.ui.theme.LocalIsDark.current
+    val titleColor = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.MenuTitleColor else ink
+    val subColor = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.SubtitleValueColor else ink.copy(alpha = 0.75f)
+    val chevronColor = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.ChevronColor else ink
+    val avatarBg = if (dark) ObsidianColors.SurfaceLevel2
+    else if (frosted) com.prism.music.ui.components.frostFill(1.6f)
+    else scheme.surface.copy(alpha = 0.5f)
+    Column(
+        Modifier.fillMaxWidth().then(
+            if (dark) Modifier.clip(ui.card).background(ObsidianColors.SurfaceLevel1).obsidianSpecularStroke(ui.card, ObsidianStrokeTier.Level1)
+            else Modifier.featurePane(ui.card),
+        ),
+    ) {
     // YouTube Music: optional, for the account's library, history and recommendations.
     Row(
         Modifier.fillMaxWidth()
             .then(if (s.isLoggedIn) Modifier else Modifier.clickable { nav.go(Routes.LOGIN) })
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(if (frosted) com.prism.music.ui.components.frostFill(1.6f) else scheme.surface.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).background(avatarBg)
+                .then(if (dark) Modifier.obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
             if (s.isLoggedIn && s.accountAvatar.isNotBlank()) AsyncImage(s.accountAvatar, null, Modifier.fillMaxSize())
-            else Icon(PrismIcons.Login, null, Modifier.size(18.dp), tint = if (frosted) scheme.primary else ink)
+            else Icon(
+                PrismIcons.Login,
+                null,
+                Modifier.size(18.dp),
+                tint = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.BareIconTint else if (frosted) scheme.primary else ink,
+            )
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 if (s.isLoggedIn) tr(R.string.youtube_music, s.accountName.ifBlank { tr(R.string.signed_in) }) else tr(R.string.sign_in_to_youtube_music),
-                style = MaterialTheme.typography.bodyMedium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = com.prism.music.ui.screens.settings.SettingsEditorialTokens.MenuTitleSize,
+                    fontWeight = FontWeight.Medium,
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                ),
+                color = titleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 if (s.isLoggedIn) s.accountEmail.ifBlank { tr(R.string.signed_in_2) } else tr(R.string.optional_your_library_history_and_recommendation),
-                style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.75f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = com.prism.music.ui.screens.settings.SettingsEditorialTokens.SubtitleValueSize,
+                    fontWeight = FontWeight.Normal,
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                ),
+                color = subColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
             )
         }
         if (s.isLoggedIn) PrismOutlinedButton(onClick = { if (profile != null) confirmSignOut = true else signOut() }) {
             Icon(PrismIcons.Logout, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.sign_out))
         }
-        else Icon(PrismIcons.ChevronRight, null, tint = ink)
+        else Icon(PrismIcons.ChevronRight, null, Modifier.size(18.dp), tint = chevronColor)
     }
     // Another channel of the same Google account (brand accounts), or another Google account altogether.
     if (s.isLoggedIn) {
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 8.dp)) {
             PrismTextButton(onClick = { switching = true }) {
-                Icon(PrismIcons.Person, null, Modifier.size(18.dp), tint = ink); Spacer(Modifier.width(6.dp)); Text(tr(R.string.switch_account), color = ink)
+                Icon(PrismIcons.Person, null, Modifier.size(18.dp), tint = titleColor); Spacer(Modifier.width(6.dp)); Text(tr(R.string.switch_account), color = titleColor)
             }
             PrismTextButton(onClick = { nav.go(Routes.LOGIN_ADD) }) {
-                Icon(PrismIcons.Add, null, Modifier.size(18.dp), tint = ink); Spacer(Modifier.width(6.dp)); Text(tr(R.string.add_a_google_account), color = ink)
+                Icon(PrismIcons.Add, null, Modifier.size(18.dp), tint = titleColor); Spacer(Modifier.width(6.dp)); Text(tr(R.string.add_a_google_account), color = titleColor)
             }
         }
     }
     // #372, #373, #377: YouTube's own answers say it isn't taking Prism's requests as this account.
     val accountSeen by c.innerTube.seen.collectAsState()
     if (s.isLoggedIn && accountSeen?.signedIn == false) Text(
-        tr(R.string.youtube_no_longer_takes_this_sign_in), Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
-        style = MaterialTheme.typography.bodySmall, color = ink,
+        tr(R.string.youtube_no_longer_takes_this_sign_in), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        style = MaterialTheme.typography.bodySmall, color = subColor,
     )
     }
 }

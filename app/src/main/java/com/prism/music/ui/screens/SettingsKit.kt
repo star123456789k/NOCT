@@ -73,16 +73,25 @@ fun Group(title: String, info: String? = null, content: @Composable ColumnScope.
         kotlinx.coroutines.delay(900)
         glow.animateTo(0f, androidx.compose.animation.core.tween(800))
     }
+    val dark = com.prism.music.ui.theme.LocalIsDark.current
     Column(Modifier.then(if (found) Modifier.bringIntoViewRequester(requester) else Modifier)) {
-        if (title.isNotBlank()) Row(Modifier.padding(start = 12.dp, bottom = if (info != null) 2.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(title)
+        if (title.isNotBlank()) Row(Modifier.padding(start = 8.dp, bottom = if (info != null) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = com.prism.music.ui.screens.settings.SettingsEditorialTokens.SectionHeaderSize,
+                    letterSpacing = com.prism.music.ui.screens.settings.SettingsEditorialTokens.SectionHeaderTracking,
+                    fontWeight = FontWeight.Medium,
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                ),
+                color = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.SectionHeaderColor else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (info != null) InfoMark(open, title) { open = !open }
         }
         Column(
             Modifier.fillMaxWidth().pane(ui.card)
-                // A search result's group: ringed in split light for a moment.
-                .then(if (glow.value > 0.02f) Modifier.border((2.5f * glow.value).dp, com.prism.music.ui.theme.PrismTokens.spectrum, ui.card) else Modifier)
-                .padding(vertical = ui.gap(6.dp)),
+                .then(if (glow.value > 0.02f) Modifier.border((1.5f * glow.value).dp, Color.White.copy(alpha = 0.45f * glow.value), ui.card) else Modifier)
+                .padding(vertical = ui.gap(4.dp)),
         ) {
             InfoText(open && info != null, info, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             content()
@@ -140,30 +149,54 @@ fun InfoText(open: Boolean, text: String?, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun ColumnScope.SettingText(title: String, subtitle: String?, info: String?) {
+    val dark = com.prism.music.ui.theme.LocalIsDark.current
     var open by androidx.compose.runtime.saveable.rememberSaveable(title) { androidx.compose.runtime.mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             title,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = com.prism.music.ui.screens.settings.SettingsEditorialTokens.MenuTitleSize,
+                fontWeight = FontWeight.Medium,
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+            ),
+            color = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.MenuTitleColor else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f, fill = false),
         )
         if (info != null) InfoMark(open, title) { open = !open }
     }
-    if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (subtitle != null) Text(
+        subtitle,
+        style = MaterialTheme.typography.bodySmall.copy(
+            fontSize = com.prism.music.ui.screens.settings.SettingsEditorialTokens.SubtitleValueSize,
+            fontWeight = FontWeight.Normal,
+            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+        ),
+        color = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.SubtitleValueColor else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 2.dp),
+    )
     InfoText(open && info != null, info, Modifier.padding(top = 6.dp))
 }
 
 @Composable
 fun Toggle(title: String, subtitle: String?, checked: Boolean, icon: ImageVector? = null, info: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     val ui = LocalUi.current
+    val dark = com.prism.music.ui.theme.LocalIsDark.current
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val indication = androidx.compose.foundation.LocalIndication.current
     Row(
         Modifier.fillMaxWidth().toggleable(checked, interactionSource = interaction, indication = indication, enabled = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange)
-            .padding(horizontal = 16.dp, vertical = ui.gap(13.dp)),
+            .padding(horizontal = 16.dp, vertical = ui.gap(11.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) { Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(16.dp)) }
+        if (icon != null) {
+            Icon(
+                icon,
+                null,
+                Modifier.size(com.prism.music.ui.screens.settings.SettingsEditorialTokens.BareIconSize),
+                tint = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.BareIconTint else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(com.prism.music.ui.screens.settings.SettingsEditorialTokens.BareIconGap))
+        }
         Column(Modifier.weight(1f)) { SettingText(title, subtitle, info) }
         Spacer(Modifier.width(12.dp))
         PrismSwitch(checked, null, enabled = enabled)
@@ -173,13 +206,22 @@ fun Toggle(title: String, subtitle: String?, checked: Boolean, icon: ImageVector
 @Composable
 fun Item(title: String, subtitle: String?, onClick: () -> Unit, icon: ImageVector? = null, info: String? = null, trailing: (@Composable () -> Unit)? = null) {
     val ui = LocalUi.current
+    val dark = com.prism.music.ui.theme.LocalIsDark.current
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val indication = androidx.compose.foundation.LocalIndication.current
     Row(
-        Modifier.fillMaxWidth().clickable(interactionSource = interaction, indication = indication, onClick = onClick).padding(horizontal = 16.dp, vertical = ui.gap(14.dp)),
+        Modifier.fillMaxWidth().clickable(interactionSource = interaction, indication = indication, onClick = onClick).padding(horizontal = 16.dp, vertical = ui.gap(12.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) { Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(16.dp)) }
+        if (icon != null) {
+            Icon(
+                icon,
+                null,
+                Modifier.size(com.prism.music.ui.screens.settings.SettingsEditorialTokens.BareIconSize),
+                tint = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.BareIconTint else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(com.prism.music.ui.screens.settings.SettingsEditorialTokens.BareIconGap))
+        }
         Column(Modifier.weight(1f)) { SettingText(title, subtitle, info) }
         trailing?.invoke()
     }
@@ -211,34 +253,59 @@ fun ShowChips(options: List<ShowOption>) {
 }
 
 /**
- * A row that opens another page: an icon, title, summary, chevron. With a [hue] (Settings' sections, red to violet in
- * the spectrum's order) the icon sits on a tile of that color.
+ * A row that opens another page: bare 22.dp monochrome icon (`#D4D4DC`), title (`#F4F4F6`), summary (`#80808C`),
+ * and `white @ 22%` chevron. Colored squircle tiles are intentionally retired in Editorial Monochrome.
  */
 @Composable
 fun NavRow(icon: ImageVector, title: String, subtitle: String?, selected: Boolean = false, hint: String? = null, hue: Color? = null, onClick: () -> Unit) {
     val ui = LocalUi.current
+    val dark = com.prism.music.ui.theme.LocalIsDark.current
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val indication = androidx.compose.foundation.LocalIndication.current
+    val iconTint = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.BareIconTint else MaterialTheme.colorScheme.onSurfaceVariant
+    val titleColor = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.MenuTitleColor else MaterialTheme.colorScheme.onSurface
+    val subColor = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.SubtitleValueColor else MaterialTheme.colorScheme.onSurfaceVariant
+    val chevronColor = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.ChevronColor else MaterialTheme.colorScheme.ink3
     Row(
         Modifier.fillMaxWidth()
-            .then(if (selected) Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)) else Modifier)
-            .clickable(interactionSource = interaction, indication = indication, onClick = onClick).padding(horizontal = 16.dp, vertical = ui.gap(11.dp)),
+            .then(com.prism.music.ui.screens.settings.HairlineInset(com.prism.music.ui.screens.settings.SettingsEditorialTokens.InsetDividerStart))
+            .then(if (selected) Modifier.background(if (dark) Color.White.copy(alpha = 0.06f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)) else Modifier)
+            .clickable(interactionSource = interaction, indication = indication, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = ui.gap(10.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (hue != null) androidx.compose.foundation.layout.Box(
-            Modifier.size(34.dp).clip(ui.smallArt).background(hue), contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, Modifier.size(20.dp), tint = Color.White) }
-        else Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(if (hue != null) 14.dp else 18.dp))
+        Icon(icon, null, Modifier.size(com.prism.music.ui.screens.settings.SettingsEditorialTokens.BareIconSize), tint = iconTint)
+        Spacer(Modifier.width(com.prism.music.ui.screens.settings.SettingsEditorialTokens.BareIconGap))
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = com.prism.music.ui.screens.settings.SettingsEditorialTokens.MenuTitleSize,
+                    fontWeight = FontWeight.Medium,
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                ),
+                color = titleColor,
             )
-            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            if (!hint.isNullOrBlank()) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            if (!subtitle.isNullOrBlank()) Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = com.prism.music.ui.screens.settings.SettingsEditorialTokens.SubtitleValueSize,
+                    fontWeight = FontWeight.Normal,
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                ),
+                color = subColor,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            if (!hint.isNullOrBlank()) Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.BareIconTint else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
-        Icon(PrismIcons.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.ink3)
+        Spacer(Modifier.width(12.dp))
+        Icon(PrismIcons.ChevronRight, null, Modifier.size(18.dp), tint = chevronColor)
     }
 }
 

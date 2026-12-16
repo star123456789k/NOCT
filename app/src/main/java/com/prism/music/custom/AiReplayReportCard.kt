@@ -58,6 +58,9 @@ import com.prism.music.trBi
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.LocalIsDark
 import com.prism.music.ui.theme.PrismIcons
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -110,12 +113,9 @@ fun AiReplayReportCard(
         AiTranslationConfigStore.hasAnyConfiguredAiKey(context)
     }
 
-    val accentPrimary = remember(scheme.primary, dark) {
-        CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark)
-    }
-    val accentTertiary = remember(scheme.tertiary, dark) {
-        CustomLiquidGlass.harmonizeAccentForGlass(scheme.tertiary, dark)
-    }
+    // Editorial Obsidian monochrome silver accents (blocks khaki/muddy dynamic primary bleed)
+    val accentPrimary = Color(0xFFD8DCE6)
+    val accentTertiary = Color(0xFF9EA6BA)
 
     var digest by remember(periodKey, countedScopeKey) { mutableStateOf<ReplayReportDigest?>(null) }
     var digestLoading by remember(periodKey, countedScopeKey) { mutableStateOf(true) }
@@ -181,32 +181,28 @@ fun AiReplayReportCard(
         }
     }
 
-    val outerShape = RoundedCornerShape(24.dp)
-    val glassOff = false
-    val glassFill = CustomLiquidGlass.recessedGlassFill(dark = true, surfaceHint = accentPrimary, alpha = 0.56f)
+    val outerShape = RoundedCornerShape(22.dp)
 
-    CustomLiquidGlass.SurfaceGlassBox(
+    Box(
         modifier = modifier
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .fillMaxWidth()
+            .clip(outerShape)
+            .background(ObsidianColors.SurfaceLevel1)
+            .obsidianSpecularStroke(outerShape, ObsidianStrokeTier.Level1)
             .testTag(AiReplayReportTags.CARD),
-        shape = outerShape,
-        tint = glassFill,
-        elevation = 8.dp,
-        accentTint = accentPrimary,
         contentAlignment = Alignment.TopStart,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .drawBehind {
-                    // 은은한 리퀴드 글래스 우상단·좌하단 앰비언트 광원
-                    val r1 = size.width * 0.62f
+                    val r1 = size.width * 0.58f
                     val c1 = Offset(size.width * 0.92f, size.height * 0.06f)
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                accentTertiary.copy(alpha = if (dark) 0.17f else 0.11f),
+                                Color(0xFF8B9DC8).copy(alpha = 0.09f),
                                 Color.Transparent,
                             ),
                             center = c1,
@@ -214,20 +210,6 @@ fun AiReplayReportCard(
                         ),
                         radius = r1,
                         center = c1,
-                    )
-                    val r2 = size.width * 0.52f
-                    val c2 = Offset(size.width * 0.08f, size.height * 0.94f)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                accentPrimary.copy(alpha = if (dark) 0.14f else 0.09f),
-                                Color.Transparent,
-                            ),
-                            center = c2,
-                            radius = r2,
-                        ),
-                        radius = r2,
-                        center = c2,
                     )
                 }
                 .padding(18.dp),
@@ -250,19 +232,15 @@ fun AiReplayReportCard(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(accentPrimary.copy(alpha = if (dark) 0.22f else 0.14f))
-                        .then(
-                            with(CustomLiquidGlass) {
-                                Modifier.specularGlassBorder(CircleShape, dark = dark, width = 1.dp, accentTint = accentPrimary)
-                            }
-                        ),
+                        .background(ObsidianColors.SurfaceLevel2)
+                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = PrismIcons.StarFilled,
                         contentDescription = null,
-                        tint = accentPrimary,
-                        modifier = Modifier.size(18.dp),
+                        tint = ObsidianColors.TextPrimary,
+                        modifier = Modifier.size(17.dp),
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -813,18 +791,14 @@ private fun GlassTagChip(
     Box(
         modifier = Modifier
             .clip(CircleShape)
-            .background(accent.copy(alpha = if (dark) 0.14f else 0.10f))
-            .then(
-                with(CustomLiquidGlass) {
-                    Modifier.specularGlassBorder(CircleShape, dark = dark, width = 0.7.dp, accentTint = accent)
-                }
-            )
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+            .background(ObsidianColors.SurfaceLevel2)
+            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f),
+            color = ObsidianColors.TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -846,18 +820,9 @@ private fun GlassPrimaryActionBar(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .then(
-                with(CustomLiquidGlass) {
-                    Modifier.liquidGlassPress(interactionSource, enabled = !loading)
-                }
-            )
             .clip(CircleShape)
-            .background(accent.copy(alpha = if (dark) 0.22f else 0.16f))
-            .then(
-                with(CustomLiquidGlass) {
-                    Modifier.specularGlassBorder(CircleShape, dark = dark, width = 1.dp, accentTint = accent)
-                }
-            )
+            .background(ObsidianColors.SurfaceLevel2)
+            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(),
@@ -873,13 +838,13 @@ private fun GlassPrimaryActionBar(
             CircularProgressIndicator(
                 modifier = Modifier.size(16.dp),
                 strokeWidth = 2.dp,
-                color = accent,
+                color = ObsidianColors.TextPrimary,
             )
         } else {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = accent,
+                tint = ObsidianColors.TextPrimary,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -888,7 +853,7 @@ private fun GlassPrimaryActionBar(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = ObsidianColors.TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -923,19 +888,10 @@ private fun GlassActionPill(
     ) {
         Row(
             modifier = Modifier
-                .then(
-                    with(CustomLiquidGlass) {
-                        Modifier.liquidGlassPress(interactionSource, enabled = enabled)
-                    }
-                )
                 .clip(CircleShape)
-                .background(accent.copy(alpha = if (dark) 0.18f else 0.13f))
-                .then(
-                    with(CustomLiquidGlass) {
-                        Modifier.specularGlassBorder(CircleShape, dark = dark, width = 0.9.dp, accentTint = accent)
-                    }
-                )
-                .padding(horizontal = 11.dp, vertical = 7.dp),
+                .background(ObsidianColors.SurfaceLevel2)
+                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -943,13 +899,13 @@ private fun GlassActionPill(
                 CircularProgressIndicator(
                     modifier = Modifier.size(13.dp),
                     strokeWidth = 1.8.dp,
-                    color = accent,
+                    color = ObsidianColors.TextPrimary,
                 )
             } else if (icon != null) {
                 Icon(
                     imageVector = icon,
                     contentDescription = contentDescription,
-                    tint = accent,
+                    tint = ObsidianColors.TextPrimary,
                     modifier = Modifier.size(14.dp),
                 )
             }
@@ -957,7 +913,7 @@ private fun GlassActionPill(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = ObsidianColors.TextPrimary,
                 maxLines = 1,
             )
             if (showAccentDot) {
@@ -965,7 +921,7 @@ private fun GlassActionPill(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(accent),
+                        .background(ObsidianColors.TextPrimary),
                 )
             }
         }

@@ -45,12 +45,15 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prism.music.R
 import com.prism.music.data.prefs.AppSettings
 import com.prism.music.tr
+import com.prism.music.trBi
 import com.prism.music.ui.LocalNavigator
 import com.prism.music.ui.Routes
 import com.prism.music.ui.components.RoundAction
@@ -64,7 +67,7 @@ import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.LocalIsDark
 import com.prism.music.ui.theme.LocalUi
 import com.prism.music.ui.theme.PrismIcons
-import com.prism.music.ui.theme.PrismTokens
+import com.prism.music.ui.theme.obsidian.ObsidianColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -148,7 +151,7 @@ internal fun SettingsRootContent(
     LaunchedEffect(Unit) { withContext(Dispatchers.Default) { SettingsIndex.prepare() } }
     val accountKey = tr(R.string.account)
     val performanceKey = tr(R.string.performance)
-    val groupCount = SettingsMap.groups.size
+    val sections = remember { splitSettingsRootSections(SettingsMap.groups) }
 
     SettingsPageScaffold(tr(R.string.settings), bottomPadding, showBack = showBack, onBack = onBack, find = foundHere) {
         item("find") {
@@ -173,14 +176,12 @@ internal fun SettingsRootContent(
             return@SettingsPageScaffold
         }
         item(accountKey) { account() }
-        // Not `group(...)`: five titled groups would give the root jump chips, and it has its search for that.
-        SettingsMap.groups.forEachIndexed { i, (group, pages) ->
-            item("group:" + group.name) {
-                // Each group's tiles are one stop of the listener's light, red at the top to violet at the foot.
-                val tile = PrismTokens.spectrumAt(i / (groupCount - 1).coerceAtLeast(1).toFloat())
-                SettingsGroup(group.title) {
-                    pages.forEach { p ->
-                        RootRow(p.key, p.icon, tile, p.title, p.value(settings, dark), selected = p == selected) { onOpen(p, null) }
+        // Each card is capped at 3–4 items for instant 0.5-second scannability with bare monochrome icons.
+        sections.forEach { section ->
+            item("group:${section.key}") {
+                SettingsGroup(section.title) {
+                    section.pages.forEach { p ->
+                        RootRow(p.key, p.icon, p.title, p.value(settings, dark), selected = p == selected) { onOpen(p, null) }
                     }
                 }
             }
@@ -188,44 +189,136 @@ internal fun SettingsRootContent(
     }
 }
 
-/** A root entry's tile: 36 dp, rounded square, a white glyph. */
-private val TILE = 36.dp
-private val TILE_GAP = 14.dp
+/** One rendered island card on the Settings root, capped at [SettingsEditorialTokens.MaxItemsPerCard] rows. */
+internal data class SettingsRootSection(
+    val key: String,
+    val title: String,
+    val pages: List<SettingsPageId>,
+)
 
 /**
- * A root entry: the page's icon in white on a 36 dp rounded-square tile of its group's color, the page's name and,
- * under it, its state in words ([value]). A Link row of the kit in everything else (its heights, gutters, type, test
- * tag and row value), which has no tile; hence its own composable. One line of value at the usual text size (it ends in
- * an ellipsis, as on the mockup); at large text it wraps and the row grows.
+ * Splits any root group with more than 4 items (specifically [SettingsRootGroup.MAKE_IT_YOURS] with 6 items → 3 + 3)
+ * into balanced editorial island cards while preserving every page in exact order.
+ */
+internal fun splitSettingsRootSections(
+    groups: List<Pair<SettingsRootGroup, List<SettingsPageId>>>,
+): List<SettingsRootSection> {
+    val result = ArrayList<SettingsRootSection>(groups.size + 1)
+    for ((group, pages) in groups) {
+        if (pages.size <= SettingsEditorialTokens.MaxItemsPerCard) {
+            result += SettingsRootSection(group.name, group.title, pages)
+        } else if (group == SettingsRootGroup.MAKE_IT_YOURS && pages.size == 6) {
+            result += SettingsRootSection("${group.name}_STYLE", group.title, pages.subList(0, 3))
+            result += SettingsRootSection(
+                "${group.name}_SCREENS",
+                trBi("플레이어 및 화면", "Screens & layout"),
+                pages.subList(3, 6),
+            )
+        } else {
+            pages.chunked(SettingsEditorialTokens.MaxItemsPerCard).forEachIndexed { idx, chunk ->
+                result += SettingsRootSection(
+                    key = if (idx == 0) group.name else "${group.name}_$idx",
+                    title = if (idx == 0) group.title else "${group.title} (${idx + 1})",
+                    pages = chunk,
+                )
+            }
+        }
+    }
+    return result
+}
+
+/**
+ * Short state values (e.g. `"한국어"`, `"다크"`, `"자동"`, `"높음"`) sit inline immediately left of `>` so rows stay slim;
+ * longer or multi-clause (`·`-joined) summaries drop cleanly below the title.
+ */
+internal fun shouldShowSettingsValueInline(value: String, largeFont: Boolean = false): Boolean {
+    val trimmed = value.trim()
+    if (largeFont || trimmed.isEmpty()) return false
+    return trimmed.length <= 14 && !trimmed.contains('·') && !trimmed.contains('\n')
+}
+
+/**
+ * A root entry in Editorial Monochrome: bare 22.dp `#D4D4DC` icon (no squircle tile), 16.dp gap (54.dp inset divider),
+ * 3-tier achromatic typography (`#F4F4F6` 15.sp Medium / `#80808C` 13.sp Regular / `white @ 22%` chevron),
+ * placing short state values inline beside `>` for slim rows.
  */
 @Composable
-internal fun RootRow(pageKey: String, icon: ImageVector, tile: Color, title: String, value: String, selected: Boolean = false, onClick: () -> Unit) {
+internal fun RootRow(
+    pageKey: String,
+    icon: ImageVector,
+    title: String,
+    value: String,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+) {
     val ui = LocalUi.current
+    val dark = LocalIsDark.current
     val scheme = MaterialTheme.colorScheme
     val large = LocalDensity.current.fontScale >= 1.3f
+    val inlineValue = shouldShowSettingsValueInline(value, large)
+    val iconTint = if (dark) SettingsEditorialTokens.BareIconTint else scheme.onSurfaceVariant
+    val titleColor = if (dark) SettingsEditorialTokens.MenuTitleColor else scheme.onSurface
+    val valueColor = if (dark) SettingsEditorialTokens.SubtitleValueColor else scheme.onSurfaceVariant
+    val chevronColor = if (dark) SettingsEditorialTokens.ChevronColor else scheme.onSurfaceVariant.copy(alpha = 0.45f)
+    val titleStyle = MaterialTheme.typography.bodyLarge.copy(
+        fontSize = SettingsEditorialTokens.MenuTitleSize,
+        fontWeight = FontWeight.Medium,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+    val valueStyle = MaterialTheme.typography.bodySmall.copy(
+        fontSize = SettingsEditorialTokens.SubtitleValueSize,
+        fontWeight = FontWeight.Normal,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+    val minHeight = ui.gap(if (value.isNotBlank() && !inlineValue) 60.dp else 52.dp).coerceAtLeast(48.dp)
+
     Row(
-        Modifier.fillMaxWidth().then(HairlineInset(16.dp + TILE + TILE_GAP))
+        Modifier.fillMaxWidth()
+            .then(HairlineInset(SettingsEditorialTokens.InsetDividerStart))
             .testTag(SettingsTags.ROW_LINK)
             .semantics { settingsRowValue = value; settingsRowChanged = false; settingsRootEntry = pageKey; this.selected = selected }
             // The page open beside the root (wide windows) is marked.
-            .then(if (selected) Modifier.background(scheme.onSurface.copy(alpha = 0.08f)) else Modifier)
+            .then(if (selected) Modifier.background(if (dark) Color.White.copy(alpha = 0.06f) else scheme.onSurface.copy(alpha = 0.08f)) else Modifier)
             .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = ui.gap(64.dp).coerceAtLeast(48.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
+            .heightIn(min = minHeight)
+            .padding(horizontal = SettingsEditorialTokens.RowHorizontalPadding, vertical = if (inlineValue || value.isBlank()) 10.dp else 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(TILE).clip(RoundedCornerShape(10.dp)).background(tile), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
-        }
-        Spacer(Modifier.width(TILE_GAP))
+        Icon(icon, null, Modifier.size(SettingsEditorialTokens.BareIconSize), tint = iconTint)
+        Spacer(Modifier.width(SettingsEditorialTokens.BareIconGap))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-            if (value.isNotBlank()) Text(
-                value, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface.copy(alpha = 0.7f),
-                maxLines = if (large) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
+            Text(
+                title,
+                style = titleStyle,
+                color = titleColor,
+                maxLines = if (large) Int.MAX_VALUE else 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            if (value.isNotBlank() && !inlineValue) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    value,
+                    style = valueStyle,
+                    color = valueColor,
+                    maxLines = if (large) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        Spacer(Modifier.width(12.dp))
-        Icon(PrismIcons.ChevronRight, null, Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
+        if (inlineValue) {
+            Spacer(Modifier.width(12.dp))
+            Text(
+                value,
+                style = valueStyle,
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.width(6.dp))
+        } else {
+            Spacer(Modifier.width(12.dp))
+        }
+        Icon(PrismIcons.ChevronRight, null, Modifier.size(18.dp), tint = chevronColor)
     }
 }
 
@@ -275,14 +368,15 @@ internal fun SettingsSearchOverlay(bottomPadding: Dp, onClose: () -> Unit) {
         withContext(Dispatchers.Default) { SettingsIndex.prepare() }
         runCatching { focus.requestFocus() }
     }
+    val overlayBg = if (LocalIsDark.current) ObsidianColors.Canvas else MaterialTheme.colorScheme.surface
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
+        Modifier.fillMaxSize().background(overlayBg)
             // The page under it isn't tapped through.
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = {})
             .statusBarsPadding().padding(horizontal = 12.dp),
     ) {
         Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundAction(PrismIcons.ArrowBack, tr(R.string.root_close_search), glass = true, onClick = onClose)
+            RoundAction(PrismIcons.ArrowBack, tr(R.string.root_close_search), bare = true, onClick = onClose)
             Spacer(Modifier.width(8.dp))
             SearchField(query, tr(R.string.search_settings), { query = it }, Modifier.weight(1f).testTag(SettingsRootTags.SEARCH).focusRequester(focus))
         }

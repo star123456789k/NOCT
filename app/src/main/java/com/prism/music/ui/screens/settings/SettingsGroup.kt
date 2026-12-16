@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
@@ -29,43 +30,82 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.prism.music.ui.components.LocalFrosted
 import com.prism.music.ui.components.pane
 import com.prism.music.ui.screens.InfoMark
 import com.prism.music.ui.screens.InfoText
 import com.prism.music.ui.theme.LocalAppSettings
+import com.prism.music.ui.theme.LocalIsDark
 import com.prism.music.ui.theme.LocalUi
-import com.prism.music.ui.theme.PrismTokens
 import com.prism.music.ui.theme.hairline
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
+
+/**
+ * Editorial Monochrome tokens for the Settings experience (Phase 7):
+ * - Bare 22.dp monochrome icons (`#D4D4DC`, 1.8.dp stroke) directly on Level 1 (`#141417`) cards
+ * - Max 4 items per card with generous 30.dp island separation
+ * - 54.dp left-indented hairline inset dividers (`white @ 5%`)
+ * - 3-tier achromatic typography (`#F4F4F6` 15.sp Medium / `#80808C` 13.sp Regular / `white @ 22%` chevron)
+ */
+internal object SettingsEditorialTokens {
+    val BareIconSize = 22.dp
+    val BareIconGap = 16.dp
+    val RowHorizontalPadding = 16.dp
+    val BareIconTint = Color(0xFFD4D4DC)
+
+    const val MaxItemsPerCard = 4
+    val SectionSpacing = 30.dp
+    val InsetDividerStart = RowHorizontalPadding + BareIconSize + BareIconGap // 54.dp exact text-start alignment
+    val DividerColor = Color.White.copy(alpha = 0.05f)
+    val DividerThickness = 0.75.dp
+
+    val SectionHeaderSize = 12.sp
+    val SectionHeaderTracking = 0.05.em
+    val SectionHeaderColor = Color(0xFF7E7E8A)
+
+    val MenuTitleSize = 15.sp
+    val MenuTitleColor = Color(0xFFF4F4F6)
+
+    val SubtitleValueSize = 13.sp
+    val SubtitleValueColor = Color(0xFF80808C)
+
+    val ChevronColor = Color.White.copy(alpha = 0.22f)
+}
 
 /** Whether a settings card is drawn as glass (true) or as a plain, solid surface (false: Performance mode, plain pages). */
 val SettingsCardGlass = SemanticsPropertyKey<Boolean>("settings_card_glass")
 var SemanticsPropertyReceiver.settingsCardGlass by SettingsCardGlass
 
 /**
- * The surface of a settings card: the app's glass ([pane]) on a frosted page, and in Performance mode a plain, solid
- * surface with a flat hairline edge (no see-through fill, no lit edge, nothing blurred). Settings pages are given the
- * settings as stored, so Performance mode is read here and not left to the theme.
+ * The surface of a settings card: Level 1 Matte Obsidian (`#141417`) + Top-Only Specular in dark mode,
+ * and plain solid surface with flat hairline in Performance mode.
  */
 @Composable
 fun Modifier.settingsCard(shape: Shape, tag: String = SettingsTags.GROUP_CARD): Modifier {
     val performance = LocalAppSettings.current.performanceMode
+    val dark = LocalIsDark.current
     val glass = LocalFrosted.current && !performance
     val scheme = MaterialTheme.colorScheme
-    val surface = if (performance) clip(shape).background(scheme.surfaceContainerHigh).border(1.dp, scheme.hairline, shape) else pane(shape)
+    val surface = when {
+        performance && dark -> clip(shape).background(ObsidianColors.SurfaceLevel1).border(0.75.dp, Color.White.copy(alpha = 0.08f), shape)
+        performance -> clip(shape).background(scheme.surfaceContainerHigh).border(1.dp, scheme.hairline, shape)
+        dark -> clip(shape).background(ObsidianColors.SurfaceLevel1).obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
+        else -> pane(shape)
+    }
     return surface.testTag(tag).semantics { settingsCardGlass = glass }
 }
 
 /**
- * One group of a settings page: a small sentence-case [title] above one rounded card (the app's corner setting, 20 dp
- * at "Round") that holds the group's rows, with hairlines between them, inset to where the rows' text starts (past
- * the icon of a [LinkRow] that has one).
- *
- * [title] null or blank: no header (a page with a single group doesn't repeat its own name). [info]: what the whole
- * group is about, behind an ⓘ beside the title. [highlight]: ring the card in split light for a moment (a search result
- * landed on this group). [content] is the rows, top to bottom; budget: at most 7 with default settings.
+ * One group of a settings page: an editorial 12.sp (+0.05.em, `#7E7E8A`) header above a Level 1 (`#141417`)
+ * card with Top-Only Specular and left-indented hairline dividers (`white @ 5%`).
  */
 @Composable
 fun SettingsGroup(
@@ -76,6 +116,7 @@ fun SettingsGroup(
     content: @Composable () -> Unit,
 ) {
     val ui = LocalUi.current
+    val dark = LocalIsDark.current
     val shape = ui.shape(com.prism.music.ui.theme.AppCorners.Large)
     val scheme = MaterialTheme.colorScheme
     var open by rememberSaveable(title, "settings-group") { mutableStateOf(false) }
@@ -85,14 +126,33 @@ fun SettingsGroup(
         kotlinx.coroutines.delay(1100)
         if (ui.reduceMotion) glow.snapTo(0f) else glow.animateTo(0f, tween(800))
     }
+    val headerColor = if (dark) SettingsEditorialTokens.SectionHeaderColor else scheme.onSurfaceVariant
+    val headerStyle = MaterialTheme.typography.labelMedium.copy(
+        fontSize = SettingsEditorialTokens.SectionHeaderSize,
+        letterSpacing = SettingsEditorialTokens.SectionHeaderTracking,
+        fontWeight = FontWeight.Medium,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
     Column(modifier.fillMaxWidth().testTag(SettingsTags.GROUP)) {
-        if (!title.isNullOrBlank()) Row(Modifier.padding(start = 8.dp, end = 8.dp, bottom = if (info != null) 1.dp else 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f, fill = false).semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
+        if (!title.isNullOrBlank()) Row(
+            Modifier.padding(start = 8.dp, end = 8.dp, bottom = if (info != null) 4.dp else 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title,
+                Modifier.weight(1f, fill = false).semantics { heading() },
+                style = headerStyle,
+                color = headerColor,
+            )
             if (info != null) InfoMark(open, title) { open = !open }
         }
         Column(
             Modifier.fillMaxWidth().settingsCard(shape)
-                .then(if (glow.value > 0.02f) Modifier.border((2.5f * glow.value).dp, PrismTokens.spectrum, shape) else Modifier),
+                .then(
+                    if (glow.value > 0.02f) {
+                        Modifier.border((1.5f * glow.value).dp, Color.White.copy(alpha = 0.45f * glow.value), shape)
+                    } else Modifier,
+                ),
         ) {
             InfoText(open && info != null, info, Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
             HairlineColumn(content)
@@ -100,10 +160,12 @@ fun SettingsGroup(
     }
 }
 
-/** [content]'s children top to bottom, with a hairline between each two that take room. */
+/** [content]'s children top to bottom, with an inset hairline (`white @ 5%`) between each two that take room. */
 @Composable
 private fun HairlineColumn(content: @Composable () -> Unit) {
-    val color = MaterialTheme.colorScheme.hairline
+    val dark = LocalIsDark.current
+    val color = if (dark) SettingsEditorialTokens.DividerColor else MaterialTheme.colorScheme.hairline
+    val strokeDp = if (dark) SettingsEditorialTokens.DividerThickness else 1.dp
     // Where the lines go (x: the inset from the start edge, y: the line), found while placing the rows.
     var lines by remember { mutableStateOf<List<Offset>>(emptyList()) }
     Layout(
@@ -111,8 +173,9 @@ private fun HairlineColumn(content: @Composable () -> Unit) {
         Modifier.fillMaxWidth().drawWithContent {
             drawContent()
             val rtl = layoutDirection == LayoutDirection.Rtl
+            val strokePx = strokeDp.toPx()
             lines.forEach { (inset, y) ->
-                drawLine(color, Offset(if (rtl) 0f else inset, y), Offset(if (rtl) size.width - inset else size.width, y), 1.dp.toPx())
+                drawLine(color, Offset(if (rtl) 0f else inset, y), Offset(if (rtl) size.width - inset else size.width, y), strokePx)
             }
         },
     ) { measurables, constraints ->
