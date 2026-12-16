@@ -1666,7 +1666,7 @@ internal fun synthesizedHeroSpecForLegacyCover(
         title = "",
         subtitle = "",
         placementName = com.prism.music.custom.CoverTitlePlacement.NONE.name,
-        fontPresetName = com.prism.music.custom.CoverFontPreset.GROTESK.name,
+        fontPreset = com.prism.music.custom.CoverFontPreset.GROTESK,
         grain = true,
         variantSeed = seed,
     )

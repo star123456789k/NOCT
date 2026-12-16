@@ -1040,7 +1040,8 @@ class ObsidianDesignSystemTest {
 
         val collectionScreen = java.io.File(root, "ui/screens/CollectionScreen.kt").readText()
         assertTrue(collectionScreen.contains("ObsidianCollectionBackdrop("))
-        assertFalse(collectionScreen.contains("bleed = true)\n                },\n            ) { scrollEdgeBackdrop"))
+        assertTrue(collectionScreen.contains("if (dark) ObsidianCollectionBackdrop(palette, heroHeight, heroScroll, m)"))
+        assertFalse(collectionScreen.contains("ambientFallback = { m -> FrostedBackdrop("))
 
         val backupKt = java.io.File(root, "data/Backup.kt").readText()
         assertTrue(backupKt.contains("\"playlist_cover_specs\""))
