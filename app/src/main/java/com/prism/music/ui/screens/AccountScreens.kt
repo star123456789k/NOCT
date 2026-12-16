@@ -3,6 +3,9 @@ package com.prism.music.ui.screens
 import com.prism.music.R
 import com.prism.music.tr
 import com.prism.music.trp
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -73,8 +76,10 @@ fun ProfilePicture(modifier: Modifier = Modifier, description: String = tr(R.str
     val profile by c.account.profile.collectAsState()
     val p = profile
     BoxWithConstraints(
-        modifier.clip(CircleShape).background(com.prism.music.ui.components.glassFill(1.4f))
-            .border(if (p != null) 1.5.dp else 1.dp, if (p != null) PrismTokens.spectrumRing() else com.prism.music.ui.components.glassEdge(), CircleShape),
+        modifier
+            .clip(CircleShape)
+            .background(ObsidianColors.SurfaceLevel2)
+            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2),
         contentAlignment = Alignment.Center,
     ) {
         val side = maxWidth
@@ -90,11 +95,16 @@ fun ProfilePicture(modifier: Modifier = Modifier, description: String = tr(R.str
             }
             p != null -> Text(
                 p.name.trim().take(1).uppercase(), Modifier.clearAndSetSemantics { contentDescription = description },
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = (side.value * 0.42f).sp, fontWeight = FontWeight.Light),
+                color = ObsidianColors.TextPrimary,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = (side.value * 0.42f).sp, fontWeight = FontWeight.Medium),
             )
             s.isLoggedIn && s.accountAvatar.isNotBlank() -> coil3.compose.AsyncImage(s.accountAvatar, description, Modifier.fillMaxSize())
-            else -> Icon(PrismIcons.Person, description, Modifier.size(side * 0.52f), tint = MaterialTheme.colorScheme.onSurface)
+            else -> Icon(
+                PrismIcons.Person,
+                description,
+                Modifier.size(side * 0.52f),
+                tint = ObsidianColors.TextPrimary,
+            )
         }
     }
 }

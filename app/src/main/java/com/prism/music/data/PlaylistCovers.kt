@@ -7,10 +7,12 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import androidx.compose.runtime.mutableStateMapOf
+import com.prism.music.custom.CoverSpec
 import com.prism.music.data.model.BrowseItem
 import com.prism.music.data.model.PlaylistItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import java.io.File
 
 /** #305 (1.8.1): the song's picture as Prism shows it: the cover picked for it or its album, else its own. */
@@ -22,16 +24,37 @@ val com.prism.music.data.model.Song.art: String? get() = PlaylistCovers.artOf(th
  */
 class PlaylistCovers(private val context: Context) {
     private val prefs = context.getSharedPreferences("playlist_covers", Context.MODE_PRIVATE)
+    private val specPrefs = context.getSharedPreferences("playlist_cover_specs", Context.MODE_PRIVATE)
+    private val heroPrefs = context.getSharedPreferences("playlist_cover_hero_bg", Context.MODE_PRIVATE)
+    private val specJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     /** Compose state, so every cover on screen updates the moment one is changed. */
     private val covers = mutableStateMapOf<String, String>().apply {
         prefs.all.forEach { (k, v) -> (v as? String)?.let { put(k, it) } }
+    }
+    /** Structured Cover Studio specs for data-driven split rendering (thumbnail vs full-bleed hero). */
+    private val specs = mutableStateMapOf<String, CoverSpec>().apply {
+        specPrefs.all.forEach { (k, v) ->
+            (v as? String)?.let { raw ->
+                runCatching { specJson.decodeFromString(CoverSpec.serializer(), raw) }.getOrNull()?.let { put(k, it) }
+            }
+        }
+    }
+    /** Titleless hero background bitmap URIs paired with studio-rendered covers. */
+    private val heroBgs = mutableStateMapOf<String, String>().apply {
+        heroPrefs.all.forEach { (k, v) -> (v as? String)?.let { put(k, it) } }
     }
     val dir: File get() = File(context.filesDir, "covers")
 
     fun custom(id: String): String? = covers[id]
 
-    /** The picture to show for playlist [id]: the listener's own if they picked one, else [fallback]. */
+    /** Structured Cover Studio specification for playlist [id], if created via Aesthetic Cover Studio. */
+    fun coverSpec(id: String): CoverSpec? = specs[id]
+
+    /** The picture to show for playlist [id] in Library thumbnails (`showTitle = true`): the listener's own if picked, else [fallback]. */
     fun art(id: String, fallback: String?): String? = covers[id] ?: fallback
+
+    /** The titleless background picture to show for playlist [id] in full-bleed detail heroes (`showTitle = false`). */
+    fun heroArt(id: String, fallback: String?): String? = heroBgs[id] ?: covers[id] ?: fallback
 
     /**
      * Any item's picture, with a playlist's custom cover (or an artist's own photo, 1.7.6, or a song's or an album's,
@@ -79,11 +102,20 @@ class PlaylistCovers(private val context: Context) {
         fun artOf(song: com.prism.music.data.model.Song): String? = shared?.art(song) ?: song.thumbnail
     }
 
-    private fun put(id: String, value: String) {
+    private fun put(id: String, value: String, clearStudioMeta: Boolean = true) {
         val old = covers[id]
         covers[id] = value
         prefs.edit().putString(id, value).commit()
+        if (clearStudioMeta) clearStudioMetadata(id)
         old?.let(::deleteIfOurs)
+    }
+
+    private fun clearStudioMetadata(id: String) {
+        specs.remove(id)
+        specPrefs.edit().remove(id).apply()
+        val oldHero = heroBgs.remove(id)
+        heroPrefs.edit().remove(id).apply()
+        oldHero?.let(::deleteIfOurs)
     }
 
     /** One of the playlist's own songs' covers (a web address). */
@@ -114,13 +146,54 @@ class PlaylistCovers(private val context: Context) {
         true
     }
 
+    /**
+     * Saves an Aesthetic Cover Studio cover with structured [CoverSpec] + paired titled & titleless bitmaps:
+     * - [titledBmp] (`showTitle = true`) is used for Library thumbnails & shares.
+     * - [bgOnlyBmp] (`showTitle = false`) + [spec] are used for Playlist Detail full-bleed hero rendering.
+     */
+    suspend fun useAestheticCover(
+        id: String,
+        spec: CoverSpec,
+        titledBmp: Bitmap,
+        bgOnlyBmp: Bitmap,
+    ): Boolean = withContext(Dispatchers.IO) {
+        dir.mkdirs()
+        val safe = id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val ts = System.currentTimeMillis()
+        val titledFile = File(dir, "$safe-$ts.jpg")
+        val bgFile = File(dir, "$safe-bg-$ts.jpg")
+        val okTitled = runCatching { titledFile.outputStream().use { titledBmp.compress(Bitmap.CompressFormat.JPEG, 92, it) } }.getOrDefault(false)
+        val okBg = runCatching { bgFile.outputStream().use { bgOnlyBmp.compress(Bitmap.CompressFormat.JPEG, 92, it) } }.getOrDefault(false)
+        if (!okTitled || !okBg) {
+            titledFile.delete()
+            bgFile.delete()
+            return@withContext false
+        }
+        val encodedSpec = runCatching { specJson.encodeToString(CoverSpec.serializer(), spec) }.getOrNull()
+        val titledUri = Uri.fromFile(titledFile).toString()
+        val bgUri = Uri.fromFile(bgFile).toString()
+        withContext(Dispatchers.Main) {
+            val oldHero = heroBgs[id]
+            put(id, titledUri, clearStudioMeta = false)
+            specs[id] = spec
+            if (encodedSpec != null) specPrefs.edit().putString(id, encodedSpec).commit()
+            heroBgs[id] = bgUri
+            heroPrefs.edit().putString(id, bgUri).commit()
+            oldHero?.let(::deleteIfOurs)
+        }
+        true
+    }
+
     /** An artist's own photo (1.7.6), kept under the artist's id. */
     fun artistKey(id: String) = "artist:$id"
 
     fun reset(id: String) {
-        val old = covers.remove(id) ?: return
-        prefs.edit().remove(id).apply()
-        deleteIfOurs(old)
+        val old = covers.remove(id)
+        if (old != null) {
+            prefs.edit().remove(id).apply()
+            deleteIfOurs(old)
+        }
+        clearStudioMetadata(id)
     }
 
     private fun deleteIfOurs(value: String) {

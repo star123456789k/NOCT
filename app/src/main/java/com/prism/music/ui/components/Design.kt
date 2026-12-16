@@ -167,29 +167,52 @@ fun FloatingDisc(modifier: Modifier = Modifier, content: @Composable androidx.co
     ) { content(ink) }
 }
 
-/** A header action: a round of glass (a floating disc, [FloatingDisc], when it floats over a photo or artwork). */
+/** A header action: bare frameless icon ([bare]), floating smoked disc over artwork ([glass]), or Level 2 circle. */
 @Composable
-fun RoundAction(icon: ImageVector, description: String, modifier: Modifier = Modifier, glass: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)
+fun RoundAction(
+    icon: ImageVector,
+    description: String,
+    modifier: Modifier = Modifier,
+    glass: Boolean = false,
+    enabled: Boolean = true,
+    bare: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val tint = (if (LocalIsDark.current) ObsidianColors.TextPrimary else MaterialTheme.colorScheme.onSurface)
+        .copy(alpha = if (enabled) 1f else 0.38f)
     val interaction = remember { MutableInteractionSource() }
     val indication = androidx.compose.foundation.LocalIndication.current
-    if (glass) {
-        FloatingDisc(modifier) { ink ->
+    when {
+        bare -> {
             Box(
-                Modifier.fillMaxSize().clickable(interactionSource = interaction, indication = indication, enabled = enabled, onClickLabel = description, onClick = onClick),
+                modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(interactionSource = interaction, indication = indication, enabled = enabled, onClickLabel = description, onClick = onClick),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, description, Modifier.size(22.dp), tint = ink.copy(alpha = if (enabled) 1f else 0.38f))
+                Icon(icon, description, Modifier.size(22.dp), tint = tint)
             }
         }
-    } else {
-        Box(
-            modifier.size(42.dp).clip(CircleShape)
-                .background(ObsidianColors.SurfaceLevel2)
-                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.LEVEL_2)
-                .clickable(interactionSource = interaction, indication = indication, enabled = enabled, onClickLabel = description, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, description, Modifier.size(22.dp), tint = tint) }
+        glass -> {
+            FloatingDisc(modifier) { ink ->
+                Box(
+                    Modifier.fillMaxSize().clickable(interactionSource = interaction, indication = indication, enabled = enabled, onClickLabel = description, onClick = onClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, description, Modifier.size(22.dp), tint = ink.copy(alpha = if (enabled) 1f else 0.38f))
+                }
+            }
+        }
+        else -> {
+            Box(
+                modifier.size(42.dp).clip(CircleShape)
+                    .background(ObsidianColors.SurfaceLevel2)
+                    .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.LEVEL_2)
+                    .clickable(interactionSource = interaction, indication = indication, enabled = enabled, onClickLabel = description, onClick = onClick),
+                contentAlignment = Alignment.Center,
+            ) { Icon(icon, description, Modifier.size(22.dp), tint = tint) }
+        }
     }
 }
 
@@ -293,20 +316,19 @@ fun SubPage(
     }
 }
 
-/** A choice: a glass pill, lifted and ringed in split light when picked ([idle] fills an unpicked one, where asked). */
+/**
+ * Unified Obsidian filter chip:
+ * - Selected: High-Contrast Anchor (#FFFFFF fill + #000000 ink, zero border).
+ * - Unselected: Level 2 (#1E1E24) + subtle Top-Only Specular stroke, zero uniform border.
+ */
 @Composable
 fun PrismChip(
     selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier = Modifier, icon: ImageVector? = null,
     idle: Color = Color.Unspecified, onLongClick: (() -> Unit)? = null, onLongClickLabel: String? = null,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val dark = LocalIsDark.current
-    val settings = com.prism.music.ui.theme.LocalAppSettings.current
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass
     val targetBg = when {
         selected -> ObsidianColors.AnchorFill
-        idle != Color.Unspecified -> idle
-        glassOff -> ObsidianColors.SurfaceLevel2
+        idle != Color.Unspecified && idle.alpha >= 0.99f -> idle
         else -> ObsidianColors.SurfaceLevel2
     }
     val bg by animateColorAsState(targetBg, tween(180), label = "chipBg")
@@ -337,7 +359,9 @@ fun PrismChip(
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = fg); Spacer(Modifier.width(6.dp)) }
         Text(
             label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
             color = fg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

@@ -75,6 +75,9 @@ import com.prism.music.ui.theme.PrismIcons
 import com.prism.music.ui.theme.PrismTokens
 import com.prism.music.ui.theme.drawPattern
 import com.prism.music.ui.theme.lit
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 
@@ -163,7 +166,8 @@ internal fun RecentSearchChips(recents: List<String>, onPick: (String) -> Unit, 
                     modifier = Modifier
                         .height(36.dp)
                         .clip(CircleShape)
-                        .background(com.prism.music.ui.components.glassFill(1.35f))
+                        .background(ObsidianColors.SurfaceLevel2)
+                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
                         .combinedClickable(
                             onClick = { onPick(r) },
                             onLongClick = { onRemove(r) },
@@ -172,12 +176,12 @@ internal fun RecentSearchChips(recents: List<String>, onPick: (String) -> Unit, 
                         .padding(start = 12.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(PrismIcons.History, null, Modifier.size(16.dp), tint = scheme.onSurfaceVariant)
+                    Icon(PrismIcons.History, null, Modifier.size(16.dp), tint = ObsidianColors.TextSecondary)
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = r,
                         style = MaterialTheme.typography.labelLarge,
-                        color = scheme.onSurface,
+                        color = ObsidianColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -193,7 +197,7 @@ internal fun RecentSearchChips(recents: List<String>, onPick: (String) -> Unit, 
                             PrismIcons.Close,
                             contentDescription = tr(R.string.remove),
                             modifier = Modifier.size(14.dp),
-                            tint = scheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            tint = ObsidianColors.TextSecondary,
                         )
                     }
                 }

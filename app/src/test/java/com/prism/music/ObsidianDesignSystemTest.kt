@@ -330,7 +330,43 @@ class ObsidianDesignSystemTest {
         assertTrue(com.prism.music.ui.player.QUEUE_BARE_ACTION_REST_ALPHA in 0.45f..0.50f)
         assertTrue(com.prism.music.ui.player.QUEUE_BARE_ACTION_PRESSED_ALPHA >= 0.85f)
     }
+
+    @Test
+    fun matteObsidianCanvasLock_blocksDynamicBleedOnHomeLibraryExploreAndSearch() {
+        assertTrue(com.prism.music.ui.theme.isMatteObsidianCanvasScreen(com.prism.music.ui.theme.BackdropScreen.HOME))
+        assertTrue(com.prism.music.ui.theme.isMatteObsidianCanvasScreen(com.prism.music.ui.theme.BackdropScreen.LIBRARY))
+        assertTrue(com.prism.music.ui.theme.isMatteObsidianCanvasScreen(com.prism.music.ui.theme.BackdropScreen.SEARCH))
+        assertFalse(com.prism.music.ui.theme.isMatteObsidianCanvasScreen(com.prism.music.ui.theme.BackdropScreen.REPLAY))
+        assertFalse(com.prism.music.ui.theme.isMatteObsidianCanvasScreen(com.prism.music.ui.theme.BackdropScreen.SETTINGS))
+    }
+
+    @Test
+    fun coverStudio_coverSpecIsImmutableAndRoundTripsThroughJsonAndConfig() {
+        val original = com.prism.music.custom.AestheticCoverConfig(
+            style = com.prism.music.custom.AestheticCoverStyle.VINYL_PRISM,
+            palette = com.prism.music.custom.AESTHETIC_PALETTES[1],
+            customPrimary = 0xFF123456.toInt(),
+            title = "JPOP-G",
+            subtitle = "NIGHT",
+            placement = com.prism.music.custom.CoverTitlePlacement.TOP_LEFT,
+            grain = true,
+            variantSeed = 7,
+        )
+        val spec = com.prism.music.custom.CoverSpec.fromConfig(original)
+        val encoded = kotlinx.serialization.json.Json.encodeToString(com.prism.music.custom.CoverSpec.serializer(), spec)
+        val decoded = kotlinx.serialization.json.Json.decodeFromString(com.prism.music.custom.CoverSpec.serializer(), encoded)
+        assertEquals(spec, decoded)
+        assertEquals(original, decoded.toConfig())
+
+        val stableField = com.prism.music.custom.CoverSpec::class.java.getDeclaredField("\$stable")
+        stableField.isAccessible = true
+        assertEquals(0, stableField.getInt(null))
+
+        assertEquals(2.dp, com.prism.music.custom.COVER_STUDIO_OFFSET_RING_GAP)
+        assertEquals(1.5.dp, com.prism.music.custom.COVER_STUDIO_OFFSET_RING_WIDTH)
+    }
 }
+
 
 
 

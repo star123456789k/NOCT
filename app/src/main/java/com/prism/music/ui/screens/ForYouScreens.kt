@@ -115,7 +115,15 @@ fun MixCover(mix: Mix, modifier: Modifier = Modifier, showTitle: Boolean = true)
                 for (col in 0 until 2) AsyncImage(hiRes(covers[row * 2 + col], 226), null, Modifier.weight(1f).fillMaxSize(), contentScale = ContentScale.Crop)
             }
         } else if (covers.isNotEmpty()) AsyncImage(hiRes(covers[0], 544), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color.Transparent, 1f to tint.copy(alpha = 0.95f))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to tint.copy(alpha = 0.42f))))
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0.60f to Color.Transparent,
+                    1.00f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas.copy(alpha = 0.85f),
+                ),
+            ),
+        )
         // Made by Prism: the split light along the bottom edge (Aura × Spectrum), as Prism signs its own covers.
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(com.prism.music.ui.theme.PrismTokens.spectrum))
         if (showTitle) Text(

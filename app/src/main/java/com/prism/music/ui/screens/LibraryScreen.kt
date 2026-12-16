@@ -551,13 +551,14 @@ fun LibraryScreen(bottomPadding: Dp) {
     Column(Modifier.fillMaxSize()) {
         com.prism.music.ui.components.ScreenHeader(tr(R.string.library)) {
             if (settings.isLoggedIn) {
-                if (sync == SyncState.SYNCING) Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { com.prism.music.ui.components.PrismSpinner(Modifier.size(22.dp), stroke = 2.dp) }
-                else com.prism.music.ui.components.RoundAction(PrismIcons.Sync, tr(R.string.sync_with_youtube_music)) { scope.launch { c.library.sync() } }
+                if (sync == SyncState.SYNCING) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { com.prism.music.ui.components.PrismSpinner(Modifier.size(22.dp), stroke = 2.dp) }
+                else com.prism.music.ui.components.RoundAction(PrismIcons.Sync, tr(R.string.sync_with_youtube_music), bare = true) { scope.launch { c.library.sync() } }
             }
             if (currentTab == LibTab.PLAYLISTS || currentTab == LibTab.SONGS || currentTab == LibTab.ALBUMS || currentTab == LibTab.ARTISTS) {
                 com.prism.music.ui.components.RoundAction(
                     if (searchOpen) PrismIcons.Close else PrismIcons.Search,
                     tr(R.string.search),
+                    bare = true,
                 ) {
                     searchOpen = !searchOpen
                     if (!searchOpen) {
@@ -570,7 +571,7 @@ fun LibraryScreen(bottomPadding: Dp) {
             }
             // 보기 전환(그리드/리스트) 버튼은 하단 정렬 바(≡ 내 순서 옆)로 이동해 상단 헤더를 간결하게 유지합니다.
             Box {
-                com.prism.music.ui.components.RoundAction(PrismIcons.More, tr(R.string.more)) {
+                com.prism.music.ui.components.RoundAction(PrismIcons.More, tr(R.string.more), bare = true) {
                     headerMenuOpen = true
                 }
                 com.prism.music.ui.components.PrismDropdownMenu(
@@ -607,7 +608,7 @@ fun LibraryScreen(bottomPadding: Dp) {
                     }
                 }
             }
-            if (com.prism.music.data.prefs.NavTab.SETTINGS !in settings.navTabs) com.prism.music.ui.components.RoundAction(PrismIcons.SettingsFilled, tr(R.string.settings)) { nav.go(Routes.SETTINGS) }
+            if (com.prism.music.data.prefs.NavTab.SETTINGS !in settings.navTabs) com.prism.music.ui.components.RoundAction(PrismIcons.SettingsFilled, tr(R.string.settings), bare = true) { nav.go(Routes.SETTINGS) }
         }
         PagerChips(tabs.map { it.label }, pager)
 
@@ -845,6 +846,7 @@ fun LibraryScreen(bottomPadding: Dp) {
                                     if (asList) PrismIcons.Customize else PrismIcons.Queue,
                                     if (asList) tr(R.string.show_as_grid) else tr(R.string.show_as_list),
                                     Modifier.testTag("library_view_toggle_playlists"),
+                                    bare = true,
                                 ) {
                                     c.settings.setLibraryTabView(
                                         LibTab.PLAYLISTS.name,

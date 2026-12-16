@@ -183,7 +183,14 @@ private fun EntryHero(e: HomeEntry) {
             .combinedClickable(onClick = e.onClick, onLongClick = e.onLongClick),
     ) {
         EntryArt(e, Modifier.fillMaxSize(), androidx.compose.foundation.shape.RoundedCornerShape(0.dp), 72.dp)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))))
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0.60f to Color.Transparent,
+                    1.00f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas.copy(alpha = 0.85f),
+                ),
+            ),
+        )
         Row(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(e.title, color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)

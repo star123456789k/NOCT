@@ -47,25 +47,33 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.prism.music.custom.CustomLiquidGlass.extendedGlassRim
 import com.prism.music.trBi
 import com.prism.music.ui.components.ColorPickerSheet
-import com.prism.music.ui.components.PrismButton
 import com.prism.music.ui.components.PrismChip
 import com.prism.music.ui.components.PrismSwitch
 import com.prism.music.ui.components.PrismTextButton
-import com.prism.music.ui.components.PrismTextField
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.PrismIcons
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.ObsidianTextField
+import com.prism.music.ui.theme.obsidian.concentricShape
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
+
+/** Offset Ring geometry for Aesthetic Cover Studio preset & color swatch selection. */
+internal val COVER_STUDIO_OFFSET_RING_WIDTH = 1.5.dp
+internal val COVER_STUDIO_OFFSET_RING_GAP = 2.dp
+internal val COVER_STUDIO_PRESET_OUTER_RADIUS = 17.5.dp
 
 private enum class CustomColorSlot(private val labelKo: String, private val labelEn: String) {
     BG("배경", "BG"),
@@ -81,7 +89,7 @@ private val SUBTITLE_PRESETS = listOf("", "PLAYLIST", "FAVORITES", "CHILL", "DRI
 /**
  * Apple Music 스타일 에스테틱 플레이리스트 커버 스튜디오 시트.
  * 12종 그래픽 스타일 × 14종 큐레이션 팔레트(+ 4색 직접 커스텀) × 구도 변주 × 타이포그래피를
- * 실시간 미리보기로 조합해 1200×1200 고해상도 커버로 저장합니다.
+ * 실시간 미리보기로 조합해 [CoverSpec]과 1200×1200 썸네일/히어로 분리 비트맵으로 저장합니다.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -97,8 +105,9 @@ fun AestheticCoverStudioSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var config by remember(key) {
+        val existing = c.covers.coverSpec(key)?.toConfig()
         mutableStateOf(
-            AestheticCoverConfig(
+            existing ?: AestheticCoverConfig(
                 style = AestheticCoverStyle.AURA_MESH,
                 palette = AESTHETIC_PALETTES.first(),
                 title = initialTitle.take(60),
@@ -117,23 +126,34 @@ fun AestheticCoverStudioSheet(
         config.customSecondary != null ||
         config.customAccent != null
 
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
     PauseBackgroundEffectsWhileOpen()
     ModalBottomSheet(
         onDismissRequest = { if (!saving) onDismiss() },
         sheetState = sheetState,
-        containerColor = CustomLiquidGlass.glassSheetContainerColor(MaterialTheme.colorScheme.surface),
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        containerColor = Color.Transparent,
+        contentColor = ObsidianColors.TextPrimary,
+        tonalElevation = 0.dp,
         scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { CustomLiquidGlass.GlassDragHandle() },
+        shape = sheetShape,
+        dragHandle = null,
     ) {
+        CustomLiquidGlass.ApplyModalWindowBlur()
         Column(
             Modifier
                 .fillMaxWidth()
+                .clip(sheetShape)
+                .background(ObsidianColors.SurfaceLevel1)
+                .obsidianSpecularStroke(sheetShape, ObsidianStrokeTier.FloatingGlass)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(bottom = 24.dp),
         ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CustomLiquidGlass.GlassDragHandle()
+            }
+
             // 상단 타이틀 + 랜덤 / 구도 변주 버튼
             Row(
                 Modifier
@@ -146,11 +166,12 @@ fun AestheticCoverStudioSheet(
                         trBi("에스테틱 커버 스튜디오", "Aesthetic Cover Studio"),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
+                        color = ObsidianColors.TextPrimary,
                     )
                     Text(
                         "${config.style.label} · ${config.style.desc}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = ObsidianColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -188,19 +209,19 @@ fun AestheticCoverStudioSheet(
                     .padding(vertical = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                val shape = RoundedCornerShape(20.dp)
+                val previewShape = RoundedCornerShape(20.dp)
                 Canvas(
                     Modifier
                         .size(228.dp)
-                        .shadow(18.dp, shape, ambientColor = config.primaryColor.copy(alpha = 0.45f), spotColor = config.primaryColor.copy(alpha = 0.45f))
-                        .clip(shape)
-                        .extendedGlassRim(shape),
+                        .shadow(18.dp, previewShape, ambientColor = config.primaryColor.copy(alpha = 0.45f), spotColor = config.primaryColor.copy(alpha = 0.45f))
+                        .clip(previewShape)
+                        .obsidianSpecularStroke(previewShape, ObsidianStrokeTier.Level2),
                 ) {
                     drawAestheticCover(config, measurer, drawTypography = true)
                 }
             }
 
-            // 1. 그래픽 스타일 선택 (12종 실시간 썸네일)
+            // 1. 그래픽 스타일 선택 (12종 실시간 썸네일 · Offset Ring)
             SectionLabel(trBi("그래픽 종류 (12종)", "Artwork styles (12)"))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
@@ -211,34 +232,48 @@ fun AestheticCoverStudioSheet(
                     val thumbConfig = remember(style, config.palette, config.customBgDeep, config.customPrimary, config.customSecondary, config.customAccent, config.variantSeed) {
                         config.copy(style = style, grain = false, placement = CoverTitlePlacement.NONE)
                     }
+                    val ringPadding = COVER_STUDIO_OFFSET_RING_WIDTH + COVER_STUDIO_OFFSET_RING_GAP
+                    val outerShape = RoundedCornerShape(COVER_STUDIO_PRESET_OUTER_RADIUS)
+                    val gapShape = concentricShape(COVER_STUDIO_PRESET_OUTER_RADIUS, COVER_STUDIO_OFFSET_RING_WIDTH)
+                    val innerShape = concentricShape(COVER_STUDIO_PRESET_OUTER_RADIUS, ringPadding)
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .width(78.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .width(80.dp)
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable { config = config.copy(style = style) }
                             .padding(vertical = 2.dp),
                     ) {
-                        val thumbShape = RoundedCornerShape(14.dp)
                         Box(
                             Modifier
-                                .size(72.dp)
-                                .clip(thumbShape)
+                                .size(76.dp)
                                 .then(
-                                    if (selected) Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, thumbShape)
-                                    else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), thumbShape),
+                                    if (selected) {
+                                        Modifier
+                                            .border(COVER_STUDIO_OFFSET_RING_WIDTH, ObsidianColors.AnchorFill, outerShape)
+                                            .padding(COVER_STUDIO_OFFSET_RING_WIDTH)
+                                            .background(ObsidianColors.Canvas, gapShape)
+                                            .padding(COVER_STUDIO_OFFSET_RING_GAP)
+                                    } else {
+                                        Modifier.padding(ringPadding)
+                                    },
+                                )
+                                .clip(innerShape)
+                                .then(
+                                    if (!selected) Modifier.obsidianSpecularStroke(innerShape, ObsidianStrokeTier.Level1)
+                                    else Modifier,
                                 ),
                         ) {
                             Canvas(Modifier.fillMaxSize()) {
                                 drawAestheticCover(thumbConfig, textMeasurer = null, drawTypography = false)
                             }
                         }
-                        Spacer(Modifier.height(5.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             style.label,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) ObsidianColors.TextPrimary else ObsidianColors.TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
@@ -247,7 +282,7 @@ fun AestheticCoverStudioSheet(
                 }
             }
 
-            // 2. 색상 팔레트 선택 (14종 스튜디오 팔레트)
+            // 2. 색상 팔레트 선택 (14종 스튜디오 팔레트 · Offset Ring)
             SectionLabel(trBi("색상 테마 (14종)", "Color themes (14)"))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
@@ -255,11 +290,12 @@ fun AestheticCoverStudioSheet(
             ) {
                 items(AESTHETIC_PALETTES, key = { it.id }) { pal ->
                     val selected = config.palette.id == pal.id && !hasCustomColors
+                    val ringPadding = COVER_STUDIO_OFFSET_RING_WIDTH + COVER_STUDIO_OFFSET_RING_GAP
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .width(64.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .width(66.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .clickable {
                                 config = config.copy(
                                     palette = pal,
@@ -273,7 +309,18 @@ fun AestheticCoverStudioSheet(
                     ) {
                         Box(
                             Modifier
-                                .size(46.dp)
+                                .size(52.dp)
+                                .then(
+                                    if (selected) {
+                                        Modifier
+                                            .border(COVER_STUDIO_OFFSET_RING_WIDTH, ObsidianColors.AnchorFill, CircleShape)
+                                            .padding(COVER_STUDIO_OFFSET_RING_WIDTH)
+                                            .background(ObsidianColors.Canvas, CircleShape)
+                                            .padding(COVER_STUDIO_OFFSET_RING_GAP)
+                                    } else {
+                                        Modifier.padding(ringPadding)
+                                    },
+                                )
                                 .clip(CircleShape)
                                 .background(
                                     Brush.linearGradient(
@@ -281,8 +328,8 @@ fun AestheticCoverStudioSheet(
                                     ),
                                 )
                                 .then(
-                                    if (selected) Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                                    else Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                                    if (!selected) Modifier.obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level1)
+                                    else Modifier,
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -291,16 +338,16 @@ fun AestheticCoverStudioSheet(
                                     PrismIcons.Check,
                                     contentDescription = null,
                                     tint = if (pal.lightMode) Color(0xFF181420) else Color.White,
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(5.dp))
                         Text(
                             pal.name,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) ObsidianColors.TextPrimary else ObsidianColors.TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
@@ -320,13 +367,13 @@ fun AestheticCoverStudioSheet(
                 Text(
                     trBi("색상 미세 조정", "Fine-tune colors"),
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = ObsidianColors.TextSecondary,
                 )
                 if (hasCustomColors) {
                     Text(
                         trBi("팔레트로 복원", "Reset to palette"),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = ObsidianColors.TextPrimary,
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable {
@@ -353,7 +400,7 @@ fun AestheticCoverStudioSheet(
                 CustomColorChip(CustomColorSlot.ACCENT.label, config.accentColor, Modifier.weight(1f)) { pickingSlot = CustomColorSlot.ACCENT }
             }
 
-            // 4. 제목 배치 & 텍스트
+            // 4. 제목 배치 & 텍스트 (ObsidianTextField · 외부 상단 라벨)
             SectionLabel(trBi("표지 텍스트 배치", "Cover text layout"))
             FlowRow(
                 Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -370,24 +417,48 @@ fun AestheticCoverStudioSheet(
             }
 
             if (config.placement != CoverTitlePlacement.NONE) {
-                PrismTextField(
-                    value = config.title,
-                    onValueChange = { config = config.copy(title = it.take(60)) },
-                    modifier = Modifier
+                Column(
+                    Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 4.dp),
-                    singleLine = true,
-                    label = { Text(trBi("표지 제목", "Cover title")) },
-                )
-                PrismTextField(
-                    value = config.subtitle,
-                    onValueChange = { config = config.copy(subtitle = it.take(28)) },
-                    modifier = Modifier
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = trBi("표지 제목", "Cover title"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ObsidianColors.TextSecondary,
+                        modifier = Modifier.padding(start = 2.dp, bottom = 6.dp),
+                    )
+                    ObsidianTextField(
+                        value = config.title,
+                        onValueChange = { config = config.copy(title = it.take(60)) },
+                        placeholder = trBi("표지에 표시할 제목 입력", "Enter cover title"),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("cover_studio_title_input"),
+                    )
+                }
+                Column(
+                    Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 4.dp),
-                    singleLine = true,
-                    label = { Text(trBi("보조 라벨 (선택 · 예: PLAYLIST, 2026)", "Subtitle (optional · e.g. PLAYLIST, 2026)")) },
-                )
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = trBi("보조 라벨 (선택 · 예: PLAYLIST, 2026)", "Subtitle (optional · e.g. PLAYLIST, 2026)"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ObsidianColors.TextSecondary,
+                        modifier = Modifier.padding(start = 2.dp, bottom = 6.dp),
+                    )
+                    ObsidianTextField(
+                        value = config.subtitle,
+                        onValueChange = { config = config.copy(subtitle = it.take(28)) },
+                        placeholder = trBi("예: PLAYLIST, 2026", "e.g. PLAYLIST, 2026"),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("cover_studio_subtitle_input"),
+                    )
+                }
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -412,11 +483,15 @@ fun AestheticCoverStudioSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(trBi("필름 그레인 질감", "Film grain texture"), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        trBi("필름 그레인 질감", "Film grain texture"),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = ObsidianColors.TextPrimary,
+                    )
                     Text(
                         trBi("은은한 무광 질감을 더해 그라데이션을 부드럽게 표현합니다", "Adds subtle matte texture for smoother studio gradients"),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = ObsidianColors.TextSecondary,
                     )
                 }
                 Spacer(Modifier.width(12.dp))
@@ -435,40 +510,54 @@ fun AestheticCoverStudioSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PrismTextButton(onClick = onDismiss, enabled = !saving) {
-                    Text(trBi("취소", "Cancel"))
+                    Text(trBi("취소", "Cancel"), color = ObsidianColors.TextSecondary)
                 }
-                PrismButton(
-                    onClick = {
-                        if (saving) return@PrismButton
-                        saving = true
-                        val snapshot = config
-                        scope.launch {
-                            val ok = runCatching {
-                                val bmp = withContext(Dispatchers.Default) {
-                                    renderAestheticCoverBitmap(context, snapshot, px = 1200)
+                Row(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(CircleShape)
+                        .background(ObsidianColors.AnchorFill)
+                        .clickable(enabled = !saving) {
+                            if (saving) return@clickable
+                            saving = true
+                            val snapshot = config
+                            val spec = CoverSpec.fromConfig(snapshot)
+                            scope.launch {
+                                val ok = runCatching {
+                                    val (titledBmp, bgOnlyBmp) = withContext(Dispatchers.Default) {
+                                        val titled = renderAestheticCoverBitmap(context, snapshot, px = 1200, drawTypography = true)
+                                        val bgOnly = renderAestheticCoverBitmap(context, snapshot, px = 1200, drawTypography = false)
+                                        titled to bgOnly
+                                    }
+                                    c.covers.useAestheticCover(key, spec, titledBmp, bgOnlyBmp)
+                                }.getOrDefault(false)
+                                saving = false
+                                if (ok) {
+                                    Toast.makeText(context, trBi("에스테틱 커버가 적용되었습니다", "Aesthetic cover applied"), Toast.LENGTH_SHORT).show()
+                                    onDismiss()
+                                } else {
+                                    Toast.makeText(context, trBi("커버 저장에 실패했습니다", "Failed to save cover"), Toast.LENGTH_SHORT).show()
                                 }
-                                c.covers.useBitmap(key, bmp)
-                            }.getOrDefault(false)
-                            saving = false
-                            if (ok) {
-                                Toast.makeText(context, trBi("에스테틱 커버가 적용되었습니다", "Aesthetic cover applied"), Toast.LENGTH_SHORT).show()
-                                onDismiss()
-                            } else {
-                                Toast.makeText(context, trBi("커버 저장에 실패했습니다", "Failed to save cover"), Toast.LENGTH_SHORT).show()
                             }
                         }
-                    },
-                    enabled = !saving,
+                        .padding(horizontal = 22.dp)
+                        .testTag("cover_studio_apply_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
                 ) {
                     if (saving) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
-                            color = androidx.compose.material3.LocalContentColor.current,
+                            color = ObsidianColors.AnchorInk,
                         )
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (saving) trBi("생성 중...", "Rendering...") else trBi("이 커버 적용", "Apply cover"))
+                    Text(
+                        text = if (saving) trBi("생성 중...", "Rendering...") else trBi("이 커버 적용", "Apply cover"),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = ObsidianColors.AnchorInk,
+                    )
                 }
             }
         }
@@ -503,7 +592,7 @@ private fun SectionLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = ObsidianColors.TextSecondary,
         modifier = Modifier.padding(start = 22.dp, top = 8.dp, bottom = 2.dp),
     )
 }
@@ -517,15 +606,15 @@ private fun StudioMiniPill(
     Row(
         Modifier
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f))
-            .extendedGlassRim(CircleShape)
+            .background(ObsidianColors.SurfaceLevel2)
+            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurface)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+        Icon(icon, contentDescription = label, modifier = Modifier.size(15.dp), tint = ObsidianColors.TextPrimary)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = ObsidianColors.TextPrimary)
     }
 }
 
@@ -536,13 +625,14 @@ private fun CustomColorChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val chipShape = RoundedCornerShape(12.dp)
     Row(
         modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.75f))
-            .extendedGlassRim(RoundedCornerShape(12.dp))
+            .clip(chipShape)
+            .background(ObsidianColors.SurfaceLevel2)
+            .obsidianSpecularStroke(chipShape, ObsidianStrokeTier.Level2)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
@@ -551,12 +641,12 @@ private fun CustomColorChip(
                 .size(18.dp)
                 .clip(CircleShape)
                 .background(color)
-                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level1),
         )
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = ObsidianColors.TextPrimary,
             maxLines = 1,
         )
     }

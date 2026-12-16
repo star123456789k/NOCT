@@ -327,6 +327,16 @@ fun StatusBarIcons(lightBar: Boolean) {
 }
 
 /**
+ * Core browse/discovery tabs stay anchored on Level 0 Matte Obsidian (#09090B) so
+ * the currently playing track's dynamic palette never bleeds into Home, Library,
+ * Explore (uses SEARCH backdrop), or Search.
+ */
+internal fun isMatteObsidianCanvasScreen(screen: BackdropScreen): Boolean =
+    screen == BackdropScreen.HOME ||
+        screen == BackdropScreen.LIBRARY ||
+        screen == BackdropScreen.SEARCH
+
+/**
  * Draws [screen]'s chosen background behind [content]. With frosted pages on, the default is the
  * frost made from what's playing (as on artist and album pages), and the page's panels, chips and
  * buttons turn to frosted glass over it, whichever background it has.
@@ -340,7 +350,10 @@ fun ScreenBackdrop(screen: BackdropScreen, content: @Composable BoxScope.() -> U
     val motion = s.backdropMotion && !s.reduceMotion
     val frosted = ambientFrostShown(s, LocalIsDark.current)
     val glassOff = !s.liquidGlass && !s.frostedGlass
-    val useObsidianDefault = solid == null && (style == Backdrop.DEFAULT || style.kind == BackdropKind.LIQUID_GLASS)
+    val isMatteTab = isMatteObsidianCanvasScreen(screen)
+    val isDefaultOrGlass = solid == null && (style == Backdrop.DEFAULT || style.kind == BackdropKind.LIQUID_GLASS)
+    val lockMatteCanvas = isMatteTab && isDefaultOrGlass
+    val useObsidianDefault = !lockMatteCanvas && isDefaultOrGlass
     val obsidianClock = if (useObsidianDefault) drift(motion, 28_000, 0.15f) else null
     val moodPalette = com.prism.music.ui.theme.obsidian.ObsidianTheme.mood
     val density = LocalDensity.current
@@ -349,6 +362,7 @@ fun ScreenBackdrop(screen: BackdropScreen, content: @Composable BoxScope.() -> U
     val draw: @Composable (Modifier) -> Unit = { m ->
         Box(m.fillMaxSize()) {
             when {
+                lockMatteCanvas -> Box(Modifier.fillMaxSize().background(com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas))
                 useObsidianDefault -> com.prism.music.ui.theme.obsidian.ObsidianBackdrop(
                     palette = moodPalette,
                     driftPhase = { obsidianClock?.value ?: 0.15f },
@@ -361,23 +375,25 @@ fun ScreenBackdrop(screen: BackdropScreen, content: @Composable BoxScope.() -> U
             }
         }
     }
-    val page = remember(style, photo, frosted, height, s.backdropDim, motion, dark, useObsidianDefault, moodPalette) {
+    val page = remember(style, photo, frosted, height, s.backdropDim, motion, dark, lockMatteCanvas, useObsidianDefault, moodPalette) {
         PageBackdrop(height, draw)
     }
     Box(Modifier.fillMaxSize().onSizeChanged { height = with(density) { it.height.toDp() } }) {
         draw(Modifier.fillMaxSize())
-        com.prism.music.custom.GlobalAppMoodBackdrop(
-            modifier = Modifier.fillMaxSize().zIndex(0f),
-            darkSurface = when {
-                useObsidianDefault -> true
-                solid != null -> solidIsDark(solid)
-                else -> dark
-            },
-        )
+        if (!isMatteTab) {
+            com.prism.music.custom.GlobalAppMoodBackdrop(
+                modifier = Modifier.fillMaxSize().zIndex(0f),
+                darkSurface = when {
+                    useObsidianDefault -> true
+                    solid != null -> solidIsDark(solid)
+                    else -> dark
+                },
+            )
+        }
         Box(Modifier.fillMaxSize().zIndex(1f).padding(start = LocalChromeStart.current)) {
             CompositionLocalProvider(
-                LocalFrosted provides (!glassOff && (frosted || style != Backdrop.DEFAULT || useObsidianDefault)),
-                LocalPageBackdrop provides page,
+                LocalFrosted provides (!glassOff && !lockMatteCanvas && (frosted || style != Backdrop.DEFAULT || useObsidianDefault)),
+                LocalPageBackdrop provides if (lockMatteCanvas) null else page,
                 LocalChromeStart provides 0.dp,
             ) {
                 when {

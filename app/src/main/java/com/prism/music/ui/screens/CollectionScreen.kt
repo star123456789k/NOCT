@@ -570,11 +570,13 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
     val popular = remember(live.page) { if (type == CollectionType.ALBUM) live.page.popularIds else emptySet() }
     // Playlists (and Liked songs) can have a picture of the listener's choosing.
     val coverKey = when (type) { CollectionType.PLAYLIST, CollectionType.PRISM -> page.id; CollectionType.LIKED -> "liked"; CollectionType.DOWNLOADS -> "downloads"; else -> null }
+    val coverSpec = coverKey?.let { c.covers.coverSpec(it) }
     // An album can have one of the listener's choosing too (#305), from its ⋯ menu (its cover's tap stays as it was).
     val art = coverKey?.let { c.covers.art(it, page.thumbnail) }
         ?: (if (type == CollectionType.ALBUM) c.covers.albumArt(page.id, page.thumbnail) else null) ?: page.thumbnail
+    val heroArt = coverKey?.let { c.covers.heroArt(it, page.thumbnail) } ?: art
     // Prism's own lists without a picture take their colors from their newest song.
-    val frostUrl = art ?: songs.firstOrNull()?.thumbnail
+    val frostUrl = heroArt ?: songs.firstOrNull()?.thumbnail
     val palette = rememberArtPalette(frostUrl)
     val frost = rememberFrost(frostUrl)
     val dark = LocalIsDark.current
@@ -913,8 +915,8 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                 ambientFallback = { m -> FrostedBackdrop(frost, palette, heroHeight, heroScroll, m, parallax = if (hero) 0.5f else 0.35f, bleed = true) },
             ) { scrollEdgeBackdrop ->
             val header: @Composable () -> Unit = {
-                if (hero) HeroHeader(type, shown, art, { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset else 0 }, heroHeight)
-                else Header(type, shown, art, coverKey) { coverSheet = true }
+                if (hero) HeroHeader(type, shown, heroArt, coverSpec, { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset else 0 }, heroHeight)
+                else Header(type, shown, art, coverSpec, coverKey) { coverSheet = true }
                 HeaderDetails(
                     shown, centred = !hero, privacy = privacy,
                     saved = if (localAlbum) savedHere else saved.takeIf { savableId != null },
@@ -1471,7 +1473,14 @@ private fun CollectionTopBar(
 
 /** Centred cover, title and details, Apple Music style; the frosted backdrop behind is the cover itself. */
 @Composable
-private fun Header(type: CollectionType, page: CollectionPage, art: String?, coverKey: String?, onEditCover: () -> Unit) {
+private fun Header(
+    type: CollectionType,
+    page: CollectionPage,
+    art: String?,
+    coverSpec: com.prism.music.custom.CoverSpec?,
+    coverKey: String?,
+    onEditCover: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     val cover = LocalUi.current.shape(16.dp)
     Column(
@@ -1479,10 +1488,14 @@ private fun Header(type: CollectionType, page: CollectionPage, art: String?, cov
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.clip(cover).clickable(enabled = coverKey != null, onClickLabel = tr(R.string.change_picture), onClick = onEditCover)) {
-            if (art != null) {
-                Artwork(art, Modifier.size(248.dp).shadow(30.dp, cover), cover, size = 900)
-            } else {
-                Box(
+            when {
+                coverSpec != null -> com.prism.music.custom.AestheticCoverCanvas(
+                    spec = coverSpec,
+                    showTitle = true,
+                    modifier = Modifier.size(248.dp).shadow(30.dp, cover).clip(cover),
+                )
+                art != null -> Artwork(art, Modifier.size(248.dp).shadow(30.dp, cover), cover, size = 900)
+                else -> Box(
                     Modifier.size(248.dp).shadow(30.dp, cover)
                         .background(com.prism.music.ui.theme.PrismTokens.spectrumRing(), cover),
                     contentAlignment = Alignment.Center,
@@ -1617,41 +1630,87 @@ internal fun cleanPlaylistHeaderSubtitle(
 
 /**
  * A playlist's picture edge to edge, like an artist page: it drifts behind the scroll and frosts
- * over into the page, with the title over its foot. An album's too, when asked for ([heroCover]).
+ * over into the page, with the title rendered cleanly once over its foot.
+ * When created with Cover Studio ([coverSpec]), renders with `showTitle = false` so baked cover
+ * typography never clips behind the top-left back button or duplicates the UI title below.
  */
 @Composable
-private fun HeroHeader(type: CollectionType, page: CollectionPage, art: String?, scroll: () -> Int, height: Dp) {
+private fun HeroHeader(
+    type: CollectionType,
+    page: CollectionPage,
+    art: String?,
+    coverSpec: com.prism.music.custom.CoverSpec?,
+    scroll: () -> Int,
+    height: Dp,
+) {
     val scheme = MaterialTheme.colorScheme
+    val obsidianCanvas = com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas
     Box(Modifier.fillMaxWidth().height(height).testTag("collectionHero")) {
         Box(Modifier.matchParentSize().clipToBounds().dissolveBottom(0.5f)) {
-            if (art != null) AsyncImage(
-                hiRes(art, 1440), null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer { translationY = scroll() * 0.5f },
-            ) else Box(
-                // Liked songs and Downloads have no cover of their own: a soft wash of the split light over the page,
-                // corner to corner, with their icon on a round of glass.
-                Modifier.fillMaxSize().background(scheme.background).background(
-                    Brush.linearGradient(com.prism.music.ui.theme.PrismTokens.spectrumColors.map { (_, c) -> c.copy(alpha = 0.42f) }),
-                ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier.size(150.dp).clip(CircleShape).background(com.prism.music.ui.components.glassFill(1.6f))
-                        .border(1.5.dp, com.prism.music.ui.theme.PrismTokens.spectrum, CircleShape),
+            when {
+                coverSpec != null -> com.prism.music.custom.AestheticCoverCanvas(
+                    spec = coverSpec,
+                    showTitle = false,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { translationY = scroll() * 0.5f },
+                )
+                art != null -> AsyncImage(
+                    hiRes(art, 1440), null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { translationY = scroll() * 0.5f },
+                )
+                else -> Box(
+                    // Liked songs and Downloads have no cover of their own: a soft wash of the split light over the page,
+                    // corner to corner, with their icon on a round of glass.
+                    Modifier.fillMaxSize().background(scheme.background).background(
+                        Brush.linearGradient(com.prism.music.ui.theme.PrismTokens.spectrumColors.map { (_, c) -> c.copy(alpha = 0.42f) }),
+                    ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(when (type) { CollectionType.DOWNLOADS -> PrismIcons.DownloadDone; CollectionType.LIKED -> PrismIcons.HeartFilled; CollectionType.ALBUM -> PrismIcons.Album; else -> PrismIcons.QueueMusic }, null, Modifier.size(64.dp), tint = scheme.onSurface)
+                    Box(
+                        Modifier.size(150.dp).clip(CircleShape).background(com.prism.music.ui.components.glassFill(1.6f))
+                            .border(1.5.dp, com.prism.music.ui.theme.PrismTokens.spectrum, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(when (type) { CollectionType.DOWNLOADS -> PrismIcons.DownloadDone; CollectionType.LIKED -> PrismIcons.HeartFilled; CollectionType.ALBUM -> PrismIcons.Album; else -> PrismIcons.QueueMusic }, null, Modifier.size(64.dp), tint = scheme.onSurface)
+                    }
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(130.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.32f), Color.Transparent))))
+        // Subtle top scrim keeps the top-left back (←) and top-right actions legible over bright artwork.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .height(148.dp)
+                .background(
+                    Brush.verticalGradient(
+                        0.00f to obsidianCanvas.copy(alpha = 0.72f),
+                        0.50f to obsidianCanvas.copy(alpha = 0.28f),
+                        1.00f to Color.Transparent,
+                    ),
+                ),
+        )
+        // Smooth bottom scrim anchors the single crisp UI title cleanly against the lower hero edge.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .height(132.dp)
+                .background(
+                    Brush.verticalGradient(
+                        0.00f to Color.Transparent,
+                        0.55f to obsidianCanvas.copy(alpha = 0.42f),
+                        1.00f to obsidianCanvas.copy(alpha = 0.80f),
+                    ),
+                ),
+        )
         Text(
             page.title,
-            Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
+            Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 6.dp),
             style = MaterialTheme.typography.displaySmall.copy(
-                fontWeight = FontWeight.Light,
-                shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = if (scheme.background.luminance() < 0.5f) 0.35f else 0f), blurRadius = 18f),
+                fontWeight = FontWeight.SemiBold,
+                shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = if (scheme.background.luminance() < 0.5f) 0.40f else 0f), blurRadius = 18f),
             ),
+            color = com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }

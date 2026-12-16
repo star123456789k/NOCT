@@ -34,8 +34,15 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.prism.music.R
 import com.prism.music.trBi
+import kotlinx.serialization.Serializable
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -98,6 +105,7 @@ enum class CoverTitlePlacement(private val labelKo: String, private val labelEn:
 /**
  * 에스테틱 커버 생성 설정 상태.
  */
+@Immutable
 data class AestheticCoverConfig(
     val style: AestheticCoverStyle = AestheticCoverStyle.AURA_MESH,
     val palette: AestheticPalette = AESTHETIC_PALETTES.first(),
@@ -121,6 +129,86 @@ data class AestheticCoverConfig(
 
     val inkColor: Color
         get() = if (isLightSurface) Color(0xFF181420) else Color.White
+}
+
+/**
+ * 영속화·분리 렌더링을 위한 구조화된 커버 스튜디오 데이터 스펙.
+ * - 보관함 썸네일 / 카드: `showTitle = true`
+ * - 플레이리스트 상세 풀블리드 히어로: `showTitle = false` (상단 뒤로가기 버튼 충돌·제목 중복 방지)
+ */
+@Immutable
+@Serializable
+data class CoverSpec(
+    val styleName: String = AestheticCoverStyle.AURA_MESH.name,
+    val paletteId: String = AESTHETIC_PALETTES.first().id,
+    val customBgDeep: Int? = null,
+    val customPrimary: Int? = null,
+    val customSecondary: Int? = null,
+    val customAccent: Int? = null,
+    val title: String = "",
+    val subtitle: String = "",
+    val placementName: String = CoverTitlePlacement.TOP_LEFT.name,
+    val grain: Boolean = true,
+    val variantSeed: Int = 0,
+) {
+    fun toConfig(): AestheticCoverConfig {
+        val resolvedStyle = AestheticCoverStyle.entries.firstOrNull { it.name == styleName }
+            ?: AestheticCoverStyle.AURA_MESH
+        val resolvedPalette = AESTHETIC_PALETTES.firstOrNull { it.id == paletteId }
+            ?: AESTHETIC_PALETTES.first()
+        val resolvedPlacement = CoverTitlePlacement.entries.firstOrNull { it.name == placementName }
+            ?: CoverTitlePlacement.TOP_LEFT
+        return AestheticCoverConfig(
+            style = resolvedStyle,
+            palette = resolvedPalette,
+            customBgDeep = customBgDeep,
+            customPrimary = customPrimary,
+            customSecondary = customSecondary,
+            customAccent = customAccent,
+            title = title,
+            subtitle = subtitle,
+            placement = resolvedPlacement,
+            grain = grain,
+            variantSeed = variantSeed,
+        )
+    }
+
+    companion object {
+        fun fromConfig(config: AestheticCoverConfig): CoverSpec = CoverSpec(
+            styleName = config.style.name,
+            paletteId = config.palette.id,
+            customBgDeep = config.customBgDeep,
+            customPrimary = config.customPrimary,
+            customSecondary = config.customSecondary,
+            customAccent = config.customAccent,
+            title = config.title,
+            subtitle = config.subtitle,
+            placementName = config.placement.name,
+            grain = config.grain,
+            variantSeed = config.variantSeed,
+        )
+    }
+}
+
+/**
+ * [CoverSpec] 기반 분리 렌더링 컴포저블.
+ * [showTitle]이 true면 타이포그래피를 포함한 표지를, false면 순수 그래픽 배경만 렌더링합니다.
+ */
+@Composable
+fun AestheticCoverCanvas(
+    spec: CoverSpec,
+    showTitle: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val config = remember(spec) { spec.toConfig() }
+    val measurer = if (showTitle) rememberTextMeasurer() else null
+    Canvas(modifier = modifier) {
+        drawAestheticCover(
+            config = config,
+            textMeasurer = measurer,
+            drawTypography = showTitle,
+        )
+    }
 }
 
 /**
@@ -249,22 +337,26 @@ fun DrawScope.drawAestheticCover(
 }
 
 /**
- * 1200×1200 고해상도 Bitmap으로 렌더링합니다 (PlaylistCovers.useBitmap 저장용).
+ * 1200×1200 고해상도 Bitmap으로 렌더링합니다 (PlaylistCovers 저장용).
+ * [drawTypography]를 false로 지정하면 플레이리스트 상세 풀블리드 히어로용 배경 전용 비트맵을 생성합니다.
  */
 fun renderAestheticCoverBitmap(
     context: Context,
     config: AestheticCoverConfig,
     px: Int = 1200,
+    drawTypography: Boolean = true,
 ): Bitmap {
     val image = ImageBitmap(px, px)
-    val measurer = TextMeasurer(createFontFamilyResolver(context), Density(1f), LayoutDirection.Ltr)
+    val measurer = if (drawTypography) {
+        TextMeasurer(createFontFamilyResolver(context), Density(1f), LayoutDirection.Ltr)
+    } else null
     CanvasDrawScope().draw(
         density = Density(1f),
         layoutDirection = LayoutDirection.Ltr,
         canvas = androidx.compose.ui.graphics.Canvas(image),
         size = Size(px.toFloat(), px.toFloat()),
     ) {
-        drawAestheticCover(config, measurer, drawTypography = true)
+        drawAestheticCover(config, measurer, drawTypography = drawTypography)
     }
     return image.asAndroidBitmap()
 }

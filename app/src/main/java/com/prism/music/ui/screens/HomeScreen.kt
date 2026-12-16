@@ -1205,14 +1205,21 @@ private fun SpeedDialTile(item: BrowseItem, modifier: Modifier, shape: androidx.
     val round = item is com.prism.music.data.model.ArtistItem
     Box(
         modifier.aspectRatio(1f).clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         if (round) Artwork(
             LocalContainer.current.covers.art(item), Modifier.fillMaxSize().padding(10.dp), CircleShape, size = 400,
             placeholderIcon = PrismIcons.Person,
         ) else Artwork(LocalContainer.current.covers.art(item), Modifier.fillMaxSize(), RoundedCornerShape(0.dp), size = 400)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0.60f to Color.Transparent,
+                    1.00f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas.copy(alpha = 0.85f),
+                ),
+            ),
+        )
         Text(
             item.title, Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 7.dp),
             color = Color.White, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
@@ -1244,7 +1251,14 @@ internal fun HeroRow(items: List<BrowseItem>, open: (BrowseItem) -> Unit) {
                     .combinedClickable(onClick = { open(item) }, onLongClick = item.playable()?.let { p -> { menu(p) } }),
             ) {
                 Artwork(LocalContainer.current.covers.art(item), Modifier.fillMaxSize(), RoundedCornerShape(0.dp), size = 900)
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))))
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0.60f to Color.Transparent,
+                            1.00f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas.copy(alpha = 0.85f),
+                        ),
+                    ),
+                )
                 Row(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(item.title, color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
