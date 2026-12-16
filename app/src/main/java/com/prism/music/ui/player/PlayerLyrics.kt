@@ -206,8 +206,56 @@ private val FALLOFF_ALPHA = floatArrayOf(1f, 0.8f, 0.7f, 0.58f, 0.46f)
 private val FALLOFF_BLUR = arrayOf(0.dp, 1.dp, 1.dp, 1.7.dp, 2.4.dp)
 private const val UNSUNG_ALPHA = 0.38f
 /** What the lyric line on the player has beside its words: the arrow after them (gap + icon), the note before. */
-private val STRIP_ARROW = 20.dp
+internal val OBSIDIAN_LYRIC_STRIP_ARROW_GAP = 12.dp
+internal val OBSIDIAN_LYRIC_OVERFLOW_FADE_WIDTH = 36.dp
+private val STRIP_ARROW = 14.dp + OBSIDIAN_LYRIC_STRIP_ARROW_GAP
 private val STRIP_NOTE = 22.dp
+
+/**
+ * Applies a cinema-credit trailing alpha fade mask (BlendMode.DstIn inside an Offscreen compositing layer)
+ * strictly when [hasVisualOverflow] is true, eliminating mid-glyph clipping (e.g. half-cut Hangul) with
+ * zero offscreen overhead on non-overflowing lines.
+ */
+internal fun Modifier.obsidianLyricsOverflowFade(
+    hasVisualOverflow: Boolean,
+    rtl: Boolean = false,
+    fadeWidth: androidx.compose.ui.unit.Dp = OBSIDIAN_LYRIC_OVERFLOW_FADE_WIDTH,
+): Modifier {
+    if (!hasVisualOverflow) return this
+    return this
+        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithCache {
+            val fadePx = fadeWidth.toPx().coerceAtMost(size.width * 0.38f)
+            val brush = if (rtl) {
+                Brush.horizontalGradient(
+                    0.0f to Color.Transparent,
+                    1.0f to Color.Black,
+                    startX = 0f,
+                    endX = fadePx,
+                )
+            } else {
+                val startX = (size.width - fadePx).coerceAtLeast(0f)
+                Brush.horizontalGradient(
+                    0.0f to Color.Black,
+                    1.0f to Color.Transparent,
+                    startX = startX,
+                    endX = size.width,
+                )
+            }
+            onDrawWithContent {
+                drawContent()
+                if (fadePx > 1f) {
+                    val topLeftX = if (rtl) 0f else (size.width - fadePx).coerceAtLeast(0f)
+                    drawRect(
+                        brush = brush,
+                        topLeft = Offset(topLeftX, 0f),
+                        size = Size(fadePx, size.height),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+            }
+        }
+}
 /** Times a song's translation is asked for while its lyrics stay open (the waits grow; Google's rest decides them). */
 private const val TRANSLATE_TRIES = 5
 
@@ -590,7 +638,17 @@ fun CurrentLyricStrip(
             // A podcast episode has no lyrics to look for: keeps the exact fixed room, empty.
             state.song.isEpisode -> Spacer(Modifier.fillMaxWidth())
             lines.isNotEmpty() && !synced -> StripRow(onClick, note = true, centered = centered) {
-                Text(tr(R.string.open_lyrics), style = baseStyle, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                var openOverflow by remember { mutableStateOf(false) }
+                Text(
+                    tr(R.string.open_lyrics),
+                    style = baseStyle,
+                    color = Color.White,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    onTextLayout = { openOverflow = it.hasVisualOverflow },
+                    modifier = Modifier.obsidianLyricsOverflowFade(openOverflow),
+                )
             }
             lines.isNotEmpty() -> {
                 val clock = rememberLyricClock(isPlaying, CALM_LYRIC_MS)
@@ -634,8 +692,11 @@ fun CurrentLyricStrip(
                         val progressProvider: () -> Float = remember(lines, i, line, wordOffsets, clock) {
                             { lyricLineProgress(lines, i, line, clock.value, wordOffsets) }
                         }
-                        val origScrollStyle = stripStyle.copy(textAlign = TextAlign.Unspecified)
+                        val origStripStyle = stripStyle.copy(textAlign = if (centered) TextAlign.Center else TextAlign.Start)
                         val stripAccent = onDark(MaterialTheme.colorScheme.primary)
+                        var origOverflow by remember(i, t) { mutableStateOf(false) }
+                        var readingOverflow by remember(i, reading) { mutableStateOf(false) }
+                        var transOverflow by remember(i, trans) { mutableStateOf(false) }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -678,25 +739,32 @@ fun CurrentLyricStrip(
                                 },
                             horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
                         ) {
-                            ProgressScrollingLyricRow(
-                                lineKey = i to t,
-                                progressProvider = progressProvider,
-                                isPlaying = isPlaying,
-                                centered = centered,
-                                rtl = rtl,
-                            ) {
-                                if (line != null && !line.isGap && (line.isWordSynced || !look.plainWhenLineTimed)) {
-                                    SungLine(line, clock, origScrollStyle.copy(shadow = look.shadow), look, null, maxLines = 1, strip = true)
-                                } else {
-                                    Text(
-                                        t,
-                                        style = origScrollStyle,
-                                        color = if (instrumental) Color.White.copy(alpha = 0.56f) else Color.White,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Visible,
-                                    )
-                                }
+                            if (line != null && !line.isGap && (line.isWordSynced || !look.plainWhenLineTimed)) {
+                                SungLine(
+                                    line = line,
+                                    clock = clock,
+                                    style = origStripStyle.copy(shadow = look.shadow),
+                                    look = look,
+                                    axis = null,
+                                    modifier = Modifier.obsidianLyricsOverflowFade(origOverflow, rtl = rtl),
+                                    maxLines = 1,
+                                    strip = true,
+                                    fillWidth = false,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip,
+                                    onTextLayout = { origOverflow = it.hasVisualOverflow },
+                                )
+                            } else {
+                                Text(
+                                    t,
+                                    style = origStripStyle,
+                                    color = if (instrumental) Color.White.copy(alpha = 0.56f) else Color.White,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip,
+                                    onTextLayout = { origOverflow = it.hasVisualOverflow },
+                                    modifier = Modifier.obsidianLyricsOverflowFade(origOverflow, rtl = rtl),
+                                )
                             }
                             if (reading != null) {
                                 val rawReadingStyle = stripStyle.copy(
@@ -704,51 +772,42 @@ fun CurrentLyricStrip(
                                     lineHeight = readingLineHeight,
                                     fontWeight = FontWeight.Normal,
                                     letterSpacing = 0.2.sp,
-                                    textAlign = TextAlign.Unspecified,
+                                    textAlign = if (centered) TextAlign.Center else TextAlign.Start,
                                     shadow = look.shadow,
                                 )
-                                ProgressScrollingLyricRow(
-                                    lineKey = "r_$i" to reading,
-                                    progressProvider = progressProvider,
-                                    isPlaying = isPlaying,
-                                    centered = centered,
-                                    rtl = false,
-                                    modifier = Modifier.padding(top = 1.dp),
-                                ) {
-                                    Text(
-                                        reading,
-                                        style = rawReadingStyle,
-                                        color = Color.White.copy(alpha = 0.68f),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Visible,
-                                    )
-                                }
+                                Text(
+                                    reading,
+                                    style = rawReadingStyle,
+                                    color = Color.White.copy(alpha = 0.68f),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip,
+                                    onTextLayout = { readingOverflow = it.hasVisualOverflow },
+                                    modifier = Modifier
+                                        .padding(top = 1.dp)
+                                        .obsidianLyricsOverflowFade(readingOverflow, rtl = false),
+                                )
                             }
                             if (trans != null) {
+                                val transRtl = isRtl(trans)
                                 val rawTransStyle = stripStyle.copy(
                                     fontSize = transFontSize,
                                     lineHeight = transLineHeight,
-                                    textAlign = TextAlign.Unspecified,
+                                    textAlign = if (centered) TextAlign.Center else TextAlign.Start,
                                     shadow = look.shadow,
                                 )
-                                ProgressScrollingLyricRow(
-                                    lineKey = i to trans,
-                                    progressProvider = progressProvider,
-                                    isPlaying = isPlaying,
-                                    centered = centered,
-                                    rtl = isRtl(trans),
-                                    modifier = Modifier.padding(top = if (reading != null) 2.dp else 1.dp),
-                                ) {
-                                    Text(
-                                        trans,
-                                        style = rawTransStyle,
-                                        color = Color.White.copy(alpha = transBrightness),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Visible,
-                                    )
-                                }
+                                Text(
+                                    trans,
+                                    style = rawTransStyle,
+                                    color = Color.White.copy(alpha = transBrightness),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip,
+                                    onTextLayout = { transOverflow = it.hasVisualOverflow },
+                                    modifier = Modifier
+                                        .padding(top = if (reading != null) 2.dp else 1.dp)
+                                        .obsidianLyricsOverflowFade(transOverflow, rtl = transRtl),
+                                )
                             }
                         }
                     }
@@ -756,7 +815,17 @@ fun CurrentLyricStrip(
             }
             // On mobile data with "Lyrics on mobile data" off (#95): opening them looks them up.
             state.waiting -> StripRow(onClick, note = false, centered = centered) {
-                Text(tr(R.string.tap_to_load_lyrics), style = baseStyle, color = Color.White.copy(alpha = 0.68f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                var waitingOverflow by remember { mutableStateOf(false) }
+                Text(
+                    tr(R.string.tap_to_load_lyrics),
+                    style = baseStyle,
+                    color = Color.White.copy(alpha = 0.68f),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    onTextLayout = { waitingOverflow = it.hasVisualOverflow },
+                    modifier = Modifier.obsidianLyricsOverflowFade(waitingOverflow),
+                )
             }
             state.unavailable -> {
                 var visible by remember(state.song.id) { mutableStateOf(true) }
@@ -1119,11 +1188,11 @@ fun FullscreenVideoLyricsOverlay(
     val instrumental = current == null || current.isGap
     val rawText = if (instrumental) "" else current!!.text
 
-    val subtitleShadow = remember {
+    val cinemaShadow = remember {
         androidx.compose.ui.graphics.Shadow(
-            color = Color.Black.copy(alpha = 0.85f),
-            offset = Offset(0f, 1.5f),
-            blurRadius = 6f
+            color = Color.Black.copy(alpha = 0.90f),
+            offset = Offset(0f, 2f),
+            blurRadius = 10f,
         )
     }
     val baseFontSize = 18.sp * fsOrigScale
@@ -1133,15 +1202,13 @@ fun FullscreenVideoLyricsOverlay(
             fontSize = baseFontSize,
             lineHeight = baseFontSize * 1.32f,
             fontWeight = FontWeight.SemiBold,
-            shadow = look.shadow ?: subtitleShadow,
+            shadow = cinemaShadow,
             textAlign = TextAlign.Center,
-            textDirection = androidx.compose.ui.text.style.TextDirection.Content
+            textDirection = androidx.compose.ui.text.style.TextDirection.Content,
+            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
         ).withLyricsFont(),
         rawText,
     )
-
-    val useGlassPill = true
-    val bubbleShape = RoundedCornerShape(12.dp)
 
     Box(modifier = modifier.wrapContentSize(Alignment.BottomCenter), contentAlignment = Alignment.BottomCenter) {
         AnimatedContent(
@@ -1162,33 +1229,15 @@ fun FullscreenVideoLyricsOverlay(
             } else {
                 val origForCompare = state.lines.getOrNull(i)?.text ?: text
                 val trans = if (showTranslation) translatedLine(customTranslation, i, origForCompare) else null
-                val pillBg = if (useGlassPill) Color.Black.copy(alpha = 0.48f) else Color.Black.copy(alpha = 0.58f)
-                val pillBorder = if (useGlassPill) {
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.34f),
-                            Color.White.copy(alpha = 0.10f),
-                            Color.White.copy(alpha = 0.22f),
-                        )
-                    )
-                } else {
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.16f),
-                            Color.White.copy(alpha = 0.08f),
-                        )
-                    )
-                }
+                // Pure theatrical cinema subtitles: zero 1px border, zero rectangular popup box,
+                // pure white typography with soft cinema drop shadow floating freely over the subtle bottom mist.
                 Column(
                     modifier = Modifier
                         .wrapContentWidth(Alignment.CenterHorizontally)
-                        .widthIn(max = 560.dp)
+                        .widthIn(max = 680.dp)
                         .animateContentSize(tween(180, easing = FastOutSlowInEasing))
-                        .clip(bubbleShape)
-                        .background(pillBg)
-                        .border(if (useGlassPill) 0.9.dp else 0.75.dp, pillBorder, bubbleShape)
-                        .padding(horizontal = 22.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val hideOriginal = translationOnly && !trans.isNullOrBlank()
                     if (!hideOriginal) {
@@ -1224,12 +1273,13 @@ fun FullscreenVideoLyricsOverlay(
                                 fontSize = if (hideOriginal) baseFontSize else transFontSize,
                                 lineHeight = (if (hideOriginal) baseFontSize else transFontSize) * 1.28f,
                                 fontWeight = if (hideOriginal) FontWeight.SemiBold else FontWeight.Medium,
+                                shadow = cinemaShadow,
                             ),
-                            color = Color.White.copy(alpha = if (hideOriginal) 0.96f else transBrightness),
+                            color = Color.White.copy(alpha = if (hideOriginal) 0.98f else transBrightness.coerceAtLeast(0.84f)),
                             textAlign = TextAlign.Center,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.wrapContentWidth().padding(top = if (hideOriginal) 0.dp else 2.dp),
+                            modifier = Modifier.wrapContentWidth().padding(top = if (hideOriginal) 0.dp else 4.dp),
                         )
                     }
                 }
@@ -1280,8 +1330,8 @@ private fun StripRow(
                     Icon(PrismIcons.Song, null, tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                 }
-                Box(Modifier.weight(1f, fill = false)) { content() }
-                Spacer(Modifier.width(6.dp))
+                Box(Modifier.weight(1f, fill = !centered)) { content() }
+                Spacer(Modifier.width(OBSIDIAN_LYRIC_STRIP_ARROW_GAP))
                 Icon(
                     PrismIcons.ChevronRight,
                     null,
@@ -1324,6 +1374,9 @@ fun SweptLine(
     dimColor: Color? = null,
     glow: androidx.compose.ui.graphics.Shadow? = null,
     fillWidth: Boolean = true,
+    softWrap: Boolean = true,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
     val offsets = remember(line) {
@@ -1356,7 +1409,8 @@ fun SweptLine(
                     val l = layout ?: return@drawWithContent drawContent()
                     drawSweep(l, rows.edges(l), line, sungNow.value, litBrush ?: SolidColor(Color.White), dim, style, glow ?: style.shadow)
                 },
-                style = style, color = dim, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it },
+                style = style, color = dim, maxLines = maxLines, softWrap = softWrap, overflow = overflow,
+                onTextLayout = { layout = it; onTextLayout?.invoke(it) },
             )
         }
         return
@@ -1383,11 +1437,12 @@ fun SweptLine(
                         }
                     },
             ),
-            style = style, color = dim, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it },
+            style = style, color = dim, maxLines = maxLines, softWrap = softWrap, overflow = overflow,
+            onTextLayout = { layout = it; onTextLayout?.invoke(it) },
         )
         Text(
             line.text, style = style.copy(brush = litBrush, shadow = glow ?: style.shadow), color = if (litBrush != null) Color.Unspecified else Color.White,
-            maxLines = maxLines, overflow = TextOverflow.Ellipsis,
+            maxLines = maxLines, softWrap = softWrap, overflow = overflow,
             modifier = wide
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {

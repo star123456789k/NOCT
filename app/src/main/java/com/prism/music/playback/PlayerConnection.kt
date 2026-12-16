@@ -11,6 +11,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -32,6 +33,28 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class QueueEntry(val index: Int, val song: Song, val uid: String)
+
+internal const val DEFAULT_VIDEO_ASPECT_RATIO = 16f / 9f
+internal const val PORTRAIT_VIDEO_MIN_ASPECT = 1f
+internal const val PORTRAIT_VIDEO_MAX_ASPECT = 2.39f
+
+/** Computes display aspect ratio from ExoPlayer's VideoSize, falling back to 16:9 when unknown. */
+internal fun computeVideoAspectRatio(
+    width: Int,
+    height: Int,
+    pixelWidthHeightRatio: Float = 1f,
+): Float {
+    if (width <= 0 || height <= 0) return DEFAULT_VIDEO_ASPECT_RATIO
+    val par = if (pixelWidthHeightRatio.isFinite() && pixelWidthHeightRatio > 0f) pixelWidthHeightRatio else 1f
+    val ratio = (width.toFloat() * par) / height.toFloat()
+    return if (ratio.isFinite() && ratio > 0f) ratio else DEFAULT_VIDEO_ASPECT_RATIO
+}
+
+/** Clamps portrait MV container aspect ratio to [1.0, 2.39] so letterbox bricks are permanently eliminated. */
+internal fun clampPortraitVideoAspectRatio(ratio: Float): Float {
+    if (!ratio.isFinite() || ratio <= 0f) return DEFAULT_VIDEO_ASPECT_RATIO
+    return ratio.coerceIn(PORTRAIT_VIDEO_MIN_ASPECT, PORTRAIT_VIDEO_MAX_ASPECT)
+}
 
 /** Repeat's next state, the player's and the lock screen's (1.8.3, D47) alike: off → all → one → off. */
 fun nextRepeatMode(mode: Int): Int = when (mode) {
@@ -172,6 +195,9 @@ class PlayerConnection(private val context: Context, private val c: AppContainer
     val videoMode: StateFlow<Boolean> = _videoMode
     private val _videoAvailable = MutableStateFlow(false)
     val videoAvailable: StateFlow<Boolean> = _videoAvailable
+    private val _videoAspectRatio = MutableStateFlow(DEFAULT_VIDEO_ASPECT_RATIO)
+    /** Live decoded video aspect ratio (width * pixelWidthHeightRatio / height), defaulting to 16:9 until VideoSize arrives. */
+    val videoAspectRatio: StateFlow<Float> = _videoAspectRatio
     private val _hasNext = MutableStateFlow(false)
     val hasNext: StateFlow<Boolean> = _hasNext
     private val _hasPrevious = MutableStateFlow(false)
@@ -1311,6 +1337,16 @@ class PlayerConnection(private val context: Context, private val c: AppContainer
         _videoLoading.value = false
     }
 
+    override fun onVideoSizeChanged(videoSize: VideoSize) {
+        if (videoSize.width > 0 && videoSize.height > 0) {
+            _videoAspectRatio.value = computeVideoAspectRatio(
+                width = videoSize.width,
+                height = videoSize.height,
+                pixelWidthHeightRatio = videoSize.pixelWidthHeightRatio,
+            )
+        }
+    }
+
     /** #305: a cover was picked (or put back) for a song or an album: the queue's songs it shows on take it up. */
     fun refreshCovers(shows: (Song) -> Boolean) = withPlayer { service?.refreshCovers(shows) }
 
@@ -1429,6 +1465,12 @@ class PlayerConnection(private val context: Context, private val c: AppContainer
         _shuffle.value = p.shuffleModeEnabled
         _repeat.value = p.repeatMode
         _videoMode.value = item?.videoModeId != null
+        val vs = p.videoSize
+        if (vs.width > 0 && vs.height > 0) {
+            _videoAspectRatio.value = computeVideoAspectRatio(vs.width, vs.height, vs.pixelWidthHeightRatio)
+        } else if (changed || !_videoMode.value) {
+            _videoAspectRatio.value = DEFAULT_VIDEO_ASPECT_RATIO
+        }
         _hasNext.value = p.hasNextMediaItem()
         _hasPrevious.value = p.hasPreviousMediaItem()
         // Keys stay stable when items move (id + occurrence), so a dragged row keeps its gesture.

@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
+import com.prism.music.ui.player.obsidianLyricsOverflowFade
 import com.prism.music.ui.theme.obsidian.ObsidianColors
 import com.prism.music.ui.theme.obsidian.ObsidianMoodExtractor
 import com.prism.music.ui.theme.obsidian.ObsidianMoodPalette
@@ -255,6 +256,48 @@ class ObsidianDesignSystemTest {
         assertEquals(24.dp, com.prism.music.ui.player.OBSIDIAN_BOTTOM_ACTION_ICON_SIZE)
         assertEquals(1.8f, com.prism.music.ui.theme.PrismIcons.OBSIDIAN_ICON_STROKE_DP, 0.001f)
     }
+
+    @Test
+    fun portraitMusicVideo_computesAndClampsDynamicVideoAspectRatioTo1To239() {
+        val ratio169 = com.prism.music.playback.computeVideoAspectRatio(1920, 1080)
+        assertEquals(16f / 9f, ratio169, 0.001f)
+        assertEquals(16f / 9f, com.prism.music.playback.clampPortraitVideoAspectRatio(ratio169), 0.001f)
+
+        val ratioCinema = com.prism.music.playback.computeVideoAspectRatio(2390, 1000)
+        assertEquals(2.39f, com.prism.music.playback.clampPortraitVideoAspectRatio(ratioCinema), 0.001f)
+
+        // Ultra-wide clamps to 2.39f; vertical clamps to 1.0f; invalid dimensions fall back to 16:9
+        assertEquals(2.39f, com.prism.music.playback.clampPortraitVideoAspectRatio(3.2f), 0.001f)
+        assertEquals(1.0f, com.prism.music.playback.clampPortraitVideoAspectRatio(9f / 16f), 0.001f)
+        assertEquals(16f / 9f, com.prism.music.playback.computeVideoAspectRatio(0, 0), 0.001f)
+    }
+
+    @Test
+    fun portraitMusicVideo_breathingGlowSpecsFollow120fpsCinematicRange() {
+        assertTrue(com.prism.music.ui.player.OBSIDIAN_VIDEO_GLOW_PERIOD_MS in 6000..8000)
+        assertEquals(1.20f, com.prism.music.ui.player.OBSIDIAN_VIDEO_GLOW_WIDTH_RATIO, 0.001f)
+        assertEquals(1.40f, com.prism.music.ui.player.OBSIDIAN_VIDEO_GLOW_HEIGHT_RATIO, 0.001f)
+
+        assertEquals(0.26f, com.prism.music.ui.player.videoBreathingAlpha(0f), 0.001f)
+        assertEquals(0.38f, com.prism.music.ui.player.videoBreathingAlpha(0.5f), 0.001f)
+        assertEquals(0.26f, com.prism.music.ui.player.videoBreathingAlpha(1f), 0.001f)
+
+        assertEquals(0.98f, com.prism.music.ui.player.videoBreathingScale(0f), 0.001f)
+        assertEquals(1.04f, com.prism.music.ui.player.videoBreathingScale(0.5f), 0.001f)
+        assertEquals(0.98f, com.prism.music.ui.player.videoBreathingScale(1f), 0.001f)
+    }
+
+    @Test
+    fun lyricsPreview_overflowFadeAppliesStrictlyWhenOverflowingWithSafeChevronGap() {
+        val base = androidx.compose.ui.Modifier
+        assertTrue(com.prism.music.ui.player.OBSIDIAN_LYRIC_STRIP_ARROW_GAP >= 10.dp)
+        assertTrue(com.prism.music.ui.player.OBSIDIAN_LYRIC_OVERFLOW_FADE_WIDTH >= 24.dp)
+        // Non-overflowing lines pay zero offscreen compositing cost
+        assertSame(base, base.obsidianLyricsOverflowFade(hasVisualOverflow = false))
+        val faded = base.obsidianLyricsOverflowFade(hasVisualOverflow = true)
+        assertNotEquals(base, faded)
+    }
 }
+
 
 

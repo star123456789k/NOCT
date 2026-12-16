@@ -42,12 +42,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.AndroidEmbeddedExternalSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -109,9 +111,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1344,9 +1350,12 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         lyricsOpen || queueOpen || statsOpen -> statusTop + DISMISS_STRIP + THUMB_SIZE + 22.dp
                         videoBehind -> bannerBottom + 4.dp
                         videoMode && !videoFill -> {
-                            val video169Height = (sleeveMaxWidth + PLAYER_GUTTER * 2 - 20.dp).coerceAtLeast(160.dp) * (9f / 16f)
+                            val rawRatio = pc.videoAspectRatio.value
+                            val dynRatio = com.prism.music.playback.clampPortraitVideoAspectRatio(rawRatio)
                             val videoSlotHeight = fullArt + ART_TITLE_GAP / 2
-                            val centeredBottom = (videoSlotHeight + video169Height) / 2f
+                            val videoDynHeight = ((sleeveMaxWidth + PLAYER_GUTTER * 2 - 24.dp).coerceAtLeast(160.dp) / dynRatio)
+                                .coerceAtMost(videoSlotHeight)
+                            val centeredBottom = (videoSlotHeight + videoDynHeight) / 2f
                             statusTop + DISMISS_STRIP + ART_BOX_TOP_PAD + groupTop + centeredBottom + 6.dp
                         }
                         videoMode -> statusTop + DISMISS_STRIP + ART_BOX_TOP_PAD + groupTop + fullArt + ART_TITLE_GAP / 2 + 6.dp
@@ -1361,8 +1370,34 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     fun titleTop(): Dp = lerp(groupTop + fullArt + ART_TITLE_GAP + titleDrop, 0.dp, p())
                     fun titleStart(): Dp = lerp(0.dp, THUMB_SIZE + 12.dp, p())
 
-                    // ---- Music video: spans the full screen width, filling the artwork slot.
+                    // ---- Music video: dynamic VideoSize aspect ratio (1.0..2.39) with TextureView & 120fps breathing glow.
                     if (videoMode && !collapsePastHalf) {
+                        val rawVideoRatio by pc.videoAspectRatio.collectAsState()
+                        val portraitVideoRatio = com.prism.music.playback.clampPortraitVideoAspectRatio(rawVideoRatio)
+                        val videoShape = RoundedCornerShape(20.dp)
+                        val chipsShown = if (videoHidesDeck) coverDeck else videoChips
+                        val chipsAlpha by animateFloatAsState(if (chipsShown) 1f else 0f, tween(200), label = "videoChips")
+                        val renderOverlayChips: @Composable (Modifier) -> Unit = { chipsModifier ->
+                            if (chipsShown || chipsAlpha > 0f) {
+                                Row(
+                                    chipsModifier
+                                        .graphicsLayer { alpha = chipsAlpha }
+                                        .testTag("videoChips"),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    if (!videoBehind) VideoChip(if (videoFill) VideoFitArrowsIcon else VideoFillArrowsIcon, if (videoFill) tr(R.string.fit_video) else tr(R.string.fill)) { videoFill = !videoFill }
+                                    if (!wide) VideoChip(if (videoBehind) VideoBoxFrameIcon else VideoBackdropIcon, if (videoBehind) tr(R.string.video_in_a_box) else tr(R.string.full_bleed_video)) {
+                                        c.settings.setVideoFullBleed(!settings.videoFullBleed)
+                                    }
+                                    if (activity != null) VideoChip(PrismIcons.PictureInPicture, tr(R.string.picture_in_picture)) {
+                                        if (!activity.enterPip()) android.widget.Toast.makeText(
+                                            context, tr(R.string.picture_in_picture_is_off_for), android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                    VideoChip(PrismIcons.Fullscreen, tr(R.string.full_screen)) { fullscreenVideo = true }
+                                }
+                            }
+                        }
                         Box(
                             Modifier
                                 // requiredWidth wider than the column overflows equally on
@@ -1370,7 +1405,10 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 .offset { IntOffset(0, artTop().roundToPx()) }
                                 .requiredWidth(sleeveMaxWidth + PLAYER_GUTTER * 2)
                                 .height(fullArt + ART_TITLE_GAP / 2)
-                                .graphicsLayer { alpha = 1f - 2f * p() }
+                                .graphicsLayer {
+                                    clip = false
+                                    alpha = 1f - 2f * p()
+                                }
                                 .then(sleeveGesture)
                                 // Tap the vertical MV area to reveal or hide the 4 video control chips (auto-hides after 3s).
                                 .pointerInput(videoHidesDeck) {
@@ -1380,45 +1418,59 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                     })
                                 },
                         ) {
-                            // One video view at a time: full-bleed, it's drawn behind the player (see videoBehind).
-                            // 16:9 기본 모드(!videoFill)에서도 실제 영상 프레임에 20dp 라운드 코너와 하단 소프트 페더링이 동일하게 적용되도록 16:9 박스로 감쌉니다.
-                            if (!videoBehind) MusicVideoSurface(
-                                modifier = if (videoFill) {
+                            if (!videoBehind) {
+                                val videoBreathPhase = rememberObsidianVideoBreathPhase()
+                                // Unclipped frame wrapper sized dynamically to the stream's actual VideoSize ratio (1.0..2.39)
+                                // so square #000000 letterboxes are permanently eliminated and overlay chips align inside the video frame.
+                                val frameModifier = if (videoFill) {
                                     Modifier
                                         .fillMaxSize()
-                                        .padding(horizontal = 10.dp)
-                                        .clip(RoundedCornerShape(20.dp))
+                                        .padding(horizontal = 12.dp)
                                 } else {
                                     Modifier
                                         .align(Alignment.Center)
                                         .fillMaxWidth()
-                                        .padding(horizontal = 10.dp)
-                                        .aspectRatio(16f / 9f)
-                                        .clip(RoundedCornerShape(20.dp))
-                                },
-                                fill = videoFill,
-                                bottomFade = 0f,
-                            )
-                            val chipsShown = if (videoHidesDeck) coverDeck else videoChips
-                            val chipsAlpha by animateFloatAsState(if (chipsShown) 1f else 0f, tween(200), label = "videoChips")
-                            if (chipsShown || chipsAlpha > 0f) Row(
-                                Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .graphicsLayer { alpha = chipsAlpha }
-                                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 18.dp)
-                                    .testTag("videoChips"),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                if (!videoBehind) VideoChip(if (videoFill) VideoFitArrowsIcon else VideoFillArrowsIcon, if (videoFill) tr(R.string.fit_video) else tr(R.string.fill)) { videoFill = !videoFill }
-                                if (!wide) VideoChip(if (videoBehind) VideoBoxFrameIcon else VideoBackdropIcon, if (videoBehind) tr(R.string.video_in_a_box) else tr(R.string.full_bleed_video)) {
-                                    c.settings.setVideoFullBleed(!settings.videoFullBleed)
+                                        .padding(horizontal = 12.dp)
+                                        .aspectRatio(portraitVideoRatio)
                                 }
-                                if (activity != null) VideoChip(PrismIcons.PictureInPicture, tr(R.string.picture_in_picture)) {
-                                    if (!activity.enterPip()) android.widget.Toast.makeText(
-                                        context, tr(R.string.picture_in_picture_is_off_for), android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
+                                Box(frameModifier) {
+                                    // 120fps phase-skipping 2-Orb radial glow spreading 120% W x 140% H behind the video frame
+                                    ObsidianVideoBreathingGlow(
+                                        palette = obsidianMood,
+                                        breathPhase = { videoBreathPhase.value },
+                                        modifier = Modifier.matchParentSize(),
+                                    )
+                                    Box(
+                                        Modifier
+                                            .matchParentSize()
+                                            .obsidianDropShadow(
+                                                shape = videoShape,
+                                                color = Color(0xFF000000).copy(alpha = 0.55f),
+                                                blurRadius = 28.dp,
+                                                offsetY = 12.dp,
+                                            )
+                                            .clip(videoShape)
+                                            .background(ObsidianColors.SurfaceLevel1),
+                                    ) {
+                                        MusicVideoSurface(
+                                            modifier = Modifier.fillMaxSize(),
+                                            fill = videoFill,
+                                            bottomFade = 0f,
+                                        )
+                                    }
+                                    // 4 circular overlay buttons strictly anchored inside the video frame's bottom-right safe padding
+                                    renderOverlayChips(
+                                        Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(end = 12.dp, bottom = 12.dp),
+                                    )
                                 }
-                                VideoChip(PrismIcons.Fullscreen, tr(R.string.full_screen)) { fullscreenVideo = true }
+                            } else {
+                                renderOverlayChips(
+                                    Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(end = 16.dp, bottom = 14.dp),
+                                )
                             }
                         }
                     }
@@ -2038,24 +2090,26 @@ internal fun AppearanceBackdrop(show: Float) {
 private fun VideoChip(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessHigh),
+        label = "videoChipScale",
+    )
+    val fill = if (pressed) ObsidianColors.SurfaceLevel3.copy(alpha = 0.92f) else ObsidianColors.SurfaceLevel2.copy(alpha = 0.85f)
+    Box(
         modifier = Modifier
             .size(36.dp)
-            .liquidGlassPress(interaction, scaleDown = 0.93f),
-        shape = CircleShape,
-        pressed = pressed,
-        elevation = 6.dp,
-        fallbackBg = Color.Black.copy(alpha = 0.45f),
-        fallbackBorder = Color.White.copy(alpha = 0.16f),
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(CircleShape)
+            .background(fill)
+            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+            .clickable(interactionSource = interaction, indication = null, onClickLabel = description, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .clickable(interactionSource = interaction, indication = null, onClickLabel = description, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, description, tint = Color.White, modifier = Modifier.size(20.dp))
-        }
+        Icon(icon, description, tint = Color.White, modifier = Modifier.size(19.dp))
     }
 }
 
@@ -2155,39 +2209,99 @@ private val VideoBoxFrameIcon: androidx.compose.ui.graphics.vector.ImageVector b
 }
 
 /**
- * The main player's video, drawn on a TextureView so it composes with the layout. [bottomFade]: the share of its
- * height, from the bottom, over which it dissolves into what's behind (the full-bleed video, #120).
+ * The main player's video, rendered via Compose's [AndroidEmbeddedExternalSurface] (TextureView-backed)
+ * so rounded-corner clipping and transitions never suffer SurfaceView black-ghosting or corner tearing.
+ * Dynamically honors ExoPlayer's live [PlayerConnection.videoAspectRatio] for exact fit or center-crop fill.
  */
 @OptIn(UnstableApi::class)
 @Composable
 fun MusicVideoSurface(modifier: Modifier, fill: Boolean, bottomFade: Float = 0f, alpha: () -> Float = { 1f }) {
     val pc = LocalContainer.current.player
-    AndroidView(
-        factory = { ctx ->
-            FadingFrame(ctx).apply {
-                addView((LayoutInflater.from(ctx).inflate(R.layout.texture_player, this, false) as PlayerView).apply {
-                    useController = false
-                    setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                    setKeepContentOnPlayerReset(true)
-                    player = pc.player
-                })
-                // The fade's gradient is as tall as the view: laid out again, it's made again.
-                if (android.os.Build.VERSION.SDK_INT >= 31) addOnLayoutChangeListener { v, _, top, _, bottom, _, oldTop, _, oldBottom ->
-                    if (bottom - top != oldBottom - oldTop) v.bottomFade((v as FadingFrame).wanted)
+    val player = pc.player
+    val rawAspect by pc.videoAspectRatio.collectAsState()
+    val safeAspect = if (rawAspect.isFinite() && rawAspect > 0f) rawAspect else 16f / 9f
+    var activeSurface by remember { mutableStateOf<android.view.Surface?>(null) }
+    val latestPlayer by androidx.compose.runtime.rememberUpdatedState(player)
+
+    DisposableEffect(player, activeSurface) {
+        val p = player
+        val s = activeSurface
+        if (p != null && s != null && s.isValid) {
+            p.setVideoSurface(s)
+        }
+        onDispose {
+            if (p != null && s != null) {
+                p.clearVideoSurface(s)
+            }
+        }
+    }
+
+    val fadeModifier = if (bottomFade > 0.001f) {
+        Modifier
+            .graphicsLayer {
+                this.alpha = alpha()
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .drawWithCache {
+                val fadeStart = (size.height * (1f - bottomFade.coerceIn(0f, 1f))).coerceIn(0f, size.height)
+                val brush = Brush.verticalGradient(
+                    0f to Color.Black,
+                    1f to Color.Transparent,
+                    startY = fadeStart,
+                    endY = size.height,
+                )
+                onDrawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = brush,
+                        topLeft = Offset(0f, fadeStart),
+                        size = Size(size.width, (size.height - fadeStart).coerceAtLeast(0f)),
+                        blendMode = BlendMode.DstIn,
+                    )
                 }
             }
-        },
-        update = { frame ->
-            val view = frame.getChildAt(0) as PlayerView
-            view.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
-            if (view.player !== pc.player) view.player = pc.player
-            frame.alpha = alpha()
-            frame.wanted = bottomFade
-            if (android.os.Build.VERSION.SDK_INT >= 31) frame.bottomFade(bottomFade) else frame.fade = bottomFade
-        },
-        onRelease = { (it.getChildAt(0) as PlayerView).player = null },
-        modifier = modifier,
-    )
+    } else {
+        Modifier.graphicsLayer { this.alpha = alpha() }
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .clipToBounds()
+            .then(fadeModifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        val containerW = maxWidth
+        val containerH = maxHeight
+        if (containerW > 0.dp && containerH > 0.dp) {
+            val viewAspect = containerW / containerH
+            val (surfaceW, surfaceH) = if (fill) {
+                if (safeAspect > viewAspect) {
+                    (containerH * safeAspect) to containerH
+                } else {
+                    containerW to (containerW / safeAspect)
+                }
+            } else {
+                if (safeAspect > viewAspect) {
+                    containerW to (containerW / safeAspect)
+                } else {
+                    (containerH * safeAspect) to containerH
+                }
+            }
+            AndroidEmbeddedExternalSurface(
+                modifier = Modifier.requiredSize(surfaceW, surfaceH),
+                isOpaque = false,
+            ) {
+                onSurface { surface, _, _ ->
+                    activeSurface = surface
+                    latestPlayer?.setVideoSurface(surface)
+                    surface.onDestroyed {
+                        if (activeSurface === surface) activeSurface = null
+                        latestPlayer?.clearVideoSurface(surface)
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** True while Prism is a picture-in-picture window (provided by MainActivity). */
@@ -2295,8 +2409,6 @@ private fun FullscreenVideo(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        val fsSettings = com.prism.music.ui.theme.LocalAppSettings.current
-                        val fsGlassOff = !fsSettings.liquidGlass && !fsSettings.frostedGlass
                         val hasSyncedLyrics = lyricsState.lines.any { it.timeMs >= 0 }
                         if (!song.isEpisode && (hasSyncedLyrics || lyricsState.loading)) {
                             // 3단 자막 토글: 원문+번역 -> 번역만 -> 끄기
@@ -2309,17 +2421,11 @@ private fun FullscreenVideo(
                             Row(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .then(
-                                        if (fsGlassOff) {
-                                            Modifier
-                                                .background(if (showVideoLyrics) Color(0xFF282830) else Color(0xFF1E1E24))
-                                                .border(0.75.dp, Color.White.copy(alpha = if (showVideoLyrics) 0.22f else 0.12f), CircleShape)
-                                        } else {
-                                            Modifier
-                                                .background(if (showVideoLyrics) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.45f))
-                                                .extendedGlassRim(CircleShape, dark = true, active = showVideoLyrics)
-                                        },
+                                    .background(
+                                        if (showVideoLyrics) ObsidianColors.SurfaceLevel3.copy(alpha = 0.88f)
+                                        else ObsidianColors.SurfaceLevel2.copy(alpha = 0.85f),
                                     )
+                                    .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
                                     .clickable {
                                         controlsTick++
                                         when {
@@ -2357,29 +2463,17 @@ private fun FullscreenVideo(
                         }
                         Box(
                             Modifier.size(44.dp).clip(CircleShape)
-                                .then(
-                                    if (fsGlassOff) {
-                                        Modifier.background(Color(0xFF1E1E24)).border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-                                    } else {
-                                        Modifier.background(Color.Black.copy(alpha = 0.45f)).extendedGlassRim(CircleShape, dark = true)
-                                    },
-                                )
+                                .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.85f))
+                                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
                                 .clickable(onClick = onExit),
                             contentAlignment = Alignment.Center,
                         ) { Icon(PrismIcons.FullscreenExit, tr(R.string.exit_full_screen), tint = Color.White) }
                     }
                 }
-                val centerSettings = com.prism.music.ui.theme.LocalAppSettings.current
-                val centerGlassOff = !centerSettings.liquidGlass && !centerSettings.frostedGlass
                 Box(
                     Modifier.align(Alignment.Center).size(72.dp).clip(CircleShape)
-                        .then(
-                            if (centerGlassOff) {
-                                Modifier.background(Color(0xFF1E1E24)).border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                            } else {
-                                Modifier.background(Color.Black.copy(alpha = 0.4f)).extendedGlassRim(CircleShape, dark = true)
-                            },
-                        )
+                        .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.85f))
+                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
                         .clickable(remember { MutableInteractionSource() }, indication = null) { controlsTick++; pc.togglePlay() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(if (isPlaying) PrismIcons.Pause else PrismIcons.Play, tr(R.string.play_pause), tint = Color.White, modifier = Modifier.size(44.dp)) }
@@ -2389,6 +2483,23 @@ private fun FullscreenVideo(
             }
         }
         if (!pip) {
+            // Subtle, edge-less bottom mist behind theatrical subtitles (pointer-transparent, zero border/box)
+            if (showVideoLyrics && !song.isEpisode && lyricsState.lines.any { it.timeMs >= 0 }) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(148.dp)
+                        .drawWithCache {
+                            val mistBrush = Brush.verticalGradient(
+                                0.00f to Color.Transparent,
+                                0.45f to Color.Black.copy(alpha = 0.14f),
+                                1.00f to Color.Black.copy(alpha = 0.46f),
+                            )
+                            onDrawBehind { drawRect(mistBrush) }
+                        },
+                )
+            }
             FullscreenVideoLyricsOverlay(
                 state = lyricsState,
                 isPlaying = isPlaying,
@@ -2398,7 +2509,7 @@ private fun FullscreenVideo(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .displayCutoutPadding()
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 32.dp)
                     .padding(bottom = lyricsBottomPad),
             )
         }

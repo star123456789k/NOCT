@@ -263,6 +263,9 @@ fun SungLine(
     strip: Boolean = false,
     dimAlpha: Float = 0.38f,
     fillWidth: Boolean = true,
+    softWrap: Boolean = true,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    onTextLayout: ((androidx.compose.ui.text.TextLayoutResult) -> Unit)? = null,
 ) {
     val st = style.copy(shadow = look.shadow ?: style.shadow)
     val timed = if (look.timesWords) remember(line) { line.withWords() } else line
@@ -270,10 +273,14 @@ fun SungLine(
     val set = if (plan.weight != null) st.copy(fontWeight = FontWeight(plan.weight)) else st
     val drawn = @Composable { m: Modifier ->
         when (plan.kind) {
-            SungKind.PLAIN -> PlainSung(line, set, look, m, maxLines)
+            SungKind.PLAIN -> PlainSung(line, set, look, m, maxLines, softWrap = softWrap, overflow = overflow, onTextLayout = onTextLayout)
             SungKind.GROW -> WeightSweptLine(timed, clock, st, axis!!, m, look.weight, look.sungWeight, look.sung)
-            SungKind.SWEEP -> SweptLine(timed, clock, set, m, maxLines, litBrush = look.sung, dimColor = plan.dim, fillWidth = fillWidth)
-            SungKind.TYPEWRITER -> TypewriterLine(timed, clock, set, look, m, maxLines)
+            SungKind.SWEEP -> SweptLine(
+                timed, clock, set, m, maxLines,
+                litBrush = look.sung, dimColor = plan.dim, fillWidth = fillWidth,
+                softWrap = softWrap, overflow = overflow, onTextLayout = onTextLayout,
+            )
+            SungKind.TYPEWRITER -> TypewriterLine(timed, clock, set, look, m, maxLines, softWrap = softWrap, overflow = overflow, onTextLayout = onTextLayout)
         }
     }
     // The glow is a blurred copy of the sung words behind them (a text shadow is cut off at the line's edges). The copy is
@@ -294,8 +301,8 @@ fun SungLine(
     // Its children fill the line's width when the line does (the lyrics page), and wrap their words when it doesn't (the strip).
     Box(modifier, propagateMinConstraints = true) {
         val soft = Modifier.matchParentSize().blur(GLOW_BLUR, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded)
-        if (!timed.isWordSynced || plan.kind == SungKind.PLAIN) Text(timed.text, soft, style = glowStyle, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
-        else SweptLine(timed, clock, glowStyle, soft, maxLines, litBrush = glowFill, dimColor = Color.Transparent, fillWidth = fillWidth)
+        if (!timed.isWordSynced || plan.kind == SungKind.PLAIN) Text(timed.text, soft, style = glowStyle, maxLines = maxLines, softWrap = softWrap, overflow = overflow)
+        else SweptLine(timed, clock, glowStyle, soft, maxLines, litBrush = glowFill, dimColor = Color.Transparent, fillWidth = fillWidth, softWrap = softWrap, overflow = overflow)
         drawn(Modifier)
     }
 }
@@ -311,14 +318,33 @@ fun RestingLine(line: LyricLine, style: TextStyle, look: LyricsLook, alpha: Floa
 
 /** The sung line all at once, in the sung color. */
 @Composable
-private fun PlainSung(line: LyricLine, style: TextStyle, look: LyricsLook, modifier: Modifier, maxLines: Int) {
-    if (look.sung != null) Text(line.text, modifier, style = style.copy(brush = look.sung), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
-    else Text(line.text, modifier, style = style, color = Color.White, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+private fun PlainSung(
+    line: LyricLine,
+    style: TextStyle,
+    look: LyricsLook,
+    modifier: Modifier,
+    maxLines: Int,
+    softWrap: Boolean = true,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    onTextLayout: ((androidx.compose.ui.text.TextLayoutResult) -> Unit)? = null,
+) {
+    if (look.sung != null) Text(line.text, modifier, style = style.copy(brush = look.sung), maxLines = maxLines, softWrap = softWrap, overflow = overflow, onTextLayout = onTextLayout)
+    else Text(line.text, modifier, style = style, color = Color.White, maxLines = maxLines, softWrap = softWrap, overflow = overflow, onTextLayout = onTextLayout)
 }
 
 /** Typewriter: each word appears as it's sung (quickly fading in), the rest of the line not there yet. */
 @Composable
-private fun TypewriterLine(line: LyricLine, clock: State<Long>, style: TextStyle, look: LyricsLook, modifier: Modifier, maxLines: Int) {
+private fun TypewriterLine(
+    line: LyricLine,
+    clock: State<Long>,
+    style: TextStyle,
+    look: LyricsLook,
+    modifier: Modifier,
+    maxLines: Int,
+    softWrap: Boolean = true,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    onTextLayout: ((androidx.compose.ui.text.TextLayoutResult) -> Unit)? = null,
+) {
     // Each word's visibility in tenths, recomposing only when one changes.
     val shown by remember(line) {
         derivedStateOf {
@@ -334,7 +360,7 @@ private fun TypewriterLine(line: LyricLine, clock: State<Long>, style: TextStyle
             pop()
         }
     }
-    Box(modifier) { Text(text, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis) }
+    Box(modifier) { Text(text, style = style, maxLines = maxLines, softWrap = softWrap, overflow = overflow, onTextLayout = onTextLayout ?: {}) }
 }
 
 private const val TYPE_IN_MS = 140f

@@ -319,8 +319,32 @@ private fun WideCover(
         contentAlignment = Alignment.Center,
     ) {
         if (videoMode) {
-            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).shadow(10.dp, shape).clip(shape).background(Color.Black)) {
-                MusicVideoSurface(Modifier.fillMaxSize(), fill = false)
+            val rawVideoRatio by pc.videoAspectRatio.collectAsState()
+            val wideVideoRatio = com.prism.music.playback.clampPortraitVideoAspectRatio(rawVideoRatio)
+            val videoBreathPhase = rememberObsidianVideoBreathPhase()
+            val wideVideoMood = com.prism.music.ui.theme.obsidian.rememberObsidianMoodPalette(
+                com.prism.music.data.PlaylistCovers.artOf(song),
+            )
+            Box(Modifier.fillMaxWidth().aspectRatio(wideVideoRatio)) {
+                ObsidianVideoBreathingGlow(
+                    palette = wideVideoMood,
+                    breathPhase = { videoBreathPhase.value },
+                    modifier = Modifier.matchParentSize(),
+                )
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .obsidianDropShadow(
+                            shape = shape,
+                            color = Color(0xFF000000).copy(alpha = 0.55f),
+                            blurRadius = 28.dp,
+                            offsetY = 12.dp,
+                        )
+                        .clip(shape)
+                        .background(ObsidianColors.SurfaceLevel1),
+                ) {
+                    MusicVideoSurface(Modifier.fillMaxSize(), fill = false)
+                }
             }
         } else {
             ObsidianArtworkBacklightGlow(
