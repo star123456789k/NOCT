@@ -93,10 +93,11 @@ internal object TumbleSilhouetteEngine {
         maskStrength: Float,
         cfg: TumbleSilhouetteLayerConfig,
         pool: OpticalParticlePool,
+        coverCenterYFraction: Float = 0.35f,
     ) {
         if (vis <= 0.005f) return
         if (cfg.shape == TumbleShape.LIGHT_WING) {
-            drawLightWingPairSilhouettes(nc, w, h, d, t, vis, rms, maskStrength, cfg, pool)
+            drawLightWingPairSilhouettes(nc, w, h, d, t, vis, rms, maskStrength, cfg, pool, coverCenterYFraction)
             return
         }
         val total = min(cfg.count + cfg.foregroundOutOfFocusCount, OpticalParticlePool.MAX_TUMBLE)
@@ -114,7 +115,11 @@ internal object TumbleSilhouetteEngine {
             // Diagonal glide with organic breeze oscillation
             val yNorm = wrap01(pool.tumbleY[i] + t * cfg.fallSpeedNorm * speedScale)
             val sway = sin(t * (0.90f + depth * 0.55f) + pool.tumblePhase[i]) * 0.036f * depth
-            val xNorm = wrap01(pool.tumbleX[i] + t * (cfg.driftXNorm + gust) * speedScale + sway)
+            var xNorm = wrap01(pool.tumbleX[i] + t * (cfg.driftXNorm + gust) * speedScale + sway)
+            // Bias a portion of petals/leaves to outer framing corridors beside portrait album art
+            if ((isFg || i % 3 == 0) && OpticalCoverFrame.isOccludedByCover(xNorm, yNorm, w, h, coverCenterYFraction)) {
+                xNorm = OpticalCoverFrame.deflectXToSideCorridor(xNorm, yNorm, i, w, h, coverCenterYFraction)
+            }
 
             // For Wisteria, softly fade in petals detaching near the upper vertical drapes
             val detachFade = if (cfg.shape == TumbleShape.WISTERIA_PETAL && yNorm < 0.16f) {
@@ -189,22 +194,52 @@ internal object TumbleSilhouetteEngine {
         maskStrength: Float,
         cfg: TumbleSilhouetteLayerConfig,
         pool: OpticalParticlePool,
+        coverCenterYFraction: Float,
     ) {
-        // Butterfly (Abstract Optics): ONLY 2~3 translucent paired arched light-wings slowly folding/opening in streamlined flight + faint silver dust trail
+        // Butterfly (Abstract Optics): ONLY 2~3 translucent paired arched light-wings gliding along
+        // unobstructed trajectories (open lower-cover horizon & upper sky crown) + silver scale-dust wake
         val count = cfg.count.coerceIn(2, 3)
         val fillP = pool.addFillPaint
         val strokeP = pool.addStrokePaint
+        val coverTop = OpticalCoverFrame.topNorm(w, h, coverCenterYFraction)
+        val coverBot = OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction)
 
         for (i in 0 until count) {
             val period = 13.5f + i * 3.8f
             val u = wrap01((t + i * 4.4f) / period)
             val fromLeft = (i % 2 == 0)
             val xNorm = if (fromLeft) (-0.06f + u * 1.12f) else (1.06f - u * 1.12f)
-            val baseY = 0.16f + i * 0.14f
-            val yNorm = (baseY + sin(u * PI.toFloat() * 2.5f + i * 1.7f) * 0.09f - u * 0.05f).coerceIn(0.06f, 0.78f)
+            val baseY: Float
+            val waveAmp: Float
+            val minY: Float
+            val maxY: Float
+            when (i) {
+                0 -> {
+                    // Primary hero pair gliding across open horizon immediately below album cover
+                    baseY = (coverBot + 0.085f).coerceAtMost(0.68f)
+                    waveAmp = 0.052f
+                    minY = coverBot + 0.015f
+                    maxY = 0.78f
+                }
+                1 -> {
+                    // Upper sky crown pair soaring gracefully above the album cover
+                    baseY = (coverTop * 0.54f).coerceIn(0.048f, 0.095f)
+                    waveAmp = 0.022f
+                    minY = 0.025f
+                    maxY = (coverTop - 0.01f).coerceAtLeast(0.085f)
+                }
+                else -> {
+                    // Sweeping lower-frame pair drifting across open lower canvas
+                    baseY = (coverBot + 0.21f).coerceAtMost(0.80f)
+                    waveAmp = 0.055f
+                    minY = coverBot + 0.06f
+                    maxY = 0.88f
+                }
+            }
+            val yNorm = (baseY + sin(u * PI.toFloat() * 2.5f + i * 1.7f) * waveAmp).coerceIn(minY, maxY)
             val edgeFade = sin(u * PI.toFloat()).coerceIn(0f, 1f)
             val mask = OpticalSpatialMask.factor(xNorm.coerceIn(0f, 1f), yNorm, maskStrength)
-            val alpha = (cfg.alphaMax * edgeFade * (1f + rms * 0.12f) * vis * mask).coerceIn(0f, 0.52f)
+            val alpha = (cfg.alphaMax * edgeFade * (1f + rms * 0.12f) * vis * mask).coerceIn(0f, 0.54f)
             if (alpha <= 0.01f) continue
 
             val cx = xNorm * w
@@ -212,13 +247,13 @@ internal object TumbleSilhouetteEngine {
             val rgb = pickColor3(i, cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
 
             // Faint silver scale-dust afterglow trailing gently behind streamlined flight path
-            for (m in 1..5) {
+            for (m in 1..6) {
                 val mu = (u - m * 0.018f).coerceAtLeast(0f)
                 val mx = (if (fromLeft) (-0.06f + mu * 1.12f) else (1.06f - mu * 1.12f)) * w
-                val my = ((baseY + sin(mu * PI.toFloat() * 2.5f + i * 1.7f) * 0.09f - mu * 0.05f).coerceIn(0.06f, 0.78f)) * h +
+                val my = ((baseY + sin(mu * PI.toFloat() * 2.5f + i * 1.7f) * waveAmp).coerceIn(minY, maxY)) * h +
                     sin(t * 2.2f + m * 1.4f + i) * 3.5f * d
-                val dustA = alpha * (1f - m / 6f) * 0.55f
-                pool.drawRadialUnit(nc, mx, my, (1.4f + (5 - m) * 0.35f) * d, (1.4f + (5 - m) * 0.35f) * d, 0xE2E8F0, dustA, pool.unitPinpointShader, fillP)
+                val dustA = alpha * (1f - m / 7f) * 0.62f
+                pool.drawRadialUnit(nc, mx, my, (1.5f + (6 - m) * 0.35f) * d, (1.5f + (6 - m) * 0.35f) * d, 0xE2E8F0, dustA, pool.unitPinpointShader, fillP)
             }
 
             // Smooth wing-fold cycle (two delicate arched luminous ribbons folding & opening)

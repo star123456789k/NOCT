@@ -1087,44 +1087,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             lyricsGround, settings, songArt, blurImage, canvas, canvasSaved, isPlaying,
             Modifier.fillMaxSize().graphicsLayer { alpha = lyricsGroundT }, hold = covered,
         )
-        // 라이카 시네마 광학 물리(Optical Physics) VFX 레이어 — Spatial Masking으로 중앙 가사/컨트롤을 보호하고 상단·가장자리·앨범 뒤편을 또렷하게 렌더링
-        val moodPanelHide by animateFloatAsState(
-            if (statsOpen) 1f else 0f,
-            tween(360, easing = FastOutSlowInEasing),
-            label = "moodPanelHide",
-        )
-        val moodPanelScale by animateFloatAsState(
-            if (moodOnPanel && !wide) 0.90f else 1f,
-            tween(360, easing = FastOutSlowInEasing),
-            label = "moodPanelScale",
-        )
-        val moodAlbumColors = remember(obsidianMood) {
-            listOf(obsidianMood.orb1Color, obsidianMood.orb2Color, obsidianMood.accent)
-        }
-        if (!inkLight && !videoBehind && !settings.reduceMotion && !settings.performancePauses(com.prism.music.data.prefs.PerformancePart.VISUALIZER)) {
-            com.prism.music.custom.MoodEffectOverlayLayer(
-                song = song,
-                lyricsLines = lyricsState.lines,
-                isPlaying = isPlaying,
-                visible = !covered && (!collapsePastHalf || moodOnPanel),
-                inkLight = inkLight,
-                reduceMotion = settings.reduceMotion,
-                visibility = { if (wide) 1f else (1f - moodPanelHide).coerceIn(0f, 1f) * moodPanelScale },
-                lyricsLoading = lyricsState.loading,
-                accentColor = obsidianMood.accent,
-                obsidianPalette = obsidianMood,
-                albumColors = moodAlbumColors,
-                coverCenterYFraction = if (wide) 0.42f else 0.35f,
-                bassSpeedMultiplier = com.prism.music.custom.CustomSettings.bassStarSpeedMultiplier(bassStarSpeedLevel),
-                bassWeightProvider = { 0f },
-                bassBounceProvider = { reactiveState?.bassBounce ?: 0f },
-                kickImpulseProvider = { reactiveState?.kickImpulse ?: 0f },
-                rmsProvider = { reactiveState?.takeIf { mainHandlesAudio }?.let { maxOf(it.bassRmsSmooth, it.melodyHaloRms) } ?: auxVocalState?.rmsEnergy ?: 0f },
-                midHighProvider = { reactiveState?.takeIf { mainHandlesAudio }?.frame?.midHighEnergy ?: auxVocalState?.vocalEnergy ?: 0f },
-                emotionTracker = emotionTracker,
-                darkBackdropStrength = 0.85f,
-            )
-        }
         // Settings → Player → Background → "Animated cover fills the player" (1.7.4): the clip plays behind everything,
         // darkened under the type, and the cover itself shows the still picture (one clip playing, not two).
         if (canvasBehind) canvas?.takeIf { !collapsePastHalf }?.let { clip ->
@@ -1206,6 +1168,44 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     onCoverChanged = { canvasCover = it },
                 )
             }
+        }
+        // 라이카 시네마 광학 물리(Optical Physics) VFX 레이어 — 풀블리드 배너 위에 자연스럽게 블렌딩되고 표준 앨범 커버 및 가사·컨트롤 뒤에서 Spatial Masking + Cover-Aware Framing으로 렌더링
+        val moodPanelHide by animateFloatAsState(
+            if (statsOpen) 1f else 0f,
+            tween(360, easing = FastOutSlowInEasing),
+            label = "moodPanelHide",
+        )
+        val moodPanelScale by animateFloatAsState(
+            if (moodOnPanel && !wide) 0.90f else 1f,
+            tween(360, easing = FastOutSlowInEasing),
+            label = "moodPanelScale",
+        )
+        val moodAlbumColors = remember(obsidianMood) {
+            listOf(obsidianMood.orb1Color, obsidianMood.orb2Color, obsidianMood.accent)
+        }
+        if (!inkLight && !videoBehind && !settings.reduceMotion && !settings.performancePauses(com.prism.music.data.prefs.PerformancePart.VISUALIZER)) {
+            com.prism.music.custom.MoodEffectOverlayLayer(
+                song = song,
+                lyricsLines = lyricsState.lines,
+                isPlaying = isPlaying,
+                visible = !covered && (!collapsePastHalf || moodOnPanel),
+                inkLight = inkLight,
+                reduceMotion = settings.reduceMotion,
+                visibility = { if (wide) 1f else (1f - moodPanelHide).coerceIn(0f, 1f) * moodPanelScale },
+                lyricsLoading = lyricsState.loading,
+                accentColor = obsidianMood.accent,
+                obsidianPalette = obsidianMood,
+                albumColors = moodAlbumColors,
+                coverCenterYFraction = if (wide) 0.42f else 0.34f,
+                bassSpeedMultiplier = com.prism.music.custom.CustomSettings.bassStarSpeedMultiplier(bassStarSpeedLevel),
+                bassWeightProvider = { 0f },
+                bassBounceProvider = { reactiveState?.bassBounce ?: 0f },
+                kickImpulseProvider = { reactiveState?.kickImpulse ?: 0f },
+                rmsProvider = { reactiveState?.takeIf { mainHandlesAudio }?.let { maxOf(it.bassRmsSmooth, it.melodyHaloRms) } ?: auxVocalState?.rmsEnergy ?: 0f },
+                midHighProvider = { reactiveState?.takeIf { mainHandlesAudio }?.frame?.midHighEnergy ?: auxVocalState?.vocalEnergy ?: 0f },
+                emotionTracker = emotionTracker,
+                darkBackdropStrength = 0.85f,
+            )
         }
         // Status-bar scrim (none on the White background, whose status bar has dark icons)
         if (!inkLight) Box(Modifier.fillMaxWidth().height(statusTop + DISMISS_STRIP).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.32f), Color.Transparent))))

@@ -35,16 +35,17 @@ internal object StreakEngine {
         maskStrength: Float,
         cfg: StreakLayerConfig,
         pool: OpticalParticlePool,
+        coverCenterYFraction: Float = 0.35f,
     ) {
         if (vis <= 0.005f) return
         when (cfg.mode) {
             StreakMode.RAIN_DIAGONAL -> drawDiagonalStreaks(nc, w, h, d, t, vis, rms, bassBounce, maskStrength, cfg, pool)
-            StreakMode.METEOR_PERIODIC -> drawPeriodicMeteor(nc, w, h, d, t, vis, midHigh, maskStrength, cfg, pool)
-            StreakMode.CONTRAIL_SLOW -> drawSlowContrail(nc, w, h, d, t, vis, maskStrength, cfg, pool)
+            StreakMode.METEOR_PERIODIC -> drawPeriodicMeteor(nc, w, h, d, t, vis, midHigh, maskStrength, cfg, pool, coverCenterYFraction)
+            StreakMode.CONTRAIL_SLOW -> drawSlowContrail(nc, w, h, d, t, vis, maskStrength, cfg, pool, coverCenterYFraction)
             StreakMode.SAND_GUST -> drawSandGust(nc, w, h, d, t, vis, rms, maskStrength, cfg, pool)
-            StreakMode.HIGHWAY_TRAIL -> drawHighwayTrails(nc, w, h, d, t, vis, bassBounce, maskStrength, cfg, pool)
-            StreakMode.PARABOLIC_ARC -> drawParabolicArcs(nc, w, h, d, t, vis, maskStrength, cfg, pool)
-            StreakMode.ELECTRIC_SPARKS -> drawElectricSparks(nc, w, h, d, t, vis, rms, bassBounce, maskStrength, cfg, pool)
+            StreakMode.HIGHWAY_TRAIL -> drawHighwayTrails(nc, w, h, d, t, vis, bassBounce, maskStrength, cfg, pool, coverCenterYFraction)
+            StreakMode.PARABOLIC_ARC -> drawParabolicArcs(nc, w, h, d, t, vis, maskStrength, cfg, pool, coverCenterYFraction)
+            StreakMode.ELECTRIC_SPARKS -> drawElectricSparks(nc, w, h, d, t, vis, rms, bassBounce, maskStrength, cfg, pool, coverCenterYFraction)
         }
     }
 
@@ -122,16 +123,15 @@ internal object StreakEngine {
         maskStrength: Float,
         cfg: StreakLayerConfig,
         pool: OpticalParticlePool,
+        coverCenterYFraction: Float,
     ) {
         val isShowerCluster = cfg.count >= 2 && cfg.periodMaxSec <= 3.6f
         val avgPeriod = ((cfg.periodMinSec + cfg.periodMaxSec) * 0.5f).coerceAtLeast(1.4f)
         val streamCount = cfg.count.coerceIn(1, 3)
         val strokeP = pool.addStrokePaint
         val fillP = pool.addFillPaint
-        // Consistent radiant diagonal vector for meteor shower vs organic diagonal for single meteor
-        val rad = cfg.angleDeg.coerceIn(18f, 65f) * (PI.toFloat() / 180f)
-        val dirX = -cos(rad)
-        val dirY = sin(rad)
+        val coverTop = OpticalCoverFrame.topNorm(w, h, coverCenterYFraction)
+        val coverBot = OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction)
 
         for (s in 0 until streamCount) {
             val stagger = if (isShowerCluster) s * 0.24f else s * (avgPeriod * 0.43f)
@@ -139,19 +139,32 @@ internal object StreakEngine {
             val cycleIdx = floor((shiftedT / avgPeriod).toDouble()).toInt()
             val localTime = shiftedT - cycleIdx * avgPeriod
             val jitterSpan = (cfg.periodMaxSec - cfg.periodMinSec).coerceAtLeast(0.4f)
-            val jitterDelay = moodHash01(cycleIdx * 919 + s * 313 + 7) * jitterSpan * 0.55f
-            val activeDur = if (isShowerCluster) 0.78f else 0.92f
+            val jitterDelay = moodHash01(cycleIdx * 919 + s * 313 + 7) * jitterSpan * 0.45f
+            val activeDur = if (isShowerCluster) 0.85f else 0.98f
             val u = (localTime - jitterDelay) / activeDur
             if (u <= 0f || u >= 1f) continue
 
             val ease = 1f - (1f - u) * (1f - u)
+            // Alternate meteor corridors strictly outside the opaque album cover:
+            // - Top crown sky (shallow swift streak right above cover)
+            // - Open lower celestial horizon right below the album cover
+            val useTopCrown = ((cycleIdx + s) % 2 == 0)
+            val effAngleDeg = if (useTopCrown && w < h) 14f else cfg.angleDeg.coerceIn(22f, 52f)
+            val rad = effAngleDeg * (PI.toFloat() / 180f)
+            val dirX = -cos(rad)
+            val dirY = sin(rad)
+
             val startXNorm = if (isShowerCluster) {
-                0.34f + moodHash01(cycleIdx * 1741 + s * 97) * 0.64f
+                0.48f + moodHash01(cycleIdx * 1741 + s * 97) * 0.50f
             } else {
-                0.54f + moodHash01(cycleIdx * 1741 + s * 97) * 0.42f
+                0.62f + moodHash01(cycleIdx * 1741 + s * 97) * 0.36f
             }
-            val startYNorm = cfg.yMinNorm + moodHash01(cycleIdx * 2311 + s * 53) * ((cfg.yMaxNorm - cfg.yMinNorm) * 0.55f)
-            val travelDist = w * (if (isShowerCluster) 0.52f else 0.42f) * (0.78f + moodHash01(cycleIdx * 641 + s * 19) * 0.40f)
+            val startYNorm = if (useTopCrown) {
+                0.018f + moodHash01(cycleIdx * 2311 + s * 53) * (coverTop * 0.42f).coerceIn(0.02f, 0.055f)
+            } else {
+                (coverBot + 0.015f) + moodHash01(cycleIdx * 2311 + s * 53) * 0.14f
+            }
+            val travelDist = w * (if (isShowerCluster) 0.56f else 0.48f) * (0.80f + moodHash01(cycleIdx * 641 + s * 19) * 0.36f)
             val hx = startXNorm * w + dirX * ease * travelDist
             val hy = startYNorm * h + dirY * ease * travelDist
 
@@ -161,12 +174,12 @@ internal object StreakEngine {
 
             val envelope = sin(u * PI.toFloat())
             val mask = OpticalSpatialMask.factor((hx / w).coerceIn(0f, 1f), (hy / h).coerceIn(0f, 1f), maskStrength)
-            val alpha = (envelope * (cfg.alphaMax + midHigh * 0.10f) * vis * mask).coerceIn(0f, 0.85f)
+            val alpha = (envelope * (cfg.alphaMax + midHigh * 0.10f) * vis * mask).coerceIn(0f, 0.88f)
             if (alpha <= 0.01f) continue
 
-            pool.drawTaperedStreak(nc, tx, ty, hx, hy, cfg.secondaryRgb, alpha * 0.42f, cfg.widthDp * 2.4f * d, strokeP)
-            pool.drawTaperedStreak(nc, (tx + hx) * 0.45f, (ty + hy) * 0.45f, hx, hy, cfg.primaryRgb, alpha, cfg.widthDp * d, strokeP)
-            pool.drawRadialUnit(nc, hx, hy, 3.6f * d, 3.6f * d, 0xFFFFFF, alpha, pool.unitPinpointShader, fillP)
+            pool.drawTaperedStreak(nc, tx, ty, hx, hy, cfg.secondaryRgb, alpha * 0.46f, cfg.widthDp * 2.5f * d, strokeP)
+            pool.drawTaperedStreak(nc, (tx + hx) * 0.42f, (ty + hy) * 0.42f, hx, hy, cfg.primaryRgb, alpha, cfg.widthDp * d, strokeP)
+            pool.drawRadialUnit(nc, hx, hy, 3.8f * d, 3.8f * d, 0xFFFFFF, alpha, pool.unitPinpointShader, fillP)
         }
     }
 
@@ -180,34 +193,36 @@ internal object StreakEngine {
         maskStrength: Float,
         cfg: StreakLayerConfig,
         pool: OpticalParticlePool,
+        coverCenterYFraction: Float,
     ) {
-        // Single ultra-fine white contrail slowly crossing diagonally across upper sky
+        // Single ultra-fine white contrail slowly crossing diagonally across the open top sky crown cleanly above the album cover
         val cycleSec = cfg.periodMaxSec.coerceAtLeast(16f)
         val u = wrap01(t / cycleSec)
-        val startX = -w * 0.10f
-        val startY = h * (cfg.yMinNorm + 0.18f)
-        val endX = w * 1.12f
-        val endY = h * (cfg.yMinNorm + 0.04f)
+        val coverTop = OpticalCoverFrame.topNorm(w, h, coverCenterYFraction)
+        val startX = -w * 0.08f
+        val startY = h * (coverTop * 0.84f).coerceIn(0.06f, 0.11f)
+        val endX = w * 1.10f
+        val endY = h * 0.022f
 
         val headX = startX + (endX - startX) * u
         val headY = startY + (endY - startY) * u
-        val tailU = (u - 0.56f).coerceAtLeast(0f)
+        val tailU = (u - 0.62f).coerceAtLeast(0f)
         val tailX = startX + (endX - startX) * tailU
         val tailY = startY + (endY - startY) * tailU
 
         val edgeFade = sin(u.coerceIn(0f, 1f) * PI.toFloat()).coerceIn(0f, 1f)
         val mask = OpticalSpatialMask.factor((headX / w).coerceIn(0f, 1f), (headY / h).coerceIn(0f, 1f), maskStrength)
-        val alpha = (cfg.alphaMax * (0.45f + 0.55f * edgeFade) * vis * mask).coerceIn(0f, 0.56f)
+        val alpha = (cfg.alphaMax * (0.52f + 0.48f * edgeFade) * vis * mask).coerceIn(0f, 0.58f)
         if (alpha <= 0.008f) return
 
         val strokeP = pool.addStrokePaint
         val fillP = pool.addFillPaint
         // Soft dispersing atmospheric vapor halo
-        pool.drawTaperedStreak(nc, tailX, tailY, headX, headY, cfg.secondaryRgb, alpha * 0.28f, cfg.widthDp * 5.2f * d, strokeP)
+        pool.drawTaperedStreak(nc, tailX, tailY, headX, headY, cfg.secondaryRgb, alpha * 0.34f, cfg.widthDp * 5.6f * d, strokeP)
         // Ultra-fine crisp white contrail filament
-        pool.drawTaperedStreak(nc, tailX, tailY, headX, headY, cfg.primaryRgb, alpha * 0.85f, cfg.widthDp * d, strokeP)
-        // Tiny sunlit glint at leading aircraft tip (no aircraft icon!)
-        pool.drawRadialUnit(nc, headX, headY, 2.2f * d, 2.2f * d, 0xFFFFFF, alpha * 0.90f, pool.unitPinpointShader, fillP)
+        pool.drawTaperedStreak(nc, tailX, tailY, headX, headY, cfg.primaryRgb, alpha * 0.90f, cfg.widthDp * d, strokeP)
+        // Tiny sunlit glint at leading tip (no aircraft icon!)
+        pool.drawRadialUnit(nc, headX, headY, 2.4f * d, 2.4f * d, 0xFFFFFF, alpha * 0.94f, pool.unitPinpointShader, fillP)
     }
 
     private fun drawSandGust(
@@ -269,45 +284,47 @@ internal object StreakEngine {
         maskStrength: Float,
         cfg: StreakLayerConfig,
         pool: OpticalParticlePool,
+        coverCenterYFraction: Float,
     ) {
-        // Midnight Drive: highway tunnel perspective — white headlights (left) & crimson taillights (right) streaking past outer edges
+        // Midnight Drive: highway tunnel perspective — white headlights (left) & crimson taillights (right) streaking visibly outside the album cover & across lower margins
         val count = min(cfg.count, OpticalParticlePool.MAX_STREAKS)
         val strokeP = pool.addStrokePaint
         val fillP = pool.addFillPaint
         val speedBoost = 1f + bassBounce * 0.25f
+        val coverBot = OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction)
 
         for (i in 0 until count) {
             val depth = pool.streakDepth[i]
             val rightLane = (i % 2 == 1)
             val progress = wrap01(pool.streakX[i] + t * cfg.speedNormPerSec * pool.streakSpeed[i] * (0.65f + 0.70f * depth) * speedBoost)
-            // Accelerate outward along perspective tunnel from center-edge toward outer viewport edge
             val accel = progress * progress
-            val xNorm = if (rightLane) {
-                0.76f + accel * 0.28f
-            } else {
-                0.24f - accel * 0.28f
-            }
             val baseY = cfg.yMinNorm + pool.streakY[i] * (cfg.yMaxNorm - cfg.yMinNorm)
-            val ySpread = (baseY - 0.50f) * (0.78f + accel * 0.42f)
-            val yNorm = (0.50f + ySpread).coerceIn(0.06f, 0.94f)
+            val ySpread = (baseY - 0.56f) * (0.80f + accel * 0.42f)
+            val yNorm = (0.56f + ySpread).coerceIn(0.06f, 0.94f)
+            // Stay outside the opaque album cover in the upper half, widen smoothly in the open lower half
+            val inUpperCoverBand = w < h && yNorm < coverBot
+            val xNorm = if (rightLane) {
+                if (inUpperCoverBand) 0.90f + accel * 0.14f else 0.72f + accel * 0.32f
+            } else {
+                if (inUpperCoverBand) 0.10f - accel * 0.14f else 0.28f - accel * 0.32f
+            }
 
             val fadeIn = (progress / 0.14f).coerceIn(0f, 1f)
             val fadeOut = ((1f - progress) / 0.14f).coerceIn(0f, 1f)
             val mask = OpticalSpatialMask.factor(xNorm.coerceIn(0f, 1f), yNorm, maskStrength)
-            val alpha = ((cfg.alphaMin + (cfg.alphaMax - cfg.alphaMin) * depth) * fadeIn * fadeOut * vis * mask).coerceIn(0f, 0.65f)
+            val alpha = ((cfg.alphaMin + (cfg.alphaMax - cfg.alphaMin) * depth) * fadeIn * fadeOut * vis * mask).coerceIn(0f, 0.68f)
             if (alpha <= 0.01f) continue
 
             val hx = xNorm * w
             val hy = yNorm * h
             val len = (cfg.minLengthDp + (cfg.maxLengthDp - cfg.minLengthDp) * (0.4f + 0.85f * progress) * depth) * d
             val dir = if (rightLane) 1f else -1f
-            val slopeY = (yNorm - 0.50f) * len * 0.34f
-            // Left incoming lane = crisp white/warm-white headlights; right lane = rich red taillights
+            val slopeY = (yNorm - 0.54f) * len * 0.34f
             val rgb = if (rightLane) cfg.secondaryRgb else cfg.primaryRgb
-            val widthPx = cfg.widthDp * (0.75f + progress * 0.85f) * d
+            val widthPx = cfg.widthDp * (0.78f + progress * 0.85f) * d
 
             pool.drawTaperedStreak(nc, hx - dir * len, hy - slopeY, hx, hy, rgb, alpha, widthPx, strokeP)
-            pool.drawRadialUnit(nc, hx, hy, widthPx * 1.9f, widthPx * 1.4f, rgb, alpha * 0.55f, pool.unitPinpointShader, fillP)
+            pool.drawRadialUnit(nc, hx, hy, widthPx * 2.0f, widthPx * 1.5f, rgb, alpha * 0.58f, pool.unitPinpointShader, fillP)
         }
     }
 
@@ -321,43 +338,51 @@ internal object StreakEngine {
         maskStrength: Float,
         cfg: StreakLayerConfig,
         pool: OpticalParticlePool,
+        coverCenterYFraction: Float,
     ) {
-        // Paper Plane: zero clipart! Single crisp pure-white point of light gliding on a poetic parabolic arc with a fading slender silk trail
+        // Paper Plane: zero clipart! Single crisp pure-white point of light gliding cleanly below the album cover (and alternating high across top sky crown) with a fading slender silk trail
         val arcCount = cfg.count.coerceIn(1, 3)
         val strokeP = pool.addStrokePaint
         val fillP = pool.addFillPaint
-        val trailSteps = 10
+        val trailSteps = 12
+        val coverTop = OpticalCoverFrame.topNorm(w, h, coverCenterYFraction)
+        val coverBot = OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction)
 
         for (a in 0 until arcCount) {
-            val period = 8.8f + a * 2.4f
-            val u = wrap01((t + a * 3.1f) / period)
+            val period = 8.4f + a * 2.4f
+            val shifted = t + a * 3.1f
+            val cycleIdx = floor((shifted / period).toDouble()).toInt()
+            val u = (shifted - cycleIdx * period) / period
             val fade = sin(u * PI.toFloat()).coerceIn(0f, 1f)
             if (fade <= 0.02f) continue
 
-            val baseY = 0.28f + a * 0.14f
-            val lift = 0.14f
-            val hxNorm = -0.06f + u * 1.12f
-            val hyNorm = baseY - sin(u * PI.toFloat()) * lift + sin(u * TWO_PI + a) * 0.020f
+            // Alternate between grand open lower-horizon parabolic arc right below album art & crisp high top-crown sky arc
+            val highCrownArc = (cycleIdx % 3 == 2)
+            val baseY = if (highCrownArc) (coverTop * 0.86f).coerceIn(0.06f, 0.11f) else (coverBot + 0.13f + a * 0.05f)
+            val lift = if (highCrownArc) (coverTop * 0.56f).coerceIn(0.04f, 0.07f) else 0.11f
+            val leftToRight = (cycleIdx % 2 == 0)
+            val hxNorm = if (leftToRight) (-0.06f + u * 1.12f) else (1.06f - u * 1.12f)
+            val hyNorm = baseY - sin(u * PI.toFloat()) * lift + sin(u * TWO_PI + a) * 0.012f
             val mask = OpticalSpatialMask.factor(hxNorm.coerceIn(0f, 1f), hyNorm.coerceIn(0f, 1f), maskStrength)
-            val headAlpha = (cfg.alphaMax * fade * vis * mask).coerceIn(0f, 0.68f)
+            val headAlpha = (cfg.alphaMax * 1.12f * fade * vis * mask).coerceIn(0f, 0.74f)
             if (headAlpha <= 0.01f) continue
 
             // Slender curved silk trail softly dissolving behind the pure-white leading point
-            val trailSpan = 0.28f
+            val trailSpan = 0.34f
             strokeP.shader = null
             strokeP.colorFilter = null
             var prevX = 0f
             var prevY = 0f
             for (step in 0..trailSteps) {
-                val frac = step.toFloat() / trailSteps // 0 = far tail, 1 = head
+                val frac = step.toFloat() / trailSteps
                 val su = (u - trailSpan * (1f - frac)).coerceAtLeast(0f)
-                val sxNorm = -0.06f + su * 1.12f
-                val syNorm = baseY - sin(su * PI.toFloat()) * lift + sin(su * TWO_PI + a) * 0.020f
+                val sxNorm = if (leftToRight) (-0.06f + su * 1.12f) else (1.06f - su * 1.12f)
+                val syNorm = baseY - sin(su * PI.toFloat()) * lift + sin(su * TWO_PI + a) * 0.012f
                 val sx = sxNorm * w
                 val sy = syNorm * h
                 if (step > 0) {
-                    val segAlpha = headAlpha * frac * frac * 0.80f
-                    strokeP.strokeWidth = (cfg.widthDp * (0.35f + 0.75f * frac)) * d
+                    val segAlpha = headAlpha * frac * frac * 0.86f
+                    strokeP.strokeWidth = (cfg.widthDp * (0.40f + 0.80f * frac)) * d
                     strokeP.color = argb(if (frac > 0.65f) cfg.primaryRgb else cfg.secondaryRgb, segAlpha)
                     nc.drawLine(prevX, prevY, sx, sy, strokeP)
                 }
@@ -368,8 +393,8 @@ internal object StreakEngine {
             // Sharp pure-white luminous point + whisper-soft halo (zero paper airplane icon!)
             val hx = hxNorm * w
             val hy = hyNorm * h
-            pool.drawRadialUnit(nc, hx, hy, 8.5f * d, 8.5f * d, cfg.secondaryRgb, headAlpha * 0.42f, pool.unitSoftBokehShader, fillP)
-            pool.drawRadialUnit(nc, hx, hy, 2.8f * d, 2.8f * d, 0xFFFFFF, headAlpha * 1.15f, pool.unitPinpointShader, fillP)
+            pool.drawRadialUnit(nc, hx, hy, 10f * d, 10f * d, cfg.secondaryRgb, headAlpha * 0.48f, pool.unitSoftBokehShader, fillP)
+            pool.drawRadialUnit(nc, hx, hy, 3.2f * d, 3.2f * d, 0xFFFFFF, headAlpha * 1.18f, pool.unitPinpointShader, fillP)
         }
     }
 
@@ -385,54 +410,79 @@ internal object StreakEngine {
         maskStrength: Float,
         cfg: StreakLayerConfig,
         pool: OpticalParticlePool,
+        coverCenterYFraction: Float,
     ) {
-        // Electric Sparks: short intense platinum & electric-gold sparks firing rapidly from behind album & edges with thin fading trails
+        // Electric Sparks: high-velocity platinum & electric-gold sparks bursting OUTWARD from the album cover's 4 outer edges & viewport borders!
         val count = min(cfg.count, OpticalParticlePool.MAX_STREAKS)
         val strokeP = pool.addStrokePaint
         val fillP = pool.addFillPaint
         val energy = 1f + rms * 0.25f + bassBounce * 0.25f
+        val coverTop = OpticalCoverFrame.topNorm(w, h, coverCenterYFraction)
+        val coverBot = OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction)
 
         for (i in 0 until count) {
-            val cycleDur = 0.72f + pool.streakSpeed[i] * 0.68f
+            val cycleDur = 0.68f + pool.streakSpeed[i] * 0.64f
             val localT = t * cfg.speedNormPerSec + pool.streakPhase[i]
             val cycleIdx = floor((localT / cycleDur).toDouble()).toInt()
             val u = (localT - cycleIdx * cycleDur) / cycleDur
-            if (u <= 0f || u >= 0.72f) continue
+            if (u <= 0f || u >= 0.74f) continue
 
-            val life = u / 0.72f
-            // Decelerating ballistic burst
+            val life = u / 0.74f
             val ease = 1f - (1f - life) * (1f - life)
-            val fromAlbum = (i % 3 != 0)
-            val originX = if (fromAlbum) {
-                0.50f + (moodHash01(cycleIdx * 1301 + i * 29) - 0.5f) * 0.34f
-            } else {
-                if (i % 2 == 0) 0.04f else 0.96f
-            }
-            val originY = if (fromAlbum) {
-                0.35f + (moodHash01(cycleIdx * 2311 + i * 43) - 0.5f) * 0.22f
-            } else {
-                0.14f + moodHash01(cycleIdx * 4219 + i * 17) * 0.72f
+            val edgeSlot = (i + cycleIdx) % 5
+            val along = moodHash01(cycleIdx * 1301 + i * 29)
+            val spread = (moodHash01(cycleIdx * 7919 + i * 83) - 0.5f) * 1.45f // ±42° outward cone
+
+            val originX: Float
+            val originY: Float
+            val angle: Float
+            when (edgeSlot) {
+                0 -> { // Album cover TOP rim -> shoot upward into open top sky
+                    originX = OpticalCoverFrame.COVER_LEFT_NORM + along * (OpticalCoverFrame.COVER_RIGHT_NORM - OpticalCoverFrame.COVER_LEFT_NORM)
+                    originY = coverTop
+                    angle = -(PI.toFloat() * 0.5f) + spread
+                }
+                1 -> { // Album cover BOTTOM rim -> shoot downward into open lower stage
+                    originX = OpticalCoverFrame.COVER_LEFT_NORM + along * (OpticalCoverFrame.COVER_RIGHT_NORM - OpticalCoverFrame.COVER_LEFT_NORM)
+                    originY = coverBot
+                    angle = (PI.toFloat() * 0.5f) + spread
+                }
+                2 -> { // Album cover LEFT rim -> shoot outward left
+                    originX = OpticalCoverFrame.COVER_LEFT_NORM
+                    originY = coverTop + along * (coverBot - coverTop)
+                    angle = PI.toFloat() + spread * 0.75f
+                }
+                3 -> { // Album cover RIGHT rim -> shoot outward right
+                    originX = OpticalCoverFrame.COVER_RIGHT_NORM
+                    originY = coverTop + along * (coverBot - coverTop)
+                    angle = spread * 0.75f
+                }
+                else -> { // Screen outer side borders shooting inward-diagonally across lower flanks
+                    val leftSide = (i % 2 == 0)
+                    originX = if (leftSide) 0.02f else 0.98f
+                    originY = coverBot + along * 0.42f
+                    angle = (if (leftSide) 0f else PI.toFloat()) + spread * 0.65f
+                }
             }
 
-            val angle = moodHash01(cycleIdx * 7919 + i * 83) * TWO_PI
-            val dist = (0.10f + pool.streakDepth[i] * 0.18f) * energy
+            val dist = (0.09f + pool.streakDepth[i] * 0.18f) * energy
             val dx = cos(angle) * dist
-            val dy = sin(angle) * dist + life * life * 0.045f // slight gravity pull at tail end
+            val dy = sin(angle) * dist + life * life * 0.055f // subtle ballistic gravity drop
             val xNorm = (originX + dx * ease).coerceIn(0.01f, 0.99f)
             val yNorm = (originY + dy * ease).coerceIn(0.01f, 0.99f)
 
-            val prevEase = (ease - 0.22f).coerceAtLeast(0f)
+            val prevEase = (ease - 0.24f).coerceAtLeast(0f)
             val pxNorm = (originX + dx * prevEase).coerceIn(0.01f, 0.99f)
             val pyNorm = (originY + dy * prevEase).coerceIn(0.01f, 0.99f)
 
-            val env = (1f - life) * (1f - life) * (life / 0.14f).coerceIn(0f, 1f)
+            val env = (1f - life) * (1f - life) * (life / 0.12f).coerceIn(0f, 1f)
             val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
-            val alpha = ((cfg.alphaMin + (cfg.alphaMax - cfg.alphaMin) * pool.streakDepth[i]) * env * energy * vis * mask).coerceIn(0f, 0.72f)
+            val alpha = ((cfg.alphaMin + (cfg.alphaMax - cfg.alphaMin) * pool.streakDepth[i]) * env * energy * vis * mask).coerceIn(0f, 0.76f)
             if (alpha <= 0.01f) continue
 
             val rgb = pickColor3(pool.streakColorSlot[i], cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
-            pool.drawTaperedStreak(nc, pxNorm * w, pyNorm * h, xNorm * w, yNorm * h, rgb, alpha, cfg.widthDp * (0.75f + 0.5f * (1f - life)) * d, strokeP)
-            pool.drawRadialUnit(nc, xNorm * w, yNorm * h, 2.2f * d, 2.2f * d, 0xFFFFFF, alpha * 0.95f, pool.unitPinpointShader, fillP)
+            pool.drawTaperedStreak(nc, pxNorm * w, pyNorm * h, xNorm * w, yNorm * h, rgb, alpha, cfg.widthDp * (0.80f + 0.55f * (1f - life)) * d, strokeP)
+            pool.drawRadialUnit(nc, xNorm * w, yNorm * h, 2.4f * d, 2.4f * d, 0xFFFFFF, alpha * 0.96f, pool.unitPinpointShader, fillP)
         }
     }
 }

@@ -42,10 +42,10 @@ internal object OpticalVfxCoordinator {
 
         // 1. Atmospheric Veils / Clouds / Aurora / Ocean / Caustics / Ripples
         recipe.veil?.let { cfg ->
-            VeilCausticsEngine.draw(nc, w, h, d, t, vis, rms, bassBounce, maskStrength, cfg, pool)
+            VeilCausticsEngine.draw(nc, w, h, d, t, vis, rms, bassBounce, maskStrength, cfg, pool, coverCenterYFraction)
         }
         recipe.secondaryVeil?.let { cfg ->
-            VeilCausticsEngine.draw(nc, w, h, d, t, vis, rms, bassBounce, maskStrength, cfg, pool)
+            VeilCausticsEngine.draw(nc, w, h, d, t, vis, rms, bassBounce, maskStrength, cfg, pool, coverCenterYFraction)
         }
 
         // 2. Optical Flares / God Rays / Sheet Lightning / Moon Path / Orbital Arc / Rim Glow
@@ -58,28 +58,28 @@ internal object OpticalVfxCoordinator {
 
         // 3. 3-Tier Depth-of-Field Bokeh / Starfield / Milky Way / Wet Neon Bokeh
         recipe.bokeh?.let { cfg ->
-            DofBokehEngine.draw(nc, w, h, d, t, vis, rms, midHigh, bassBounce, maskStrength, cfg, pool)
+            DofBokehEngine.draw(nc, w, h, d, t, vis, rms, midHigh, bassBounce, maskStrength, cfg, pool, coverCenterYFraction)
         }
         recipe.secondaryBokeh?.let { cfg ->
-            DofBokehEngine.draw(nc, w, h, d, t, vis, rms, midHigh, bassBounce, maskStrength, cfg, pool)
+            DofBokehEngine.draw(nc, w, h, d, t, vis, rms, midHigh, bassBounce, maskStrength, cfg, pool, coverCenterYFraction)
         }
 
         // 4. High-Speed Streaks / Rain / Blizzard / Meteor / Contrail / Sand Gust
         recipe.streak?.let { cfg ->
-            StreakEngine.draw(nc, w, h, d, t, vis, rms, midHigh, bassBounce, maskStrength, cfg, pool)
+            StreakEngine.draw(nc, w, h, d, t, vis, rms, midHigh, bassBounce, maskStrength, cfg, pool, coverCenterYFraction)
         }
         recipe.secondaryStreak?.let { cfg ->
-            StreakEngine.draw(nc, w, h, d, t, vis, rms, midHigh, bassBounce, maskStrength, cfg, pool)
+            StreakEngine.draw(nc, w, h, d, t, vis, rms, midHigh, bassBounce, maskStrength, cfg, pool, coverCenterYFraction)
         }
 
         // 5. Abstract 3D-Tumbling Optical Silhouettes (Petals, Curved Leaves, Bamboo Blades)
         recipe.tumble?.let { cfg ->
-            TumbleSilhouetteEngine.draw(nc, w, h, d, t, vis, rms, maskStrength, cfg, pool)
+            TumbleSilhouetteEngine.draw(nc, w, h, d, t, vis, rms, maskStrength, cfg, pool, coverCenterYFraction)
         }
 
         // 6. Optical Surface & Analog Texture (4-Corner Frost, Wet Glass Trails, 35mm Scratches)
         recipe.analog?.let { cfg ->
-            AnalogTextureEngine.draw(nc, w, h, d, t, vis, maskStrength, cfg, pool)
+            AnalogTextureEngine.draw(nc, w, h, d, t, vis, maskStrength, cfg, pool, coverCenterYFraction)
         }
     }
 }

@@ -59,6 +59,93 @@ object OpticalSpatialMask {
 }
 
 /**
+ * Zero-allocation portrait album-cover occlusion frame helper.
+ *
+ * On NowPlaying portrait screens (`w < h`), the opaque square album artwork occupies roughly
+ * `x ∈ [0.085, 0.915]` centered vertically at `coverCenterYFraction` (typically `0.35f`, so
+ * `y ∈ [0.13, 0.53]`). Optical engines use [OpticalCoverFrame] to:
+ * - Frame perimeter halos, rings, vinyl grooves, orbital arcs, and electric sparks cleanly
+ *   *outside* the cover's silhouette so hero visuals are never swallowed by opaque artwork.
+ * - Deflect small-count hero particles (fireflies, dandelion seeds, fireworks, stars, glints,
+ *   light wings, parabolic arcs) into visible sky, side gutters, and the open lower horizon.
+ */
+object OpticalCoverFrame {
+    const val COVER_LEFT_NORM: Float = 0.085f
+    const val COVER_RIGHT_NORM: Float = 0.915f
+    const val COVER_HALF_W_NORM: Float = 0.415f
+
+    fun halfHeightNorm(w: Float, h: Float): Float {
+        if (w <= 1f || h <= 1f || w >= h) return 0.16f
+        return ((COVER_HALF_W_NORM * w) / h).coerceIn(0.15f, 0.23f)
+    }
+
+    fun topNorm(w: Float, h: Float, coverCenterYFraction: Float = 0.35f): Float =
+        (coverCenterYFraction - halfHeightNorm(w, h)).coerceIn(0.08f, 0.20f)
+
+    fun bottomNorm(w: Float, h: Float, coverCenterYFraction: Float = 0.35f): Float =
+        (coverCenterYFraction + halfHeightNorm(w, h)).coerceIn(0.45f, 0.56f)
+
+    fun isOccludedByCover(
+        xNorm: Float,
+        yNorm: Float,
+        w: Float,
+        h: Float,
+        coverCenterYFraction: Float = 0.35f,
+    ): Boolean {
+        if (w >= h) return false // Landscape / wide split-pane keeps cover on left side
+        val top = topNorm(w, h, coverCenterYFraction)
+        val bot = bottomNorm(w, h, coverCenterYFraction)
+        return xNorm in COVER_LEFT_NORM..COVER_RIGHT_NORM && yNorm in top..bot
+    }
+
+    /**
+     * Remaps a normalized Y coordinate that falls inside the opaque cover rectangle into either
+     * the visible top crown sky (`0.02..top-0.01`) or the open lower horizon (`bot+0.015..0.90`).
+     */
+    fun deflectYOutsideCover(
+        xNorm: Float,
+        yNorm: Float,
+        seedIndex: Int,
+        w: Float,
+        h: Float,
+        coverCenterYFraction: Float = 0.35f,
+        maxLowerY: Float = 0.88f,
+    ): Float {
+        if (!isOccludedByCover(xNorm, yNorm, w, h, coverCenterYFraction)) return yNorm
+        val top = topNorm(w, h, coverCenterYFraction)
+        val bot = bottomNorm(w, h, coverCenterYFraction)
+        val frac = ((yNorm - top) / (bot - top).coerceAtLeast(0.05f)).coerceIn(0f, 1f)
+        return if (seedIndex % 4 == 0 && top > 0.085f) {
+            0.022f + frac * (top - 0.032f).coerceAtLeast(0.04f)
+        } else {
+            val lowerHi = maxLowerY.coerceAtLeast(bot + 0.08f)
+            (bot + 0.018f) + frac * (lowerHi - (bot + 0.018f))
+        }
+    }
+
+    /**
+     * Pushes a normalized X coordinate that falls inside the opaque cover rectangle smoothly into
+     * the visible left or right framing corridor (`0.015..0.082` or `0.918..0.985`).
+     */
+    fun deflectXToSideCorridor(
+        xNorm: Float,
+        yNorm: Float,
+        seedIndex: Int,
+        w: Float,
+        h: Float,
+        coverCenterYFraction: Float = 0.35f,
+    ): Float {
+        if (!isOccludedByCover(xNorm, yNorm, w, h, coverCenterYFraction)) return xNorm
+        val frac = ((xNorm - COVER_LEFT_NORM) / (COVER_RIGHT_NORM - COVER_LEFT_NORM)).coerceIn(0f, 1f)
+        return if (seedIndex % 2 == 0) {
+            0.016f + frac * 0.064f
+        } else {
+            0.920f + frac * 0.064f
+        }
+    }
+}
+
+/**
  * Zero-allocation 120fps Structure-of-Arrays (SOA) particle pool and pre-allocated native Canvas
  * Paint / Path / Unit-Shader / Matrix cache shared by all 6 optical physics engines.
  *

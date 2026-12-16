@@ -372,18 +372,53 @@ class OpticalMoodVfxTest {
             assertNotNull(recipe.id)
             for (t in sampleTimes) {
                 val mask = recipe.spatialMaskStrength
-                recipe.veil?.let { VeilCausticsEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.25f, mask, it, pool) }
-                recipe.secondaryVeil?.let { VeilCausticsEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.25f, mask, it, pool) }
-                recipe.flare?.let { FlareHaloEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, 0.35f, mask, it, pool) }
-                recipe.secondaryFlare?.let { FlareHaloEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, 0.35f, mask, it, pool) }
-                recipe.bokeh?.let { DofBokehEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, mask, it, pool) }
-                recipe.secondaryBokeh?.let { DofBokehEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, mask, it, pool) }
-                recipe.streak?.let { StreakEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, mask, it, pool) }
-                recipe.secondaryStreak?.let { StreakEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, mask, it, pool) }
-                recipe.tumble?.let { TumbleSilhouetteEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, mask, it, pool) }
-                recipe.analog?.let { AnalogTextureEngine.draw(canvas, 360f, 780f, 3f, t, 1f, mask, it, pool) }
+                recipe.veil?.let { VeilCausticsEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.25f, mask, it, pool, 0.34f) }
+                recipe.secondaryVeil?.let { VeilCausticsEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.25f, mask, it, pool, 0.34f) }
+                recipe.flare?.let { FlareHaloEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, 0.34f, mask, it, pool) }
+                recipe.secondaryFlare?.let { FlareHaloEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, 0.34f, mask, it, pool) }
+                recipe.bokeh?.let { DofBokehEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, mask, it, pool, 0.34f) }
+                recipe.secondaryBokeh?.let { DofBokehEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, mask, it, pool, 0.34f) }
+                recipe.streak?.let { StreakEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, mask, it, pool, 0.34f) }
+                recipe.secondaryStreak?.let { StreakEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, mask, it, pool, 0.34f) }
+                recipe.tumble?.let { TumbleSilhouetteEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, mask, it, pool, 0.34f) }
+                recipe.analog?.let { AnalogTextureEngine.draw(canvas, 360f, 780f, 3f, t, 1f, mask, it, pool, 0.34f) }
             }
         }
         bitmap.recycle()
+    }
+
+    @Test
+    fun coverAwareFraming_deflectsOccludedCoordinatesAndExpandsPerimeterRadiiOutsideAlbumCover() {
+        val w = 360f
+        val h = 780f
+        val coverY = 0.34f
+
+        // Center of portrait album cover is occluded; sky crown, side gutters, and lower horizon are clear
+        assertTrue(com.prism.music.custom.vfx.OpticalCoverFrame.isOccludedByCover(0.50f, 0.34f, w, h, coverY))
+        assertFalse(com.prism.music.custom.vfx.OpticalCoverFrame.isOccludedByCover(0.50f, 0.06f, w, h, coverY))
+        assertFalse(com.prism.music.custom.vfx.OpticalCoverFrame.isOccludedByCover(0.04f, 0.34f, w, h, coverY))
+        assertFalse(com.prism.music.custom.vfx.OpticalCoverFrame.isOccludedByCover(0.96f, 0.34f, w, h, coverY))
+        assertFalse(com.prism.music.custom.vfx.OpticalCoverFrame.isOccludedByCover(0.50f, 0.62f, w, h, coverY))
+
+        // Landscape/wide mode does not falsely treat full center as occluded
+        assertFalse(com.prism.music.custom.vfx.OpticalCoverFrame.isOccludedByCover(0.50f, 0.42f, 960f, 600f, 0.42f))
+
+        // Deflection helpers always move occluded points strictly outside the portrait cover rectangle
+        for (i in 0 until 24) {
+            val defY = com.prism.music.custom.vfx.OpticalCoverFrame.deflectYOutsideCover(0.50f, 0.34f, i, w, h, coverY)
+            assertFalse("deflectYOutsideCover must escape cover rect (i=$i, y=$defY)", com.prism.music.custom.vfx.OpticalCoverFrame.isOccludedByCover(0.50f, defY, w, h, coverY))
+            val defX = com.prism.music.custom.vfx.OpticalCoverFrame.deflectXToSideCorridor(0.50f, 0.34f, i, w, h, coverY)
+            assertFalse("deflectXToSideCorridor must escape cover rect (i=$i, x=$defX)", com.prism.music.custom.vfx.OpticalCoverFrame.isOccludedByCover(defX, 0.34f, w, h, coverY))
+        }
+
+        // Key cover-perimeter hero recipes must extend beyond the portrait cover's ~0.415*w half-width
+        assertTrue(requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.MOONLIGHT).flare).radiusFraction >= 0.50f)
+        assertTrue(requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.BLOOD_MOON).flare).radiusFraction >= 0.50f)
+        assertTrue(requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.VINYL_LOUNGE).flare).radiusFraction >= 0.55f)
+        assertTrue(requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.SPACE).flare).radiusFraction >= 0.55f)
+        assertTrue(requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.DREAM).veil).yEndNorm >= 0.60f)
+        assertTrue(requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.AURORA).veil).yEndNorm >= 0.60f)
+        assertTrue(requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.SUN_GLINT).flare).anchorYNorm >= 0.54f)
+        assertTrue(requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.FIREWORKS).bokeh).yMaxNorm >= 0.60f)
     }
 }

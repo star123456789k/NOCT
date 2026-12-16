@@ -144,11 +144,11 @@ object MoodVfxRecipeRegistry {
             mode = FlareMode.RIM_GLOW_BACKLIGHT,
             primaryRgb = 0xAAB6C8,
             secondaryRgb = 0x232C3B,
-            peakAlpha = 0.28f,
+            peakAlpha = 0.34f,
             anchorXNorm = 0.50f,
             anchorYNorm = -1f, // follows coverCenterYFraction
             speed = 0.28f,
-            radiusFraction = 0.58f,
+            radiusFraction = 0.68f,
         ),
         bokeh = DofBokehLayerConfig(
             motion = BokehMotion.MILKY_WAY_BAND,
@@ -292,10 +292,10 @@ object MoodVfxRecipeRegistry {
                     primaryRgb = 0xF0F9FF,
                     secondaryRgb = 0xBAE6FD,
                     tertiaryRgb = 0xE0F2FE,
-                    peakAlpha = 0.32f,
+                    peakAlpha = 0.36f,
                     speed = 1.15f,
                     yStartNorm = 0.0f,
-                    yEndNorm = 0.36f,
+                    yEndNorm = 0.62f,
                 ),
                 streak = StreakLayerConfig(
                     mode = StreakMode.RAIN_DIAGONAL,
@@ -345,10 +345,10 @@ object MoodVfxRecipeRegistry {
                     primaryRgb = 0x1E3A5F,
                     secondaryRgb = 0x0F172A,
                     tertiaryRgb = 0x334155,
-                    peakAlpha = 0.42f,
+                    peakAlpha = 0.44f,
                     speed = 0.92f,
                     yStartNorm = 0.0f,
-                    yEndNorm = 0.46f,
+                    yEndNorm = 0.62f,
                 ),
                 flare = FlareHaloLayerConfig(
                     mode = FlareMode.SHEET_LIGHTNING,
@@ -388,20 +388,20 @@ object MoodVfxRecipeRegistry {
                     primaryRgb = 0x475569,
                     secondaryRgb = 0x334155,
                     tertiaryRgb = 0x1E293B,
-                    peakAlpha = 0.40f,
+                    peakAlpha = 0.42f,
                     speed = 0.20f,
                     yStartNorm = 0.0f,
-                    yEndNorm = 0.54f,
+                    yEndNorm = 0.66f,
                 ),
                 flare = FlareHaloLayerConfig(
                     mode = FlareMode.RIM_GLOW_BACKLIGHT,
                     primaryRgb = 0x64748B,
                     secondaryRgb = 0x334155,
-                    peakAlpha = 0.34f,
+                    peakAlpha = 0.38f,
                     anchorXNorm = 0.50f,
                     anchorYNorm = -1f, // album backlight breathing depth
                     speed = 0.42f,
-                    radiusFraction = 0.62f,
+                    radiusFraction = 0.72f,
                 ),
             ),
         )
@@ -466,51 +466,51 @@ object MoodVfxRecipeRegistry {
                     primaryRgb = 0xE0F2FE,
                     secondaryRgb = 0xBAE6FD,
                     tertiaryRgb = 0x93C5FD,
-                    peakAlpha = 0.30f,
+                    peakAlpha = 0.36f,
                     speed = 0.16f,
-                    yStartNorm = 0.04f,
-                    yEndNorm = 0.42f,
+                    yStartNorm = 0.03f,
+                    yEndNorm = 0.62f,
                     topDawnGlowRgb = 0x1D4ED8,
-                    topDawnGlowAlpha = 0.38f,
+                    topDawnGlowAlpha = 0.42f,
                 ),
                 streak = StreakLayerConfig(
                     mode = StreakMode.CONTRAIL_SLOW,
                     count = 1,
-                    widthDp = 0.90f,
+                    widthDp = 0.95f,
                     alphaMin = 0.30f,
                     alphaMax = 0.44f,
                     primaryRgb = 0xFFFFFF,
                     secondaryRgb = 0xE0F2FE,
                     tertiaryRgb = 0xBAE6FD,
-                    yMinNorm = 0.04f,
-                    yMaxNorm = 0.28f,
+                    yMinNorm = 0.03f,
+                    yMaxNorm = 0.14f,
                     periodMaxSec = 24f,
                 ),
             ),
         )
 
-        // 9. 파스텔 구름 (Pastel Clouds): 옵시디언 바닥 유지 + 상단~앨범 뒤편 로즈·라벤더·피치 소프트 보케 구름 광막
+        // 9. 파스텔 구름 (Pastel Clouds): 옵시디언 바닥 유지 + 상단~좌우·앨범 하단 테두리 로즈·라벤더·피치 소프트 보케 구름 광막
         put(
             MoodEffectTheme.PASTEL_CLOUDS,
             MoodVfxRecipe(
                 id = "09_pastel_clouds",
-                peakAlpha = 0.38f,
+                peakAlpha = 0.42f,
                 bokeh = DofBokehLayerConfig(
                     motion = BokehMotion.PASTEL_BOKEH_CLOUD,
-                    farCount = 16,
+                    farCount = 18,
                     farRadiusDp = 2.0f,
-                    farAlpha = 0.36f,
+                    farAlpha = 0.40f,
                     midCount = 0,
-                    nearCount = 11,
-                    nearMinRadiusDp = 42f,
-                    nearMaxRadiusDp = 78f,
-                    nearAlpha = 0.28f,
+                    nearCount = 12,
+                    nearMinRadiusDp = 44f,
+                    nearMaxRadiusDp = 82f,
+                    nearAlpha = 0.34f,
                     primaryRgb = 0xF9A8D4, // Rose
                     secondaryRgb = 0xC4B5FD, // Lavender
                     tertiaryRgb = 0xFDBA74, // Peach
                     speedNormPerSec = 0.020f,
-                    yMinNorm = 0.04f,
-                    yMaxNorm = 0.46f, // Strictly upper sky & behind album art; Obsidian floor preserved!
+                    yMinNorm = 0.03f,
+                    yMaxNorm = 0.62f, // Frames upper sky, cover flanks & just below cover; Obsidian floor preserved!
                 ),
             ),
         )
@@ -843,10 +843,10 @@ object MoodVfxRecipeRegistry {
                     primaryRgb = 0xC084FC,
                     secondaryRgb = 0xE9D5FF,
                     tertiaryRgb = 0xA855F7,
-                    peakAlpha = 0.36f,
+                    peakAlpha = 0.42f,
                     speed = 0.72f,
                     yStartNorm = 0.0f,
-                    yEndNorm = 0.30f,
+                    yEndNorm = 0.58f,
                 ),
                 tumble = TumbleSilhouetteLayerConfig(
                     shape = TumbleShape.WISTERIA_PETAL,
@@ -1057,10 +1057,10 @@ object MoodVfxRecipeRegistry {
                     primaryRgb = 0x38BDF8,
                     secondaryRgb = 0x06B6D4,
                     tertiaryRgb = 0xBAE6FD,
-                    peakAlpha = 0.40f,
+                    peakAlpha = 0.44f,
                     speed = 0.52f,
                     yStartNorm = 0.0f,
-                    yEndNorm = 0.56f,
+                    yEndNorm = 0.78f,
                 ),
                 bokeh = DofBokehLayerConfig(
                     motion = BokehMotion.BIOLUMINESCENT_PLANKTON,
@@ -1091,7 +1091,7 @@ object MoodVfxRecipeRegistry {
                     secondaryRgb = 0x7DD3FC,
                     peakAlpha = 0.50f,
                     anchorXNorm = 0.50f,
-                    anchorYNorm = 0.50f, // Horizon band from below album to mid-screen
+                    anchorYNorm = 0.56f, // Open waterline horizon cleanly below album cover
                     rayCount = 5,
                     speed = 0.80f,
                 ),
@@ -1180,10 +1180,10 @@ object MoodVfxRecipeRegistry {
                     primaryRgb = 0x34D399, // Emerald
                     secondaryRgb = 0x22D3EE, // Cyan
                     tertiaryRgb = 0xA78BFA, // Violet
-                    peakAlpha = 0.48f,
+                    peakAlpha = 0.50f,
                     speed = 0.42f,
                     yStartNorm = 0.02f,
-                    yEndNorm = 0.48f,
+                    yEndNorm = 0.64f,
                 ),
                 bokeh = DofBokehLayerConfig(
                     motion = BokehMotion.TWINKLE_PINPOINT,
@@ -1191,10 +1191,10 @@ object MoodVfxRecipeRegistry {
                     secondaryRgb = 0xA7F3D0,
                     tertiaryRgb = 0xDDD6FE,
                     yMinNorm = 0.02f,
-                    yMaxNorm = 0.44f,
-                    twinkleMinAlpha = 0.12f,
-                    twinkleMaxAlpha = 0.44f,
-                    microDensityCount = 42,
+                    yMaxNorm = 0.72f,
+                    twinkleMinAlpha = 0.14f,
+                    twinkleMaxAlpha = 0.48f,
+                    microDensityCount = 48,
                 ),
             ),
         )
@@ -1204,26 +1204,26 @@ object MoodVfxRecipeRegistry {
             MoodEffectTheme.SPACE,
             MoodVfxRecipe(
                 id = "29_cosmos",
-                peakAlpha = 0.46f,
+                peakAlpha = 0.48f,
                 veil = VeilCausticsLayerConfig(
                     mode = VeilMode.CLOUD_STRATA,
                     layerCount = 3,
                     primaryRgb = 0x312E81, // Deep Indigo
                     secondaryRgb = 0x6D28D9, // Deep Purple
                     tertiaryRgb = 0x4C1D95,
-                    peakAlpha = 0.36f,
+                    peakAlpha = 0.40f,
                     speed = 0.14f,
-                    yStartNorm = 0.04f,
-                    yEndNorm = 0.62f,
+                    yStartNorm = 0.03f,
+                    yEndNorm = 0.72f,
                 ),
                 flare = FlareHaloLayerConfig(
                     mode = FlareMode.ORBITAL_ARC,
                     primaryRgb = 0xE2E8F0,
                     secondaryRgb = 0xA78BFA,
-                    peakAlpha = 0.46f,
+                    peakAlpha = 0.48f,
                     angleDeg = -22f,
-                    speed = 0.18f, // Very slow orbital revolution around album art
-                    radiusFraction = 0.44f,
+                    speed = 0.18f, // Very slow orbital revolution cleanly outside album art
+                    radiusFraction = 0.58f,
                 ),
                 bokeh = DofBokehLayerConfig(
                     motion = BokehMotion.TWINKLE_PINPOINT,
@@ -1309,12 +1309,12 @@ object MoodVfxRecipeRegistry {
                     mode = FlareMode.LUNAR_RING_HALO,
                     primaryRgb = 0xF8FAFC,
                     secondaryRgb = 0xCBD5E1,
-                    peakAlpha = 0.46f,
+                    peakAlpha = 0.48f,
                     anchorXNorm = 0.50f,
-                    anchorYNorm = -1f, // Wraps upper album art center
+                    anchorYNorm = -1f, // Wraps cleanly outside square album art
                     rayCount = 1, // Full silver-white lunar halo mode
                     speed = 0.28f,
-                    radiusFraction = 0.40f,
+                    radiusFraction = 0.52f,
                 ),
                 veil = VeilCausticsLayerConfig(
                     mode = VeilMode.CLOUD_STRATA,
@@ -1322,10 +1322,10 @@ object MoodVfxRecipeRegistry {
                     primaryRgb = 0xCBD5E1,
                     secondaryRgb = 0x94A3B8,
                     tertiaryRgb = 0xE2E8F0,
-                    peakAlpha = 0.30f,
+                    peakAlpha = 0.34f,
                     speed = 0.14f,
-                    yStartNorm = 0.06f,
-                    yEndNorm = 0.46f,
+                    yStartNorm = 0.04f,
+                    yEndNorm = 0.64f,
                 ),
             ),
         )
@@ -1335,7 +1335,7 @@ object MoodVfxRecipeRegistry {
             MoodEffectTheme.BLOOD_MOON,
             MoodVfxRecipe(
                 id = "33_blood_moon",
-                peakAlpha = 0.48f,
+                peakAlpha = 0.50f,
                 veil = VeilCausticsLayerConfig(
                     mode = VeilMode.EDGE_VIGNETTE,
                     layerCount = 2,
@@ -1351,12 +1351,12 @@ object MoodVfxRecipeRegistry {
                     mode = FlareMode.LUNAR_RING_HALO,
                     primaryRgb = 0xEF4444,
                     secondaryRgb = 0x991B1B,
-                    peakAlpha = 0.48f,
+                    peakAlpha = 0.50f,
                     anchorXNorm = 0.50f,
-                    anchorYNorm = -1f, // Total eclipse ring centered behind album art
+                    anchorYNorm = -1f, // Total eclipse ring framing outside album art
                     rayCount = 2, // Eclipse dark umbra + burning crimson corona ring
                     speed = 0.34f,
-                    radiusFraction = 0.39f,
+                    radiusFraction = 0.51f,
                 ),
             ),
         )
@@ -1378,17 +1378,17 @@ object MoodVfxRecipeRegistry {
                     yStartNorm = 0.0f,
                     yEndNorm = 0.96f,
                     topDawnGlowRgb = 0xFED7AA,
-                    topDawnGlowAlpha = 0.36f,
+                    topDawnGlowAlpha = 0.38f,
                 ),
                 flare = FlareHaloLayerConfig(
                     mode = FlareMode.RIM_GLOW_BACKLIGHT,
                     primaryRgb = 0xFDBA74,
                     secondaryRgb = 0x93C5FD,
-                    peakAlpha = 0.30f,
+                    peakAlpha = 0.34f,
                     anchorXNorm = 0.50f,
-                    anchorYNorm = 0.30f,
+                    anchorYNorm = 0.54f,
                     speed = 0.20f,
-                    radiusFraction = 0.70f,
+                    radiusFraction = 0.72f,
                 ),
             ),
         )
@@ -1454,11 +1454,11 @@ object MoodVfxRecipeRegistry {
                     mode = FlareMode.RIM_GLOW_BACKLIGHT,
                     primaryRgb = 0xFB923C,
                     secondaryRgb = 0xEC4899,
-                    peakAlpha = 0.34f,
+                    peakAlpha = 0.38f,
                     anchorXNorm = 0.50f,
-                    anchorYNorm = 0.42f,
+                    anchorYNorm = 0.56f,
                     speed = 0.26f,
-                    radiusFraction = 0.72f,
+                    radiusFraction = 0.74f,
                 ),
             ),
         )
@@ -1525,11 +1525,11 @@ object MoodVfxRecipeRegistry {
                     mode = FlareMode.RIM_GLOW_BACKLIGHT,
                     primaryRgb = 0xFACC15,
                     secondaryRgb = 0xFB923C,
-                    peakAlpha = 0.32f,
+                    peakAlpha = 0.38f,
                     anchorXNorm = 0.50f,
                     anchorYNorm = -1f,
                     speed = 1.80f,
-                    radiusFraction = 0.48f,
+                    radiusFraction = 0.68f,
                 ),
                 streak = StreakLayerConfig(
                     mode = StreakMode.ELECTRIC_SPARKS,
@@ -1564,8 +1564,8 @@ object MoodVfxRecipeRegistry {
                     primaryRgb = 0xFDE68A, // Champagne gold
                     secondaryRgb = 0xF8FAFC, // Silver-white
                     tertiaryRgb = 0xFEF3C7, // Warm champagne pearl
-                    yMinNorm = 0.06f,
-                    yMaxNorm = 0.44f,
+                    yMinNorm = 0.04f,
+                    yMaxNorm = 0.68f,
                 ),
             ),
         )
@@ -1855,21 +1855,21 @@ object MoodVfxRecipeRegistry {
                     mode = FlareMode.VINYL_GROOVE_SHEEN,
                     primaryRgb = 0xE2E8F0, // 45-degree specular silver groove sheen
                     secondaryRgb = 0x94A3B8,
-                    peakAlpha = 0.46f,
+                    peakAlpha = 0.48f,
                     anchorXNorm = 0.50f,
-                    anchorYNorm = -1f, // Concentric behind album cover
+                    anchorYNorm = -1f, // Concentric LP grooves protruding cleanly outside album cover
                     speed = 0.42f,
-                    radiusFraction = 0.48f,
+                    radiusFraction = 0.58f,
                 ),
                 secondaryFlare = FlareHaloLayerConfig(
                     mode = FlareMode.RIM_GLOW_BACKLIGHT,
                     primaryRgb = 0xEA580C, // Warm vacuum-tube orange glow
                     secondaryRgb = 0xF59E0B,
-                    peakAlpha = 0.34f,
+                    peakAlpha = 0.40f,
                     anchorXNorm = 0.50f,
                     anchorYNorm = 0.78f,
                     speed = 0.35f,
-                    radiusFraction = 0.62f,
+                    radiusFraction = 0.66f,
                 ),
             ),
         )
@@ -1879,16 +1879,16 @@ object MoodVfxRecipeRegistry {
             MoodEffectTheme.COFFEE_CAFE,
             MoodVfxRecipe(
                 id = "52_lofi_cafe",
-                peakAlpha = 0.42f,
+                peakAlpha = 0.44f,
                 flare = FlareHaloLayerConfig(
                     mode = FlareMode.RIM_GLOW_BACKLIGHT,
                     primaryRgb = 0xD97706, // Warm espresso-amber room glow
                     secondaryRgb = 0x78350F,
-                    peakAlpha = 0.36f,
+                    peakAlpha = 0.40f,
                     anchorXNorm = 0.50f,
-                    anchorYNorm = 0.32f,
+                    anchorYNorm = 0.58f,
                     speed = 0.28f,
-                    radiusFraction = 0.68f,
+                    radiusFraction = 0.72f,
                 ),
                 veil = VeilCausticsLayerConfig(
                     mode = VeilMode.STEAM_WISPS,
@@ -1896,7 +1896,7 @@ object MoodVfxRecipeRegistry {
                     primaryRgb = 0xFEF3C7,
                     secondaryRgb = 0xFDE68A,
                     tertiaryRgb = 0xE2E8F0,
-                    peakAlpha = 0.38f,
+                    peakAlpha = 0.40f,
                     speed = 0.32f,
                     yStartNorm = 0.48f,
                     yEndNorm = 0.98f,
@@ -1905,7 +1905,7 @@ object MoodVfxRecipeRegistry {
                     mode = AnalogMode.GLASS_DROPLET_TRAILS,
                     primaryRgb = 0xFDE68A,
                     secondaryRgb = 0xBAE6FD,
-                    peakAlpha = 0.34f,
+                    peakAlpha = 0.38f,
                     densityCount = 2, // Delicate 1~2 windowpane raindrop trails
                     speed = 0.30f,
                 ),
@@ -1922,11 +1922,11 @@ object MoodVfxRecipeRegistry {
                     mode = FlareMode.RIM_GLOW_BACKLIGHT,
                     primaryRgb = 0x881337, // Deep burgundy velvet spotlight
                     secondaryRgb = 0xD97706, // Warm amber whiskey glow
-                    peakAlpha = 0.40f,
+                    peakAlpha = 0.42f,
                     anchorXNorm = 0.50f,
-                    anchorYNorm = 0.24f,
+                    anchorYNorm = 0.56f,
                     speed = 0.30f,
-                    radiusFraction = 0.68f,
+                    radiusFraction = 0.72f,
                 ),
                 veil = VeilCausticsLayerConfig(
                     mode = VeilMode.MIST_DRIFT,
@@ -1934,10 +1934,10 @@ object MoodVfxRecipeRegistry {
                     primaryRgb = 0x9F1239,
                     secondaryRgb = 0xCBD5E1,
                     tertiaryRgb = 0xFDE68A,
-                    peakAlpha = 0.24f,
+                    peakAlpha = 0.30f,
                     speed = 0.14f,
-                    yStartNorm = 0.16f,
-                    yEndNorm = 0.58f,
+                    yStartNorm = 0.44f,
+                    yEndNorm = 0.82f,
                 ),
                 bokeh = DofBokehLayerConfig(
                     motion = BokehMotion.CHAMPAGNE_EFFERVESCENCE,
@@ -1996,17 +1996,17 @@ object MoodVfxRecipeRegistry {
                     mode = FlareMode.RIM_GLOW_BACKLIGHT,
                     primaryRgb = 0x334155, // Cold deep slate blue
                     secondaryRgb = 0x1E3A8A, // Somber nocturnal cobalt
-                    peakAlpha = 0.36f,
+                    peakAlpha = 0.40f,
                     anchorXNorm = 0.50f,
-                    anchorYNorm = 0.26f,
+                    anchorYNorm = 0.56f,
                     speed = 0.22f,
-                    radiusFraction = 0.72f,
+                    radiusFraction = 0.74f,
                 ),
                 analog = AnalogTextureLayerConfig(
                     mode = AnalogMode.GLASS_DROPLET_TRAILS,
                     primaryRgb = 0xE0F2FE, // Clear glassy highlight
                     secondaryRgb = 0x93C5FD, // Cold slate-blue tear reflection
-                    peakAlpha = 0.44f,
+                    peakAlpha = 0.46f,
                     densityCount = 3, // Strictly 2~3 slow, heavy glossy droplet trails
                     speed = 0.32f,
                 ),
@@ -2018,17 +2018,17 @@ object MoodVfxRecipeRegistry {
             MoodEffectTheme.DREAM,
             MoodVfxRecipe(
                 id = "56_dream_silk",
-                peakAlpha = 0.44f,
+                peakAlpha = 0.46f,
                 veil = VeilCausticsLayerConfig(
                     mode = VeilMode.AURORA_CURTAIN,
                     layerCount = 3,
                     primaryRgb = 0xDDD6FE, // Translucent pastel lavender silk
                     secondaryRgb = 0xE2E8F0, // Silver-mist veil
                     tertiaryRgb = 0xBAE6FD, // Ethereal pale sky
-                    peakAlpha = 0.36f,
+                    peakAlpha = 0.42f,
                     speed = 0.16f,
-                    yStartNorm = 0.14f,
-                    yEndNorm = 0.50f,
+                    yStartNorm = 0.03f,
+                    yEndNorm = 0.66f,
                 ),
                 bokeh = DofBokehLayerConfig(
                     motion = BokehMotion.RISE_BUOYANT, // Anti-gravity luminescent micro dust
@@ -2117,11 +2117,11 @@ object MoodVfxRecipeRegistry {
                     mode = FlareMode.RIM_GLOW_BACKLIGHT,
                     primaryRgb = 0xBAE6FD, // Clear dawn-lit sky glow
                     secondaryRgb = 0xFED7AA, // Subtle warm horizon air
-                    peakAlpha = 0.30f,
-                    anchorXNorm = 0.72f,
-                    anchorYNorm = 0.16f,
+                    peakAlpha = 0.36f,
+                    anchorXNorm = 0.78f,
+                    anchorYNorm = 0.08f,
                     speed = 0.20f,
-                    radiusFraction = 0.74f,
+                    radiusFraction = 0.76f,
                 ),
                 streak = StreakLayerConfig(
                     mode = StreakMode.PARABOLIC_ARC,
