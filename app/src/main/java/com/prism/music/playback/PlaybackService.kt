@@ -2747,11 +2747,15 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                 SessionButton.AHEAD_30 -> button(CommandButton.ICON_SKIP_FORWARD_30, tr(R.string.ahead_30_seconds), ahead30Command)
                 SessionButton.FLOATING_LYRICS -> {
                     val on = flCfg.enabled && com.prism.music.custom.FloatingLyricsSettings.canDrawOverlays(this)
+                    val locked = on && flCfg.touchThrough
                     CommandButton.Builder(if (on) CommandButton.ICON_SUBTITLES else CommandButton.ICON_SUBTITLES_OFF)
                         .setCustomIconResId(if (on) R.drawable.ic_media_floating_lyrics_on else R.drawable.ic_media_floating_lyrics_off)
                         .setDisplayName(
-                            if (on) com.prism.music.trBi("플로팅 가사 끄기", "Hide floating lyrics")
-                            else com.prism.music.trBi("플로팅 가사 켜기", "Show floating lyrics")
+                            when {
+                                locked -> com.prism.music.trBi("플로팅 가사 잠금 해제", "Unlock floating lyrics")
+                                on -> com.prism.music.trBi("플로팅 가사 끄기", "Hide floating lyrics")
+                                else -> com.prism.music.trBi("플로팅 가사 켜기", "Show floating lyrics")
+                            }
                         )
                         .setSessionCommand(floatingLyricsCommand)
                         .setSlots(CommandButton.SLOT_OVERFLOW)
@@ -3084,21 +3088,27 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                     val ctx = this@PlaybackService
                     val cur = com.prism.music.custom.FloatingLyricsSettings.get(ctx)
                     val hasPerm = com.prism.music.custom.FloatingLyricsSettings.canDrawOverlays(ctx)
-                    if (!cur.enabled || !hasPerm) {
-                        com.prism.music.custom.FloatingLyricsSettings.update(ctx) { it.copy(enabled = true) }
-                        if (!hasPerm) {
-                            runCatching { com.prism.music.ui.lockscreen.LockScreenGate.openPermissionPage(ctx) }
-                            android.widget.Toast.makeText(
-                                ctx,
-                                com.prism.music.trBi(
-                                    "다른 앱 위에 표시 권한을 허용해 주세요",
-                                    "Please allow Display over other apps permission",
-                                ),
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
+                    when {
+                        !cur.enabled || !hasPerm -> {
+                            com.prism.music.custom.FloatingLyricsSettings.update(ctx) { it.copy(enabled = true) }
+                            if (!hasPerm) {
+                                runCatching { com.prism.music.ui.lockscreen.LockScreenGate.openPermissionPage(ctx) }
+                                android.widget.Toast.makeText(
+                                    ctx,
+                                    com.prism.music.trBi(
+                                        "다른 앱 위에 표시 권한을 허용해 주세요",
+                                        "Please allow Display over other apps permission",
+                                    ),
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
                         }
-                    } else {
-                        com.prism.music.custom.FloatingLyricsSettings.update(ctx) { it.copy(enabled = false) }
+                        cur.touchThrough -> {
+                            com.prism.music.custom.FloatingLyricsSettings.update(ctx) { it.copy(touchThrough = false) }
+                        }
+                        else -> {
+                            com.prism.music.custom.FloatingLyricsSettings.update(ctx) { it.copy(enabled = false) }
+                        }
                     }
                     updateButtons()
                 }

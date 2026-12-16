@@ -1,0 +1,473 @@
+package com.prism.music.custom.vfx
+
+import android.graphics.BlendMode as AndroidBlendMode
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Path as AndroidPath
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.os.Build
+import com.prism.music.custom.argb
+import com.prism.music.custom.moodHash01
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Spatial readability mask for NOCT Leica Cinema Optical VFX.
+ *
+ * - Attenuates only the central-to-lower 40% lyrics & transport controller zone down to `0.35f`
+ *   (`alpha * 0.35f`) using a smooth C1 Hermite curve so text legibility is never compromised.
+ * - Preserves `1.0f` (100% optical clarity) across the upper sky, left/right edges, and directly
+ *   behind the album artwork (`yNorm <= 0.42f`).
+ * - Pure float arithmetic with zero allocations per call.
+ */
+object OpticalSpatialMask {
+    const val PROTECTED_CENTER_MIN_ALPHA_FACTOR: Float = 0.35f
+    private const val CENTER_X = 0.50f
+    private const val CENTER_Y = 0.65f
+    private const val SEMI_AXIS_X = 0.38f
+    private const val SEMI_AXIS_Y = 0.22f
+    private const val INNER_PLATEAU_D2 = 0.25f
+    private const val OUTER_CLEAR_D2 = 1.15f
+
+    /**
+     * Returns an alpha multiplier in `[0.35f, 1.0f]` for normalized screen coordinates `(xNorm, yNorm)`.
+     */
+    fun factor(xNorm: Float, yNorm: Float, strength: Float = 1.0f): Float {
+        if (strength <= 0.001f) return 1.0f
+        val dx = (xNorm - CENTER_X) / SEMI_AXIS_X
+        val dy = (yNorm - CENTER_Y) / SEMI_AXIS_Y
+        val dist2 = dx * dx + dy * dy
+        if (dist2 >= OUTER_CLEAR_D2) return 1.0f
+        val base = if (dist2 <= INNER_PLATEAU_D2) {
+            PROTECTED_CENTER_MIN_ALPHA_FACTOR
+        } else {
+            val t = ((dist2 - INNER_PLATEAU_D2) / (OUTER_CLEAR_D2 - INNER_PLATEAU_D2)).coerceIn(0f, 1f)
+            val smooth = t * t * (3f - 2f * t)
+            PROTECTED_CENTER_MIN_ALPHA_FACTOR + (1f - PROTECTED_CENTER_MIN_ALPHA_FACTOR) * smooth
+        }
+        val s = strength.coerceIn(0f, 1f)
+        return if (s >= 0.999f) base else 1f - (1f - base) * s
+    }
+}
+
+/**
+ * Zero-allocation 120fps Structure-of-Arrays (SOA) particle pool and pre-allocated native Canvas
+ * Paint / Path / Unit-Shader / Matrix cache shared by all 6 optical physics engines.
+ *
+ * Every per-frame operation mutates primitive arrays in place and transforms unit-space shaders
+ * with [shaderMatrix], ensuring **0 object / Path / Brush / Shader allocations** inside `onDrawBehind`.
+ */
+internal class OpticalParticlePool {
+    companion object {
+        const val MAX_STREAKS = 96
+        const val MAX_BOKEH = 80
+        const val MAX_TUMBLE = 48
+        const val MAX_MICRO = 240
+        const val MAX_DROPLETS = 32
+        const val MAX_FILTER_CACHE = 160
+        private const val TWO_PI = (2.0 * PI).toFloat()
+    }
+
+    // --- StreakEngine SOA state ---
+    val streakX = FloatArray(MAX_STREAKS)
+    val streakY = FloatArray(MAX_STREAKS)
+    val streakDepth = FloatArray(MAX_STREAKS)
+    val streakSpeed = FloatArray(MAX_STREAKS)
+    val streakLenScale = FloatArray(MAX_STREAKS)
+    val streakPhase = FloatArray(MAX_STREAKS)
+    val streakColorSlot = IntArray(MAX_STREAKS)
+
+    // --- DofBokehEngine SOA state ---
+    val bokehX = FloatArray(MAX_BOKEH)
+    val bokehY = FloatArray(MAX_BOKEH)
+    val bokehDepth = FloatArray(MAX_BOKEH)
+    val bokehSize = FloatArray(MAX_BOKEH)
+    val bokehPhase = FloatArray(MAX_BOKEH)
+    val bokehDrift = FloatArray(MAX_BOKEH)
+    val bokehTier = IntArray(MAX_BOKEH) // 0 = far, 1 = mid, 2 = near foreground
+    val bokehColorSlot = IntArray(MAX_BOKEH)
+
+    // --- TumbleSilhouetteEngine SOA state ---
+    val tumbleX = FloatArray(MAX_TUMBLE)
+    val tumbleY = FloatArray(MAX_TUMBLE)
+    val tumbleDepth = FloatArray(MAX_TUMBLE)
+    val tumbleSize = FloatArray(MAX_TUMBLE)
+    val tumbleRotDeg = FloatArray(MAX_TUMBLE)
+    val tumbleRotSpeed = FloatArray(MAX_TUMBLE)
+    val tumbleFlipPhase = FloatArray(MAX_TUMBLE)
+    val tumbleFlipRate = FloatArray(MAX_TUMBLE)
+    val tumblePhase = FloatArray(MAX_TUMBLE)
+    val tumbleColorSlot = IntArray(MAX_TUMBLE)
+    val tumbleForeground = IntArray(MAX_TUMBLE) // 1 = large out-of-focus foreground silhouette
+
+    // --- High-density micro particle SOA state (Milky Way, Starfield, Sand Gust) ---
+    val microX = FloatArray(MAX_MICRO)
+    val microY = FloatArray(MAX_MICRO)
+    val microDepth = FloatArray(MAX_MICRO)
+    val microSize = FloatArray(MAX_MICRO)
+    val microPhase = FloatArray(MAX_MICRO)
+    val microFreq = FloatArray(MAX_MICRO)
+    val microBandOffset = FloatArray(MAX_MICRO)
+    val microColorSlot = IntArray(MAX_MICRO)
+
+    // --- AnalogTextureEngine droplet trail SOA state ---
+    val dropletX = FloatArray(MAX_DROPLETS)
+    val dropletY = FloatArray(MAX_DROPLETS)
+    val dropletSpeed = FloatArray(MAX_DROPLETS)
+    val dropletSize = FloatArray(MAX_DROPLETS)
+    val dropletPhase = FloatArray(MAX_DROPLETS)
+
+    // --- Reusable native drawing objects (0 per-frame allocations) ---
+    val addFillPaint: AndroidPaint = createBlendPaint(AndroidPaint.Style.FILL, additive = true)
+    val screenFillPaint: AndroidPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        style = AndroidPaint.Style.FILL
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            blendMode = AndroidBlendMode.SCREEN
+        } else {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+        }
+    }
+    val addStrokePaint: AndroidPaint = createBlendPaint(AndroidPaint.Style.STROKE, additive = true)
+    val srcFillPaint: AndroidPaint = createBlendPaint(AndroidPaint.Style.FILL, additive = false)
+    val srcStrokePaint: AndroidPaint = createBlendPaint(AndroidPaint.Style.STROKE, additive = false)
+
+    val pathA: AndroidPath = AndroidPath()
+    val pathB: AndroidPath = AndroidPath()
+    val shaderMatrix: Matrix = Matrix()
+
+    // --- Pre-baked unit-space shaders (transformed via shaderMatrix, 0 per-frame shader allocations) ---
+    val unitSoftBokehShader: RadialGradient = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(
+            0xFFFFFFFF.toInt(),
+            0xDEFFFFFF.toInt(),
+            0x78FFFFFF.toInt(),
+            0x22FFFFFF.toInt(),
+            0x00FFFFFF,
+        ),
+        floatArrayOf(0f, 0.26f, 0.56f, 0.82f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+
+    /** Leica cinema-lens out-of-focus bokeh disk with soft subtle spherical outer rim. */
+    val unitLensDiskShader: RadialGradient = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(
+            0x8AFFFFFF.toInt(),
+            0x94FFFFFF.toInt(),
+            0xB8FFFFFF.toInt(),
+            0x5CFFFFFF.toInt(),
+            0x00FFFFFF,
+        ),
+        floatArrayOf(0f, 0.55f, 0.80f, 0.92f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+
+    /** Razor-crisp optical pinpoint core for stars, sun glint, and specular highlights. */
+    val unitPinpointShader: RadialGradient = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(
+            0xFFFFFFFF.toInt(),
+            0xEBFFFFFF.toInt(),
+            0x4CFFFFFF.toInt(),
+            0x00FFFFFF,
+        ),
+        floatArrayOf(0f, 0.22f, 0.48f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+
+    /** Soft symmetric horizontal beam (-1..+1) for God Rays, aurora curtains, anamorphic flares, contrails. */
+    val unitSymmetricBeamShader: LinearGradient = LinearGradient(
+        -1f, 0f, 1f, 0f,
+        intArrayOf(
+            0x00FFFFFF,
+            0x44FFFFFF.toInt(),
+            0xFFFFFFFF.toInt(),
+            0x44FFFFFF.toInt(),
+            0x00FFFFFF,
+        ),
+        floatArrayOf(0f, 0.25f, 0.50f, 0.75f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+
+    /** Smooth top-to-bottom linear falloff (0..1) for drapes, mist banks, and vertical tails. */
+    val unitLinearFadeShader: LinearGradient = LinearGradient(
+        0f, 0f, 0f, 1f,
+        intArrayOf(
+            0xFFFFFFFF.toInt(),
+            0xB8FFFFFF.toInt(),
+            0x40FFFFFF.toInt(),
+            0x00FFFFFF,
+        ),
+        floatArrayOf(0f, 0.35f, 0.72f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+
+    private val addXfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+    private var configuredLightSurface = false
+
+    // Quantized RGB -> PorterDuffColorFilter LRU cache (steady-state 0 allocations)
+    private val colorFilterCache = object : LinkedHashMap<Int, ColorFilter>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, ColorFilter>?): Boolean =
+            size > MAX_FILTER_CACHE
+    }
+
+    init {
+        seedDeterministicPool()
+    }
+
+    private fun createBlendPaint(style: AndroidPaint.Style, additive: Boolean): AndroidPaint =
+        AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            this.style = style
+            strokeCap = AndroidPaint.Cap.ROUND
+            strokeJoin = AndroidPaint.Join.ROUND
+            if (additive) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    blendMode = AndroidBlendMode.PLUS
+                } else {
+                    xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+                }
+            }
+        }
+
+    fun setLightSurface(light: Boolean) {
+        if (configuredLightSurface == light) return
+        configuredLightSurface = light
+        if (light) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                addFillPaint.blendMode = AndroidBlendMode.SRC_OVER
+                addStrokePaint.blendMode = AndroidBlendMode.SRC_OVER
+            } else {
+                addFillPaint.xfermode = null
+                addStrokePaint.xfermode = null
+            }
+        } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                addFillPaint.blendMode = AndroidBlendMode.PLUS
+                addStrokePaint.blendMode = AndroidBlendMode.PLUS
+            } else {
+                addFillPaint.xfermode = addXfermode
+                addStrokePaint.xfermode = addXfermode
+            }
+        }
+    }
+
+    fun colorFilterFor(rgb: Int): ColorFilter {
+        // Quantize to 6-bit per channel so smooth color lerps reuse cached filters (0 steady-state GC)
+        val q = rgb and 0xFCFCFC
+        return colorFilterCache[q] ?: PorterDuffColorFilter(
+            argb(q, 1f),
+            PorterDuff.Mode.SRC_IN,
+        ).also { colorFilterCache[q] = it }
+    }
+
+    fun colorFilterCacheSize(): Int = colorFilterCache.size
+
+    /** Draws a zero-allocation unit radial orb (soft, lens-disk, or pinpoint) with optional elliptical squash. */
+    fun drawRadialUnit(
+        nc: AndroidCanvas,
+        cx: Float,
+        cy: Float,
+        radiusX: Float,
+        radiusY: Float,
+        rgb: Int,
+        alpha: Float,
+        shader: RadialGradient,
+        paint: AndroidPaint = addFillPaint,
+        rotDeg: Float = 0f,
+    ) {
+        val a = alpha.coerceIn(0f, 1f)
+        if (a <= 0.004f || radiusX <= 0.4f || radiusY <= 0.4f) return
+        shaderMatrix.reset()
+        shaderMatrix.setScale(radiusX, radiusY)
+        if (rotDeg != 0f) shaderMatrix.postRotate(rotDeg)
+        shaderMatrix.postTranslate(cx, cy)
+        shader.setLocalMatrix(shaderMatrix)
+        paint.shader = shader
+        paint.colorFilter = colorFilterFor(rgb)
+        paint.alpha = (a * 255f + 0.5f).toInt().coerceIn(1, 255)
+        if (rotDeg == 0f && radiusX == radiusY) {
+            nc.drawCircle(cx, cy, radiusX, paint)
+        } else {
+            nc.save()
+            nc.translate(cx, cy)
+            if (rotDeg != 0f) nc.rotate(rotDeg)
+            nc.drawOval(-radiusX, -radiusY, radiusX, radiusY, paint)
+            nc.restore()
+        }
+        paint.shader = null
+        paint.colorFilter = null
+        paint.alpha = 255
+    }
+
+    /**
+     * Draws a zero-allocation feathered volumetric light beam / curtain / ray between
+     * center `(cx, cy)`, half-width `halfW`, half-length `halfL`, rotated by `angleDeg`.
+     */
+    fun drawFeatheredBeam(
+        nc: AndroidCanvas,
+        cx: Float,
+        cy: Float,
+        halfW: Float,
+        halfL: Float,
+        angleDeg: Float,
+        rgb: Int,
+        alpha: Float,
+        paint: AndroidPaint = addFillPaint,
+    ) {
+        val a = alpha.coerceIn(0f, 1f)
+        if (a <= 0.004f || halfW <= 0.5f || halfL <= 0.5f) return
+        shaderMatrix.reset()
+        shaderMatrix.setScale(halfW, 1f)
+        unitSymmetricBeamShader.setLocalMatrix(shaderMatrix)
+        paint.shader = unitSymmetricBeamShader
+        paint.colorFilter = colorFilterFor(rgb)
+        paint.alpha = (a * 255f + 0.5f).toInt().coerceIn(1, 255)
+        nc.save()
+        nc.translate(cx, cy)
+        if (angleDeg != 0f) nc.rotate(angleDeg)
+        nc.drawRect(-halfW, -halfL, halfW, halfL, paint)
+        nc.restore()
+        paint.shader = null
+        paint.colorFilter = null
+        paint.alpha = 255
+    }
+
+    /**
+     * Draws a zero-allocation tapered linear streak from `(x0, y0)` (tail) to `(x1, y1)` (head).
+     */
+    fun drawTaperedStreak(
+        nc: AndroidCanvas,
+        x0: Float,
+        y0: Float,
+        x1: Float,
+        y1: Float,
+        rgb: Int,
+        alpha: Float,
+        strokeWidthPx: Float,
+        paint: AndroidPaint = addStrokePaint,
+    ) {
+        val a = alpha.coerceIn(0f, 1f)
+        if (a <= 0.005f || strokeWidthPx <= 0.25f) return
+        val mx = (x0 + x1) * 0.5f
+        val my = (y0 + y1) * 0.5f
+        val qx = (mx + x1) * 0.5f
+        val qy = (my + y1) * 0.5f
+        paint.shader = null
+        paint.colorFilter = null
+        // Tail segment
+        paint.color = argb(rgb, a * 0.28f)
+        paint.strokeWidth = strokeWidthPx * 0.72f
+        nc.drawLine(x0, y0, mx, my, paint)
+        // Mid segment
+        paint.color = argb(rgb, a * 0.72f)
+        paint.strokeWidth = strokeWidthPx * 0.92f
+        nc.drawLine(mx, my, qx, qy, paint)
+        // Luminous head segment
+        paint.color = argb(rgb, a)
+        paint.strokeWidth = strokeWidthPx
+        nc.drawLine(qx, qy, x1, y1, paint)
+    }
+
+    private fun seedDeterministicPool() {
+        for (i in 0 until MAX_STREAKS) {
+            streakX[i] = moodHash01(i * 1973 + 11)
+            streakY[i] = moodHash01(i * 9277 + 37)
+            streakDepth[i] = 0.25f + moodHash01(i * 5381 + 73) * 0.75f
+            streakSpeed[i] = 0.78f + moodHash01(i * 6131 + 109) * 0.48f
+            streakLenScale[i] = 0.70f + moodHash01(i * 4219 + 191) * 0.65f
+            streakPhase[i] = moodHash01(i * 7919 + 53) * TWO_PI
+            streakColorSlot[i] = i % 3
+        }
+        for (i in 0 until MAX_BOKEH) {
+            bokehX[i] = moodHash01(i * 2311 + 19)
+            bokehY[i] = moodHash01(i * 7547 + 89)
+            val roll = moodHash01(i * 3571 + 43)
+            val tier = when {
+                roll < 0.48f -> 0 // far
+                roll < 0.84f -> 1 // mid
+                else -> 2         // near foreground
+            }
+            bokehTier[i] = tier
+            bokehDepth[i] = when (tier) {
+                0 -> 0.25f + moodHash01(i * 1597 + 7) * 0.25f
+                1 -> 0.55f + moodHash01(i * 1597 + 13) * 0.25f
+                else -> 0.85f + moodHash01(i * 1597 + 29) * 0.15f
+            }
+            bokehSize[i] = 0.72f + moodHash01(i * 4813 + 61) * 0.56f
+            bokehPhase[i] = moodHash01(i * 9431 + 17) * TWO_PI
+            bokehDrift[i] = (moodHash01(i * 2687 + 97) - 0.5f) * 2f
+            bokehColorSlot[i] = i % 3
+        }
+        for (i in 0 until MAX_TUMBLE) {
+            tumbleX[i] = moodHash01(i * 3371 + 23)
+            tumbleY[i] = moodHash01(i * 8111 + 67)
+            val isFg = if (i < 4) 1 else 0
+            tumbleForeground[i] = isFg
+            tumbleDepth[i] = if (isFg == 1) 0.94f else 0.32f + moodHash01(i * 6421 + 19) * 0.58f
+            tumbleSize[i] = 0.76f + moodHash01(i * 4999 + 83) * 0.52f
+            tumbleRotDeg[i] = moodHash01(i * 1301 + 41) * 360f
+            tumbleRotSpeed[i] = (moodHash01(i * 7121 + 11) - 0.5f) * 58f
+            tumbleFlipPhase[i] = moodHash01(i * 5119 + 31) * TWO_PI
+            tumbleFlipRate[i] = 1.15f + moodHash01(i * 2089 + 59) * 1.45f
+            tumblePhase[i] = moodHash01(i * 6311 + 13) * TWO_PI
+            tumbleColorSlot[i] = i % 3
+        }
+        for (i in 0 until MAX_MICRO) {
+            microX[i] = moodHash01(i * 2903 + 7)
+            microY[i] = moodHash01(i * 6733 + 53)
+            microDepth[i] = 0.20f + moodHash01(i * 4129 + 19) * 0.80f
+            microSize[i] = 0.65f + moodHash01(i * 8291 + 41) * 0.85f
+            microPhase[i] = moodHash01(i * 5417 + 89) * TWO_PI
+            microFreq[i] = 0.65f + moodHash01(i * 3671 + 13) * 2.15f
+            // Gaussian-like bell spread around diagonal Milky Way axis (-1..+1)
+            val u1 = moodHash01(i * 1741 + 5)
+            val u2 = moodHash01(i * 9137 + 17)
+            val u3 = moodHash01(i * 4507 + 31)
+            microBandOffset[i] = ((u1 + u2 + u3) / 3f - 0.5f) * 2f
+            microColorSlot[i] = i % 4
+        }
+        for (i in 0 until MAX_DROPLETS) {
+            // Place primarily near left & right margins for glass edge refraction
+            val side = if (i % 2 == 0) 0f else 1f
+            val inset = 0.02f + moodHash01(i * 3191 + 13) * 0.16f
+            dropletX[i] = if (side == 0f) inset else (1f - inset)
+            dropletY[i] = moodHash01(i * 7417 + 29)
+            dropletSpeed[i] = 0.035f + moodHash01(i * 5237 + 47) * 0.065f
+            dropletSize[i] = 0.70f + moodHash01(i * 2819 + 71) * 0.75f
+            dropletPhase[i] = moodHash01(i * 6043 + 11) * TWO_PI
+        }
+    }
+}
+
+/**
+ * Helper to compute deterministic wrapped fractional progress in `[0, 1)` with zero allocations.
+ */
+internal fun wrap01(v: Float): Float {
+    val r = v % 1f
+    return if (r < 0f) r + 1f else r
+}
+
+/**
+ * Smooth 3-color palette selector using a primitive slot index.
+ */
+internal fun pickColor3(slot: Int, c0: Int, c1: Int, c2: Int): Int = when (slot % 3) {
+    0 -> c0
+    1 -> c1
+    else -> c2
+}
+
+/**
+ * Computes normalized angle unit vector components `(dx, dy)` in screen coordinates
+ * where `0°` = straight down, positive angle tilts toward bottom-left (natural wind slant).
+ */
+internal fun angleDownDx(angleDeg: Float): Float = -sin(angleDeg * (PI.toFloat() / 180f))
+internal fun angleDownDy(angleDeg: Float): Float = cos(angleDeg * (PI.toFloat() / 180f))

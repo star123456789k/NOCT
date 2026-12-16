@@ -2,7 +2,7 @@ package com.prism.music.custom
 
 import android.content.Context
 import android.os.Build
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -17,11 +17,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import com.prism.music.custom.vfx.MoodVfxRecipe
+import com.prism.music.custom.vfx.MoodVfxRecipeRegistry
+import com.prism.music.custom.vfx.OpticalParticlePool
+import com.prism.music.custom.vfx.OpticalVfxCoordinator
+import com.prism.music.ui.theme.obsidian.ObsidianMoodPalette
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -1604,43 +1609,22 @@ internal fun moodHash01(seed: Int): Float {
     return (x and 0x7FFFFFFF).toFloat() / 2147483647f
 }
 
-private fun createMoodParticles(): Array<MoodParticle> = Array(MOOD_PARTICLE_COUNT) { i ->
-    // 3단계 피사계 심도 분포: 원경(30%), 중경(45%), 근경 히어로(25%)
-    val tierRoll = moodHash01(i * 5381 + 97)
-    val depth = when {
-        tierRoll < 0.30f -> 0.28f + (tierRoll / 0.30f) * 0.20f
-        tierRoll < 0.75f -> 0.50f + ((tierRoll - 0.30f) / 0.45f) * 0.28f
-        else -> 0.80f + ((tierRoll - 0.75f) / 0.25f) * 0.24f
-    }
-    MoodParticle(
-        x = moodHash01(i * 1973 + 17),
-        y = moodHash01(i * 9277 + 313),
-        vx = (moodHash01(i * 3571 + 79) - 0.5f) * 0.055f,
-        vy = 0.72f + moodHash01(i * 6131 + 149) * 0.58f,
-        size = 0.62f + moodHash01(i * 4219 + 211) * 1.02f,
-        phase = moodHash01(i * 7919 + 53) * 6.2831853f,
-        depth = depth,
-        rotDeg = moodHash01(i * 2687 + 41) * 360f,
-        rotSpeed = (moodHash01(i * 8111 + 173) - 0.5f) * 115f,
-        colorSlot = (moodHash01(i * 1301 + 29) * 4f).toInt().coerceIn(0, 3),
-        flutterPhase = moodHash01(i * 4999 + 19) * 6.2831853f,
-        flutterRate = 1.6f + moodHash01(i * 6421 + 83) * 2.6f,
-    )
-}
-
 internal class MoodAnimState {
     var presence: Float = 0f
     var timeSec: Float = 0f
     var currentTheme: MoodEffectTheme? = null
     var prevTheme: MoodEffectTheme? = null
+    var currentRecipe: MoodVfxRecipe? = null
+    var prevRecipe: MoodVfxRecipe? = null
     var currentAccentActive: Boolean = false
     var prevAccentActive: Boolean = false
     var transitionProgress: Float = 1f
 }
 
 /**
- * 재생 화면 배경 위로 60종 곡 분위기 이펙트(가사 없는 곡은 앱 강조 색상 이펙트)를 출력하고,
- * 베이스 모드 활성 시 흰색 다가오는 빛을 대체해 테마별 전용 3D 워프 이펙트를 그리는 컴포저블.
+ * 재생 화면 배경 위로 라이카 시네마 광학 물리(Optical Physics) 6대 공용 엔진 기반 60종 분위기 이펙트를 출력하는 컴포저블.
+ * - 가사 없는 곡(연주곡/분석 불가)은 [ObsidianMoodPalette] 색온도·채도 기반 4종 광학 테마로 자동 매칭됩니다.
+ * - 모든 파티클/셰이더는 사전 할당 풀([OpticalParticlePool])로 관리되며 Draw 단계 람다 `() -> Float`로 0 Recomposition · 0 Allocation을 유지합니다.
  */
 @Composable
 fun MoodEffectOverlayLayer(
@@ -1654,6 +1638,7 @@ fun MoodEffectOverlayLayer(
     modifier: Modifier = Modifier,
     lyricsLoading: Boolean = false,
     accentColor: Color = Color(0xFFA78BFA),
+    obsidianPalette: ObsidianMoodPalette? = null,
     albumColors: List<Color> = emptyList(),
     coverCenterYFraction: Float = 0.35f,
     bassSpeedMultiplier: Float = 1.0f,
@@ -1687,12 +1672,14 @@ fun MoodEffectOverlayLayer(
     val lyricsKey = lyricsLines.size
     var resolvedMatch by remember(song.id, overrideName) { mutableStateOf<MoodMatchResult?>(null) }
     var resolvedAccentMode by remember(song.id, overrideName) { mutableStateOf(false) }
+    var resolvedCustomRecipe by remember(song.id, overrideName) { mutableStateOf<MoodVfxRecipe?>(null) }
 
     LaunchedEffect(song.id, lyricsKey, lyricsLoading, overrideName) {
         val manual = MoodEffectTheme.fromKey(overrideName)
         if (manual != null) {
             val res = MoodMatchResult(manual, manual.label, com.prism.music.trBi("직접 고정 선택", "Manual selection"))
             resolvedMatch = res
+            resolvedCustomRecipe = null
             resolvedAccentMode = false
             CustomMoodEffects.setNoLyricsAccentMode(false)
             CustomMoodEffects.updateActiveMood(res)
@@ -1702,6 +1689,7 @@ fun MoodEffectOverlayLayer(
 
         if (CustomMoodEffects.hasActualLyrics(lyricsLines)) {
             resolvedAccentMode = false
+            resolvedCustomRecipe = null
             CustomMoodEffects.setNoLyricsAccentMode(false)
             val targetLang = c.settings.current.lyrics.translateTo
             val quick = withContext(Dispatchers.IO) {
@@ -1721,30 +1709,51 @@ fun MoodEffectOverlayLayer(
             val ai = CustomMoodEffects.classifyWithAiIfAvailable(context, c.http, song, lyricsLines)
             if (ai != null) {
                 resolvedMatch = ai
+                resolvedAccentMode = false
+                resolvedCustomRecipe = null
                 withContext(Dispatchers.IO) {
                     CustomMoodEffects.recordResolvedMood(context, song, ai)
                 }
                 CustomMoodEffects.updateActiveMood(ai)
             } else if (quick == null) {
-                resolvedMatch = null
-                CustomMoodEffects.updateActiveMood(null)
+                // 가사 분석 결과가 없는 경우 정적 배경 대신 강조색 기반 4종 광학 테마로 자동 연결
+                resolvedAccentMode = true
+                CustomMoodEffects.setNoLyricsAccentMode(true)
             }
             CustomMoodEffects.markResolved(song.id, overrideName)
         } else if (!lyricsLoading) {
-            // 가사 조회 완료 후 가사가 없는 곡(연주곡 등)은 제목 키워드 추측 없이 강조 색상 이펙트 적용
-            resolvedMatch = null
+            // 가사 조회 완료 후 가사가 없는 곡(연주곡 등)은 ObsidianMoodPalette 색온도·채도 기반 4종 자동 매칭
             resolvedAccentMode = true
-            CustomMoodEffects.updateActiveMood(null)
             CustomMoodEffects.setNoLyricsAccentMode(true)
             CustomMoodEffects.markResolved(song.id, overrideName)
         } else {
-            // 가사 로딩 중에는 잘못된 제목 키워드가 깜빡이지 않도록 잠시 대기
+            // 가사 로딩 중에는 잘못된 키워드가 깜빡이지 않도록 잠시 대기
             resolvedMatch = null
+            resolvedCustomRecipe = null
             resolvedAccentMode = false
         }
     }
 
+    LaunchedEffect(resolvedAccentMode, obsidianPalette, accentColor, song.id) {
+        if (resolvedAccentMode) {
+            val fallback = MoodVfxRecipeRegistry.resolveNoLyricsAccentFallback(
+                palette = obsidianPalette,
+                fallbackAccent = accentColor,
+                songSeed = song.id,
+            )
+            val fallbackMatch = fallback.toMatchResult()
+            resolvedMatch = fallbackMatch
+            resolvedCustomRecipe = fallback.recipe
+            CustomMoodEffects.updateActiveMood(fallbackMatch)
+        } else {
+            resolvedCustomRecipe = null
+        }
+    }
+
     val activeTheme = resolvedMatch?.theme
+    val activeRecipe: MoodVfxRecipe? = remember(activeTheme, resolvedCustomRecipe) {
+        resolvedCustomRecipe ?: activeTheme?.let { MoodVfxRecipeRegistry.recipeFor(it) }
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var lifecycleStarted by remember(lifecycle) {
         mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
@@ -1760,43 +1769,39 @@ fun MoodEffectOverlayLayer(
         }
     }
 
-    val particles = remember { createMoodParticles() }
-    val warpParticles = remember {
-        Array(MOOD_WARP_COUNT) { i ->
-            val a = ((i * 2.3999632f) % (2.0 * PI).toFloat())
-            val spread = 0.34f + ((i * 0.75487766f) % 1f) * 1.22f
-            val z0 = 0.08f + ((i.toFloat() / MOOD_WARP_COUNT) * 0.90f)
-            MoodWarpParticle(
-                angle = a,
-                radialSpread = spread,
-                z = z0,
-                prevZ = z0,
-                sizeScale = 0.62f + (i % 5) * 0.22f,
-                rotDeg = (i * 41f) % 360f,
-                rotSpeed = ((i % 7) - 3) * 32f,
-                brightness = 0.56f + (i % 4) * 0.12f,
-                colorSlot = i % 4,
-            )
-        }
-    }
-    val renderCache = remember { MoodRenderCache() }
+    val opticalPool = remember { OpticalParticlePool() }
     val frameTick = remember { mutableLongStateOf(0L) }
     val anim = remember { MoodAnimState() }
+    val timeProvider = remember(anim) { { anim.timeSec } }
     var canvasMounted by remember { mutableStateOf(false) }
 
-    LaunchedEffect(activeTheme, resolvedAccentMode) {
-        if (activeTheme != anim.currentTheme || resolvedAccentMode != anim.currentAccentActive) {
-            val hadPrevious = anim.currentTheme != null || anim.currentAccentActive
+    LaunchedEffect(activeTheme, resolvedAccentMode, activeRecipe) {
+        if (
+            activeTheme != anim.currentTheme ||
+            resolvedAccentMode != anim.currentAccentActive ||
+            activeRecipe?.id != anim.currentRecipe?.id
+        ) {
+            val hadPrevious = anim.currentRecipe != null || anim.currentTheme != null || anim.currentAccentActive
             anim.prevTheme = anim.currentTheme
+            anim.prevRecipe = anim.currentRecipe
             anim.prevAccentActive = anim.currentAccentActive
             anim.currentTheme = activeTheme
+            anim.currentRecipe = activeRecipe
             anim.currentAccentActive = resolvedAccentMode
             anim.transitionProgress = if (!hadPrevious) 1f else 0f
         }
     }
 
     val overlayPaused by CustomMoodEffects.overlayPausedFlow.collectAsState()
-    val hasEffect = activeTheme != null || resolvedAccentMode || anim.currentTheme != null || anim.prevTheme != null || anim.currentAccentActive || anim.prevAccentActive
+    val hasEffect = activeRecipe != null ||
+        activeTheme != null ||
+        resolvedAccentMode ||
+        anim.currentRecipe != null ||
+        anim.prevRecipe != null ||
+        anim.currentTheme != null ||
+        anim.prevTheme != null ||
+        anim.currentAccentActive ||
+        anim.prevAccentActive
     val activeAnim = visible && lifecycleStarted && !overlayPaused && (isPlaying || canvasMounted) && hasEffect
     val view = LocalView.current
     DisposableEffect(activeAnim && isPlaying, view) {
@@ -1808,7 +1813,7 @@ fun MoodEffectOverlayLayer(
         }
     }
 
-    LaunchedEffect(activeAnim, isPlaying, activeTheme, resolvedAccentMode, bassSpeedMultiplier) {
+    LaunchedEffect(activeAnim, isPlaying, activeTheme, resolvedAccentMode, activeRecipe?.id, bassSpeedMultiplier) {
         if (!activeAnim) {
             CustomMoodEffects.activeVisualPresence = 0f
             anim.presence = 0f
@@ -1828,7 +1833,7 @@ fun MoodEffectOverlayLayer(
                 firstFrame = false
                 val dt = smoothDt.coerceIn(0.002f, 0.035f)
 
-                val wantOn = isPlaying && (anim.currentTheme != null || anim.currentAccentActive) && visible
+                val wantOn = isPlaying && (anim.currentRecipe != null || anim.currentTheme != null || anim.currentAccentActive) && visible
                 anim.presence = if (wantOn) {
                     (anim.presence + dt / 0.65f).coerceAtMost(1f)
                 } else {
@@ -1839,12 +1844,13 @@ fun MoodEffectOverlayLayer(
                     anim.transitionProgress = (anim.transitionProgress + dt / 1.10f).coerceAtMost(1f)
                     if (anim.transitionProgress >= 1f) {
                         anim.prevTheme = null
+                        anim.prevRecipe = null
                         anim.prevAccentActive = false
                     }
                 }
 
                 val pEase = anim.presence * anim.presence * (3f - 2f * anim.presence)
-                CustomMoodEffects.activeVisualPresence = if (anim.currentTheme != null || anim.currentAccentActive) pEase else 0f
+                CustomMoodEffects.activeVisualPresence = if (anim.currentRecipe != null || anim.currentTheme != null || anim.currentAccentActive) pEase else 0f
 
                 if (anim.presence <= 0.002f && !wantOn) {
                     CustomMoodEffects.activeVisualPresence = 0f
@@ -1857,12 +1863,6 @@ fun MoodEffectOverlayLayer(
                     val eSpeed = emotionTracker?.speedMultiplier() ?: 1f
 
                     anim.timeSec += dt * eSpeed
-                    val activeT = anim.currentTheme ?: anim.prevTheme
-                    stepMoodParticles(particles, dt * eSpeed, activeT)
-                    val bw = bassWeightProvider()
-                    if (bw > 0.005f) {
-                        stepMoodWarpParticles(warpParticles, dt, bassBounceProvider(), bassSpeedMultiplier * eSpeed, activeT)
-                    }
                     frameTick.longValue++
                     CustomMoodEffects.playerBackdropTick.longValue = frameTick.longValue
                 }
@@ -1874,103 +1874,73 @@ fun MoodEffectOverlayLayer(
     if (!canvasMounted && !activeAnim) return
 
     val intensityMul = when (intensityLevel) {
-        0 -> 0.50f
-        2 -> 1.18f
-        else -> 0.86f
+        0 -> 0.68f
+        2 -> 1.22f
+        else -> 1.00f
     }
-    val glassOptics = CustomLiquidGlass.visualizerOpticsStrength()
-    val crystalBoost = 0f
 
-    Canvas(modifier.fillMaxSize()) {
-        @Suppress("UNUSED_VARIABLE")
-        val tick = frameTick.longValue
-        val eGlow = emotionTracker?.glowLuminanceMultiplier() ?: 1f
-        val eDensity = emotionTracker?.densityMultiplier() ?: 1f
-        val eAmp = emotionTracker?.auraAmplitudeMultiplier() ?: 1f
-        val pEase = anim.presence * anim.presence * (3f - 2f * anim.presence)
-        val darkBg = darkBackdropStrength.coerceIn(0f, 1f)
-        renderCache.darkBackdropStrength = darkBg
-        val darkParticleBoost = 1f + darkBg * 0.48f
-        val vis = (visibility().coerceIn(0f, 1f) * pEase * intensityMul * eGlow * darkParticleBoost).coerceIn(0f, 1.85f)
-        if (vis <= 0.006f) return@Canvas
+    Box(
+        modifier
+            .fillMaxSize()
+            .drawBehind {
+                @Suppress("UNUSED_VARIABLE")
+                val tick = frameTick.longValue
+                val eGlow = emotionTracker?.glowLuminanceMultiplier() ?: 1f
+                val eAmp = emotionTracker?.auraAmplitudeMultiplier() ?: 1f
+                val pEase = anim.presence * anim.presence * (3f - 2f * anim.presence)
+                val vis = (visibility().coerceIn(0f, 1f) * pEase * intensityMul * eGlow).coerceIn(0f, 1.30f)
+                if (vis <= 0.005f) return@drawBehind
 
-        // 어두운 배경에서는 명도 보정으로 광입자만 영롱하게 띄우고, 전체 배경 워시는 0으로 유지
-        renderCache.setSurfaceBlendMode(
-            light = false,
-            darkPop = darkBg >= 0.30f,
-        )
-        renderCache.backgroundWashScale = 0f
+                val pT = anim.transitionProgress.coerceIn(0f, 1f)
+                val oldRecipe = anim.prevRecipe ?: anim.prevTheme?.let { MoodVfxRecipeRegistry.recipeFor(it) }
+                val newRecipe = anim.currentRecipe ?: anim.currentTheme?.let { MoodVfxRecipeRegistry.recipeFor(it) }
+                val bb = bassBounceProvider().coerceIn(0f, 1.5f)
+                val rms = (rmsProvider().coerceIn(0f, 1f) * eAmp).coerceIn(0f, 1f)
+                val mh = (midHighProvider().coerceIn(0f, 1f) * eAmp).coerceIn(0f, 1f)
 
-        val t = anim.timeSec
-        val pT = anim.transitionProgress.coerceIn(0f, 1f)
-        val oldT = anim.prevTheme
-        val newT = anim.currentTheme
-        val prevAcc = anim.prevAccentActive
-        val currAcc = anim.currentAccentActive
-
-        val bw = bassWeightProvider().coerceIn(0f, 1f)
-        val bb = bassBounceProvider().coerceIn(0f, 1.5f)
-        val ki = kickImpulseProvider().coerceIn(0f, 1.2f)
-        val rms = (rmsProvider().coerceIn(0f, 1f) * eAmp).coerceIn(0f, 1f)
-        val mh = (midHighProvider().coerceIn(0f, 1f) * eAmp).coerceIn(0f, 1f)
-        val ox = size.width * 0.5f
-        val oy = size.height * coverCenterYFraction
-
-        // 베이스 모드(또는 클라이맥스 융합)에서는 일반 파티클을 살짝 낮추고 테마 전용 3D 원근 워프가 주인공이 되도록 균형 조절
-        val ambientFactor = if (bw > 0.1f) (1f - bw * 0.42f).coerceIn(0.45f, 1f) else 1f
-        val baseAmbientMax = if (bw > 0.15f) {
-            (34 + ((1f - bw) * 18f).toInt()).coerceIn(34, MOOD_PARTICLE_COUNT)
-        } else {
-            MOOD_PARTICLE_COUNT
-        }
-        renderCache.maxAmbientParticles = (baseAmbientMax * eDensity).toInt().coerceIn(22, MOOD_PARTICLE_COUNT)
-
-        val cA = accentColor
-        val cB = albumColors.getOrNull(1) ?: lerp(accentColor, Color.White, 0.20f)
-        val cC = albumColors.getOrNull(2) ?: lerp(accentColor, Color.White, 0.10f)
-
-        if (pT < 0.99f && (oldT != null || prevAcc)) {
-            val ov = vis * (1f - pT)
-            drawObsidianMoodBokeh(
-                theme = oldT,
-                particles = particles,
-                cache = renderCache,
-                t = t,
-                vis = ov,
-                bassBounce = bb,
-                rms = rms,
-                accentA = cA,
-                accentB = cB,
-                accentC = cC,
-            )
-        }
-        if (newT != null || currAcc) {
-            val nv = vis * pT
-            drawObsidianMoodBokeh(
-                theme = newT,
-                particles = particles,
-                cache = renderCache,
-                t = t,
-                vis = nv,
-                bassBounce = bb,
-                rms = rms,
-                accentA = cA,
-                accentB = cB,
-                accentC = cC,
-            )
-        }
-    }
+                if (pT < 0.99f && oldRecipe != null) {
+                    with(OpticalVfxCoordinator) {
+                        drawOpticalRecipe(
+                            recipe = oldRecipe,
+                            pool = opticalPool,
+                            timeProvider = timeProvider,
+                            vis = vis * (1f - pT),
+                            rms = rms,
+                            midHigh = mh,
+                            bassBounce = bb,
+                            coverCenterYFraction = coverCenterYFraction,
+                            lightSurface = false,
+                        )
+                    }
+                }
+                if (newRecipe != null) {
+                    with(OpticalVfxCoordinator) {
+                        drawOpticalRecipe(
+                            recipe = newRecipe,
+                            pool = opticalPool,
+                            timeProvider = timeProvider,
+                            vis = vis * pT,
+                            rms = rms,
+                            midHigh = mh,
+                            bassBounce = bb,
+                            coverCenterYFraction = coverCenterYFraction,
+                            lightSurface = false,
+                        )
+                    }
+                }
+            },
+    )
 }
 
 /**
  * 홈·플레이리스트·보관함 등 앱 전역 배경에서 공유하는 단일 분위기 이펙트 시뮬레이션 상태.
  */
 class GlobalAppMoodState {
-    internal val particles: Array<MoodParticle> = createMoodParticles()
     internal val anim = MoodAnimState()
     val frameTick = mutableLongStateOf(0L)
     var mounted by mutableStateOf(false)
     var currentSongThumbnail by mutableStateOf<String?>(null)
+    var currentSongId by mutableStateOf<String?>(null)
 }
 
 val LocalGlobalAppMoodState = compositionLocalOf<GlobalAppMoodState?> { null }
@@ -1997,6 +1967,7 @@ fun GlobalAppMoodDriver(
     val noLyricsAccent by CustomMoodEffects.noLyricsAccentFlow.collectAsState()
 
     state.currentSongThumbnail = song?.thumbnail
+    state.currentSongId = song?.id
 
     val playerUsesWhite = settings.player.background == com.prism.music.data.prefs.PlayerBackground.WHITE
     LaunchedEffect(song?.id, enabled, overrideName, playerOpen, playerUsesWhite) {
@@ -2064,6 +2035,7 @@ fun GlobalAppMoodDriver(
                 CustomMoodEffects.updateActiveMood(ai)
             } else if (quick == null) {
                 CustomMoodEffects.updateActiveMood(null)
+                CustomMoodEffects.setNoLyricsAccentMode(true)
             }
             CustomMoodEffects.markResolved(curSong.id, overrideName)
         } else {
@@ -2152,8 +2124,6 @@ fun GlobalAppMoodDriver(
                     keepRunning = false
                 } else {
                     state.anim.timeSec += dt
-                    val activeT = state.anim.currentTheme ?: state.anim.prevTheme
-                    stepMoodParticles(state.particles, dt, activeT)
                     state.frameTick.longValue++
                     CustomMoodEffects.globalBackdropTick.longValue = state.frameTick.longValue
                 }
@@ -2164,7 +2134,7 @@ fun GlobalAppMoodDriver(
 }
 
 /**
- * 홈·플레이리스트·보관함·아티스트 등 일반 화면 배경 레이어 위에 곡 분위기 이펙트를 부드럽게 그립니다.
+ * 홈·플레이리스트·보관함·아티스트 등 일반 화면 배경 레이어 위에 라이카 시네마 광학 이펙트를 부드럽게 그립니다.
  */
 @Composable
 fun GlobalAppMoodBackdrop(
@@ -2186,54 +2156,85 @@ fun GlobalAppMoodBackdrop(
 
     val intensityLevel = CustomSettings.rememberMoodEffectIntensity()
     val intensityMul = when (intensityLevel) {
-        0 -> 0.52f
-        2 -> 1.15f
-        else -> 0.82f
+        0 -> 0.56f
+        2 -> 1.05f
+        else -> 0.80f
     }
-    val surfaceScale = if (darkSurface) 1.18f else 0.90f
-    val glassOptics = CustomLiquidGlass.visualizerOpticsStrength()
-    val crystalBoost = 0f
+    val surfaceScale = if (darkSurface) 0.92f else 0.72f
 
     val palette = rememberArtPalette(state.currentSongThumbnail)
     val scheme = MaterialTheme.colorScheme
     val accentRaw = palette?.accent(darkSurface) ?: scheme.primary
     val accentA = if (darkSurface) onDark(accentRaw) else accentRaw
-    val accentB = palette?.vibrant?.let { if (darkSurface) onDark(it) else it } ?: scheme.secondary
-    val accentC = palette?.dominant?.let { if (darkSurface) onDark(it) else it } ?: scheme.tertiary
-    val renderCache = remember { MoodRenderCache() }
-
-    Canvas(modifier.fillMaxSize()) {
-        @Suppress("UNUSED_VARIABLE")
-        val tick = state.frameTick.longValue
-        val p = state.anim.presence.coerceIn(0f, 1f)
-        val pEase = p * p * (3f - 2f * p)
-        renderCache.darkBackdropStrength = if (darkSurface) 0.72f else 0f
-        val vis = (pEase * intensityMul * surfaceScale).coerceIn(0f, 1.45f)
-        if (vis <= 0.006f) return@Canvas
-
-        renderCache.setSurfaceBlendMode(
-            light = !darkSurface,
-            darkPop = darkSurface,
-        )
-        renderCache.backgroundWashScale = if (darkSurface) 0f else 0.22f
-        renderCache.maxAmbientParticles = 38
-
-        val t = state.anim.timeSec
-        val pT = state.anim.transitionProgress.coerceIn(0f, 1f)
-        val oldT = state.anim.prevTheme
-        val newT = state.anim.currentTheme
-        val prevAcc = state.anim.prevAccentActive
-        val currAcc = state.anim.currentAccentActive
-
-        if (pT < 0.99f && (oldT != null || prevAcc)) {
-            val ov = vis * (1f - pT)
-            drawObsidianMoodBokeh(oldT, state.particles, renderCache, t, ov, 0f, 0.14f, accentA, accentB, accentC)
-        }
-        if (newT != null || currAcc) {
-            val nv = vis * pT
-            drawObsidianMoodBokeh(newT, state.particles, renderCache, t, nv, 0f, 0.14f, accentA, accentB, accentC)
-        }
+    val songSeed = state.currentSongId.orEmpty()
+    val accentFallbackRecipe = remember(accentA, songSeed) {
+        MoodVfxRecipeRegistry.resolveNoLyricsAccentFallback(
+            palette = null,
+            fallbackAccent = accentA,
+            songSeed = songSeed,
+        ).recipe
     }
+    val opticalPool = remember { OpticalParticlePool() }
+    val timeProvider = remember(state) { { state.anim.timeSec } }
+
+    Box(
+        modifier
+            .fillMaxSize()
+            .drawBehind {
+                @Suppress("UNUSED_VARIABLE")
+                val tick = state.frameTick.longValue
+                val p = state.anim.presence.coerceIn(0f, 1f)
+                val pEase = p * p * (3f - 2f * p)
+                val vis = (pEase * intensityMul * surfaceScale).coerceIn(0f, 1.15f)
+                if (vis <= 0.005f) return@drawBehind
+
+                val pT = state.anim.transitionProgress.coerceIn(0f, 1f)
+                val oldT = state.anim.prevTheme
+                val newT = state.anim.currentTheme
+                val prevAcc = state.anim.prevAccentActive
+                val currAcc = state.anim.currentAccentActive
+
+                val oldRecipe = when {
+                    oldT != null -> MoodVfxRecipeRegistry.recipeFor(oldT)
+                    prevAcc -> accentFallbackRecipe
+                    else -> null
+                }
+                val newRecipe = when {
+                    newT != null -> MoodVfxRecipeRegistry.recipeFor(newT)
+                    currAcc -> accentFallbackRecipe
+                    else -> null
+                }
+
+                if (pT < 0.99f && oldRecipe != null) {
+                    with(OpticalVfxCoordinator) {
+                        drawOpticalRecipe(
+                            recipe = oldRecipe,
+                            pool = opticalPool,
+                            timeProvider = timeProvider,
+                            vis = vis * (1f - pT),
+                            rms = 0.14f,
+                            midHigh = 0.12f,
+                            bassBounce = 0f,
+                            lightSurface = !darkSurface,
+                        )
+                    }
+                }
+                if (newRecipe != null) {
+                    with(OpticalVfxCoordinator) {
+                        drawOpticalRecipe(
+                            recipe = newRecipe,
+                            pool = opticalPool,
+                            timeProvider = timeProvider,
+                            vis = vis * pT,
+                            rms = 0.14f,
+                            midHigh = 0.12f,
+                            bassBounce = 0f,
+                            lightSurface = !darkSurface,
+                        )
+                    }
+                }
+            },
+    )
 }
 
 /**

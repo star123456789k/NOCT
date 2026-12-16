@@ -1,5 +1,6 @@
 package com.prism.music.custom
 
+import android.app.Dialog
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -7,18 +8,26 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.PixelFormat
-import android.hardware.input.InputManager
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.PowerManager
 import android.util.Log
+import android.view.ContextThemeWrapper
 import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.view.Window
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.ColorUtils
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.media3.common.Player
-import androidx.palette.graphics.Palette
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -26,20 +35,14 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import com.prism.music.AppContainer
 import com.prism.music.PrismActivity
-import com.prism.music.trBi
+import com.prism.music.data.lyrics.LyricLine
 import com.prism.music.data.lyrics.Lyrics
 import com.prism.music.data.lyrics.LyricsTranslator
 import com.prism.music.data.model.Song
 import com.prism.music.data.model.hiRes
-import com.prism.music.data.prefs.ArtworkSwatch
-import com.prism.music.data.prefs.ColorSource
-import com.prism.music.data.prefs.PerformancePart
-import com.prism.music.data.prefs.VisualizerStyle
-import com.prism.music.ui.theme.pickSwatch
 import com.prism.music.playback.CarLyricsCard
-import com.prism.music.playback.ReactiveAudioEngine
-import com.prism.music.playback.ReactiveAudioFrame
 import com.prism.music.playback.toSong
+import com.prism.music.trBi
 import com.prism.music.ui.player.defaultTranslateTarget
 import com.prism.music.ui.tv.TvDevice
 import kotlinx.coroutines.CancellationException
@@ -55,15 +58,17 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.function.Consumer
 import kotlin.math.roundToInt
 
 /**
- * PlaybackService에서 실행되는 다이나믹 아일랜드 상단 플로팅 가사 컨트롤러.
+ * NOCT 시스템 전역 플로팅 가사 컨트롤러.
  *
- * - 다른 앱 사용 시 상단 상태바에 자연스럽게 연결되는 플로팅 가사/번역 캡슐을 표시
- * - 앱이 전면(visible)에 있을 때는 기본적으로 자동 숨김 (설정에서 "앱 안에서도 표시" 가능)
- * - 화면 꺼짐 / 잠금화면 / TV 환경에서는 자동으로 멈춰 배터리 소모를 최소화
- * - 기존 AI/Google 번역 캐시(CustomTranslationManager)와 LyricsRepository를 그대로 재사용
+ * - **「NOCT 옵티컬 필 (Optical Lyrics Pill)」** & **「시네마 HUD (Cinema HUD)」** 2종 시그니처 오버레이를 관리합니다.
+ * - Android 12+(API 31+) `isCrossWindowBlurEnabled`를 실시간 감지해 안전한 라운드 클리핑 블러 또는
+ *   `#0B0B0F @ 90%` 스모크드 옵시디언으로 자동 전환합니다.
+ * - 상단 카메라 펀치홀/노치 `WindowInsets` 높이를 계산해 자석 도킹 스냅과 자유 드래그 위치 기억을 지원합니다.
+ * - 기존 플로팅 가사 자동 분위기 이펙트·화면 가장자리 링 연동 코드는 완전히 분리·제거되었습니다.
  */
 class FloatingLyricsController(
     private val context: Context,
@@ -80,47 +85,34 @@ class FloatingLyricsController(
     private var visibleJob: Job? = null
     private var permissionJob: Job? = null
     private var translateSettingJob: Job? = null
-    private var visualizerJob: Job? = null
-    private var glassStyleJob: Job? = null
-    private var moodJob: Job? = null
     private var loadJob: Job? = null
     private var translateJob: Job? = null
     private var tickJob: Job? = null
-    private var audioJob: Job? = null
     private var pauseHideJob: Job? = null
 
+    private var overlayDialog: Dialog? = null
     private var overlayView: FloatingLyricsOverlayView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
-    private var edgeOverlayView: GlobalEdgeVisualizerOverlayView? = null
     private var receiverRegistered = false
-    private var audioAcquired = false
-    private val audioFrame = ReactiveAudioFrame(ReactiveAudioEngine.BAND_COUNT)
-    private var currentPalette: EdgePalette = DEFAULT_PALETTE
-    private var activeVisualizerStyle: VisualizerStyle = VisualizerStyle.AUTO
-    private var melodyClassicVariant: Boolean = false
-    private var reduceMotion: Boolean = false
-    private var visualizerPaused: Boolean = false
-    private var moodEffectEnabled: Boolean = CustomSettings.isMoodEffectEnabled(context)
-    private var moodEffectOverride: String = CustomSettings.getMoodEffectOverride(context)
-    private var activeMoodTheme: MoodEffectTheme? = CustomMoodEffects.activeMoodFlow.value?.theme
-    private val liquidGlassEnabled: Boolean = true
-    private val liquidGlassStrength: Float = 1.0f
-    private var transBrightness: Float =
-        CustomSettings.getLyricsTransBrightness(context)
-    private var edgeFadePending: Boolean = false
+    private var blurListenerRegistered = false
+    private var crossWindowBlurEnabled = false
 
     private var config = FloatingLyricsSettings.get(context)
     private var appVisible = c.visible.value
     private var screenInteractive = true
     private var pausedHidden = false
-    private var tempHiddenSongId: String? = null
 
     private var currentSongId: String? = null
+    private var loadedResourcesSongId: String? = null
     private var currentSong: Song? = null
     private var currentLyrics: Lyrics? = null
-    private var currentAnyLyrics: Lyrics? = null
     private var currentTranslation: LyricsTranslator.Translation? = null
     private var currentArtwork: Bitmap? = null
+
+    // Live drag tracking
+    private var dragX: Int = 0
+    private var dragY: Int = 0
+    private var dragSnappedTop: Boolean = false
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context, intent: Intent) {
@@ -137,9 +129,23 @@ class FloatingLyricsController(
         }
     }
 
+    private val crossWindowBlurListener: Consumer<Boolean>? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Consumer { enabled ->
+                if (crossWindowBlurEnabled != enabled) {
+                    crossWindowBlurEnabled = enabled
+                    overlayView?.setCrossWindowBlurEnabled(enabled)
+                    applyLayoutUpdate()
+                }
+            }
+        } else {
+            null
+        }
+
     fun start() {
         if (TvDevice.isTv(context)) return
         screenInteractive = power?.isInteractive != false
+        crossWindowBlurEnabled = queryCrossWindowBlurEnabled()
         registerScreenReceiver()
 
         configJob = scope.launch(Dispatchers.Main) {
@@ -147,13 +153,15 @@ class FloatingLyricsController(
                 val prev = config
                 config = next
                 if (next.enabled && !prev.enabled) {
-                    tempHiddenSongId = null
                     pausedHidden = false
                 }
                 if (next.showTranslation && !prev.showTranslation && currentLyrics != null) {
                     currentSong?.let { song -> currentLyrics?.let { startTranslation(song, it) } }
                 }
-                if (next.enabled != prev.enabled || next.showMediaButton != prev.showMediaButton) {
+                if (next.enabled != prev.enabled ||
+                    next.showMediaButton != prev.showMediaButton ||
+                    next.touchThrough != prev.touchThrough
+                ) {
                     onStateChanged()
                 }
                 syncNotification()
@@ -195,80 +203,8 @@ class FloatingLyricsController(
             }
         }
 
-        visualizerJob = scope.launch(Dispatchers.Main) {
-            combine(
-                c.settings.flow.map {
-                    VisualPrefTuple(
-                        style = it.visualizer,
-                        reduceMotion = it.reduceMotion,
-                        visualizerPaused = it.performancePauses(PerformancePart.VISUALIZER),
-                        colorSource = it.colorSource,
-                        accent = it.accent,
-                        artworkSwatch = it.artworkSwatch,
-                        artworkVivid = it.artworkVivid,
-                    )
-                }.distinctUntilChanged(),
-                CustomSettings.observeMelodyVariant(context),
-                CustomMoodEffects.activeMoodFlow,
-                CustomSettings.observeMoodEffectEnabled(context),
-                CustomSettings.observeMoodEffectOverride(context),
-            ) { prefs, melVariant, moodMatch, mEnabled, mOverride ->
-                VisualStateSnapshot(
-                    style = prefs.style,
-                    reduceMotion = prefs.reduceMotion,
-                    visualizerPaused = prefs.visualizerPaused,
-                    melodyClassic = melVariant == CustomSettings.MELODY_VARIANT_BUILD42,
-                    moodTheme = if (mEnabled) (MoodEffectTheme.fromKey(mOverride) ?: moodMatch?.theme) else null,
-                    moodEnabled = mEnabled,
-                    moodOverride = mOverride,
-                    colorSource = prefs.colorSource,
-                    accent = prefs.accent,
-                    artworkSwatch = prefs.artworkSwatch,
-                    artworkVivid = prefs.artworkVivid,
-                )
-            }.distinctUntilChanged().collect { snap ->
-                val moodPrefChanged = moodEffectEnabled != snap.moodEnabled || moodEffectOverride != snap.moodOverride
-                val visibilityChanged = activeVisualizerStyle != snap.style ||
-                    reduceMotion != snap.reduceMotion ||
-                    visualizerPaused != snap.visualizerPaused ||
-                    activeMoodTheme != snap.moodTheme ||
-                    moodEffectEnabled != snap.moodEnabled
-                activeVisualizerStyle = snap.style
-                reduceMotion = snap.reduceMotion
-                visualizerPaused = snap.visualizerPaused
-                melodyClassicVariant = snap.melodyClassic
-                moodEffectEnabled = snap.moodEnabled
-                moodEffectOverride = snap.moodOverride
-                activeMoodTheme = snap.moodTheme
-
-                currentPalette = resolveAccentEdgePalette(currentArtwork)
-                overlayView?.setPalette(currentPalette.accent, currentPalette.c0, currentPalette.c1, currentPalette.c2)
-                edgeOverlayView?.setPalette(currentPalette.accent, currentPalette.c0, currentPalette.c1, currentPalette.c2)
-
-                val effStyle = effectiveEdgeStyle()
-                val allowAccentFallback = moodEffectEnabled || config.effectOnlyMode
-                edgeOverlayView?.setVisualizerStyle(effStyle, snap.melodyClassic)
-                edgeOverlayView?.setMoodTheme(snap.moodTheme, allowAccentFallback)
-                overlayView?.setMoodTheme(snap.moodTheme)
-
-                if (moodPrefChanged) {
-                    currentSong?.let { s -> resolveSongMood(s, currentAnyLyrics ?: currentLyrics) }
-                }
-                if (visibilityChanged) {
-                    updateVisibility(forceRelayout = false)
-                }
-            }
-        }
-
         onSongChanged()
         onPlaybackChanged()
-
-        glassStyleJob = scope.launch(Dispatchers.Main) {
-            CustomSettings.observeLyricsTransBrightness(context).collect { brightness ->
-                transBrightness = brightness
-                overlayView?.setTranslationBrightness(brightness)
-            }
-        }
     }
 
     fun stop() {
@@ -276,22 +212,17 @@ class FloatingLyricsController(
         visibleJob?.cancel()
         permissionJob?.cancel()
         translateSettingJob?.cancel()
-        visualizerJob?.cancel()
-        glassStyleJob?.cancel()
-        moodJob?.cancel()
         loadJob?.cancel()
         translateJob?.cancel()
         tickJob?.cancel()
-        stopAudioReactiveLoop()
         pauseHideJob?.cancel()
         unregisterScreenReceiver()
         detachOverlay()
-        detachEdgeOverlay()
         FloatingLyricsNotification.cancel(context)
         currentSongId = null
+        loadedResourcesSongId = null
         currentSong = null
         currentLyrics = null
-        currentAnyLyrics = null
         currentTranslation = null
         currentArtwork = null
     }
@@ -301,12 +232,12 @@ class FloatingLyricsController(
         val song = player.currentMediaItem?.toSong()
         if (song == null) {
             currentSongId = null
+            loadedResourcesSongId = null
             currentSong = null
             currentLyrics = null
             currentTranslation = null
             currentArtwork = null
             loadJob?.cancel()
-            moodJob?.cancel()
             translateJob?.cancel()
             syncNotification()
             updateVisibility()
@@ -318,32 +249,23 @@ class FloatingLyricsController(
             return
         }
 
-        // 곡이 바뀌면 임시 숨김 해제
-        if (tempHiddenSongId != null && tempHiddenSongId != song.id) {
-            tempHiddenSongId = null
-        }
-
-        val hadPreviousSong = currentSongId != null
         currentSongId = song.id
+        loadedResourcesSongId = null
         currentSong = song
         currentLyrics = null
-        currentAnyLyrics = null
         currentTranslation = null
         currentArtwork = null
-        currentPalette = resolveAccentEdgePalette(null)
 
-        if (hadPreviousSong) {
-            edgeOverlayView?.triggerColorRipple()
-            overlayView?.triggerColorRipple()
-        }
-        overlayView?.setSongMeta(song.title, song.artistText)
         overlayView?.setArtwork(null)
-        overlayView?.setPalette(currentPalette.accent, currentPalette.c0, currentPalette.c1, currentPalette.c2)
-        edgeOverlayView?.setPalette(currentPalette.accent, currentPalette.c0, currentPalette.c1, currentPalette.c2)
-        overlayView?.updateLyric("♪ ${song.title}", song.artistText, isFallbackTitle = true)
+        overlayView?.updateLyricState(
+            primary = "",
+            translation = null,
+            isInstrumental = true,
+            karaokeProgress = 0f,
+            songProgress = 0f,
+        )
 
         loadJob?.cancel()
-        moodJob?.cancel()
         translateJob?.cancel()
         if (config.enabled) {
             loadSongResources(song)
@@ -366,12 +288,6 @@ class FloatingLyricsController(
         if (TvDevice.isTv(context)) return
         val playing = player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
         overlayView?.setPlaying(playing)
-        if (playing) {
-            edgeFadePending = false
-        } else if (edgeOverlayView != null) {
-            edgeFadePending = true
-        }
-        syncAudioReactiveLoop()
 
         pauseHideJob?.cancel()
         if (playing) {
@@ -382,7 +298,7 @@ class FloatingLyricsController(
             tickJob = null
             if (config.hideWhenPaused) {
                 pauseHideJob = scope.launch(Dispatchers.Main) {
-                    delay(3000L)
+                    delay(PAUSE_HIDE_DELAY_MS)
                     if (!player.isPlaying) {
                         pausedHidden = true
                         updateVisibility()
@@ -398,117 +314,38 @@ class FloatingLyricsController(
 
     private fun loadSongResources(song: Song) {
         loadJob?.cancel()
+        loadedResourcesSongId = song.id
         loadJob = scope.launch(Dispatchers.Main) {
-            // 1. 앨범 아트 로드 & 강조 색상(표지/사용자 지정/다이나믹) 팔레트 추출
+            // 1. 앨범 아트 로드 (96px 소프트 비트맵)
             launch {
                 val bmp = withContext(Dispatchers.IO) { fetchArtwork(song.thumbnail) }
-                val palette = withContext(Dispatchers.Default) { resolveAccentEdgePalette(bmp) }
                 if (currentSongId == song.id) {
-                    val paletteChanged = currentPalette != palette
                     currentArtwork = bmp
-                    currentPalette = palette
-                    if (paletteChanged && activeMoodTheme == null) {
-                        edgeOverlayView?.triggerColorRipple()
-                    }
                     overlayView?.setArtwork(bmp)
-                    overlayView?.setPalette(palette.accent, palette.c0, palette.c1, palette.c2)
-                    edgeOverlayView?.setPalette(palette.accent, palette.c0, palette.c1, palette.c2)
                 }
             }
 
-            // 1.5 이미 저장된 가사가 있으면 즉시 분위기 매칭 (가사 미확인 상태에서 제목만으로 추측 금지)
-            val cachedSavedLyrics = if (!song.isEpisode) {
-                withContext(Dispatchers.IO) { runCatching { c.lyrics.savedOnly(song) }.getOrNull() }
-            } else null
-            if (currentSongId != song.id) return@launch
-            if (cachedSavedLyrics != null && CustomMoodEffects.hasActualLyrics(cachedSavedLyrics.lines)) {
-                currentAnyLyrics = cachedSavedLyrics
-                resolveSongMood(song, cachedSavedLyrics)
-            }
-
-            // 2. 가사 로드 (에피소드 제외; 가사 유무 확인 후 분위기/강조색상 이펙트 분기)
+            // 2. 동기화 가사 로드 (에피소드 제외)
             if (song.isEpisode) {
-                resolveSongMood(song, null)
+                tickOnce()
                 return@launch
             }
+            val cachedSavedLyrics = withContext(Dispatchers.IO) {
+                runCatching { c.lyrics.savedOnly(song) }.getOrNull()
+            }
+            if (currentSongId != song.id) return@launch
+
             val fetched = cachedSavedLyrics ?: withContext(Dispatchers.IO) {
                 runCatching { c.lyrics.auto(song) }.getOrNull()
             }
             if (currentSongId != song.id) return@launch
+
             val synced = fetched?.takeIf { it.synced && it.lines.any { line -> line.timeMs >= 0 } }
             currentLyrics = synced
-            currentAnyLyrics = synced ?: fetched
-            resolveSongMood(song, synced ?: fetched)
-            if (synced != null && !config.effectOnlyMode) {
-                tickOnce()
-                if (config.showTranslation) {
-                    startTranslation(song, synced)
-                }
+            tickOnce()
+            if (synced != null && config.showTranslation) {
+                startTranslation(song, synced)
             }
-        }
-    }
-
-    private fun resolveSongMood(song: Song, lyrics: Lyrics?) {
-        moodJob?.cancel()
-        if (!moodEffectEnabled) {
-            CustomMoodEffects.setNoLyricsAccentMode(false)
-            applyResolvedMood(null)
-            return
-        }
-        val manual = MoodEffectTheme.fromKey(moodEffectOverride)
-        if (manual != null) {
-            val res = MoodMatchResult(manual, manual.label, trBi("직접 고정 선택", "Pinned manually"))
-            CustomMoodEffects.setNoLyricsAccentMode(false)
-            CustomMoodEffects.updateActiveMood(res)
-            applyResolvedMood(manual)
-            return
-        }
-        val lines = lyrics?.lines.orEmpty()
-        if (!CustomMoodEffects.hasActualLyrics(lines)) {
-            // 가사가 없는 곡(연주곡 등)은 제목 키워드/AI 캐시 추측 없이 앱 강조 색상(표지 색상) 링·이펙트 사용
-            CustomMoodEffects.updateActiveMood(null)
-            CustomMoodEffects.setNoLyricsAccentMode(true)
-            applyResolvedMood(null)
-            return
-        }
-        CustomMoodEffects.setNoLyricsAccentMode(false)
-        moodJob = scope.launch(Dispatchers.Main) {
-            val targetLang = c.settings.current.lyrics.translateTo
-            val quick = withContext(Dispatchers.IO) {
-                val transTitle = runCatching { CustomTitleTranslator.getBestCached(context, song, targetLang) }.getOrNull()
-                (CustomMoodEffects.getCachedAiMatch(context, song.id)
-                    ?: CustomMoodEffects.matchByKeywords(context, song, lines, transTitle))
-                    ?.also { CustomMoodEffects.recordResolvedMood(context, song, it) }
-            }
-            if (currentSongId != song.id) return@launch
-            if (quick != null) {
-                CustomMoodEffects.updateActiveMood(quick)
-                applyResolvedMood(quick.theme)
-            }
-            val ai = CustomMoodEffects.classifyWithAiIfAvailable(context, c.http, song, lines)
-            if (currentSongId != song.id) return@launch
-            if (ai != null) {
-                CustomMoodEffects.recordResolvedMood(context, song, ai)
-                CustomMoodEffects.updateActiveMood(ai)
-                applyResolvedMood(ai.theme)
-            } else if (quick == null) {
-                CustomMoodEffects.updateActiveMood(null)
-                applyResolvedMood(null)
-            }
-        }
-    }
-
-    private fun applyResolvedMood(theme: MoodEffectTheme?) {
-        val changed = activeMoodTheme != theme
-        if (changed) {
-            edgeOverlayView?.triggerColorRipple()
-            overlayView?.triggerColorRipple()
-        }
-        activeMoodTheme = theme
-        edgeOverlayView?.setMoodTheme(theme, moodEffectEnabled || config.effectOnlyMode)
-        overlayView?.setMoodTheme(theme)
-        if (changed) {
-            updateVisibility(forceRelayout = false)
         }
     }
 
@@ -567,87 +404,38 @@ class FloatingLyricsController(
         if (!screenInteractive) return false
         if (keyguard?.isKeyguardLocked == true) return false
         if (!config.showInApp && appVisible) return false
-        val song = currentSong ?: return false
-        if (tempHiddenSongId == song.id) return false
+        if (currentSong == null) return false
         if (config.hideWhenPaused && pausedHidden && !player.isPlaying) return false
         return player.mediaItemCount > 0
     }
 
-    private fun effectiveEdgeStyle(): VisualizerStyle =
-        if (config.effectOnlyMode && activeVisualizerStyle == VisualizerStyle.OFF) {
-            VisualizerStyle.MELODY
-        } else {
-            activeVisualizerStyle
-        }
-
-    private fun shouldShowIslandCapsule(): Boolean =
-        shouldShowOverlay() && !config.effectOnlyMode
-
-    private fun shouldShowEdgeVisualizer(): Boolean {
-        if (!shouldShowOverlay()) return false
-        if (reduceMotion || visualizerPaused) return false
-        if (config.effectOnlyMode) return true
-        if (!config.edgeVisualizer) return false
-        return activeVisualizerStyle != VisualizerStyle.OFF || activeMoodTheme != null || moodEffectEnabled
-    }
-
     private fun updateVisibility(forceRelayout: Boolean = false) {
-        val show = shouldShowOverlay()
-        if (!show) {
+        if (!shouldShowOverlay()) {
             tickJob?.cancel()
             tickJob = null
-            edgeFadePending = false
-            stopAudioReactiveLoop()
             detachOverlay()
-            detachEdgeOverlay()
             return
         }
 
         val song = currentSong
-        if (song != null && currentLyrics == null && loadJob?.isActive != true) {
+        if (song != null && loadedResourcesSongId != song.id && loadJob?.isActive != true) {
             loadSongResources(song)
         }
 
-        val showIsland = shouldShowIslandCapsule()
-        val showEdge = shouldShowEdgeVisualizer()
-        var needBringIslandToFront = false
-        if (!showEdge) {
-            edgeFadePending = false
-            detachEdgeOverlay()
-        } else if (edgeOverlayView == null) {
-            attachEdgeOverlay()
-            needBringIslandToFront = showIsland && overlayView != null
+        if (overlayView == null) {
+            attachOverlay()
         } else if (forceRelayout) {
-            edgeOverlayView?.setIntensity(config.edgeVisualizerIntensity)
-            edgeOverlayView?.setVisualizerStyle(effectiveEdgeStyle(), melodyClassicVariant)
-            edgeOverlayView?.setMoodTheme(activeMoodTheme, moodEffectEnabled || config.effectOnlyMode)
-            runCatching { wm?.updateViewLayout(edgeOverlayView, buildEdgeLayoutParams()) }
+            applyLayoutUpdate()
         }
-
-        if (!showIsland) {
-            tickJob?.cancel()
-            tickJob = null
-            detachOverlay()
-        } else {
-            if (needBringIslandToFront) {
-                // 전역 가장자리 뷰를 새로 붙였으면 다이나믹 아일랜드 캡슐을 다시 최상단 Z-오더로 올림
-                detachOverlay()
-            }
-            if (overlayView == null) {
-                attachOverlay()
-            } else if (forceRelayout) {
-                applyLayoutUpdate()
-            }
-            startTickerIfNeeded()
-            tickOnce()
-        }
-
-        syncAudioReactiveLoop()
+        startTickerIfNeeded()
+        tickOnce()
     }
 
     private fun attachOverlay() {
         val manager = wm ?: return
         if (!FloatingLyricsSettings.canDrawOverlays(context)) return
+
+        crossWindowBlurEnabled = queryCrossWindowBlurEnabled()
 
         val view = FloatingLyricsOverlayView(
             context = context,
@@ -660,163 +448,251 @@ class FloatingLyricsController(
             onNext = {
                 if (player.hasNextMediaItem()) player.seekToNextMediaItem()
             },
+            onLock = {
+                FloatingLyricsSettings.update(context) { it.copy(touchThrough = true) }
+                Toast.makeText(
+                    context,
+                    trBi(
+                        "터치 잠금됨 · 상단 알림바 또는 퀵타일에서 해제",
+                        "Locked · Unlock from notification or Quick Settings tile",
+                    ),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            },
+            onToggleMode = {
+                FloatingLyricsSettings.update(context) { it.copy(mode = it.mode.toggled()) }
+            },
+            onClose = {
+                FloatingLyricsSettings.update(context) { it.copy(enabled = false, touchThrough = false) }
+            },
             onOpenApp = {
                 runCatching {
                     context.startActivity(
                         Intent(context, PrismActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                     )
                 }
             },
-            onTempHide = {
-                tempHiddenSongId = currentSongId
-                updateVisibility()
-                Toast.makeText(
-                    context,
-                    trBi("플로팅 가사를 잠시 숨겼습니다 (다음 곡에서 다시 표시)", "Floating lyrics hidden until next track"),
-                    Toast.LENGTH_SHORT,
-                ).show()
+            onDragStart = {
+                val lp = layoutParams
+                dragX = lp?.x ?: 0
+                dragY = lp?.y ?: topSafeDockYPx()
+                dragSnappedTop = config.dockedTop
             },
-            onConfigChanged = {
+            onDragMove = { dxPx, dyPx ->
+                handleDragMove(dxPx, dyPx)
+            },
+            onDragEnd = {
+                handleDragEnd()
+            },
+            onHudExpandedChanged = {
                 applyLayoutUpdate()
             },
         )
 
-        val params = buildLayoutParams()
-        val cutoutPx = topCutoutHeightPx()
-        view.applyConfig(config, cutoutPx)
-        currentSong?.let { s ->
-            view.setSongMeta(s.title, s.artistText)
-            view.updateLyric("♪ ${s.title}", s.artistText, isFallbackTitle = true)
-        }
+        view.setCrossWindowBlurEnabled(crossWindowBlurEnabled)
+        view.applyConfig(config)
         view.setArtwork(currentArtwork)
-        view.setPalette(currentPalette.accent, currentPalette.c0, currentPalette.c1, currentPalette.c2)
-        view.setMoodTheme(activeMoodTheme)
-        view.setLiquidGlassStyle(liquidGlassEnabled, liquidGlassStrength)
-        view.setTranslationBrightness(transBrightness)
         view.setPlaying(player.isPlaying)
 
+        val themedCtx = ContextThemeWrapper(context, android.R.style.Theme_Translucent_NoTitleBar)
+        val dialog = Dialog(themedCtx, android.R.style.Theme_Translucent_NoTitleBar).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            setCancelable(false)
+            setCanceledOnTouchOutside(false)
+            setContentView(
+                view,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
+        val window = dialog.window
+        if (window == null) {
+            view.onDetached()
+            return
+        }
+
+        // Bind Lifecycle/SavedState/ViewModelStore owners onto DecorView as well for Compose Recomposer
+        window.decorView.setViewTreeLifecycleOwner(view)
+        window.decorView.setViewTreeSavedStateRegistryOwner(view)
+        window.decorView.setViewTreeViewModelStoreOwner(view)
+        window.decorView.setPadding(0, 0, 0, 0)
+        val cornerPx = FloatingLyricsOverlayView.NOCT_PILL_CORNER_RADIUS_DP * context.resources.displayMetrics.density
+        window.decorView.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: Outline) {
+                val r = cornerPx.coerceAtMost(v.height * 0.5f)
+                outline.setRoundRect(0, 0, v.width, v.height, r)
+            }
+        }
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        window.setDimAmount(0f)
+        window.setLayout(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)
+
+        val params = buildLayoutParams()
+        applyWindowBlurSurface(window, view)
+        window.attributes = params
+
         try {
-            manager.addView(view, params)
+            dialog.show()
+            overlayDialog = dialog
             overlayView = view
-            layoutParams = params
+            layoutParams = window.attributes
+            registerCrossWindowBlurListener()
         } catch (e: Exception) {
             Log.w(TAG, "Failed to attach floating lyrics overlay: $e")
+            runCatching { dialog.dismiss() }
             view.onDetached()
         }
     }
 
     private fun applyLayoutUpdate() {
-        val manager = wm ?: return
+        val dialog = overlayDialog ?: return
+        val window = dialog.window ?: return
         val view = overlayView ?: return
+        view.setCrossWindowBlurEnabled(crossWindowBlurEnabled)
+        view.applyConfig(config)
         val params = buildLayoutParams()
-        val cutoutPx = topCutoutHeightPx()
-        view.applyConfig(config, cutoutPx)
         try {
-            manager.updateViewLayout(view, params)
-            layoutParams = params
+            applyWindowBlurSurface(window, view)
+            window.attributes = params
+            layoutParams = window.attributes
         } catch (e: Exception) {
             Log.w(TAG, "Failed to update floating lyrics layout: $e")
         }
     }
 
+    /**
+     * Android 12+(API 31+) `Window.setBackgroundBlurRadius()`로 **캡슐 내부 영역에만** 배경 블러를 적용합니다.
+     * (`FLAG_BLUR_BEHIND`는 화면 전체를 흐리게 만들므로 절대 사용하지 않습니다!)
+     * 미지원·저전력 기기 또는 시네마 HUD·컨트롤 HUD 확장 상태에서는 투명 윈도우 + 스모크드 옵시디언 폴백을 사용합니다.
+     */
+    private fun applyWindowBlurSurface(window: Window, view: FloatingLyricsOverlayView) {
+        val useNativeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            crossWindowBlurEnabled &&
+            view.isNativeWindowBlurActive()
+        val density = context.resources.displayMetrics.density
+        window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        if (useNativeBlur) {
+            window.setBackgroundDrawable(view.buildWindowBlurBackgroundDrawable())
+            window.decorView.clipToOutline = true
+            window.decorView.invalidateOutline()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                window.setBackgroundBlurRadius((NATIVE_BLUR_RADIUS_DP * density).roundToInt())
+            }
+        } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                window.setBackgroundBlurRadius(0)
+            }
+            window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            window.decorView.clipToOutline = false
+        }
+    }
+
     private fun detachOverlay() {
-        val view = overlayView ?: return
+        unregisterCrossWindowBlurListener()
+        val dialog = overlayDialog
+        val view = overlayView
+        overlayDialog = null
         overlayView = null
         layoutParams = null
-        view.onDetached()
-        runCatching { wm?.removeViewImmediate(view) }
+        view?.onDetached()
+        runCatching { dialog?.dismiss() }
     }
 
-    private fun attachEdgeOverlay() {
-        val manager = wm ?: return
-        if (!FloatingLyricsSettings.canDrawOverlays(context)) return
+    private fun handleDragMove(dxPx: Float, dyPx: Float): Boolean {
+        val window = overlayDialog?.window ?: return false
+        val lp = layoutParams ?: return false
+        val dm = context.resources.displayMetrics
+        val density = dm.density
+        val dockTopY = topSafeDockYPx()
+        val maxY = (dm.heightPixels - (72f * density).roundToInt()).coerceAtLeast(dockTopY)
+        val halfSpanX = (dm.widthPixels * 0.42f).roundToInt()
 
-        val view = GlobalEdgeVisualizerOverlayView(context).apply {
-            setVisualizerStyle(effectiveEdgeStyle(), melodyClassicVariant)
-            setPalette(currentPalette.accent, currentPalette.c0, currentPalette.c1, currentPalette.c2)
-            setMoodTheme(activeMoodTheme, moodEffectEnabled || config.effectOnlyMode)
-            setIntensity(config.edgeVisualizerIntensity)
-            setLiquidGlassStyle(liquidGlassEnabled, liquidGlassStrength)
+        dragX = (dragX + dxPx.roundToInt()).coerceIn(-halfSpanX, halfSpanX)
+        dragY = (dragY + dyPx.roundToInt()).coerceIn(dockTopY, maxY)
+
+        val nearDock = isWithinTopDockZone(dragY, dockTopY, density)
+        dragSnappedTop = nearDock
+
+        if (nearDock) {
+            // Magnetic pull toward horizontal center right below the camera punch-hole
+            lp.x = (dragX * 0.25f).roundToInt()
+            lp.y = dockTopY
+        } else {
+            lp.x = dragX
+            lp.y = dragY
         }
-        val params = buildEdgeLayoutParams()
-        try {
-            manager.addView(view, params)
-            edgeOverlayView = view
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to attach global edge visualizer overlay: $e")
-            view.clearImmediate()
-        }
+
+        runCatching { window.attributes = lp }
+        return nearDock
     }
 
-    private fun detachEdgeOverlay() {
-        val view = edgeOverlayView ?: return
-        edgeOverlayView = null
-        view.clearImmediate()
-        runCatching { wm?.removeViewImmediate(view) }
-    }
-
-    private fun buildEdgeLayoutParams(): WindowManager.LayoutParams {
-        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
-
-        return WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            flags,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 0
-            y = 0
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val im = context.getSystemService(InputManager::class.java)
-                val maxOp = runCatching { im?.maximumObscuringOpacityForTouch ?: 0.8f }.getOrDefault(0.8f)
-                alpha = (maxOp - 0.02f).coerceIn(0.55f, 0.78f)
+    private fun handleDragEnd() {
+        val dm = context.resources.displayMetrics
+        val density = dm.density
+        if (dragSnappedTop) {
+            FloatingLyricsSettings.update(context) { cur ->
+                cur.copy(dockedTop = true)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            // Guarantee immediate snap back to exact horizontal center (x = 0) even if dockedTop was already true
+            applyLayoutUpdate()
+        } else {
+            val (xFraction, yDp) = computeFreePositionFromWindowCoords(
+                windowX = dragX,
+                windowY = dragY,
+                screenWidthPx = dm.widthPixels,
+                density = density,
+            )
+            FloatingLyricsSettings.update(context) { cur ->
+                cur.copy(
+                    dockedTop = false,
+                    posXFraction = xFraction,
+                    posYDp = yDp,
+                )
             }
+            applyLayoutUpdate()
         }
     }
 
     private fun buildLayoutParams(): WindowManager.LayoutParams {
         val dm = context.resources.displayMetrics
         val density = dm.density
-        val maxIslandWidthPx = (480f * density).roundToInt().coerceAtMost(dm.widthPixels)
-        val widthPx = (dm.widthPixels * config.widthPercent.coerceIn(FloatingLyricsConfig.WIDTH_RANGE)).roundToInt()
-            .coerceIn((200f * density).roundToInt().coerceAtMost(maxIslandWidthPx), maxIslandWidthPx)
+        val dockTopY = topSafeDockYPx()
+        val maxY = (dm.heightPixels - (72f * density).roundToInt()).coerceAtLeast(dockTopY)
 
         var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         if (config.touchThrough) {
             flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         }
 
-        val yPosPx = if (config.style == FloatingIslandStyle.NOTCH_CONNECTED) {
-            (config.topOffsetDp * density).roundToInt()
+        val (targetX, targetY) = if (config.dockedTop) {
+            0 to dockTopY
         } else {
-            val baseCapsuleTop = (topCutoutHeightPx().coerceAtLeast((6f * density).roundToInt()))
-            baseCapsuleTop + (config.topOffsetDp * density).roundToInt()
+            val halfSpanX = (dm.widthPixels * 0.42f).roundToInt()
+            val xPx = ((config.posXFraction - 0.5f) * dm.widthPixels).roundToInt()
+                .coerceIn(-halfSpanX, halfSpanX)
+            val yPx = (config.posYDp * density).roundToInt().coerceIn(dockTopY, maxY)
+            xPx to yPx
         }
 
         return WindowManager.LayoutParams(
-            widthPx,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             flags,
-            PixelFormat.TRANSLUCENT
+            PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            x = 0
-            y = yPosPx
+            x = targetX
+            y = targetY
+            dimAmount = 0f
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -825,19 +701,52 @@ class FloatingLyricsController(
         }
     }
 
-    private fun topCutoutHeightPx(): Int {
+    /**
+     * 상단 카메라 펀치홀/노치 및 상태바 `WindowInsets` 높이를 계산하여 바로 아래에 깔끔하게
+     * 자석 도킹되는 Y 좌표를 반환합니다.
+     */
+    private fun topSafeDockYPx(): Int {
         val density = context.resources.displayMetrics.density
+        val clearancePx = (DOCK_CLEARANCE_DP * density).roundToInt()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val cutoutTop = runCatching {
-                wm?.currentWindowMetrics?.windowInsets?.displayCutout?.boundingRectTop?.height() ?: 0
+            val insetTop = runCatching {
+                val insets = wm?.currentWindowMetrics?.windowInsets
+                val cutoutH = insets?.displayCutout?.boundingRectTop?.height() ?: 0
+                val statusH = insets?.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars())?.top ?: 0
+                maxOf(cutoutH, statusH)
             }.getOrDefault(0)
-            if (cutoutTop > 0) {
-                return cutoutTop + (2f * density).roundToInt()
+            if (insetTop > 0) {
+                return insetTop + clearancePx
             }
         }
         val resId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
-        val statusBarPx = if (resId > 0) context.resources.getDimensionPixelSize(resId) else (28f * density).roundToInt()
-        return statusBarPx.coerceIn((20f * density).roundToInt(), (44f * density).roundToInt())
+        val statusBarPx = if (resId > 0) {
+            context.resources.getDimensionPixelSize(resId)
+        } else {
+            (28f * density).roundToInt()
+        }
+        return statusBarPx.coerceIn((20f * density).roundToInt(), (56f * density).roundToInt()) + clearancePx
+    }
+
+    private fun queryCrossWindowBlurEnabled(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        return runCatching { wm?.isCrossWindowBlurEnabled == true }.getOrDefault(false)
+    }
+
+    private fun registerCrossWindowBlurListener() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || blurListenerRegistered) return
+        val listener = crossWindowBlurListener ?: return
+        runCatching {
+            wm?.addCrossWindowBlurEnabledListener(context.mainExecutor, listener)
+            blurListenerRegistered = true
+        }
+    }
+
+    private fun unregisterCrossWindowBlurListener() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !blurListenerRegistered) return
+        val listener = crossWindowBlurListener ?: return
+        blurListenerRegistered = false
+        runCatching { wm?.removeCrossWindowBlurEnabledListener(listener) }
     }
 
     private fun startTickerIfNeeded() {
@@ -851,7 +760,7 @@ class FloatingLyricsController(
             try {
                 while (isActive && player.isPlaying) {
                     runCatching { tickOnce() }
-                    delay(140L)
+                    delay(TICK_INTERVAL_MS)
                 }
             } finally {
                 if (tickJob == coroutineContext[Job]) tickJob = null
@@ -859,208 +768,43 @@ class FloatingLyricsController(
         }
     }
 
-    private fun syncAudioReactiveLoop() {
-        val hasEdge = edgeOverlayView != null
-        val hasIsland = overlayView != null
-        val playing = player.isPlaying
-        val needAudio = (hasIsland || hasEdge) &&
-            screenInteractive &&
-            currentSongId != null &&
-            (playing || (hasEdge && edgeFadePending))
-        if (!needAudio) {
-            stopAudioReactiveLoop()
-            return
-        }
-        if (!audioAcquired) {
-            ReactiveAudioEngine.acquire()
-            audioAcquired = true
-        }
-        if (audioJob?.isActive == true) return
-        audioJob = scope.launch(Dispatchers.Main) {
-            var lastNs = System.nanoTime()
-            while (isActive) {
-                val view = overlayView
-                val edge = edgeOverlayView
-                val songId = currentSongId
-                val isNowPlaying = player.isPlaying
-                val activeEdge = edge != null
-                val activeIsland = view != null
-                if ((!activeIsland && !activeEdge) || songId == null || (!isNowPlaying && !(activeEdge && edgeFadePending))) {
-                    break
-                }
-                val nowNs = System.nanoTime()
-                val dtSec = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0.004f, 0.05f)
-                lastNs = nowNs
-
-                val matched = if (isNowPlaying) {
-                    val syncedPosMs = AudioSyncPresetStore.applySyncedPosition(
-                        player.currentPosition,
-                        AudioSyncPresetStore.currentOffsetMs(context),
-                    )
-                    ReactiveAudioEngine.sampleAt(syncedPosMs, songId.hashCode(), audioFrame)
-                } else {
-                    false
-                }
-                if (!matched) audioFrame.decay(dtSec)
-
-                if (activeIsland) {
-                    view!!.stepAmbientMood(audioFrame.rmsEnergy, audioFrame.bassImpact, audioFrame.midHighEnergy, isNowPlaying, dtSec)
-                    if (config.audioReactiveBorder && isNowPlaying) {
-                        view.updateAudioSpectrum(audioFrame.bands, audioFrame.rmsEnergy, audioFrame.bassImpact)
-                    }
-                }
-                if (activeEdge) {
-                    val stillVisible = edge!!.stepAudio(audioFrame, isNowPlaying, dtSec)
-                    if (!isNowPlaying && !stillVisible) {
-                        edgeFadePending = false
-                        if (!activeIsland) break
-                    }
-                }
-                delay(if (activeEdge) 16L else 22L)
-            }
-            stopAudioReactiveLoop()
-        }
-    }
-
-    private fun stopAudioReactiveLoop() {
-        audioJob?.cancel()
-        audioJob = null
-        edgeFadePending = false
-        if (audioAcquired) {
-            audioAcquired = false
-            ReactiveAudioEngine.release()
-        }
-        audioFrame.clear()
-        overlayView?.clearAudioSpectrum()
-        edgeOverlayView?.clearImmediate()
-    }
-
-    private fun buildPaletteFromSeed(seedColor: Int): EdgePalette {
-        val opaque = seedColor or (0xFF shl 24)
-        val hsl = FloatArray(3)
-        ColorUtils.colorToHSL(opaque, hsl)
-        if (hsl[1] < 0.12f) {
-            return EdgePalette(
-                accent = Color.rgb(235, 238, 245),
-                c0 = Color.rgb(220, 224, 232),
-                c1 = Color.rgb(245, 247, 250),
-                c2 = Color.rgb(176, 184, 198),
-            )
-        }
-        fun makeTone(hShift: Float, minL: Float, maxL: Float): Int {
-            val copy = floatArrayOf(
-                (hsl[0] + hShift + 360f) % 360f,
-                hsl[1].coerceIn(0.46f, 0.94f),
-                hsl[2].coerceIn(minL, maxL),
-            )
-            return ColorUtils.HSLToColor(copy)
-        }
-        return EdgePalette(
-            accent = makeTone(0f, 0.56f, 0.78f),
-            c0 = makeTone(0f, 0.48f, 0.72f),
-            c1 = makeTone(24f, 0.54f, 0.76f),
-            c2 = makeTone(-28f, 0.42f, 0.66f),
-        )
-    }
-
-    private fun resolveAccentEdgePalette(bmp: Bitmap?): EdgePalette {
-        val s = c.settings.current
-        when (s.colorSource) {
-            ColorSource.CUSTOM -> return buildPaletteFromSeed(s.accent)
-            ColorSource.DYNAMIC -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val dynamicPalette = runCatching {
-                        val a1 = ContextCompat.getColor(context, android.R.color.system_accent1_200)
-                        val c0 = ContextCompat.getColor(context, android.R.color.system_accent1_300)
-                        val c1 = ContextCompat.getColor(context, android.R.color.system_accent2_200)
-                        val c2 = ContextCompat.getColor(context, android.R.color.system_accent3_200)
-                        EdgePalette(accent = a1, c0 = c0, c1 = c1, c2 = c2)
-                    }.getOrNull()
-                    if (dynamicPalette != null) return dynamicPalette
-                }
-                return buildPaletteFromSeed(s.accent)
-            }
-            ColorSource.ARTWORK -> {
-                if (bmp == null || bmp.isRecycled) return buildPaletteFromSeed(s.accent)
-                return runCatching {
-                    val palette = Palette.from(bmp).maximumColorCount(12).clearFilters().generate()
-                    val picked = pickSwatch(palette, s.artworkSwatch, s.artworkVivid) ?: return@runCatching buildPaletteFromSeed(s.accent)
-                    val base = buildPaletteFromSeed(picked)
-                    val pickedHsl = FloatArray(3)
-                    ColorUtils.colorToHSL(picked, pickedHsl)
-                    if (pickedHsl[1] < 0.12f && !s.artworkVivid) {
-                        return@runCatching base
-                    }
-                    fun tune(rgb: Int, minL: Float = 0.46f, maxL: Float = 0.74f): Int {
-                        val hsl = FloatArray(3)
-                        ColorUtils.colorToHSL(rgb, hsl)
-                        hsl[1] = hsl[1].coerceIn(0.46f, 0.94f)
-                        hsl[2] = hsl[2].coerceIn(minL, maxL)
-                        return ColorUtils.HSLToColor(hsl)
-                    }
-                    val c1 = palette.lightVibrantSwatch?.rgb?.let { tune(it, 0.52f, 0.78f) } ?: base.c1
-                    val c2 = palette.darkVibrantSwatch?.rgb?.let { tune(it, 0.42f, 0.68f) }
-                        ?: palette.mutedSwatch?.rgb?.let { tune(it, 0.44f, 0.68f) }
-                        ?: base.c2
-                    EdgePalette(accent = base.accent, c0 = base.c0, c1 = c1, c2 = c2)
-                }.getOrDefault(buildPaletteFromSeed(s.accent))
-            }
-        }
-    }
-
-    private data class EdgePalette(val accent: Int, val c0: Int, val c1: Int, val c2: Int)
-
-    private data class VisualPrefTuple(
-        val style: VisualizerStyle,
-        val reduceMotion: Boolean,
-        val visualizerPaused: Boolean,
-        val colorSource: ColorSource,
-        val accent: Int,
-        val artworkSwatch: ArtworkSwatch,
-        val artworkVivid: Boolean,
-    )
-
-    private data class VisualStateSnapshot(
-        val style: VisualizerStyle,
-        val reduceMotion: Boolean,
-        val visualizerPaused: Boolean,
-        val melodyClassic: Boolean,
-        val moodTheme: MoodEffectTheme?,
-        val moodEnabled: Boolean,
-        val moodOverride: String,
-        val colorSource: ColorSource,
-        val accent: Int,
-        val artworkSwatch: ArtworkSwatch,
-        val artworkVivid: Boolean,
-    )
-
     private fun tickOnce() {
         val view = overlayView ?: return
         val song = currentSong ?: return
+        val pos = c.player.lyricPosition
+        val duration = player.duration
+        val songProgress = if (duration > 0L) (pos.toFloat() / duration.toFloat()).coerceIn(0f, 1f) else 0f
+
         val lyrics = currentLyrics
         if (lyrics == null || player.currentMediaItem?.mediaId != song.id) {
-            view.updateLyric("♪ ${song.title}", song.artistText, isFallbackTitle = true)
+            // 가사 로딩 중이거나 가사가 없는 곡 → 우아한 [26.dp 앨범 아트 + 3줄 이퀄라이저] 미니 알약으로 접힘
+            view.updateLyricState(
+                primary = "",
+                translation = null,
+                isInstrumental = true,
+                karaokeProgress = 0f,
+                songProgress = songProgress,
+            )
             return
         }
 
         val lines = lyrics.lines
-        val pos = c.player.lyricPosition
         val idx = CarLyricsCard.lineAt(lines, pos)
         val line = lines.getOrNull(idx)
 
-        val isLongSilence = if (line != null && line.endMs > 0) {
-            val next = lines.drop(idx + 1).firstOrNull { !it.isGap && it.text.isNotBlank() }
-            pos > line.endMs + 2_200L && (next == null || next.timeMs - pos > 3_000L)
-        } else {
-            false
-        }
-
-        if (line == null || line.isGap || line.text.isBlank() || isLongSilence) {
-            view.updateLyric("♪ ${song.title}", song.artistText, isFallbackTitle = true)
+        if (shouldCollapseToInstrumental(lines, idx, pos)) {
+            view.updateLyricState(
+                primary = "",
+                translation = null,
+                isInstrumental = true,
+                karaokeProgress = 0f,
+                songProgress = songProgress,
+            )
             return
         }
 
-        val origText = line.text.trim()
+        val activeLine = line!!
+        val origText = activeLine.text.trim()
         val transText = if (config.showTranslation) {
             currentTranslation
                 ?.takeUnless { it.sameLanguage }
@@ -1072,7 +816,16 @@ class FloatingLyricsController(
             null
         }
 
-        view.updateLyric(origText, transText, isFallbackTitle = false)
+        val nextSpokenTimeMs = lines.drop(idx + 1).firstOrNull { !it.isGap && it.text.isNotBlank() }?.timeMs
+        val karaoke = computeKaraokeProgress(activeLine, pos, nextSpokenTimeMs)
+
+        view.updateLyricState(
+            primary = origText,
+            translation = transText,
+            isInstrumental = false,
+            karaokeProgress = karaoke,
+            songProgress = songProgress,
+        )
     }
 
     private fun registerScreenReceiver() {
@@ -1096,12 +849,97 @@ class FloatingLyricsController(
 
     companion object {
         private const val TAG = "FloatingLyrics"
-        private val DEFAULT_ACCENT_COLOR = Color.rgb(167, 139, 250)
-        private val DEFAULT_PALETTE = EdgePalette(
-            accent = DEFAULT_ACCENT_COLOR,
-            c0 = Color.rgb(167, 139, 250),
-            c1 = Color.rgb(96, 165, 250),
-            c2 = Color.rgb(244, 114, 182),
-        )
+        private const val TICK_INTERVAL_MS = 60L
+        private const val PAUSE_HIDE_DELAY_MS = 3_000L
+        private const val NATIVE_BLUR_RADIUS_DP = 18f
+        private const val DOCK_CLEARANCE_DP = 4f
+        internal const val DOCK_SNAP_THRESHOLD_DP = 44f
+
+        /**
+         * 간주(Instrumental) 또는 긴 가사 공백 구간인지 판별합니다.
+         * 참일 때 옵티컬 필은 `[26.dp 둥근 앨범 아트 + 3줄 NoctMiniEqualizer]` 미니 알약으로 자동 축소됩니다.
+         */
+        internal fun shouldCollapseToInstrumental(
+            lines: List<LyricLine>,
+            activeIndex: Int,
+            positionMs: Long,
+        ): Boolean {
+            val line = lines.getOrNull(activeIndex) ?: return true
+            if (line.isGap || line.text.isBlank()) return true
+            if (line.endMs > line.timeMs) {
+                val next = lines.drop(activeIndex + 1).firstOrNull { !it.isGap && it.text.isNotBlank() }
+                if (positionMs > line.endMs + 2_200L && (next == null || next.timeMs - positionMs > 3_000L)) {
+                    return true
+                }
+            }
+            return false
+        }
+
+        /**
+         * 현재 재생 시각(`positionMs`)에 대응하는 0f..1f 가라오케 휘도 스윕 진행률을 계산합니다.
+         * 단어 동기화(Word-synced) 가사는 단어별 문자 가중 보간을, 줄 동기화 가사는 라인 구간 선형 보간을 사용합니다.
+         */
+        internal fun computeKaraokeProgress(
+            line: LyricLine,
+            positionMs: Long,
+            nextLineTimeMs: Long? = null,
+        ): Float {
+            if (line.isWordSynced) {
+                val words = line.words
+                val totalChars = words.sumOf { it.text.length }.coerceAtLeast(1)
+                var charsDone = 0f
+                for (w in words) {
+                    val wLen = w.text.length.toFloat()
+                    when {
+                        positionMs >= w.endMs -> charsDone += wLen
+                        positionMs <= w.startMs -> break
+                        else -> {
+                            val dur = (w.endMs - w.startMs).coerceAtLeast(1L)
+                            val frac = ((positionMs - w.startMs).toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+                            charsDone += wLen * frac
+                            break
+                        }
+                    }
+                }
+                return (charsDone / totalChars.toFloat()).coerceIn(0f, 1f)
+            }
+
+            val start = line.timeMs
+            val effectiveEnd = when {
+                line.endMs > start -> line.endMs
+                nextLineTimeMs != null && nextLineTimeMs > start -> nextLineTimeMs
+                else -> start + 4_000L
+            }
+            val span = (effectiveEnd - start).coerceAtLeast(300L)
+            return ((positionMs - start).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+        }
+
+        /**
+         * 드래그 Y 좌표가 상단 카메라 펀치홀 자석 도킹 구간 안인지 판별합니다.
+         */
+        internal fun isWithinTopDockZone(
+            dragYPx: Int,
+            dockTopYPx: Int,
+            density: Float,
+        ): Boolean = dragYPx <= dockTopYPx + (DOCK_SNAP_THRESHOLD_DP * density).roundToInt()
+
+        /**
+         * WindowManager 좌표(`Gravity.TOP or Gravity.CENTER_HORIZONTAL`)를 영속화할
+         * 정규화 좌표(`posXFraction`, `posYDp`)로 변환합니다.
+         */
+        internal fun computeFreePositionFromWindowCoords(
+            windowX: Int,
+            windowY: Int,
+            screenWidthPx: Int,
+            density: Float,
+        ): Pair<Float, Float> {
+            val safeWidth = screenWidthPx.coerceAtLeast(1)
+            val safeDensity = density.coerceAtLeast(0.5f)
+            val xFraction = (0.5f + windowX.toFloat() / safeWidth.toFloat())
+                .coerceIn(FloatingLyricsConfig.POS_X_RANGE)
+            val yDp = (windowY.toFloat() / safeDensity)
+                .coerceIn(FloatingLyricsConfig.POS_Y_DP_RANGE)
+            return xFraction to yDp
+        }
     }
 }

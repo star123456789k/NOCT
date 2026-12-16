@@ -1087,7 +1087,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             lyricsGround, settings, songArt, blurImage, canvas, canvasSaved, isPlaying,
             Modifier.fillMaxSize().graphicsLayer { alpha = lyricsGroundT }, hold = covered,
         )
-        // 추상화된 저투명도 아웃포커싱 보케 분위기 레이어 — 모든 UI(앨범 아트·텍스트·가사·버튼) 최하단 배경 Z-index에만 배치
+        // 라이카 시네마 광학 물리(Optical Physics) VFX 레이어 — Spatial Masking으로 중앙 가사/컨트롤을 보호하고 상단·가장자리·앨범 뒤편을 또렷하게 렌더링
         val moodPanelHide by animateFloatAsState(
             if (statsOpen) 1f else 0f,
             tween(360, easing = FastOutSlowInEasing),
@@ -1112,6 +1112,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 visibility = { if (wide) 1f else (1f - moodPanelHide).coerceIn(0f, 1f) * moodPanelScale },
                 lyricsLoading = lyricsState.loading,
                 accentColor = obsidianMood.accent,
+                obsidianPalette = obsidianMood,
                 albumColors = moodAlbumColors,
                 coverCenterYFraction = if (wide) 0.42f else 0.35f,
                 bassSpeedMultiplier = com.prism.music.custom.CustomSettings.bassStarSpeedMultiplier(bassStarSpeedLevel),

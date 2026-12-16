@@ -1,0 +1,1044 @@
+package com.prism.music.custom.vfx
+
+import android.graphics.Canvas as AndroidCanvas
+import com.prism.music.custom.argb
+import com.prism.music.custom.lerpRgb
+import com.prism.music.custom.moodHash01
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * Optical Engine 2: [DofBokehEngine]
+ *
+ * Authentic Leica 3-tier Depth-of-Field optical bokeh engine (Far crisp -> Mid soft -> Near large
+ * out-of-focus lens disks), plus specialized optical distributions:
+ * - Wet-glass vertically elongated neon streetlamp bokeh (City Rain)
+ * - Upper-half 1~2px pinpoint starfield with multi-frequency independent twinkle (Night Sky)
+ * - High-density bottom-left to top-right Milky Way stardust band (Stardust / TitaniumMoonlight)
+ * - Pure-white optical fuzz-halo dandelion seeds gliding up-right (Dandelion)
+ * - Deep-sea rising micro-bubbles & bioluminescent plankton points (Deep Sea)
+ * - Sunlit honey-gold bokeh clusters (Sunflowers) & soft upper pastel bokeh clouds (Pastel Clouds)
+ */
+internal object DofBokehEngine {
+    private const val TWO_PI = (2.0 * PI).toFloat()
+
+    fun draw(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        rms: Float,
+        midHigh: Float,
+        bassBounce: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        if (vis <= 0.005f) return
+        when (cfg.motion) {
+            BokehMotion.TWINKLE_PINPOINT -> drawPinpointStarfield(nc, w, h, d, t, vis, midHigh, maskStrength, cfg, pool)
+            BokehMotion.MILKY_WAY_BAND -> drawMilkyWayBand(nc, w, h, d, t, vis, midHigh, maskStrength, cfg, pool)
+            BokehMotion.STRETCHED_VERTICAL_NEON -> drawStretchedVerticalNeon(nc, w, h, d, t, vis, rms, bassBounce, maskStrength, cfg, pool)
+            BokehMotion.DANDELION_HALO_SEED -> drawDandelionSeeds(nc, w, h, d, t, vis, maskStrength, cfg, pool)
+            BokehMotion.BIOLUMINESCENT_PLANKTON -> drawDeepSeaBubblesAndPlankton(nc, w, h, d, t, vis, rms, maskStrength, cfg, pool)
+            BokehMotion.PASTEL_BOKEH_CLOUD -> drawPastelBokehClouds(nc, w, h, d, t, vis, rms, maskStrength, cfg, pool)
+            BokehMotion.BEAM_DUST -> drawBeamDust(nc, w, h, d, t, vis, maskStrength, cfg, pool)
+            BokehMotion.RISING_EMBERS -> drawRisingEmbers(nc, w, h, d, t, vis, rms, bassBounce, maskStrength, cfg, pool)
+            BokehMotion.WILLOW_FIREWORKS -> drawWillowFireworks(nc, w, h, d, t, vis, midHigh, maskStrength, cfg, pool)
+            BokehMotion.FIREFLY_WANDER -> drawFireflies(nc, w, h, d, t, vis, rms, maskStrength, cfg, pool)
+            BokehMotion.SKY_LANTERN_OVAL -> drawSkyLanterns(nc, w, h, d, t, vis, rms, maskStrength, cfg, pool)
+            BokehMotion.HORIZONTAL_NEON_DRIFT -> drawHorizontalNeonDrift(nc, w, h, d, t, vis, rms, bassBounce, maskStrength, cfg, pool)
+            BokehMotion.MIRRORBALL_ARCS -> drawMirrorballArcs(nc, w, h, d, t, vis, midHigh, bassBounce, maskStrength, cfg, pool)
+            BokehMotion.CHAMPAGNE_EFFERVESCENCE -> drawChampagneEffervescence(nc, w, h, d, t, vis, midHigh, maskStrength, cfg, pool)
+            BokehMotion.HEARTBEAT_SCREEN_BOKEH -> drawHeartbeatScreenBokeh(nc, w, h, d, t, vis, rms, bassBounce, maskStrength, cfg, pool)
+            BokehMotion.SPIRAL_UPDRAFT -> drawSpiralUpdraft(nc, w, h, d, t, vis, midHigh, maskStrength, cfg, pool)
+            BokehMotion.CORNER_WARM_LIGHTS -> drawCornerWarmLights(nc, w, h, d, t, vis, rms, maskStrength, cfg, pool)
+            else -> drawThreeTierDofBokeh(nc, w, h, d, t, vis, rms, bassBounce, maskStrength, cfg, pool)
+        }
+    }
+
+    private fun drawThreeTierDofBokeh(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        rms: Float,
+        bassBounce: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        val fillP = pool.addFillPaint
+        val total = min(cfg.farCount + cfg.midCount + cfg.nearCount, OpticalParticlePool.MAX_BOKEH)
+        val farEnd = cfg.farCount.coerceAtMost(total)
+        val midEnd = (farEnd + cfg.midCount).coerceAtMost(total)
+        val ySpan = (cfg.yMaxNorm - cfg.yMinNorm).coerceAtLeast(0.15f)
+        val pulseBoost = 1f + rms * 0.14f + bassBounce * 0.08f
+
+        for (i in 0 until total) {
+            val tier = when {
+                i < farEnd -> 0
+                i < midEnd -> 1
+                else -> 2
+            }
+            val depth = when (tier) {
+                0 -> 0.30f + (pool.bokehDepth[i] * 0.20f)
+                1 -> 0.58f + (pool.bokehDepth[i] * 0.22f)
+                else -> 0.90f + (pool.bokehDepth[i] * 0.10f)
+            }
+            val phase = pool.bokehPhase[i]
+            val speedScale = when (tier) {
+                0 -> 0.65f
+                1 -> 1.00f
+                else -> 1.32f
+            }
+
+            var xNorm: Float
+            var yNorm: Float
+            when (cfg.motion) {
+                BokehMotion.FALL_SINE -> {
+                    val yProg = wrap01(pool.bokehY[i] + t * cfg.speedNormPerSec * speedScale)
+                    yNorm = cfg.yMinNorm + yProg * ySpan
+                    val sway = sin(t * (0.70f + tier * 0.22f) + phase) * cfg.swayAmpNorm * (0.75f + 0.45f * depth)
+                    xNorm = wrap01(pool.bokehX[i] + sway)
+                }
+                BokehMotion.RISE_BUOYANT -> {
+                    val yProg = wrap01(pool.bokehY[i] - t * cfg.speedNormPerSec * speedScale)
+                    yNorm = cfg.yMinNorm + yProg * ySpan
+                    val sway = sin(t * 0.85f + phase) * cfg.swayAmpNorm
+                    xNorm = wrap01(pool.bokehX[i] + sway)
+                }
+                BokehMotion.DRIFT_BREEZE -> {
+                    val yProg = wrap01(pool.bokehY[i] - t * cfg.speedNormPerSec * 0.48f * speedScale)
+                    val xProg = wrap01(pool.bokehX[i] + t * cfg.speedNormPerSec * 0.72f * speedScale)
+                    yNorm = cfg.yMinNorm + yProg * ySpan + sin(t * 0.9f + phase) * 0.018f
+                    xNorm = xProg
+                }
+                BokehMotion.VIBRATE_CLUSTER -> {
+                    // Sunlit circular bokeh cluster gently pulsing & vibrating in place
+                    val microVibX = sin(t * (1.2f + tier * 0.35f) + phase) * cfg.swayAmpNorm
+                    val microVibY = cos(t * (0.95f + tier * 0.28f) + phase * 1.3f) * cfg.swayAmpNorm * 0.7f
+                    xNorm = (pool.bokehX[i] + microVibX).coerceIn(0.03f, 0.97f)
+                    yNorm = (cfg.yMinNorm + pool.bokehY[i] * ySpan + microVibY).coerceIn(cfg.yMinNorm, cfg.yMaxNorm)
+                }
+                else -> {
+                    xNorm = pool.bokehX[i]
+                    yNorm = cfg.yMinNorm + pool.bokehY[i] * ySpan
+                }
+            }
+
+            if (cfg.edgeBiasOnly) {
+                // Push bokeh strictly into left or right outer 18% frame edges (e.g. Rain out-of-focus edge drops)
+                val side = if (i % 2 == 0) 0 else 1
+                val edgeFrac = 0.04f + (pool.bokehX[i] * 0.14f)
+                xNorm = if (side == 0) edgeFrac else (1f - edgeFrac)
+            }
+
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val breathe = if (cfg.motion == BokehMotion.VIBRATE_CLUSTER) {
+                0.68f + 0.32f * ((sin(t * (1.6f + (i % 4) * 0.35f) + phase) + 1f) * 0.5f)
+            } else {
+                0.82f + 0.18f * sin(t * 1.1f + phase)
+            }
+
+            val baseAlpha = when (tier) {
+                0 -> cfg.farAlpha
+                1 -> cfg.midAlpha
+                else -> cfg.nearAlpha
+            }
+            val alpha = (baseAlpha * breathe * vis * mask).coerceIn(0f, 0.68f)
+            if (alpha <= 0.006f) continue
+
+            val radiusPx = when (tier) {
+                0 -> cfg.farRadiusDp * (0.80f + pool.bokehSize[i] * 0.35f) * d
+                1 -> cfg.midRadiusDp * (0.82f + pool.bokehSize[i] * 0.36f) * d
+                else -> (cfg.nearMinRadiusDp + (cfg.nearMaxRadiusDp - cfg.nearMinRadiusDp) * ((pool.bokehSize[i] - 0.72f) / 0.56f).coerceIn(0f, 1f)) * d * pulseBoost
+            }
+
+            val rgb = pickColor3(pool.bokehColorSlot[i], cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            val shader = when (tier) {
+                0 -> pool.unitPinpointShader
+                1 -> pool.unitSoftBokehShader
+                else -> pool.unitLensDiskShader
+            }
+            val cx = xNorm * w
+            val cy = yNorm * h
+            pool.drawRadialUnit(nc, cx, cy, radiusPx, radiusPx * cfg.stretchY, rgb, alpha, shader, fillP)
+        }
+    }
+
+    private fun drawStretchedVerticalNeon(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        rms: Float,
+        bassBounce: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // City Rain: wet-window vertically smeared amber / cyan / rose streetlamp bokeh along sides & lower background
+        val fillP = pool.addFillPaint
+        val count = (cfg.midCount + cfg.nearCount).coerceIn(8, 22)
+        val pulseAudio = 1f + rms * 0.18f + bassBounce * 0.12f
+
+        for (i in 0 until count) {
+            // Place primarily along left edge, right edge, and lower background reflection zone
+            val xNorm = when (i % 4) {
+                0 -> 0.04f + pool.bokehX[i] * 0.15f
+                1 -> 0.81f + pool.bokehX[i] * 0.15f
+                else -> 0.10f + pool.bokehX[i] * 0.80f
+            }
+            val yNorm = if (i % 4 <= 1) {
+                0.24f + pool.bokehY[i] * 0.66f
+            } else {
+                0.76f + pool.bokehY[i] * 0.21f
+            }
+
+            val shimmer = 0.72f + 0.28f * sin(t * (1.2f + (i % 5) * 0.28f) + pool.bokehPhase[i])
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val isLarge = i < cfg.nearCount
+            val baseA = if (isLarge) cfg.nearAlpha else cfg.midAlpha
+            val alpha = (baseA * shimmer * vis * mask).coerceIn(0f, 0.50f)
+            if (alpha <= 0.008f) continue
+
+            val rx = (if (isLarge) cfg.nearMinRadiusDp else cfg.midRadiusDp * 2.2f) * (0.85f + pool.bokehSize[i] * 0.35f) * d * pulseAudio
+            val ry = rx * cfg.stretchY.coerceAtLeast(2.2f)
+            val rgb = pickColor3(i, cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            val cx = xNorm * w + sin(t * 0.35f + pool.bokehPhase[i]) * 4f * d
+            val cy = yNorm * h
+
+            // Outer stretched wet-glass halo
+            pool.drawRadialUnit(nc, cx, cy, rx, ry, rgb, alpha, pool.unitSoftBokehShader, fillP)
+            // Brighter vertical refraction core
+            pool.drawRadialUnit(nc, cx, cy, rx * 0.42f, ry * 0.56f, lerpRgb(rgb, 0xFFFFFF, 0.32f), alpha * 0.68f, pool.unitSoftBokehShader, fillP)
+        }
+    }
+
+    private fun drawPinpointStarfield(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        midHigh: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // Night Sky / Cosmos: 1~2px pinpoint stars twinkling independently at different frequencies (0.15 <-> 0.65)
+        val count = min(cfg.microDensityCount, OpticalParticlePool.MAX_MICRO)
+        val fillP = pool.addFillPaint
+        val ySpan = (cfg.yMaxNorm - cfg.yMinNorm).coerceAtLeast(0.15f)
+        val minA = cfg.twinkleMinAlpha
+        val maxA = cfg.twinkleMaxAlpha
+
+        for (i in 0 until count) {
+            val xNorm = pool.microX[i]
+            val yNorm = cfg.yMinNorm + pool.microY[i] * ySpan
+            val wave = (sin(t * pool.microFreq[i] + pool.microPhase[i]) + 1f) * 0.5f
+            // Sharpen twinkle slightly for realistic atmospheric scintillation
+            val scint = wave * wave * (3f - 2f * wave)
+            val starAlpha = minA + (maxA - minA) * scint
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val alpha = (starAlpha * (1f + midHigh * 0.14f) * vis * mask).coerceIn(0f, 0.78f)
+            if (alpha <= 0.01f) continue
+
+            val cx = xNorm * w
+            val cy = yNorm * h
+            val rgb = pickColor3(pool.microColorSlot[i], cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            // True 1..2px crisp pinpoint stars (with tiny airy disk halo on brightest 15%)
+            val pxRadius = (0.75f + pool.microSize[i] * 0.75f) * (if (d > 2.2f) 1.35f else 1.0f)
+            fillP.shader = null
+            fillP.colorFilter = null
+            fillP.color = argb(rgb, alpha)
+            nc.drawCircle(cx, cy, pxRadius, fillP)
+
+            if (i % 7 == 0 && scint > 0.52f) {
+                pool.drawRadialUnit(nc, cx, cy, pxRadius * 3.8f, pxRadius * 3.8f, rgb, alpha * 0.42f, pool.unitPinpointShader, fillP)
+            }
+        }
+    }
+
+    private fun drawMilkyWayBand(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        midHigh: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // Stardust: high-density silver-platinum stardust band diagonally crossing bottom-left -> top-right
+        val count = min(cfg.microDensityCount, OpticalParticlePool.MAX_MICRO)
+        val fillP = pool.addFillPaint
+
+        // Subtle optical milky-way dust glow ribbon along bottom-left -> top-right diagonal
+        val bandAlpha = (cfg.nearAlpha * vis).coerceIn(0f, 0.24f)
+        if (bandAlpha > 0.008f) {
+            val midMask = OpticalSpatialMask.factor(0.50f, 0.48f, maskStrength * 0.65f)
+            val diagLen = kotlin.math.hypot(w.toDouble(), h.toDouble()).toFloat() * 0.62f
+            val diagAngle = -kotlin.math.atan2((h * 0.74f).toDouble(), w.toDouble()).toFloat() * (180f / PI.toFloat())
+            pool.drawFeatheredBeam(
+                nc = nc,
+                cx = w * 0.50f,
+                cy = h * 0.48f,
+                halfW = diagLen,
+                halfL = min(w, h) * 0.16f,
+                angleDeg = diagAngle + 90f,
+                rgb = cfg.secondaryRgb,
+                alpha = bandAlpha * midMask,
+                paint = fillP,
+            )
+        }
+
+        // Hundreds of ultra-fine depth-layered stardust grains along the diagonal band
+        for (i in 0 until count) {
+            val u = wrap01(pool.microX[i] + t * cfg.speedNormPerSec * (0.35f + 0.65f * pool.microDepth[i]))
+            // Bottom-left (0.0, 0.86) -> Top-right (1.0, 0.12)
+            val bandCenterY = 0.86f - u * 0.74f
+            val spread = 0.22f * pool.microBandOffset[i]
+            val xNorm = (u + spread * 0.30f).coerceIn(0.01f, 0.99f)
+            val yNorm = (bandCenterY + spread).coerceIn(0.02f, 0.98f)
+
+            val depth = pool.microDepth[i]
+            val coreCloseness = (1f - kotlin.math.abs(pool.microBandOffset[i])).coerceIn(0.15f, 1f)
+            val tw = 0.26f + 0.74f * ((sin(t * pool.microFreq[i] + pool.microPhase[i]) + 1f) * 0.5f)
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val alpha = (cfg.farAlpha * (0.45f + 0.55f * depth) * coreCloseness * tw * (1f + midHigh * 0.14f) * vis * mask).coerceIn(0f, 0.72f)
+            if (alpha <= 0.008f) continue
+
+            val cx = xNorm * w
+            val cy = yNorm * h
+            val rgb = pickColor3(pool.microColorSlot[i], cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            val rPx = (0.55f + pool.microSize[i] * 0.95f * depth) * (if (d > 2f) 1.3f else 1.0f)
+
+            if (i % 9 == 0) {
+                // Slightly brighter deep-field cluster star with soft airy disk
+                pool.drawRadialUnit(nc, cx, cy, rPx * 3.0f, rPx * 3.0f, rgb, alpha * 0.88f, pool.unitPinpointShader, fillP)
+            } else {
+                fillP.shader = null
+                fillP.colorFilter = null
+                fillP.color = argb(rgb, alpha)
+                nc.drawCircle(cx, cy, rPx, fillP)
+            }
+        }
+    }
+
+    private fun drawDandelionSeeds(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // 10~15 pure-white luminous core points surrounded by ultra-fine gossamer halo gliding up-right
+        val count = cfg.midCount.coerceIn(10, 15)
+        val fillP = pool.addFillPaint
+        val strokeP = pool.addStrokePaint
+
+        for (i in 0 until count) {
+            val depth = 0.42f + pool.bokehDepth[i] * 0.58f
+            val speed = cfg.speedNormPerSec * (0.65f + 0.55f * depth)
+            // Smooth upward-right breeze glide
+            val xNorm = wrap01(pool.bokehX[i] + t * speed * 0.78f + sin(t * 0.65f + pool.bokehPhase[i]) * 0.028f)
+            val yNorm = wrap01(pool.bokehY[i] - t * speed * 0.62f + cos(t * 0.52f + pool.bokehPhase[i]) * 0.018f)
+
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val breathe = 0.78f + 0.22f * sin(t * 1.4f + pool.bokehPhase[i])
+            val alpha = (cfg.farAlpha * (0.60f + 0.40f * depth) * breathe * vis * mask).coerceIn(0f, 0.58f)
+            if (alpha <= 0.01f) continue
+
+            val cx = xNorm * w
+            val cy = yNorm * h
+            val haloR = (cfg.midRadiusDp * (0.85f + pool.bokehSize[i] * 0.50f) * depth) * d
+
+            // 1) Ultra-fine gossamer fuzzy outer halo
+            pool.drawRadialUnit(nc, cx, cy, haloR * 2.2f, haloR * 2.2f, cfg.secondaryRgb, alpha * 0.42f, pool.unitSoftBokehShader, fillP)
+            // 2) Delicate translucent radial gossamer ring (pure optical fuzz, zero cartoon stem!)
+            strokeP.shader = null
+            strokeP.colorFilter = null
+            strokeP.strokeWidth = 0.65f * d
+            strokeP.color = argb(cfg.primaryRgb, alpha * 0.34f)
+            nc.drawCircle(cx, cy, haloR * 0.85f, strokeP)
+            // 3) Crisp pure-white luminous core point
+            pool.drawRadialUnit(nc, cx, cy, (1.8f + depth * 1.4f) * d, (1.8f + depth * 1.4f) * d, cfg.primaryRgb, alpha, pool.unitPinpointShader, fillP)
+        }
+    }
+
+    private fun drawDeepSeaBubblesAndPlankton(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        rms: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        val fillP = pool.addFillPaint
+        val strokeP = pool.addStrokePaint
+
+        // 1) Deep-cyan bioluminescent plankton micro-dots slowly drifting
+        val planktonCount = min(cfg.farCount, OpticalParticlePool.MAX_BOKEH / 2)
+        for (i in 0 until planktonCount) {
+            val xNorm = wrap01(pool.bokehX[i] + sin(t * 0.32f + pool.bokehPhase[i]) * 0.035f)
+            val yNorm = wrap01(pool.bokehY[i] - t * 0.018f * (0.6f + pool.bokehDepth[i]))
+            val pulse = (sin(t * (1.2f + (i % 4) * 0.4f) + pool.bokehPhase[i]) + 1f) * 0.5f
+            val glow = pulse * pulse
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val alpha = (cfg.farAlpha * (0.25f + 0.75f * glow) * (1f + rms * 0.18f) * vis * mask).coerceIn(0f, 0.58f)
+            if (alpha <= 0.01f) continue
+
+            val cx = xNorm * w
+            val cy = yNorm * h
+            val r = (cfg.farRadiusDp * (0.7f + pool.bokehSize[i] * 0.6f)) * d
+            pool.drawRadialUnit(nc, cx, cy, r * 2.4f, r * 2.4f, cfg.primaryRgb, alpha * 0.85f, pool.unitPinpointShader, fillP)
+        }
+
+        // 2) Fine transparent micro-bubbles rising vertically from bottom
+        val bubbleCount = min(cfg.midCount, 24)
+        strokeP.shader = null
+        strokeP.colorFilter = null
+        for (j in 0 until bubbleCount) {
+            val idx = planktonCount + j
+            if (idx >= OpticalParticlePool.MAX_BOKEH) break
+            val depth = 0.35f + pool.bokehDepth[idx] * 0.65f
+            val yNorm = wrap01(pool.bokehY[idx] - t * cfg.speedNormPerSec * (0.65f + 0.55f * depth))
+            val wobbleX = sin(t * 2.1f + pool.bokehPhase[idx]) * 0.012f * depth
+            val xNorm = wrap01(pool.bokehX[idx] + wobbleX)
+
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val alpha = (cfg.midAlpha * (0.55f + 0.45f * depth) * vis * mask).coerceIn(0f, 0.48f)
+            if (alpha <= 0.01f) continue
+
+            val cx = xNorm * w
+            val cy = yNorm * h
+            val r = (cfg.midRadiusDp * (0.55f + pool.bokehSize[idx] * 0.65f) * depth) * d
+
+            // Delicate transparent rim + top-left specular refraction dot
+            strokeP.strokeWidth = (0.75f + 0.35f * depth) * d
+            strokeP.color = argb(cfg.secondaryRgb, alpha * 0.72f)
+            nc.drawCircle(cx, cy, r, strokeP)
+            fillP.shader = null
+            fillP.colorFilter = null
+            fillP.color = argb(0xFFFFFF, alpha * 0.82f)
+            nc.drawCircle(cx - r * 0.32f, cy - r * 0.32f, (r * 0.24f).coerceAtLeast(0.8f), fillP)
+        }
+    }
+
+    private fun drawPastelBokehClouds(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        rms: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // Pastel Clouds: Obsidian floor preserved; cozy overlapping rose/lavender/peach soft bokeh clouds across upper sky & behind album art
+        val fillP = pool.addFillPaint
+        val count = cfg.nearCount.coerceIn(6, 14)
+        val ySpan = (cfg.yMaxNorm - cfg.yMinNorm).coerceAtLeast(0.20f)
+        val breatheAudio = 1f + rms * 0.12f
+
+        for (i in 0 until count) {
+            val depth = 0.45f + pool.bokehDepth[i] * 0.55f
+            val xNorm = wrap01(pool.bokehX[i] + t * cfg.speedNormPerSec * (0.55f + 0.45f * depth))
+            val yNorm = cfg.yMinNorm + pool.bokehY[i] * ySpan + sin(t * 0.38f + pool.bokehPhase[i]) * 0.025f
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val shimmer = 0.78f + 0.22f * sin(t * 0.65f + pool.bokehPhase[i])
+            val alpha = (cfg.nearAlpha * shimmer * vis * mask).coerceIn(0f, 0.40f)
+            if (alpha <= 0.008f) continue
+
+            val rx = (cfg.nearMinRadiusDp + (cfg.nearMaxRadiusDp - cfg.nearMinRadiusDp) * pool.bokehSize[i].coerceIn(0.6f, 1.3f)) * d * breatheAudio
+            val ry = rx * 0.62f
+            val rgb = pickColor3(i, cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            pool.drawRadialUnit(nc, xNorm * w, yNorm * h, rx, ry, rgb, alpha, pool.unitSoftBokehShader, fillP)
+        }
+
+        // Delicate luminous pastel dust motes in upper region
+        val moteCount = min(cfg.farCount, 20)
+        for (j in 0 until moteCount) {
+            val idx = count + j
+            val xNorm = wrap01(pool.bokehX[idx] + t * cfg.speedNormPerSec * 0.45f)
+            val yNorm = cfg.yMinNorm + pool.bokehY[idx] * ySpan
+            val tw = 0.45f + 0.55f * ((sin(t * 1.4f + pool.bokehPhase[idx]) + 1f) * 0.5f)
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val alpha = (cfg.farAlpha * tw * vis * mask).coerceIn(0f, 0.46f)
+            if (alpha <= 0.01f) continue
+            val rgb = pickColor3(j, cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            pool.drawRadialUnit(nc, xNorm * w, yNorm * h, cfg.farRadiusDp * d * 1.8f, cfg.farRadiusDp * d * 1.8f, rgb, alpha, pool.unitSoftBokehShader, fillP)
+        }
+    }
+
+    private fun drawBeamDust(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // Golden Hour: warm golden dust motes sparkling STRICTLY inside the diagonal top-left window Light Shaft
+        val fillP = pool.addFillPaint
+        val count = min(cfg.farCount + cfg.midCount, OpticalParticlePool.MAX_BOKEH)
+
+        for (i in 0 until count) {
+            val u = wrap01(pool.bokehY[i] + t * cfg.speedNormPerSec * (0.55f + 0.55f * pool.bokehDepth[i]))
+            val lateral = (pool.bokehX[i] - 0.5f) * 2f // -1..1 across beam width
+            // Beam starts top-left (0.08, 0.04) and pours diagonally down-right to (0.78, 0.78)
+            val beamX = 0.08f + u * 0.68f + lateral * (0.09f + u * 0.14f) + sin(t * 0.65f + pool.bokehPhase[i]) * 0.015f
+            val beamY = 0.04f + u * 0.74f + lateral * 0.05f + cos(t * 0.52f + pool.bokehPhase[i]) * 0.012f
+            if (beamX !in 0.01f..0.99f || beamY !in 0.01f..0.95f) continue
+
+            // Soft attenuation toward shaft borders so motes glow ONLY inside the sunbeam
+            val insideBeam = (1f - abs(lateral)).coerceIn(0f, 1f)
+            val endFade = sin(u * PI.toFloat()).coerceIn(0f, 1f)
+            val twinkle = 0.35f + 0.65f * ((sin(t * (1.8f + (i % 4) * 0.45f) + pool.bokehPhase[i]) + 1f) * 0.5f)
+            val mask = OpticalSpatialMask.factor(beamX, beamY, maskStrength)
+            val alpha = (cfg.farAlpha * insideBeam * endFade * twinkle * vis * mask).coerceIn(0f, 0.60f)
+            if (alpha <= 0.01f) continue
+
+            val r = (cfg.farRadiusDp * (0.75f + pool.bokehSize[i] * 0.85f)) * d
+            val rgb = pickColor3(i, cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            pool.drawRadialUnit(nc, beamX * w, beamY * h, r * 2.2f, r * 2.2f, rgb, alpha, pool.unitPinpointShader, fillP)
+        }
+    }
+
+    private fun drawRisingEmbers(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        rms: Float,
+        bassBounce: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // Flame: hot orange embers rising in streamlined thermal curves from bottom edge & cooling/fading as they ascend
+        val fillP = pool.addFillPaint
+        val strokeP = pool.addStrokePaint
+        val count = min(cfg.farCount + cfg.midCount, OpticalParticlePool.MAX_BOKEH)
+        val lift = 1f + rms * 0.25f + bassBounce * 0.20f
+
+        for (i in 0 until count) {
+            val depth = 0.35f + pool.bokehDepth[i] * 0.65f
+            val u = wrap01(pool.bokehY[i] + t * cfg.speedNormPerSec * (0.65f + 0.60f * depth) * lift)
+            val yNorm = 0.99f - u * 0.86f
+            val curl = sin(u * 6.5f + pool.bokehPhase[i] + t * 1.4f) * (0.04f + 0.03f * depth)
+            val xNorm = (pool.bokehX[i] + curl).coerceIn(0.02f, 0.98f)
+
+            val fadeIn = (u / 0.12f).coerceIn(0f, 1f)
+            val coolFade = (1f - u) * (1f - u * 0.55f)
+            val flicker = 0.68f + 0.32f * sin(t * (5.2f + (i % 5) * 1.3f) + pool.bokehPhase[i])
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val alpha = (cfg.farAlpha * fadeIn * coolFade * flicker * vis * mask).coerceIn(0f, 0.68f)
+            if (alpha <= 0.01f) continue
+
+            val cx = xNorm * w
+            val cy = yNorm * h
+            // Color cools from incandescent gold -> hot orange -> deep vermilion as ember ascends
+            val rgb = if (u < 0.35f) {
+                lerpRgb(cfg.tertiaryRgb, cfg.primaryRgb, u / 0.35f)
+            } else {
+                lerpRgb(cfg.primaryRgb, cfg.secondaryRgb, ((u - 0.35f) / 0.65f).coerceIn(0f, 1f))
+            }
+            val r = (cfg.farRadiusDp * (0.7f + pool.bokehSize[i] * 0.9f) * depth) * d
+            val tailDy = (8f + 12f * depth) * d
+            pool.drawTaperedStreak(nc, cx - curl * 45f, cy + tailDy, cx, cy, rgb, alpha * 0.55f, r * 0.85f, strokeP)
+            pool.drawRadialUnit(nc, cx, cy, r * 2.2f, r * 2.2f, rgb, alpha, pool.unitPinpointShader, fillP)
+        }
+    }
+
+    private fun drawWillowFireworks(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        midHigh: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // Fireworks (ZERO primary colors!): champagne gold & silver-white spherical willow blooms drooping softly under gravity
+        val fillP = pool.addFillPaint
+        val strokeP = pool.addStrokePaint
+        val shells = 3
+        val sparksPerShell = 24
+        val period = 4.6f
+
+        for (s in 0 until shells) {
+            val shifted = t + s * (period / shells)
+            val cycleIdx = floor((shifted / period).toDouble()).toInt()
+            val u = (shifted - cycleIdx * period) / period
+            if (u < 0.04f || u > 0.94f) continue
+            val life = (u - 0.04f) / 0.90f
+
+            val oxNorm = 0.18f + moodHash01(cycleIdx * 1741 + s * 97 + 11) * 0.64f
+            val oyNorm = 0.11f + moodHash01(cycleIdx * 2311 + s * 53 + 29) * 0.18f
+            val ox = oxNorm * w
+            val oy = oyNorm * h
+            val maxR = min(w, h) * (0.15f + moodHash01(cycleIdx * 641 + s * 19) * 0.08f)
+            val gravity = maxR * 0.62f
+
+            // Initial subtle champagne bloom flash at center of burst
+            if (life < 0.22f) {
+                val flashA = ((1f - life / 0.22f) * cfg.farAlpha * 0.85f * vis).coerceIn(0f, 0.45f)
+                pool.drawRadialUnit(nc, ox, oy, maxR * 0.45f, maxR * 0.45f, cfg.primaryRgb, flashA, pool.unitSoftBokehShader, fillP)
+            }
+
+            // Decelerating spherical radial expansion + graceful downward gravity willow droop
+            val expand = 1f - (1f - life) * (1f - life) * (1f - life)
+            val prevLife = (life - 0.10f).coerceAtLeast(0f)
+            val prevExpand = 1f - (1f - prevLife) * (1f - prevLife) * (1f - prevLife)
+            val fadeOut = (1f - life) * (1f - life * 0.55f)
+
+            for (k in 0 until sparksPerShell) {
+                val angle = (k.toFloat() / sparksPerShell) * TWO_PI + moodHash01(cycleIdx * 919 + k * 37 + s) * 0.22f
+                val radScale = 0.52f + moodHash01(cycleIdx * 1301 + k * 71 + s) * 0.58f
+                val vx = cos(angle) * maxR * radScale
+                val vy = sin(angle) * maxR * radScale
+
+                val px = ox + vx * expand
+                val py = oy + vy * expand + gravity * life * life
+                val tx = ox + vx * prevExpand
+                val ty = oy + vy * prevExpand + gravity * prevLife * prevLife
+
+                val xNorm = (px / w).coerceIn(0f, 1f)
+                val yNorm = (py / h).coerceIn(0f, 1f)
+                val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+                val sparkle = 0.62f + 0.38f * sin(t * 11f + k * 2.1f + s)
+                val alpha = (cfg.farAlpha * fadeOut * sparkle * (1f + midHigh * 0.16f) * vis * mask).coerceIn(0f, 0.64f)
+                if (alpha <= 0.01f) continue
+
+                val rgb = if (k % 3 == 0) cfg.secondaryRgb else if (k % 3 == 1) cfg.primaryRgb else cfg.tertiaryRgb
+                pool.drawTaperedStreak(nc, tx, ty, px, py, rgb, alpha * 0.72f, 0.95f * d, strokeP)
+                pool.drawRadialUnit(nc, px, py, 2.0f * d, 2.0f * d, 0xFFFFFF, alpha * 0.88f, pool.unitPinpointShader, fillP)
+            }
+        }
+    }
+
+    private fun drawFireflies(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        rms: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // Fireflies: 12~18 pale yellow-green & gold soft point lights (3~5dp) drifting slowly on irregular curves & breathing organically
+        val count = cfg.midCount.coerceIn(12, 18)
+        val fillP = pool.addFillPaint
+
+        for (i in 0 until count) {
+            val ph = pool.bokehPhase[i]
+            val f1 = 0.24f + (i % 5) * 0.06f
+            val f2 = 0.18f + (i % 4) * 0.05f
+            val xNorm = wrap01(pool.bokehX[i] + sin(t * f1 + ph) * 0.11f + cos(t * f2 * 1.7f + ph * 0.6f) * 0.05f)
+            val yNorm = (0.08f + pool.bokehY[i] * 0.80f + cos(t * f2 + ph * 1.3f) * 0.09f + sin(t * f1 * 0.8f + ph) * 0.04f).coerceIn(0.05f, 0.92f)
+
+            // Slow breathing bioluminescent glow cycle (on/off gently)
+            val breathWave = (sin(t * (0.85f + (i % 4) * 0.28f) + ph * 2.1f) + 1f) * 0.5f
+            val glow = breathWave * breathWave
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val alpha = (cfg.midAlpha * (0.14f + 0.86f * glow) * (1f + rms * 0.14f) * vis * mask).coerceIn(0f, 0.62f)
+            if (alpha <= 0.01f) continue
+
+            val cx = xNorm * w
+            val cy = yNorm * h
+            // True 3~5dp soft bioluminescent point lights
+            val coreR = (cfg.midRadiusDp * (0.75f + pool.bokehSize[i] * 0.35f)) * d
+            val rgb = pickColor3(i, cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            pool.drawRadialUnit(nc, cx, cy, coreR * 2.8f, coreR * 2.8f, rgb, alpha * 0.44f, pool.unitSoftBokehShader, fillP)
+            pool.drawRadialUnit(nc, cx, cy, coreR, coreR, lerpRgb(rgb, 0xFFFFFF, 0.32f), alpha, pool.unitPinpointShader, fillP)
+        }
+    }
+
+    private fun drawSkyLanterns(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        rms: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // Sky Lanterns: warm amber-gold vertical-oval soft bokeh rising very slowly bottom->top with 3-tier perspective depth
+        val fillP = pool.addFillPaint
+        val total = min(cfg.farCount + cfg.midCount + cfg.nearCount, 28)
+        val farEnd = cfg.farCount.coerceAtMost(total)
+        val midEnd = (farEnd + cfg.midCount).coerceAtMost(total)
+
+        for (i in 0 until total) {
+            val tier = when {
+                i < farEnd -> 0
+                i < midEnd -> 1
+                else -> 2
+            }
+            val depth = when (tier) {
+                0 -> 0.32f + pool.bokehDepth[i] * 0.18f
+                1 -> 0.58f + pool.bokehDepth[i] * 0.22f
+                else -> 0.90f + pool.bokehDepth[i] * 0.10f
+            }
+            val speedScale = when (tier) {
+                0 -> 0.52f
+                1 -> 0.85f
+                else -> 1.18f
+            }
+            val yNorm = wrap01(pool.bokehY[i] - t * cfg.speedNormPerSec * speedScale)
+            val sway = sin(t * (0.45f + tier * 0.14f) + pool.bokehPhase[i]) * cfg.swayAmpNorm * (0.7f + 0.5f * depth)
+            val xNorm = wrap01(pool.bokehX[i] + sway)
+
+            val flicker = 0.82f + 0.18f * sin(t * (2.6f + (i % 4) * 0.5f) + pool.bokehPhase[i]) + rms * 0.08f
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val baseA = when (tier) {
+                0 -> cfg.farAlpha
+                1 -> cfg.midAlpha
+                else -> cfg.nearAlpha
+            }
+            val alpha = (baseA * flicker * vis * mask).coerceIn(0f, 0.56f)
+            if (alpha <= 0.008f) continue
+
+            val rx = when (tier) {
+                0 -> cfg.farRadiusDp * (0.85f + pool.bokehSize[i] * 0.30f) * d
+                1 -> cfg.midRadiusDp * (0.85f + pool.bokehSize[i] * 0.32f) * d
+                else -> (cfg.nearMinRadiusDp + (cfg.nearMaxRadiusDp - cfg.nearMinRadiusDp) * pool.bokehDepth[i]) * d
+            }
+            val ry = rx * cfg.stretchY.coerceAtLeast(1.38f) // Soft vertical oval lantern silhouette
+            val cx = xNorm * w
+            val cy = yNorm * h
+            val rgb = pickColor3(i, cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+
+            pool.drawRadialUnit(nc, cx, cy, rx * 1.45f, ry * 1.38f, cfg.secondaryRgb, alpha * 0.48f, pool.unitSoftBokehShader, fillP)
+            pool.drawRadialUnit(nc, cx, cy, rx, ry, rgb, alpha, pool.unitSoftBokehShader, fillP)
+            // Warm glowing flame center inside the vertical oval
+            pool.drawRadialUnit(nc, cx, cy + ry * 0.14f, rx * 0.44f, ry * 0.42f, 0xFDE68A, alpha * 0.82f, pool.unitPinpointShader, fillP)
+        }
+    }
+
+    private fun drawHorizontalNeonDrift(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        rms: Float,
+        bassBounce: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // Neon City: out-of-focus deep cyan, magenta & amber circular bokeh orbs along lower & side margins drifting slowly horizontally
+        val fillP = pool.addFillPaint
+        val count = min(cfg.midCount + cfg.nearCount, 26)
+        val audioBoost = 1f + rms * 0.15f + bassBounce * 0.10f
+
+        for (i in 0 until count) {
+            val isNear = i < cfg.nearCount
+            val dir = if (i % 3 == 0) -1f else 1f
+            val speed = cfg.speedNormPerSec * (if (isNear) 1.25f else 0.72f) * (0.75f + 0.50f * pool.bokehDepth[i])
+            val rawX = wrap01(pool.bokehX[i] + dir * t * speed)
+            val isSideOrb = (i % 3 == 0)
+            val xNorm = if (isSideOrb) {
+                if (i % 2 == 0) 0.04f + rawX * 0.18f else 0.78f + rawX * 0.18f
+            } else {
+                rawX
+            }
+            val yNorm = if (isSideOrb) {
+                0.22f + pool.bokehY[i] * 0.68f
+            } else {
+                0.68f + pool.bokehY[i] * 0.28f
+            }
+
+            val shimmer = 0.76f + 0.24f * sin(t * (1.1f + (i % 4) * 0.35f) + pool.bokehPhase[i])
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val baseA = if (isNear) cfg.nearAlpha else cfg.midAlpha
+            val alpha = (baseA * shimmer * vis * mask).coerceIn(0f, 0.48f)
+            if (alpha <= 0.008f) continue
+
+            val rad = (if (isNear) {
+                cfg.nearMinRadiusDp + (cfg.nearMaxRadiusDp - cfg.nearMinRadiusDp) * pool.bokehDepth[i]
+            } else {
+                cfg.midRadiusDp * (0.85f + pool.bokehSize[i] * 0.45f)
+            }) * d * audioBoost
+            val rgb = pickColor3(i, cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            pool.drawRadialUnit(nc, xNorm * w, yNorm * h, rad, rad, rgb, alpha, pool.unitLensDiskShader, fillP)
+        }
+    }
+
+    private fun drawMirrorballArcs(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        midHigh: Float,
+        bassBounce: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // Club Party: silver & white mirrorball reflection dots revolving along sweeping circular arcs across dark space
+        val fillP = pool.addFillPaint
+        val count = min(cfg.farCount + cfg.midCount, 44)
+        val cx0 = w * 0.50f
+        val cy0 = h * 0.34f
+        val maxSpan = min(w, h) * 0.74f
+
+        for (i in 0 until count) {
+            val ringIdx = i % 5
+            val orbitR = maxSpan * (0.28f + ringIdx * 0.17f)
+            val angVel = cfg.speedNormPerSec * (if (ringIdx % 2 == 0) 1f else -0.82f) * (1.25f - ringIdx * 0.12f)
+            val angle = pool.bokehPhase[i] + t * angVel
+            val px = cx0 + cos(angle) * orbitR
+            val py = cy0 + sin(angle) * orbitR * 0.72f
+            val xNorm = px / w
+            val yNorm = py / h
+            if (xNorm !in 0.01f..0.99f || yNorm !in 0.01f..0.99f) continue
+
+            // Crisp rhythmic mirrorball facet glint
+            val glint = 0.35f + 0.65f * ((sin(t * (3.2f + (i % 5) * 0.6f) + pool.bokehPhase[i]) + 1f) * 0.5f)
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val alpha = (cfg.farAlpha * glint * (1f + midHigh * 0.22f + bassBounce * 0.14f) * vis * mask).coerceIn(0f, 0.64f)
+            if (alpha <= 0.01f) continue
+
+            val rad = (cfg.farRadiusDp * (0.75f + pool.bokehSize[i] * 0.65f)) * d
+            val rgb = pickColor3(i, cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            pool.drawRadialUnit(nc, px, py, rad * 2.4f, rad * 2.4f, rgb, alpha * 0.45f, pool.unitSoftBokehShader, fillP)
+            pool.drawRadialUnit(nc, px, py, rad, rad, 0xFFFFFF, alpha, pool.unitPinpointShader, fillP)
+        }
+    }
+
+    private fun drawChampagneEffervescence(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        midHigh: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // Jazz Lounge: ultra-fine gold micro-effervescence bubbles rising vertically like champagne in crisp columns
+        val fillP = pool.addFillPaint
+        val count = min(cfg.farCount + cfg.midCount, 48)
+        val columns = 6
+
+        for (i in 0 until count) {
+            val col = i % columns
+            // Place crisp vertical effervescence streams gracefully framing sides & upper-mid
+            val colX = when (col) {
+                0 -> 0.08f
+                1 -> 0.16f
+                2 -> 0.26f
+                3 -> 0.74f
+                4 -> 0.84f
+                else -> 0.92f
+            }
+            val depth = 0.38f + pool.bokehDepth[i] * 0.62f
+            val yNorm = wrap01(pool.bokehY[i] - t * cfg.speedNormPerSec * (0.70f + 0.65f * depth))
+            val microWobble = sin(t * 3.4f + pool.bokehPhase[i]) * 0.005f
+            val xNorm = (colX + microWobble).coerceIn(0.02f, 0.98f)
+
+            val sparkle = 0.58f + 0.42f * sin(t * (4.2f + (i % 4) * 0.8f) + pool.bokehPhase[i])
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val alpha = (cfg.farAlpha * (0.55f + 0.45f * depth) * sparkle * (1f + midHigh * 0.15f) * vis * mask).coerceIn(0f, 0.58f)
+            if (alpha <= 0.01f) continue
+
+            val r = (cfg.farRadiusDp * (0.65f + pool.bokehSize[i] * 0.65f) * depth) * d
+            val rgb = pickColor3(i, cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            pool.drawRadialUnit(nc, xNorm * w, yNorm * h, r * 2.0f, r * 2.0f, rgb, alpha, pool.unitPinpointShader, fillP)
+        }
+    }
+
+    private fun drawHeartbeatScreenBokeh(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        rms: Float,
+        bassBounce: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // Love (ZERO heart stickers!): warm rose-gold, blush pink, candle-amber soft bokeh orbs using BlendMode.SCREEN floating upward on a heartbeat rhythm
+        val screenP = pool.screenFillPaint
+        val total = min(cfg.farCount + cfg.midCount + cfg.nearCount, OpticalParticlePool.MAX_BOKEH)
+        val farEnd = cfg.farCount.coerceAtMost(total)
+        val midEnd = (farEnd + cfg.midCount).coerceAtMost(total)
+
+        // Realistic organic double-beat (lub-dub) heartbeat rhythm (~66 bpm, period ~0.92s)
+        val beatU = wrap01(t / 0.92f)
+        val lub = if (beatU < 0.16f) sin((beatU / 0.16f) * PI.toFloat()) else 0f
+        val dub = if (beatU in 0.22f..0.38f) sin(((beatU - 0.22f) / 0.16f) * PI.toFloat()) * 0.65f else 0f
+        val heartPulse = (lub + dub).coerceIn(0f, 1f) + bassBounce * 0.15f
+        val sizeScale = 1f + heartPulse * 0.14f
+        val lumScale = 0.80f + heartPulse * 0.28f + rms * 0.10f
+
+        for (i in 0 until total) {
+            val tier = when {
+                i < farEnd -> 0
+                i < midEnd -> 1
+                else -> 2
+            }
+            val speedScale = when (tier) {
+                0 -> 0.58f
+                1 -> 0.88f
+                else -> 1.15f
+            }
+            val yNorm = wrap01(pool.bokehY[i] - t * cfg.speedNormPerSec * speedScale)
+            val sway = sin(t * (0.55f + tier * 0.18f) + pool.bokehPhase[i]) * cfg.swayAmpNorm
+            val xNorm = wrap01(pool.bokehX[i] + sway)
+
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val baseA = when (tier) {
+                0 -> cfg.farAlpha
+                1 -> cfg.midAlpha
+                else -> cfg.nearAlpha
+            }
+            val alpha = (baseA * lumScale * vis * mask).coerceIn(0f, 0.56f)
+            if (alpha <= 0.008f) continue
+
+            val rad = when (tier) {
+                0 -> cfg.farRadiusDp * (0.85f + pool.bokehSize[i] * 0.35f) * d * sizeScale
+                1 -> cfg.midRadiusDp * (0.85f + pool.bokehSize[i] * 0.40f) * d * sizeScale
+                else -> (cfg.nearMinRadiusDp + (cfg.nearMaxRadiusDp - cfg.nearMinRadiusDp) * pool.bokehDepth[i]) * d * sizeScale
+            }
+            val rgb = pickColor3(pool.bokehColorSlot[i], cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            val shader = if (tier == 2) pool.unitLensDiskShader else pool.unitSoftBokehShader
+            pool.drawRadialUnit(nc, xNorm * w, yNorm * h, rad, rad, rgb, alpha, shader, screenP)
+        }
+    }
+
+    private fun drawSpiralUpdraft(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        midHigh: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // Arcane Magic (ZERO magic circles!): fine golden stardust swirling upward along a 3D helical Spiral Updraft
+        val fillP = pool.addFillPaint
+        val count = min(cfg.microDensityCount, OpticalParticlePool.MAX_MICRO)
+
+        for (i in 0 until count) {
+            val u = wrap01(pool.microY[i] + t * cfg.speedNormPerSec * (0.55f + 0.65f * pool.microDepth[i]))
+            val yNorm = 0.96f - u * 0.90f
+            // Helical 3D spiral widening softly as it ascends
+            val helixAngle = u * TWO_PI * 2.2f + pool.microPhase[i] + t * (0.55f + pool.microDepth[i] * 0.35f)
+            val spiralRadius = (0.14f + u * 0.28f) * (0.65f + 0.55f * pool.microX[i])
+            val xNorm = (0.50f + cos(helixAngle) * spiralRadius).coerceIn(0.02f, 0.98f)
+            val depthFront = (sin(helixAngle) + 1f) * 0.5f // 0 = back of helix, 1 = front
+
+            val edgeFade = sin(u * PI.toFloat()).coerceIn(0f, 1f)
+            val twinkle = 0.45f + 0.55f * ((sin(t * pool.microFreq[i] + pool.microPhase[i]) + 1f) * 0.5f)
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val alpha = (cfg.farAlpha * edgeFade * (0.35f + 0.65f * depthFront) * twinkle * (1f + midHigh * 0.16f) * vis * mask).coerceIn(0f, 0.66f)
+            if (alpha <= 0.01f) continue
+
+            val r = (cfg.farRadiusDp * (0.65f + depthFront * 0.95f) * (0.7f + pool.microSize[i] * 0.5f)) * d
+            val rgb = pickColor3(pool.microColorSlot[i], cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            pool.drawRadialUnit(nc, xNorm * w, yNorm * h, r * 2.4f, r * 2.4f, rgb, alpha, pool.unitPinpointShader, fillP)
+        }
+    }
+
+    private fun drawCornerWarmLights(
+        nc: AndroidCanvas,
+        w: Float,
+        h: Float,
+        d: Float,
+        t: Float,
+        vis: Float,
+        rms: Float,
+        maskStrength: Float,
+        cfg: DofBokehLayerConfig,
+        pool: OpticalParticlePool,
+    ) {
+        // Snowy Eve (ZERO santa/tree icons!): warm champagne-gold & deep-crimson out-of-focus bokeh tree lights twinkling in lower & side corners
+        val fillP = pool.addFillPaint
+        val count = min(cfg.midCount + cfg.nearCount, 22)
+
+        for (i in 0 until count) {
+            val isLarge = i < cfg.nearCount
+            // Pin strictly to lower-left, lower-right, and outer side margins
+            val xNorm = when (i % 4) {
+                0 -> 0.04f + pool.bokehX[i] * 0.22f
+                1 -> 0.74f + pool.bokehX[i] * 0.22f
+                2 -> 0.05f + pool.bokehX[i] * 0.14f
+                else -> 0.81f + pool.bokehX[i] * 0.14f
+            }
+            val yNorm = when (i % 4) {
+                0, 1 -> 0.74f + pool.bokehY[i] * 0.23f
+                else -> 0.42f + pool.bokehY[i] * 0.44f
+            }
+
+            // Cozy slow twinkling Christmas fairy-light cadence
+            val twinkle = 0.48f + 0.52f * ((sin(t * (1.3f + (i % 5) * 0.35f) + pool.bokehPhase[i]) + 1f) * 0.5f)
+            val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
+            val baseA = if (isLarge) cfg.nearAlpha else cfg.midAlpha
+            val alpha = (baseA * twinkle * (1f + rms * 0.12f) * vis * mask).coerceIn(0f, 0.52f)
+            if (alpha <= 0.008f) continue
+
+            val rad = (if (isLarge) {
+                cfg.nearMinRadiusDp + (cfg.nearMaxRadiusDp - cfg.nearMinRadiusDp) * pool.bokehDepth[i]
+            } else {
+                cfg.midRadiusDp * (0.85f + pool.bokehSize[i] * 0.45f)
+            }) * d
+            val rgb = pickColor3(i, cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            val shader = if (isLarge) pool.unitLensDiskShader else pool.unitSoftBokehShader
+            pool.drawRadialUnit(nc, xNorm * w, yNorm * h, rad, rad, rgb, alpha, shader, fillP)
+        }
+    }
+}

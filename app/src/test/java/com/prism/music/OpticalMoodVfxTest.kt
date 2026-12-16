@@ -1,0 +1,389 @@
+package com.prism.music
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import com.prism.music.custom.MoodEffectTheme
+import com.prism.music.custom.centralReadabilityAttenuation
+import com.prism.music.custom.vfx.AccentFallbackCategory
+import com.prism.music.custom.vfx.AnalogMode
+import com.prism.music.custom.vfx.AnalogTextureEngine
+import com.prism.music.custom.vfx.BokehMotion
+import com.prism.music.custom.vfx.DofBokehEngine
+import com.prism.music.custom.vfx.FlareHaloEngine
+import com.prism.music.custom.vfx.FlareMode
+import com.prism.music.custom.vfx.MoodVfxRecipeRegistry
+import com.prism.music.custom.vfx.OpticalParticlePool
+import com.prism.music.custom.vfx.OpticalSpatialMask
+import com.prism.music.custom.vfx.StreakEngine
+import com.prism.music.custom.vfx.StreakMode
+import com.prism.music.custom.vfx.TumbleShape
+import com.prism.music.custom.vfx.TumbleSilhouetteEngine
+import com.prism.music.custom.vfx.VeilCausticsEngine
+import com.prism.music.custom.vfx.VeilMode
+import com.prism.music.ui.theme.obsidian.ObsidianMoodPalette
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class OpticalMoodVfxTest {
+
+    @Test
+    fun all60Recipes_coverEveryMoodEffectThemeWithoutOmissionAndWithVisiblePeakAlpha() {
+        assertEquals(60, MoodEffectTheme.entries.size)
+        assertEquals(30, MoodVfxRecipeRegistry.PHASE1_THEMES.size)
+        assertEquals(30, MoodVfxRecipeRegistry.PHASE2_THEMES.size)
+
+        val phase1Set = MoodVfxRecipeRegistry.PHASE1_THEMES.toSet()
+        val phase2Set = MoodVfxRecipeRegistry.PHASE2_THEMES.toSet()
+        assertEquals(30, phase1Set.size)
+        assertEquals(30, phase2Set.size)
+        assertTrue("Phase 1 and Phase 2 themes must be disjoint", phase1Set.intersect(phase2Set).isEmpty())
+        assertEquals(
+            "Phase 1 + Phase 2 must cover all 60 MoodEffectTheme entries without omission",
+            MoodEffectTheme.entries.toSet(),
+            phase1Set + phase2Set,
+        )
+
+        val seenIds = HashSet<String>()
+        for (theme in MoodEffectTheme.entries) {
+            val recipe = MoodVfxRecipeRegistry.recipeFor(theme)
+            assertTrue("Duplicate recipe id for $theme: ${recipe.id}", seenIds.add(recipe.id))
+            assertFalse("Theme $theme must not use fallback id: ${recipe.id}", recipe.id.startsWith("p2_"))
+            assertTrue(
+                "Peak alpha must be >= 0.25f and within 0.28..0.52 for $theme: ${recipe.peakAlpha}",
+                recipe.peakAlpha >= 0.25f && recipe.peakAlpha in 0.28f..0.52f,
+            )
+            val hasLayer = recipe.veil != null ||
+                recipe.secondaryVeil != null ||
+                recipe.flare != null ||
+                recipe.secondaryFlare != null ||
+                recipe.bokeh != null ||
+                recipe.secondaryBokeh != null ||
+                recipe.streak != null ||
+                recipe.secondaryStreak != null ||
+                recipe.tumble != null ||
+                recipe.analog != null
+            assertTrue("Recipe for $theme must configure at least one optical engine", hasLayer)
+        }
+        assertEquals(60, seenIds.size)
+    }
+
+    @Test
+    fun phase1Recipes_matchDetailedOpticalParametersFor1To30() {
+        // 1. Rain: 15 deg, 0.9dp, 0.28..0.48f, 2~3 edge bokeh
+        val rain = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.RAIN)
+        val rainStreak = requireNotNull(rain.streak)
+        val rainBokeh = requireNotNull(rain.bokeh)
+        assertEquals(StreakMode.RAIN_DIAGONAL, rainStreak.mode)
+        assertEquals(15f, rainStreak.angleDeg, 0.01f)
+        assertEquals(0.9f, rainStreak.widthDp, 0.01f)
+        assertEquals(0.28f, rainStreak.alphaMin, 0.01f)
+        assertEquals(0.48f, rainStreak.alphaMax, 0.01f)
+        assertTrue(rainBokeh.nearCount in 2..3)
+        assertTrue(rainBokeh.edgeBiasOnly)
+
+        // 2. City Rain: diagonal rain + vertical stretched neon bokeh
+        val cityRain = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.CITY_RAIN)
+        assertEquals(StreakMode.RAIN_DIAGONAL, cityRain.streak?.mode)
+        assertEquals(BokehMotion.STRETCHED_VERTICAL_NEON, cityRain.bokeh?.motion)
+
+        // 3. Snow: 3-tier DOF (1.5dp/0.50f, 3.5dp/0.32f, 20..28dp/0.12f)
+        val snowBokeh = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.SNOW).bokeh)
+        assertEquals(1.5f, snowBokeh.farRadiusDp, 0.01f)
+        assertEquals(0.50f, snowBokeh.farAlpha, 0.01f)
+        assertEquals(3.5f, snowBokeh.midRadiusDp, 0.01f)
+        assertEquals(0.32f, snowBokeh.midAlpha, 0.01f)
+        assertEquals(20f, snowBokeh.nearMinRadiusDp, 0.01f)
+        assertEquals(28f, snowBokeh.nearMaxRadiusDp, 0.01f)
+        assertEquals(0.12f, snowBokeh.nearAlpha, 0.01f)
+
+        // 4. Blizzard: 50 deg streak + ice-white wind mist
+        val blizzard = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.BLIZZARD)
+        assertEquals(50f, requireNotNull(blizzard.streak).angleDeg, 0.01f)
+        assertEquals(VeilMode.MIST_DRIFT, blizzard.veil?.mode)
+
+        // 5. Storm: dark cloud veil + 5~8s sheet lightning (no zigzag)
+        val storm = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.STORM)
+        val stormFlare = requireNotNull(storm.flare)
+        assertEquals(VeilMode.CLOUD_STRATA, storm.veil?.mode)
+        assertEquals(FlareMode.SHEET_LIGHTNING, stormFlare.mode)
+        assertEquals(5f, stormFlare.periodMinSec, 0.01f)
+        assertEquals(8f, stormFlare.periodMaxSec, 0.01f)
+
+        // 6. Thunderclouds: 2-layer heavy dark cloud strata + backlight pulse, NO lightning
+        val thunder = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.THUNDER_CLOUD)
+        val thunderVeil = requireNotNull(thunder.veil)
+        assertEquals(VeilMode.CLOUD_STRATA, thunderVeil.mode)
+        assertEquals(2, thunderVeil.layerCount)
+        assertTrue(thunder.flare?.mode != FlareMode.SHEET_LIGHTNING)
+
+        // 7-9. Mist, Blue Sky, Pastel Clouds
+        assertEquals(VeilMode.MIST_DRIFT, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.MIST_FOG).veil?.mode)
+        val blueSky = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.CLOUD_SKY)
+        assertEquals(VeilMode.CLOUD_STRATA, blueSky.veil?.mode)
+        assertEquals(StreakMode.CONTRAIL_SLOW, blueSky.streak?.mode)
+        assertEquals(BokehMotion.PASTEL_BOKEH_CLOUD, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.PASTEL_CLOUDS).bokeh?.motion)
+
+        // 10-21. Season, Flora, Nature
+        val summer = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.SUMMER)
+        assertEquals(VeilMode.HEAT_SHIMMER, summer.veil?.mode)
+        assertEquals(FlareMode.RIM_GLOW_BACKLIGHT, summer.flare?.mode)
+        assertEquals(FlareMode.ANAMORPHIC_FLARE, summer.secondaryFlare?.mode)
+        assertEquals(TumbleShape.AUTUMN_CURVED_LEAF, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.AUTUMN).tumble?.shape)
+        assertEquals(AnalogMode.FROST_EDGE_CORNERS, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.WINTER).analog?.mode)
+        assertEquals(TumbleShape.SAKURA_PETAL, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.CHERRY_BLOSSOM).tumble?.shape)
+        assertEquals(TumbleShape.CRIMSON_PETAL, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.ROSE).tumble?.shape)
+
+        val sunflower = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.SUNFLOWER)
+        assertEquals(BokehMotion.VIBRATE_CLUSTER, sunflower.bokeh?.motion)
+        assertEquals(FlareMode.GOD_RAYS_DIAGONAL, sunflower.flare?.mode)
+
+        val dandelionBokeh = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.DANDELION).bokeh)
+        assertEquals(BokehMotion.DANDELION_HALO_SEED, dandelionBokeh.motion)
+        assertTrue(dandelionBokeh.midCount in 10..15)
+
+        val wisteria = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.WISTERIA)
+        assertEquals(VeilMode.VERTICAL_DRAPES, wisteria.veil?.mode)
+        assertEquals(TumbleShape.WISTERIA_PETAL, wisteria.tumble?.shape)
+
+        assertEquals(FlareMode.GOD_RAYS_DIAGONAL, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.FOREST).flare?.mode)
+        val bamboo = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.BAMBOO_WIND)
+        assertEquals(VeilMode.BAMBOO_EDGE_SILHOUETTE, bamboo.veil?.mode)
+        assertEquals(TumbleShape.BAMBOO_BLADE, bamboo.tumble?.shape)
+
+        val desert = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.DESERT)
+        assertEquals(StreakMode.SAND_GUST, desert.streak?.mode)
+        assertEquals(VeilMode.HEAT_SHIMMER, desert.veil?.mode)
+
+        // 22-26. Ocean & Water
+        assertEquals(VeilMode.OCEAN_SILK_VEIL, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.OCEAN).veil?.mode)
+        assertEquals(VeilMode.CONCENTRIC_RIPPLES, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.WATER_RIPPLE).veil?.mode)
+        val underwater = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.UNDERWATER)
+        assertEquals(VeilMode.UNDERWATER_CAUSTICS, underwater.veil?.mode)
+        assertEquals(BokehMotion.BIOLUMINESCENT_PLANKTON, underwater.bokeh?.motion)
+        assertEquals(FlareMode.SUN_GLINT_HORIZON, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.SUN_GLINT).flare?.mode)
+        val midnightOcean = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.MIDNIGHT_OCEAN)
+        assertEquals(FlareMode.MOON_PATH_COLUMN, midnightOcean.flare?.mode)
+        assertEquals(VeilMode.OCEAN_SILK_VEIL, midnightOcean.veil?.mode)
+
+        // 27-30. Night Sky & Cosmos
+        val nightSky = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.NIGHT_SKY)
+        val nightBokeh = requireNotNull(nightSky.bokeh)
+        val nightStreak = requireNotNull(nightSky.streak)
+        assertEquals(BokehMotion.TWINKLE_PINPOINT, nightBokeh.motion)
+        assertEquals(0.15f, nightBokeh.twinkleMinAlpha, 0.01f)
+        assertEquals(0.65f, nightBokeh.twinkleMaxAlpha, 0.01f)
+        assertEquals(StreakMode.METEOR_PERIODIC, nightStreak.mode)
+        assertEquals(6f, nightStreak.periodMinSec, 0.01f)
+        assertEquals(9f, nightStreak.periodMaxSec, 0.01f)
+
+        assertEquals(VeilMode.AURORA_CURTAIN, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.AURORA).veil?.mode)
+        val space = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.SPACE)
+        assertEquals(FlareMode.ORBITAL_ARC, space.flare?.mode)
+        assertEquals(VeilMode.CLOUD_STRATA, space.veil?.mode)
+        assertEquals(BokehMotion.TWINKLE_PINPOINT, space.bokeh?.motion)
+        assertEquals(BokehMotion.MILKY_WAY_BAND, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.COSMIC_DUST).bokeh?.motion)
+    }
+
+    @Test
+    fun phase2Recipes_matchDetailedOpticalParametersFor31To60() {
+        // 31. Meteor Shower: 1.5~3.0s periodic 2~3 long diagonal meteor cluster
+        val meteor = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.METEOR_SHOWER)
+        val meteorStreak = requireNotNull(meteor.streak)
+        assertEquals(StreakMode.METEOR_PERIODIC, meteorStreak.mode)
+        assertTrue(meteorStreak.count in 2..3)
+        assertEquals(1.5f, meteorStreak.periodMinSec, 0.01f)
+        assertEquals(3.0f, meteorStreak.periodMaxSec, 0.01f)
+
+        // 32. Moonlight: silver-white circular lunar halo behind album + thin night cloud strata
+        val moonlight = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.MOONLIGHT)
+        assertEquals(FlareMode.LUNAR_RING_HALO, moonlight.flare?.mode)
+        assertEquals(1, moonlight.flare?.rayCount)
+        assertEquals(VeilMode.CLOUD_STRATA, moonlight.veil?.mode)
+
+        // 33. Blood Moon: dark edge vignette + crimson eclipse ring halo
+        val bloodMoon = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.BLOOD_MOON)
+        assertEquals(VeilMode.EDGE_VIGNETTE, bloodMoon.veil?.mode)
+        assertEquals(FlareMode.LUNAR_RING_HALO, bloodMoon.flare?.mode)
+        assertEquals(2, bloodMoon.flare?.rayCount)
+
+        // 34-36. Dawn, Golden Hour, Sunset
+        assertEquals(VeilMode.HORIZON_GRADIENT, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.DAWN).veil?.mode)
+        val golden = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.GOLDEN_HOUR)
+        assertEquals(FlareMode.GOD_RAYS_DIAGONAL, golden.flare?.mode)
+        assertTrue(requireNotNull(golden.flare).anchorXNorm < 0.25f)
+        assertEquals(BokehMotion.BEAM_DUST, golden.bokeh?.motion)
+        assertEquals(VeilMode.HORIZON_GRADIENT, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.SUNSET).veil?.mode)
+
+        // 37-45. Light, Energy & Optics
+        val flame = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.FIRE)
+        assertEquals(VeilMode.HEAT_SHIMMER, flame.veil?.mode)
+        assertEquals(BokehMotion.RISING_EMBERS, flame.bokeh?.motion)
+
+        assertEquals(StreakMode.ELECTRIC_SPARKS, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.FIRE_SPARKS).streak?.mode)
+        assertEquals(BokehMotion.WILLOW_FIREWORKS, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.FIREWORKS).bokeh?.motion)
+
+        val fireflies = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.FIREFLY).bokeh)
+        assertEquals(BokehMotion.FIREFLY_WANDER, fireflies.motion)
+        assertTrue(fireflies.midCount in 12..18)
+        assertTrue(fireflies.midRadiusDp in 3f..5f)
+
+        val lantern = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.LANTERN).bokeh)
+        assertEquals(BokehMotion.SKY_LANTERN_OVAL, lantern.motion)
+        assertTrue(lantern.stretchY > 1.25f)
+
+        val candle = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.CANDLELIGHT).flare)
+        assertEquals(FlareMode.CANDLE_ORGANIC_FLICKER, candle.mode)
+        assertEquals(0xFFAA55, candle.primaryRgb)
+
+        val gold = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.GOLD_LUXURY)
+        assertEquals(FlareMode.GOD_RAYS_DIAGONAL, gold.flare?.mode)
+        assertEquals(FlareMode.DIAMOND_GLINTS, gold.secondaryFlare?.mode)
+
+        assertEquals(VeilMode.PRISM_LIGHT_LEAK, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.RAINBOW).veil?.mode)
+        assertEquals(FlareMode.CAUSTIC_SHARDS, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.CRYSTAL_PRISM).flare?.mode)
+
+        // 46-53. City, Lounge & Retro
+        assertEquals(BokehMotion.HORIZONTAL_NEON_DRIFT, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.NEON_CITY).bokeh?.motion)
+        val cyber = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.CYBER)
+        assertEquals(FlareMode.ANAMORPHIC_FLARE, cyber.flare?.mode)
+        assertEquals(-1f, requireNotNull(cyber.flare).anchorYNorm, 0.01f)
+        assertEquals(AnalogMode.CYBER_SCANLINE_MATRIX, cyber.analog?.mode)
+
+        val club = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.CLUB)
+        assertEquals(BokehMotion.MIRRORBALL_ARCS, club.bokeh?.motion)
+        assertEquals(FlareMode.RIM_GLOW_BACKLIGHT, club.flare?.mode)
+
+        val drive = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.MIDNIGHT_DRIVE).streak)
+        assertEquals(StreakMode.HIGHWAY_TRAIL, drive.mode)
+        assertEquals(0xF8FAFC, drive.primaryRgb)
+        assertEquals(0xEF4444, drive.secondaryRgb)
+
+        assertEquals(AnalogMode.FILM_35MM_SCRATCH_LEAK, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.NOSTALGIA).analog?.mode)
+        val vinyl = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.VINYL_LOUNGE)
+        assertEquals(FlareMode.VINYL_GROOVE_SHEEN, vinyl.flare?.mode)
+        assertEquals(FlareMode.RIM_GLOW_BACKLIGHT, vinyl.secondaryFlare?.mode)
+
+        val cafe = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.COFFEE_CAFE)
+        assertEquals(VeilMode.STEAM_WISPS, cafe.veil?.mode)
+        assertEquals(AnalogMode.GLASS_DROPLET_TRAILS, cafe.analog?.mode)
+        assertTrue(requireNotNull(cafe.analog).densityCount in 1..2)
+
+        val wine = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.CHERRY_WINE)
+        assertEquals(BokehMotion.CHAMPAGNE_EFFERVESCENCE, wine.bokeh?.motion)
+        assertEquals(VeilMode.MIST_DRIFT, wine.veil?.mode)
+
+        // 54-60. Emotion, Dream, Season & Travel
+        assertEquals(BokehMotion.HEARTBEAT_SCREEN_BOKEH, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.LOVE).bokeh?.motion)
+        val breakup = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.BREAKUP)
+        assertEquals(AnalogMode.GLASS_DROPLET_TRAILS, breakup.analog?.mode)
+        assertTrue(requireNotNull(breakup.analog).densityCount in 2..3)
+
+        val dream = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.DREAM)
+        assertEquals(VeilMode.AURORA_CURTAIN, dream.veil?.mode)
+        assertEquals(BokehMotion.RISE_BUOYANT, dream.bokeh?.motion)
+
+        val butterfly = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.BUTTERFLY).tumble)
+        assertEquals(TumbleShape.LIGHT_WING, butterfly.shape)
+        assertTrue(butterfly.count in 2..3)
+
+        assertEquals(BokehMotion.SPIRAL_UPDRAFT, MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.ANIME_MAGIC).bokeh?.motion)
+        val paperPlane = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.PAPER_PLANE).streak)
+        assertEquals(StreakMode.PARABOLIC_ARC, paperPlane.mode)
+        assertEquals(1, paperPlane.count)
+
+        val snowyEve = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.SNOWY_NIGHT)
+        assertEquals(BokehMotion.FALL_SINE, snowyEve.bokeh?.motion)
+        assertEquals(BokehMotion.CORNER_WARM_LIGHTS, snowyEve.secondaryBokeh?.motion)
+    }
+
+    @Test
+    fun spatialMask_protectsCenterLowerLyricsZoneAt035fAndLeavesTopEdgesAlbumClear() {
+        assertEquals(0.35f, OpticalSpatialMask.factor(0.50f, 0.60f), 0.01f)
+        assertEquals(0.35f, OpticalSpatialMask.factor(0.50f, 0.68f), 0.01f)
+        assertEquals(0.35f, centralReadabilityAttenuation(0.50f, 0.60f), 0.01f)
+
+        // Top header, behind album art, and left/right edges stay 100% crisp
+        assertEquals(1.0f, OpticalSpatialMask.factor(0.50f, 0.12f), 0.001f)
+        assertEquals(1.0f, OpticalSpatialMask.factor(0.50f, 0.34f), 0.001f)
+        assertEquals(1.0f, OpticalSpatialMask.factor(0.05f, 0.65f), 0.001f)
+        assertEquals(1.0f, OpticalSpatialMask.factor(0.95f, 0.65f), 0.001f)
+    }
+
+    @Test
+    fun noLyricsAccentFallback_routesAll4TemperatureAndSaturationFamilies() {
+        // 1. Cool Blue / Cyan -> MIDNIGHT_OCEAN or NIGHT_SKY
+        val coolRes = MoodVfxRecipeRegistry.resolveNoLyricsAccentFallback(
+            palette = null,
+            fallbackAccent = Color(0xFF38BDF8),
+            songSeed = "track_cool",
+        )
+        assertEquals(AccentFallbackCategory.COOL_BLUE_CYAN, coolRes.category)
+        assertTrue(coolRes.theme == MoodEffectTheme.MIDNIGHT_OCEAN || coolRes.theme == MoodEffectTheme.NIGHT_SKY)
+
+        // 2. Warm Red / Orange / Gold -> CANDLELIGHT or GOLDEN_HOUR
+        val warmRes = MoodVfxRecipeRegistry.resolveNoLyricsAccentFallback(
+            palette = null,
+            fallbackAccent = Color(0xFFF59E0B),
+            songSeed = "track_warm",
+        )
+        assertEquals(AccentFallbackCategory.WARM_RED_ORANGE_GOLD, warmRes.category)
+        assertTrue(warmRes.theme == MoodEffectTheme.CANDLELIGHT || warmRes.theme == MoodEffectTheme.GOLDEN_HOUR)
+
+        // 3. Purple / Magenta / Neon -> DREAM or CRYSTAL_PRISM
+        val purpleRes = MoodVfxRecipeRegistry.resolveNoLyricsAccentFallback(
+            palette = null,
+            fallbackAccent = Color(0xFFC084FC),
+            songSeed = "track_purple",
+        )
+        assertEquals(AccentFallbackCategory.PURPLE_MAGENTA_NEON, purpleRes.category)
+        assertTrue(purpleRes.theme == MoodEffectTheme.DREAM || purpleRes.theme == MoodEffectTheme.CRYSTAL_PRISM)
+
+        // 4. Achromatic / TitaniumMoonlight -> TitaniumMoonlight backlight + subtle COSMIC_DUST
+        val titaniumRes = MoodVfxRecipeRegistry.resolveNoLyricsAccentFallback(
+            palette = ObsidianMoodPalette.TitaniumMoonlight,
+            fallbackAccent = ObsidianMoodPalette.TitaniumMoonlight.accent,
+            songSeed = "track_mono",
+        )
+        assertEquals(AccentFallbackCategory.ACHROMATIC_TITANIUM, titaniumRes.category)
+        assertEquals(MoodEffectTheme.COSMIC_DUST, titaniumRes.theme)
+        assertEquals(MoodVfxRecipeRegistry.TITANIUM_MOONLIGHT_STARDUST_RECIPE.id, titaniumRes.recipe.id)
+    }
+
+    @Test
+    fun all60ThemesAndTitaniumFallback_renderCleanlyAcrossAll6OpticalEngines() {
+        val bitmap = Bitmap.createBitmap(360, 780, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val pool = OpticalParticlePool()
+
+        val allRecipes = MoodEffectTheme.entries.map { MoodVfxRecipeRegistry.recipeFor(it) } +
+            MoodVfxRecipeRegistry.TITANIUM_MOONLIGHT_STARDUST_RECIPE
+
+        val sampleTimes = floatArrayOf(0.0f, 1.85f, 3.7f, 7.4f)
+        for (recipe in allRecipes) {
+            assertNotNull(recipe.id)
+            for (t in sampleTimes) {
+                val mask = recipe.spatialMaskStrength
+                recipe.veil?.let { VeilCausticsEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.25f, mask, it, pool) }
+                recipe.secondaryVeil?.let { VeilCausticsEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.25f, mask, it, pool) }
+                recipe.flare?.let { FlareHaloEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, 0.35f, mask, it, pool) }
+                recipe.secondaryFlare?.let { FlareHaloEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, 0.35f, mask, it, pool) }
+                recipe.bokeh?.let { DofBokehEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, mask, it, pool) }
+                recipe.secondaryBokeh?.let { DofBokehEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, mask, it, pool) }
+                recipe.streak?.let { StreakEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, mask, it, pool) }
+                recipe.secondaryStreak?.let { StreakEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, 0.30f, 0.25f, mask, it, pool) }
+                recipe.tumble?.let { TumbleSilhouetteEngine.draw(canvas, 360f, 780f, 3f, t, 1f, 0.35f, mask, it, pool) }
+                recipe.analog?.let { AnalogTextureEngine.draw(canvas, 360f, 780f, 3f, t, 1f, mask, it, pool) }
+            }
+        }
+        bitmap.recycle()
+    }
+}

@@ -4,9 +4,7 @@ import com.prism.music.custom.AiReplayReportEngine
 import com.prism.music.custom.AudioSyncPresetStore
 import com.prism.music.custom.CustomBackupHelper
 import com.prism.music.custom.CustomDiskIo
-import com.prism.music.custom.MAX_SOFT_ORB_FILTERS
-import com.prism.music.custom.getOrCreateSoftOrbFilter
-import com.prism.music.custom.softOrbFilterCacheSize
+import com.prism.music.custom.vfx.OpticalParticlePool
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -78,13 +76,14 @@ class AuditFixesTest {
     }
 
     @Test
-    fun softOrbFilters_isBoundedByMaxLruCapacity() {
-        for (i in 0 until (MAX_SOFT_ORB_FILTERS + 64)) {
-            getOrCreateSoftOrbFilter(0x100000 + i * 7)
+    fun opticalColorFilterCache_isBoundedByMaxLruCapacity() {
+        val pool = OpticalParticlePool()
+        for (i in 0 until (OpticalParticlePool.MAX_FILTER_CACHE + 64)) {
+            pool.colorFilterFor(0x100000 + i * 0x040404)
         }
         assertTrue(
-            "SOFT_ORB_FILTERS should never exceed $MAX_SOFT_ORB_FILTERS, got ${softOrbFilterCacheSize()}",
-            softOrbFilterCacheSize() <= MAX_SOFT_ORB_FILTERS,
+            "OpticalParticlePool colorFilterCache should never exceed ${OpticalParticlePool.MAX_FILTER_CACHE}, got ${pool.colorFilterCacheSize()}",
+            pool.colorFilterCacheSize() <= OpticalParticlePool.MAX_FILTER_CACHE,
         )
     }
 }

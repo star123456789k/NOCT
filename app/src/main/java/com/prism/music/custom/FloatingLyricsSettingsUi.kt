@@ -1,48 +1,81 @@
 package com.prism.music.custom
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import com.prism.music.ui.theme.PrismIcons
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.prism.music.data.prefs.VisualizerStyle
 import com.prism.music.trBi
 import com.prism.music.ui.components.rememberResumeCount
 import com.prism.music.ui.lockscreen.LockScreenGate
-import com.prism.music.ui.screens.settings.ChoiceRow
 import com.prism.music.ui.screens.settings.SliderRow
 import com.prism.music.ui.screens.settings.SwitchRow
-import com.prism.music.ui.theme.LocalAppSettings
 import kotlin.math.roundToInt
 
+private val NoctCardSurface = Color(0xFF141417)
+private val NoctControlTrack = Color(0xFF1E1E24)
+private val NoctTextMuted = Color(0xFFA0A0AC)
+
+/**
+ * NOCT 시스템 전역 플로팅 가사 설정 UI (옵시디언 아키텍처).
+ *
+ * - 레거시 박스 색상·글자 테두리·버튼 표시·분위기 이펙트/링·오디오 파형 설정을 전부 제거했습니다.
+ * - `[옵티컬 필 | 시네마 HUD]` 모드 전환, 좌측 앵커(`앨범 아트 | 3줄 이퀄라이저`), 번역, 글자 크기,
+ *   터치 투과 잠금/해제, 필수 동작 옵션과 흰/어두운 앱 대비 실시간 미리보기만 깔끔하게 제공합니다.
+ */
 object FloatingLyricsSettingsUi {
 
     @Composable
@@ -60,359 +93,289 @@ object FloatingLyricsSettingsUi {
         }
 
         SwitchRow(
-            title = trBi("다이나믹 아일랜드 플로팅 가사", "Dynamic Island floating lyrics"),
+            title = trBi("NOCT 플로팅 가사", "NOCT floating lyrics"),
             checked = config.enabled,
             value = when {
                 !config.enabled -> null
                 !hasPermission -> trBi("다른 앱 위 표시 권한 필요", "Overlay permission needed")
-                config.effectOnlyMode -> trBi("이펙트 전용 모드", "Effect-only mode")
-                config.touchThrough -> trBi("잠금(터치 통과) · %s", "Locked (touch-through) · %s", config.style.label)
-                else -> config.style.label
+                config.touchThrough -> trBi("터치 잠금 · %s", "Locked · %s", config.mode.label)
+                else -> config.mode.label
             },
             info = trBi(
-                "다른 앱을 사용할 때 화면 최상단 상태바에 연결된 다이나믹 아일랜드 가사 창 또는 전역 화면 가장자리 분위기 링 이펙트를 표시합니다",
-                "Shows a Dynamic Island lyrics capsule attached to the top status bar or a global screen-edge mood ring while using other apps",
+                "다른 앱 위에 슬림한 NOCT 옵티컬 필 또는 테두리 없는 시네마 자막 HUD로 실시간 가사를 띄웁니다",
+                "Overlays live lyrics above other apps as a slim NOCT Optical Pill or borderless Cinema HUD",
             ),
             onChange = { enabled ->
-                FloatingLyricsSettings.update(context) { it.copy(enabled = enabled) }
+                FloatingLyricsSettings.update(context) {
+                    it.copy(
+                        enabled = enabled,
+                        touchThrough = if (!enabled) false else it.touchThrough,
+                    )
+                }
                 if (enabled && !FloatingLyricsSettings.canDrawOverlays(context) && !LockScreenGate.mayBeRestricted) {
                     LockScreenGate.openPermissionPage(context)
                 }
-            }
+            },
         )
 
-        SwitchRow(
-            title = trBi("미디어 알림창에 플로팅 가사 버튼 표시", "Show floating lyrics toggle in media notification"),
-            checked = config.showMediaButton,
-            info = trBi(
-                "알림창·잠금화면의 미디어 재생 카드 좌측(이전 곡 왼쪽)에 플로팅 가사 ON/OFF 버튼을 배치하고 우측 셔플 버튼은 유지합니다",
-                "Places a floating lyrics ON/OFF button on the left of the notification/lock-screen media card while keeping shuffle on the right",
-            ),
-            onChange = { show ->
-                FloatingLyricsSettings.update(context) { it.copy(showMediaButton = show) }
-            }
-        )
-
-        if (config.enabled) {
+        AnimatedVisibility(
+            visible = config.enabled,
+            enter = fadeIn(tween(200)) + expandVertically(),
+            exit = fadeOut(tween(160)) + shrinkVertically(),
+        ) {
+            val cardShape = RoundedCornerShape(22.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f),
-                        RoundedCornerShape(18.dp)
-                    )
-                    .padding(vertical = 12.dp)
-            ) {
-                // 권한 안내 배너 (미허용 시)
-                if (!hasPermission) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f))
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
-                                RoundedCornerShape(14.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .drawWithCache {
+                        val rPx = 22.dp.toPx()
+                        val strokePx = 0.75.dp.toPx()
+                        val catchlight = buildTopEllipticalCatchlight(size.width, size.height, 0.20f, 0.03f)
+                        onDrawBehind {
+                            drawRoundRect(
+                                color = NoctCardSurface,
+                                cornerRadius = CornerRadius(rPx, rPx),
                             )
-                            .padding(12.dp)
-                    ) {
-                        Text(
-                            text = trBi("'다른 앱 위에 표시' 권한이 필요합니다", "'Display over other apps' permission required"),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = if (LockScreenGate.mayBeRestricted) {
-                                trBi(
-                                    "Android 13 이상에서는 설치된 APK에 권한이 잠겨 있을 수 있습니다. [앱 정보] → 우측 상단 ⋮ → '제한된 설정 허용' 후 권한을 켜주세요.",
-                                    "On Android 13+, sideloaded APKs may have this permission restricted. Open App info → top-right ⋮ → 'Allow restricted settings', then enable the permission.",
-                                )
-                            } else {
-                                trBi(
-                                    "아래 버튼을 눌러 ${com.prism.music.Strings.brand.label}의 '다른 앱 위에 표시' 권한을 허용해 주세요.",
-                                    "Tap below to allow 'Display over other apps' for ${com.prism.music.Strings.brand.label}.",
-                                )
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 17.sp
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { LockScreenGate.openPermissionPage(context) },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(trBi("권한 허용하기", "Grant permission"), fontSize = 12.sp)
-                            }
-                            if (LockScreenGate.mayBeRestricted) {
-                                OutlinedButton(
-                                    onClick = { LockScreenGate.openAppInfo(context) },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(trBi("앱 정보 열기", "Open app info"), fontSize = 12.sp)
-                                }
-                            }
+                            drawRoundRect(
+                                brush = catchlight,
+                                topLeft = Offset(strokePx * 0.5f, strokePx * 0.5f),
+                                size = Size(
+                                    (size.width - strokePx).coerceAtLeast(1f),
+                                    (size.height - strokePx).coerceAtLeast(1f),
+                                ),
+                                cornerRadius = CornerRadius(rPx, rPx),
+                                style = Stroke(width = strokePx),
+                            )
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    .clip(cardShape)
+                    .padding(vertical = 14.dp)
+                    .testTag("floating_lyrics_settings_card"),
+            ) {
+                // 권한 미허용 시 안내 배너
+                if (!hasPermission) {
+                    PermissionRequiredBanner(
+                        onGrantClick = { LockScreenGate.openPermissionPage(context) },
+                        onOpenAppInfoClick = { LockScreenGate.openAppInfo(context) },
+                    )
+                    Spacer(Modifier.height(12.dp))
                 }
 
-                // 실시간 미리보기
-                DynamicIslandPreviewCard(
+                // 흰 앱 / 어두운 앱 대비 실시간 미리보기 스테이지
+                NoctFloatingPreviewStage(
                     config = config,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp)
+                        .padding(horizontal = 14.dp),
                 )
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(14.dp))
 
-                SwitchRow(
-                    title = trBi("가사 숨기고 이펙트만 표시", "Hide lyrics and show effects only"),
-                    checked = config.effectOnlyMode,
-                    info = trBi(
-                        "켜면 상단 다이나믹 아일랜드 가사 창은 띄우지 않고 화면 전체 가장자리 라운드 링 이펙트만 전역으로 표시합니다",
-                        "Hides the top Dynamic Island lyrics capsule and displays only the global rounded screen-edge ring effect",
-                    ),
-                    onChange = { only ->
-                        FloatingLyricsSettings.update(context) { cur ->
-                            cur.copy(
-                                effectOnlyMode = only,
-                                edgeVisualizer = if (only) true else cur.edgeVisualizer,
-                            )
-                        }
-                    }
-                )
-
-                val appSettings = LocalAppSettings.current
-                if (!config.effectOnlyMode) {
-                    ChoiceRow(
-                    title = trBi("아일랜드 스타일", "Island style"),
-                    options = FloatingIslandStyle.entries,
-                    selected = config.style,
-                    label = { it.label },
-                    info = if (config.style == FloatingIslandStyle.NOTCH_CONNECTED) {
+                // 1. 시그니처 모드 선택: [ 옵티컬 필 | 시네마 HUD ]
+                ObsidianSegmentSection(
+                    label = trBi("표시 스타일", "Display style"),
+                    caption = if (config.mode == FloatingLyricsMode.OPTICAL_PILL) {
                         trBi(
-                            "상단 상태바·펀치홀에 자연스럽게 이어지는 드롭다운 형태",
-                            "Dropdown style seamlessly connected to the top status bar and camera cutout",
+                            "가사 길이에 따라 부드럽게 변하는 24dp 리퀴드 옵티컬 캡슐 · 간주 시 미니 알약 자동 축소",
+                            "24dp liquid optical pill adapting to lyric width · auto-collapses during instrumentals",
                         )
                     } else {
                         trBi(
-                            "상단 아래에 둥글게 떠 있는 캡슐 알약 형태",
-                            "Floating rounded pill capsule below the status bar",
+                            "캡슐·외곽선 없이 영화 자막처럼 순수 글자와 소프트 다크 헤일로만 띄우는 미니멀 HUD",
+                            "Borderless cinema subtitles backed solely by a wide soft dark halo with zero stroke",
                         )
                     },
-                    onSelect = { style ->
-                        FloatingLyricsSettings.update(context) { it.copy(style = style) }
-                    }
+                    leftTitle = FloatingLyricsMode.OPTICAL_PILL.label,
+                    leftIcon = PrismIcons.Carousel,
+                    leftSelected = config.mode == FloatingLyricsMode.OPTICAL_PILL,
+                    leftTag = "floating_mode_optical_pill",
+                    onLeftClick = {
+                        FloatingLyricsSettings.update(context) { it.copy(mode = FloatingLyricsMode.OPTICAL_PILL) }
+                    },
+                    rightTitle = FloatingLyricsMode.CINEMA_HUD.label,
+                    rightIcon = PrismIcons.Lyrics,
+                    rightSelected = config.mode == FloatingLyricsMode.CINEMA_HUD,
+                    rightTag = "floating_mode_cinema_hud",
+                    onRightClick = {
+                        FloatingLyricsSettings.update(context) { it.copy(mode = FloatingLyricsMode.CINEMA_HUD) }
+                    },
                 )
 
-                SliderRow(
-                    title = trBi("배경 투명도", "Background opacity"),
-                    value = config.opacity,
-                    range = FloatingLyricsConfig.OPACITY_RANGE,
-                    valueText = { "${(it * 100).roundToInt()}%" },
-                    info = trBi("아일랜드 배경의 불투명도를 조절합니다", "Adjusts the background opacity of the island"),
-                    onSave = { v ->
-                        FloatingLyricsSettings.update(context) { it.copy(opacity = v) }
+                // 2. 좌측 26dp 앵커 선택 (옵티컬 필 전용): [ 앨범 아트 | 3줄 이퀄라이저 ]
+                AnimatedVisibility(visible = config.mode == FloatingLyricsMode.OPTICAL_PILL) {
+                    Column {
+                        Spacer(Modifier.height(14.dp))
+                        ObsidianSegmentSection(
+                            label = trBi("좌측 미니 표시", "Left pill anchor"),
+                            caption = trBi(
+                                "옵티컬 필 좌측 26dp 영역을 둥근 앨범 커버 또는 실버 3줄 이퀄라이저로 선택합니다",
+                                "Choose a rounded album cover or 3-bar silver equalizer on the left of the pill",
+                            ),
+                            leftTitle = FloatingLeftAccessory.ALBUM_ART.label,
+                            leftIcon = PrismIcons.Album,
+                            leftSelected = config.leftAccessory == FloatingLeftAccessory.ALBUM_ART,
+                            leftTag = "floating_left_album_art",
+                            onLeftClick = {
+                                FloatingLyricsSettings.update(context) {
+                                    it.copy(leftAccessory = FloatingLeftAccessory.ALBUM_ART)
+                                }
+                            },
+                            rightTitle = FloatingLeftAccessory.EQUALIZER.label,
+                            rightIcon = PrismIcons.Equalizer,
+                            rightSelected = config.leftAccessory == FloatingLeftAccessory.EQUALIZER,
+                            rightTag = "floating_left_equalizer",
+                            onRightClick = {
+                                FloatingLyricsSettings.update(context) {
+                                    it.copy(leftAccessory = FloatingLeftAccessory.EQUALIZER)
+                                }
+                            },
+                        )
                     }
-                )
-
-                SliderRow(
-                    title = trBi("아일랜드 프레임 크기 (여백 · 높이)", "Island frame size (padding · height)"),
-                    value = config.scale,
-                    range = FloatingLyricsConfig.SCALE_RANGE,
-                    valueText = { "${(it * 100).roundToInt()}%" },
-                    info = trBi("아일랜드 캡슐의 여백과 앨범 아트, 파형 비율을 조절합니다", "Adjusts the capsule padding, album art, and waveform proportions"),
-                    onSave = { v ->
-                        FloatingLyricsSettings.update(context) { it.copy(scale = v) }
-                    }
-                )
-
-                SliderRow(
-                    title = trBi("플로팅 원문 가사 크기", "Floating original lyrics size"),
-                    value = config.origTextScale,
-                    range = FloatingLyricsConfig.ORIG_TEXT_SCALE_RANGE,
-                    valueText = { "${(it * 100).roundToInt()}%" },
-                    info = trBi("번역문과 독립적으로 아일랜드 원문 가사의 글자 크기만 조절합니다", "Adjusts only the original lyric text size independently from translation"),
-                    onSave = { v ->
-                        FloatingLyricsSettings.update(context) { it.copy(origTextScale = v) }
-                    }
-                )
-
-                if (config.showTranslation) {
-                    SliderRow(
-                        title = trBi("플로팅 번역 가사 크기", "Floating translated lyrics size"),
-                        value = config.transTextScale,
-                        range = FloatingLyricsConfig.TRANS_TEXT_SCALE_RANGE,
-                        valueText = { "${(it * 100).roundToInt()}%" },
-                        info = trBi("원문과 독립적으로 아일랜드 번역 가사의 글자 크기만 조절합니다", "Adjusts only the translated lyric text size independently from the original"),
-                        onSave = { v ->
-                            FloatingLyricsSettings.update(context) { it.copy(transTextScale = v) }
-                        }
-                    )
                 }
 
-                SliderRow(
-                    title = trBi("가로 너비", "Width"),
-                    value = config.widthPercent,
-                    range = FloatingLyricsConfig.WIDTH_RANGE,
-                    valueText = { "${(it * 100).roundToInt()}%" },
-                    info = trBi("화면 가로 폭 대비 아일랜드 너비를 조절합니다", "Adjusts the island width relative to screen width"),
-                    onSave = { v ->
-                        FloatingLyricsSettings.update(context) { it.copy(widthPercent = v) }
-                    }
-                )
+                Spacer(Modifier.height(8.dp))
 
-                SliderRow(
-                    title = trBi("상단 위치 미세 조절", "Top vertical offset"),
-                    value = config.topOffsetDp,
-                    range = FloatingLyricsConfig.TOP_OFFSET_RANGE,
-                    valueText = {
-                        val rounded = it.roundToInt()
-                        if (rounded > 0) "+${rounded}dp" else "${rounded}dp"
-                    },
-                    info = trBi("기종의 노치·카메라 펀치홀 위치에 맞게 상하 높이를 맞춥니다", "Fine-tunes vertical placement to fit your device notch or camera cutout"),
-                    onSave = { v ->
-                        FloatingLyricsSettings.update(context) { it.copy(topOffsetDp = v) }
-                    }
-                )
-
+                // 3. 번역 가사 표시
                 SwitchRow(
-                    title = trBi("번역 가사 함께 표시", "Show translated lyrics"),
+                    title = trBi("번역 가사 표시", "Show translated lyrics"),
                     checked = config.showTranslation,
-                    info = trBi("원문 가사 바로 아래에 AI 또는 Google 번역 가사를 함께 표시합니다", "Shows AI or Google translated lyrics directly beneath the original line"),
+                    info = trBi(
+                        "원문 가사 바로 아래에 1줄 번역 가사를 함께 표시합니다",
+                        "Displays a single translated lyric line directly beneath the original",
+                    ),
                     onChange = { on ->
                         FloatingLyricsSettings.update(context) { it.copy(showTranslation = on) }
-                    }
+                    },
                 )
 
-                SwitchRow(
-                    title = trBi("미니 앨범 커버 표시", "Show mini album cover"),
-                    checked = config.showAlbumArt,
-                    info = trBi("아일랜드 좌측에 현재 곡의 원형 앨범 커버를 표시합니다", "Displays the current track's circular cover on the left side of the island"),
-                    onChange = { on ->
-                        FloatingLyricsSettings.update(context) { it.copy(showAlbumArt = on) }
-                    }
-                )
-
-                SwitchRow(
-                    title = trBi("실시간 오디오 파형 (20Hz–20kHz)", "Live audio waveform (20Hz–20kHz)"),
-                    checked = config.audioReactiveBorder,
+                // 4. 글자 크기
+                SliderRow(
+                    title = trBi("글자 크기", "Text size"),
+                    value = config.fontScale,
+                    range = FloatingLyricsConfig.FONT_SCALE_RANGE,
+                    valueText = { "${(it * 100).roundToInt()}%" },
                     info = trBi(
-                        "아일랜드 하단에 20Hz 저음부터 20kHz 고음까지 노래에 맞춰 실시간으로 움직이는 32밴드 오디오 파형을 표시합니다",
-                        "Displays a real-time 32-band 20Hz–20kHz audio spectrum along the bottom of the island",
+                        "플로팅 가사의 원문·번역 글자 크기를 균형 있게 조절합니다",
+                        "Scales original and translated floating lyric typography proportionally",
                     ),
-                    onChange = { on ->
-                        FloatingLyricsSettings.update(context) { it.copy(audioReactiveBorder = on) }
-                    }
+                    onSave = { scale ->
+                        FloatingLyricsSettings.update(context) { it.copy(fontScale = scale) }
+                    },
                 )
 
+                // 5. 터치 투과 잠금 / 해제
                 SwitchRow(
-                    title = trBi("터치 통과 모드 (위치 잠금)", "Touch-through mode (lock position)"),
+                    title = if (config.touchThrough) {
+                        trBi("터치 투과 잠금됨 (탭해서 해제)", "Touch-through locked (tap to unlock)")
+                    } else {
+                        trBi("터치 투과 잠금", "Touch-through lock")
+                    },
                     checked = config.touchThrough,
+                    value = if (config.touchThrough) trBi("잠금 활성", "Active") else null,
                     info = trBi(
-                        "켜면 아일랜드 영역을 눌러도 아래 앱이 그대로 터치됩니다 (끄면 탭해서 재생 컨트롤 열기 / 위로 쓸어 숨기기 가능)",
-                        "Passes touches straight through to apps underneath (turn off to tap for mini controls or swipe up to hide)",
+                        "잠그면 자물쇠 아이콘 없이 질감만 살짝 슬림·투명해지며 아래 앱 터치가 통과됩니다. 상단 알림바·퀵타일·미디어 알림·이 설정에서 언제든 해제할 수 있습니다",
+                        "Passes touches through with a subtly slimmer, translucent finish and no lock icon. Unlock anytime from the notification bar, Quick Settings tile, media card, or here",
                     ),
-                    onChange = { on ->
-                        FloatingLyricsSettings.update(context) { it.copy(touchThrough = on) }
-                    }
-                )
-                } // end if (!config.effectOnlyMode)
-
-                val edgeStatusInfo = when {
-                    config.effectOnlyMode -> trBi(
-                        "이펙트 전용 모드 활성화됨 · 화면 가장자리 라운드 전체를 감싸는 슬림한 링 이펙트(곡 분위기 자동 연동)만 표시합니다",
-                        "Effect-only mode active · shows only the slim rounded screen-edge ring synced to song mood",
-                    )
-                    appSettings.visualizer == VisualizerStyle.OFF -> trBi(
-                        "현재 재생 화면 비주얼라이저가 '끄기'로 되어 있습니다. (곡 분위기 이펙트 또는 비주얼라이저 켜기 시 자동 연동)",
-                        "Now Playing visualizer is currently Off (syncs automatically when Mood effects or Visualizer is enabled)",
-                    )
-                    else -> trBi(
-                        "아일랜드가 켜져 있을 때 화면 가장자리 라운드까지 둘러싸는 슬림한 링(비주얼라이저 · 곡 분위기 연동)을 전역으로 표시합니다",
-                        "Shows a slim rounded ring around the screen edges synced with the visualizer and song mood while the island is active",
-                    )
-                }
-
-                SwitchRow(
-                    title = trBi("전역 화면 가장자리 분위기 링", "Global screen-edge mood ring"),
-                    checked = config.edgeVisualizer || config.effectOnlyMode,
-                    value = if (config.edgeVisualizer || config.effectOnlyMode) {
-                        if (appSettings.visualizer == VisualizerStyle.OFF) trBi("분위기 연동", "Mood synced") else trBi("켜짐 · 분위기 연동", "On · Mood synced")
-                    } else null,
-                    info = edgeStatusInfo,
-                    onChange = { on ->
-                        FloatingLyricsSettings.update(context) { cur ->
-                            cur.copy(
-                                edgeVisualizer = on,
-                                effectOnlyMode = if (!on) false else cur.effectOnlyMode,
-                            )
-                        }
-                    }
+                    onChange = { locked ->
+                        FloatingLyricsSettings.update(context) { it.copy(touchThrough = locked) }
+                    },
                 )
 
-                if (config.edgeVisualizer || config.effectOnlyMode) {
-                    SliderRow(
-                        title = trBi("가장자리 링 밝기 · 두께", "Edge ring brightness · thickness"),
-                        value = config.edgeVisualizerIntensity,
-                        range = FloatingLyricsConfig.EDGE_INTENSITY_RANGE,
-                        valueText = { "${(it * 100).roundToInt()}%" },
-                        info = trBi("다른 작업에 방해되지 않는 슬림한 링의 밝기와 두께를 조절합니다", "Adjusts brightness and thickness of the unobtrusive screen-edge ring"),
-                        onSave = { v ->
-                            FloatingLyricsSettings.update(context) { it.copy(edgeVisualizerIntensity = v) }
-                        }
-                    )
-                }
-
+                // 6. 필수 동작 설정
                 SwitchRow(
                     title = trBi("${com.prism.music.Strings.brand.label} 앱 안에서도 표시", "Also show inside ${com.prism.music.Strings.brand.label}"),
                     checked = config.showInApp,
                     info = trBi(
-                        "끄면 다른 앱을 쓸 때만 자동으로 표시됩니다. 켜면 지금 이 화면에서도 바로 확인하며 조절할 수 있습니다",
-                        "When off, displays only while using other apps. Turn on to preview and adjust right on this screen",
+                        "끄면 다른 앱을 쓸 때만 표시됩니다. 켜면 지금 이 화면에서도 바로 띄워 드래그·도킹을 테스트할 수 있습니다",
+                        "Off shows only over other apps. Turn on to test dragging and punch-hole docking right here",
                     ),
                     onChange = { on ->
                         FloatingLyricsSettings.update(context) { it.copy(showInApp = on) }
-                    }
+                    },
                 )
 
                 SwitchRow(
                     title = trBi("일시정지 시 자동 숨김", "Auto-hide when paused"),
                     checked = config.hideWhenPaused,
-                    info = trBi("음악을 일시정지하면 3초 뒤 아일랜드를 자동으로 숨깁니다", "Automatically hides the island 3 seconds after playback is paused"),
+                    info = trBi(
+                        "음악이 멈추면 3초 뒤 플로팅 가사를 조용히 숨깁니다",
+                        "Quietly hides floating lyrics 3 seconds after playback pauses",
+                    ),
                     onChange = { on ->
                         FloatingLyricsSettings.update(context) { it.copy(hideWhenPaused = on) }
-                    }
+                    },
                 )
 
                 SwitchRow(
-                    title = trBi("상단 알림바 별도 빠른 제어 알림", "Separate quick-control notification"),
-                    checked = config.showNotificationControl,
-                    info = trBi("미디어 재생 카드 외에 별도의 조용한 상태 알림으로도 ON/OFF 제어합니다", "Adds a separate silent status notification to toggle floating lyrics ON/OFF"),
+                    title = trBi("미디어 알림창 빠른 버튼", "Quick button in media notification"),
+                    checked = config.showMediaButton,
+                    info = trBi(
+                        "미디어 재생 알림 카드에서 플로팅 가사를 바로 켜고 끄거나 터치 잠금을 해제합니다",
+                        "Toggle floating lyrics or unlock touch-through directly from the media notification",
+                    ),
                     onChange = { show ->
-                        FloatingLyricsSettings.update(context) { it.copy(showNotificationControl = show) }
-                    }
+                        FloatingLyricsSettings.update(context) { it.copy(showMediaButton = show) }
+                    },
                 )
 
+                SwitchRow(
+                    title = trBi("상단 알림바 별도 제어 알림", "Notification bar quick control"),
+                    checked = config.showNotificationControl,
+                    info = trBi(
+                        "상단 알림바에 조용한 제어 알림을 띄워 빠르게 켜고 끌 수 있습니다 (터치 잠금 시에는 해제용 알림이 자동 표시됩니다)",
+                        "Shows a silent notification control for quick toggling (unlock notification appears automatically when locked)",
+                    ),
+                    onChange = { show ->
+                        FloatingLyricsSettings.update(context) { it.copy(showNotificationControl = show) }
+                    },
+                )
+
+                // 하단 유틸리티 액션 (펀치홀 도킹 복귀 + 기본값 복원)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.End
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = { FloatingLyricsSettings.resetAppearance(context) }) {
-                        Text(trBi("모양 기본값으로 복원", "Reset appearance"), fontSize = 12.sp)
+                    if (!config.dockedTop) {
+                        TextButton(
+                            onClick = {
+                                FloatingLyricsSettings.update(context) { it.copy(dockedTop = true) }
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("floating_reset_dock_button"),
+                        ) {
+                            Icon(
+                                imageVector = PrismIcons.Pin,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = trBi("상단 펀치홀로 도킹", "Snap to top punch-hole"),
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+
+                    TextButton(
+                        onClick = { FloatingLyricsSettings.resetAppearance(context) },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("floating_reset_defaults_button"),
+                    ) {
+                        Text(
+                            text = trBi("기본값 복원", "Reset defaults"),
+                            color = NoctTextMuted,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 }
             }
@@ -420,232 +383,378 @@ object FloatingLyricsSettingsUi {
     }
 
     @Composable
-    private fun DynamicIslandPreviewCard(
-        config: FloatingLyricsConfig,
-        modifier: Modifier = Modifier
+    private fun PermissionRequiredBanner(
+        onGrantClick: () -> Unit,
+        onOpenAppInfoClick: () -> Unit,
     ) {
-        val s = config.scale.coerceIn(FloatingLyricsConfig.SCALE_RANGE)
-        val origS = config.origTextScale.coerceIn(FloatingLyricsConfig.ORIG_TEXT_SCALE_RANGE)
-        val transS = config.transTextScale.coerceIn(FloatingLyricsConfig.TRANS_TEXT_SCALE_RANGE)
-        val connected = config.style == FloatingIslandStyle.NOTCH_CONNECTED
-        val islandShape = if (connected) {
-            RoundedCornerShape(bottomStart = (20 * s).dp, bottomEnd = (20 * s).dp)
-        } else {
-            RoundedCornerShape((22 * s).dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f))
+                .border(
+                    width = 0.75.dp,
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.4f),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .padding(14.dp),
+        ) {
+            Text(
+                text = trBi("'다른 앱 위에 표시' 권한이 필요합니다", "'Display over other apps' permission required"),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (LockScreenGate.mayBeRestricted) {
+                    trBi(
+                        "Android 13 이상에서는 설치된 APK에 권한이 잠겨 있을 수 있습니다. [앱 정보] → 우측 상단 ⋮ → '제한된 설정 허용' 후 권한을 켜주세요.",
+                        "On Android 13+, sideloaded APKs may restrict this permission. Open App info → top-right ⋮ → 'Allow restricted settings', then enable it.",
+                    )
+                } else {
+                    trBi(
+                        "아래 버튼을 눌러 ${com.prism.music.Strings.brand.label}의 '다른 앱 위에 표시' 권한을 허용해 주세요.",
+                        "Tap below to allow 'Display over other apps' for ${com.prism.music.Strings.brand.label}.",
+                    )
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFD0D0DC),
+                lineHeight = 17.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onGrantClick,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White,
+                        contentColor = Color.Black,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("floating_grant_permission_button"),
+                ) {
+                    Text(
+                        text = trBi("권한 허용하기", "Grant permission"),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                if (LockScreenGate.mayBeRestricted) {
+                    OutlinedButton(
+                        onClick = onOpenAppInfoClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("floating_open_app_info_button"),
+                    ) {
+                        Text(
+                            text = trBi("앱 정보", "App info"),
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                        )
+                    }
+                }
+            }
         }
-        val topPreviewPad = if (connected) {
-            config.topOffsetDp.coerceAtLeast(0f).times(0.35f).dp
-        } else {
-            (18f + config.topOffsetDp.coerceAtLeast(0f) * 0.35f).dp
-        }
+    }
+
+    /**
+     * 흰색 앱(카톡·웹)과 어두운 앱(영상·게임)을 좌우 분할로 깔아두어,
+     * 옵티컬 필과 시네마 HUD가 두 환경 모두에서 얼마나 깔끔하게 읽히는지 즉시 검증하는 실시간 미리보기.
+     */
+    @Composable
+    private fun NoctFloatingPreviewStage(
+        config: FloatingLyricsConfig,
+        modifier: Modifier = Modifier,
+    ) {
+        var previewInstrumental by remember { mutableStateOf(false) }
 
         Column(
             modifier = modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF1F2437), Color(0xFF131622))
-                    )
-                )
-                .border(
-                    width = if (config.edgeVisualizer || config.effectOnlyMode) 2.2.dp else 1.dp,
-                    brush = if (config.edgeVisualizer || config.effectOnlyMode) {
-                        Brush.sweepGradient(
-                            listOf(
-                                Color(0xFFA78BFA).copy(alpha = 0.78f),
-                                Color(0xFF38BDF8).copy(alpha = 0.78f),
-                                Color(0xFFF472B6).copy(alpha = 0.78f),
-                                Color(0xFFA78BFA).copy(alpha = 0.78f),
-                            )
-                        )
-                    } else {
-                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.1f), Color.White.copy(alpha = 0.1f)))
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                )
-                .padding(bottom = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .clip(RoundedCornerShape(18.dp))
+                .border(0.75.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                .background(Color(0xFF0A0A0E)),
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                // 모의 상태바 (시간 / 배터리 아이콘 느낌)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(142.dp),
+            ) {
+                // Split backdrop: Left = pure white app (KakaoTalk/Web), Right = dark cinema/game app
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(Color(0xFFF3F4F7)),
+                    ) {
+                        Text(
+                            text = trBi("밝은 앱", "Light app"),
+                            color = Color(0xFF8A8E99),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(start = 10.dp, bottom = 8.dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(Color(0xFF0E1016)),
+                    ) {
+                        Text(
+                            text = trBi("어두운 앱", "Dark app"),
+                            color = Color(0xFF6B7080),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 10.dp, bottom = 8.dp),
+                        )
+                    }
+                }
+
+                // Simulated top status bar & camera punch-hole
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("9:41", color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = "9:41",
+                        color = Color(0xFF1A1C22),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                     Box(
                         modifier = Modifier
-                            .size(9.dp)
+                            .size(10.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.85f))
+                            .background(Color.Black),
                     )
-                    Text("5G 100%", color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                }
-
-                if (config.effectOnlyMode) {
                     Text(
-                        text = trBi(
-                            "이펙트 전용 모드\n화면 라운드 가장자리 분위기 링만 표시",
-                            "Effect-only mode\nShowing only the screen-edge mood ring",
-                        ),
-                        color = Color(0xFFD8D0FF).copy(alpha = 0.85f),
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(top = 26.dp, bottom = 10.dp),
+                        text = "5G 100%",
+                        color = Color(0xFFD0D4DE),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
                     )
-                } else {
-                // 미리보기 다이나믹 아일랜드 캡슐 (분위기 그라데이션 & 회전 테두리 림 반영)
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = topPreviewPad)
-                        .fillMaxWidth(config.widthPercent.coerceIn(0.58f, 0.96f))
-                        .clip(islandShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    Color(0xFF19152E).copy(alpha = config.opacity),
-                                    Color(0xFF0A0B10).copy(alpha = config.opacity),
-                                    Color(0xFF121C2E).copy(alpha = config.opacity),
-                                )
-                            )
-                        )
-                        .border(
-                            1.3.dp,
-                            Brush.sweepGradient(
-                                listOf(
-                                    Color(0xFFA78BFA).copy(alpha = (0.65f * config.opacity).coerceIn(0.24f, 0.72f)),
-                                    Color(0xFF38BDF8).copy(alpha = (0.65f * config.opacity).coerceIn(0.24f, 0.72f)),
-                                    Color(0xFFF472B6).copy(alpha = (0.65f * config.opacity).coerceIn(0.24f, 0.72f)),
-                                    Color(0xFFA78BFA).copy(alpha = (0.65f * config.opacity).coerceIn(0.24f, 0.72f)),
-                                )
-                            ),
-                            islandShape
-                        )
-                        .padding(
-                            start = (11 * s).dp,
-                            end = (11 * s).dp,
-                            top = if (connected) 16.dp else (8 * s).dp,
-                            bottom = if (config.audioReactiveBorder) (6 * s).dp else (8 * s).dp
-                        ),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (config.showAlbumArt) {
-                            Box(
-                                modifier = Modifier
-                                    .size((24 * s).dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.linearGradient(listOf(Color(0xFF7C4DFF), Color(0xFF00B8D4)))
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("♪", color = Color.White, fontSize = (11 * s).sp, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(Modifier.width((8 * s).dp))
-                        }
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "Shine bright like a diamond",
-                                color = Color.White,
-                                fontSize = (12.5f * origS).sp,
-                                lineHeight = (15.5f * origS).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (config.showTranslation) {
-                                Text(
-                                    text = trBi("다이아몬드처럼 환하게 빛나", "Translated lyric preview"),
-                                    color = Color(0xFFCEE0FF).copy(alpha = 0.88f),
-                                    fontSize = (12.5f * transS).sp,
-                                    lineHeight = (15.5f * transS).sp,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        if (!config.audioReactiveBorder) {
-                            Spacer(Modifier.width((7 * s).dp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(Modifier.width(2.dp).height((6 * s).dp).clip(CircleShape).background(Color(0xFFB298FF)))
-                                Box(Modifier.width(2.dp).height((11 * s).dp).clip(CircleShape).background(Color(0xFFB298FF)))
-                                Box(Modifier.width(2.dp).height((8 * s).dp).clip(CircleShape).background(Color(0xFFB298FF)))
-                            }
-                        }
-                    }
-
-                    if (config.audioReactiveBorder) {
-                        Spacer(Modifier.height((5 * s).dp))
-                        val previewBars = remember {
-                            listOf(
-                                0.62f, 0.88f, 0.74f, 0.55f, 0.42f, 0.50f, 0.72f, 0.94f,
-                                0.82f, 0.64f, 0.58f, 0.78f, 0.96f, 0.85f, 0.66f, 0.48f,
-                                0.60f, 0.75f, 0.52f, 0.38f, 0.46f, 0.34f, 0.28f, 0.22f
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height((16 * s).dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            previewBars.forEach { frac ->
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(((2.5f + frac * 13.5f) * s).dp)
-                                        .clip(RoundedCornerShape(99.dp))
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(Color(0xFFE9DDFF), Color(0xFFA78BFA), Color(0x887C4DFF))
-                                            )
-                                        )
-                                )
-                            }
-                        }
-                    }
                 }
+
+                // Live actual overlay composable centered directly beneath the punch-hole
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(top = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when (config.mode) {
+                        FloatingLyricsMode.OPTICAL_PILL -> {
+                            OpticalLyricsPillSurface(
+                                config = config,
+                                lyricText = "Underneath the midnight silver sky",
+                                transText = trBi("한밤중 은빛 하늘 아래에서", "Underneath the silver night"),
+                                isInstrumental = previewInstrumental,
+                                karaokeProgress = 0.62f,
+                                songProgress = 0.48f,
+                                artwork = null,
+                                isPlaying = true,
+                                useNativeBlurSurface = false,
+                                isDockedCompact = config.dockedTop,
+                                maxPillWidth = 280.dp,
+                            )
+                        }
+                        FloatingLyricsMode.CINEMA_HUD -> {
+                            CinemaFloatingSubtitleHud(
+                                config = config,
+                                lyricText = "Underneath the midnight silver sky",
+                                transText = trBi("한밤중 은빛 하늘 아래에서", "Underneath the silver night"),
+                                isInstrumental = false,
+                                karaokeProgress = 0.62f,
+                                hudExpanded = false,
+                                maxWidth = 288.dp,
+                            )
+                        }
+                    }
                 }
             }
 
+            // Bottom preview bar: gesture hint + instrumental collapse toggle (48dp touch target)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF101014))
+                    .padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = if (config.touchThrough) PrismIcons.Lock else PrismIcons.Touch,
+                        contentDescription = null,
+                        tint = NoctTextMuted,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = if (config.touchThrough) {
+                            trBi("터치 잠금 상태 · 질감 70% 슬림화", "Touch-through active · 70% slim finish")
+                        } else {
+                            trBi("1회 탭: 3초 HUD · 상단 드래그: 펀치홀 도킹", "1-tap: 3s HUD · Drag top: punch-hole snap")
+                        },
+                        color = NoctTextMuted,
+                        fontSize = 10.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                if (config.mode == FloatingLyricsMode.OPTICAL_PILL) {
+                    TextButton(
+                        onClick = { previewInstrumental = !previewInstrumental },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("floating_preview_instrumental_toggle"),
+                    ) {
+                        Text(
+                            text = if (previewInstrumental) {
+                                trBi("가사 보기", "Show lyric")
+                            } else {
+                                trBi("간주 축소", "Instrumental")
+                            },
+                            color = Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.height(40.dp))
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ObsidianSegmentSection(
+        label: String,
+        caption: String,
+        leftTitle: String,
+        leftIcon: ImageVector,
+        leftSelected: Boolean,
+        leftTag: String,
+        onLeftClick: () -> Unit,
+        rightTitle: String,
+        rightIcon: ImageVector,
+        rightSelected: Boolean,
+        rightTag: String,
+        onRightClick: () -> Unit,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp),
+        ) {
+            Text(
+                text = label,
+                color = Color.White,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(NoctControlTrack)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                ObsidianSegmentChip(
+                    title = leftTitle,
+                    icon = leftIcon,
+                    selected = leftSelected,
+                    tag = leftTag,
+                    onClick = onLeftClick,
+                    modifier = Modifier.weight(1f),
+                )
+                ObsidianSegmentChip(
+                    title = rightTitle,
+                    icon = rightIcon,
+                    selected = rightSelected,
+                    tag = rightTag,
+                    onClick = onRightClick,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = if (config.effectOnlyMode) {
-                    trBi(
-                        "미리보기 · 가사 없이 화면 가장자리 라운드 분위기 링만 전역 표시",
-                        "Preview · global screen-edge mood ring only (no lyrics)",
-                    )
-                } else {
-                    trBi(
-                        "미리보기 · 탭: 미니 컨트롤 / 위로 쓸기: 잠시 숨김",
-                        "Preview · Tap: mini controls / Swipe up: hide",
-                    )
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.5f),
-                fontSize = 10.sp
+                text = caption,
+                color = NoctTextMuted,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+            )
+        }
+    }
+
+    @Composable
+    private fun ObsidianSegmentChip(
+        title: String,
+        icon: ImageVector,
+        selected: Boolean,
+        tag: String,
+        onClick: () -> Unit,
+        modifier: Modifier = Modifier,
+    ) {
+        val bg by animateColorAsState(
+            targetValue = if (selected) Color.White else Color.Transparent,
+            animationSpec = tween(180),
+            label = "segment_bg",
+        )
+        val fg by animateColorAsState(
+            targetValue = if (selected) Color.Black else Color(0xFFD0D0DC),
+            animationSpec = tween(180),
+            label = "segment_fg",
+        )
+        val interactionSource = remember { MutableInteractionSource() }
+        Row(
+            modifier = modifier
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(bg)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(color = if (selected) Color.Black else Color.White),
+                    role = Role.Tab,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 10.dp)
+                .testTag(tag),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = title,
+                color = fg,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
