@@ -15,6 +15,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Prism"
+rootProject.name = "NOCT"
 include(":app")
 include(":baselineprofile")

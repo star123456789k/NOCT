@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -100,7 +99,7 @@ internal fun SelfTestSheet(checks: () -> List<SelfTestCheck>, share: (String) ->
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!done) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = scheme.primary)
+                    com.prism.music.ui.theme.obsidian.NoctLoadingRing(Modifier.size(18.dp), color = scheme.primary)
                 } else {
                     Icon(
                         if (problemCount > 0) PrismIcons.Close else PrismIcons.CheckCircle,
@@ -165,7 +164,7 @@ internal fun SelfTestSheet(checks: () -> List<SelfTestCheck>, share: (String) ->
                     contentAlignment = Alignment.Center,
                 ) {
                     if (status == CheckStatus.RUNNING) {
-                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.8.dp, color = statusColor)
+                        com.prism.music.ui.theme.obsidian.NoctLoadingRing(Modifier.size(14.dp), color = statusColor)
                     } else {
                         Icon(selfTestIcon(status), contentDescription = null, tint = statusColor, modifier = Modifier.size(15.dp))
                     }

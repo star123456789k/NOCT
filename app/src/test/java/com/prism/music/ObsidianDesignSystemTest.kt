@@ -82,21 +82,43 @@ class ObsidianDesignSystemTest {
             typo.statHero,
             typo.statNumber,
             typo.labelTabular,
+            typo.technicalMicro,
+            typo.technicalRank,
+            typo.editorialWordmark,
+            typo.editorialTitle,
+            typo.editorialHeroNumber,
         )
         allStyles.forEach { style ->
             assertEquals(false, style.platformStyle?.paragraphStyle?.includeFontPadding)
         }
 
-        // Time and numeric stat styles enforce tabular figures ("tnum")
+        // Time, rank, micro-label, and numeric stat styles enforce tabular figures ("tnum")
         listOf(
             typo.timeDisplay,
             typo.timeCompact,
             typo.statHero,
             typo.statNumber,
             typo.labelTabular,
+            typo.technicalMicro,
+            typo.technicalRank,
+            typo.editorialHeroNumber,
         ).forEach { numericStyle ->
             assertEquals("tnum", numericStyle.fontFeatureSettings)
         }
+
+        // NOCT 1/5 Hybrid Typography signatures: Technical Mono + Editorial Serif
+        val fonts = com.prism.music.ui.theme.obsidian.ObsidianFonts
+        assertEquals(fonts.TechnicalMono, typo.timeDisplay.fontFamily)
+        assertEquals(fonts.TechnicalMono, typo.timeCompact.fontFamily)
+        assertEquals(fonts.TechnicalMono, typo.technicalMicro.fontFamily)
+        assertEquals(fonts.TechnicalMono, typo.technicalRank.fontFamily)
+        assertTrue(typo.technicalMicro.fontSize.value in 10.5f..11.0f)
+        assertEquals(0.10.em, typo.technicalMicro.letterSpacing)
+        assertEquals(Color.White.copy(alpha = 0.42f), ObsidianColors.TechnicalMicroInk)
+
+        assertEquals(fonts.EditorialSerif, typo.editorialWordmark.fontFamily)
+        assertEquals(fonts.EditorialSerif, typo.editorialTitle.fontFamily)
+        assertEquals(fonts.EditorialSerif, typo.editorialHeroNumber.fontFamily)
     }
 
     @Test
@@ -352,7 +374,7 @@ class ObsidianDesignSystemTest {
 
         val annotated = com.prism.music.ui.screens.buildEditorialListenTimeAnnotatedString(
             rawText = "61시간 11분",
-            numberSize = 42.sp,
+            numberSize = 50.sp,
         )
         assertEquals("61시간 11분", annotated.text)
         assertEquals(4, annotated.spanStyles.size)
@@ -362,18 +384,23 @@ class ObsidianDesignSystemTest {
         val secondNum = annotated.spanStyles[2].item
         val secondUnit = annotated.spanStyles[3].item
 
-        assertEquals(42.sp, firstNum.fontSize)
-        assertEquals(FontWeight.Bold, firstNum.fontWeight)
+        assertEquals(50.sp, firstNum.fontSize)
+        assertEquals(com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif, firstNum.fontFamily)
+        assertEquals(FontWeight.Normal, firstNum.fontWeight)
+        assertEquals(ObsidianColors.TextPrimary, firstNum.color)
         assertEquals("tnum", firstNum.fontFeatureSettings)
 
-        assertEquals((42f * 0.60f).sp, firstUnit.fontSize)
+        assertEquals((50f * 0.60f).sp, firstUnit.fontSize)
+        assertEquals(androidx.compose.ui.text.font.FontFamily.Default, firstUnit.fontFamily)
         assertEquals(FontWeight.Medium, firstUnit.fontWeight)
 
-        assertEquals(42.sp, secondNum.fontSize)
-        assertEquals(FontWeight.Bold, secondNum.fontWeight)
+        assertEquals(50.sp, secondNum.fontSize)
+        assertEquals(com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif, secondNum.fontFamily)
+        assertEquals(FontWeight.Normal, secondNum.fontWeight)
         assertEquals("tnum", secondNum.fontFeatureSettings)
 
-        assertEquals((42f * 0.60f).sp, secondUnit.fontSize)
+        assertEquals((50f * 0.60f).sp, secondUnit.fontSize)
+        assertEquals(androidx.compose.ui.text.font.FontFamily.Default, secondUnit.fontFamily)
         assertEquals(FontWeight.Medium, secondUnit.fontWeight)
     }
 
@@ -421,14 +448,28 @@ class ObsidianDesignSystemTest {
             title = "JPOP-G",
             subtitle = "NIGHT",
             placement = com.prism.music.custom.CoverTitlePlacement.TOP_LEFT,
+            fontPreset = com.prism.music.custom.CoverFontPreset.EDITORIAL_SERIF,
             grain = true,
             variantSeed = 7,
         )
-        val spec = com.prism.music.custom.CoverSpec.fromConfig(original)
-        val encoded = kotlinx.serialization.json.Json.encodeToString(com.prism.music.custom.CoverSpec.serializer(), spec)
-        val decoded = kotlinx.serialization.json.Json.decodeFromString(com.prism.music.custom.CoverSpec.serializer(), encoded)
-        assertEquals(spec, decoded)
-        assertEquals(original, decoded.toConfig())
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
+        for (preset in com.prism.music.custom.CoverFontPreset.entries) {
+            val cfg = original.copy(fontPreset = preset)
+            val spec = com.prism.music.custom.CoverSpec.fromConfig(cfg)
+            val encoded = json.encodeToString(com.prism.music.custom.CoverSpec.serializer(), spec)
+            val decoded = json.decodeFromString(com.prism.music.custom.CoverSpec.serializer(), encoded)
+            assertEquals(spec, decoded)
+            assertEquals(cfg, decoded.toConfig())
+        }
+
+        // Backward compatibility: legacy CoverSpec JSON lacking `fontPreset` safely defaults to GROTESK
+        val legacyJsonWithoutFontPreset = """
+            {"styleName":"VINYL_PRISM","paletteId":"cobalt_ocean","title":"LEGACY","subtitle":"NIGHT","placementName":"TOP_LEFT","grain":true,"variantSeed":3}
+        """.trimIndent()
+        val legacyDecoded = json.decodeFromString(com.prism.music.custom.CoverSpec.serializer(), legacyJsonWithoutFontPreset)
+        assertEquals(com.prism.music.custom.CoverFontPreset.GROTESK, legacyDecoded.fontPreset)
+        assertEquals(com.prism.music.custom.CoverFontPreset.GROTESK, legacyDecoded.toConfig().fontPreset)
+        assertEquals("LEGACY", legacyDecoded.title)
 
         val stableField = com.prism.music.custom.CoverSpec::class.java.getDeclaredField("\$stable")
         stableField.isAccessible = true
@@ -496,6 +537,290 @@ class ObsidianDesignSystemTest {
         assertTrue(com.prism.music.ui.theme.obsidian.ObsidianStrokeTier.entries.contains(
             com.prism.music.ui.theme.obsidian.ObsidianStrokeTier.SheetTopGlow,
         ))
+    }
+
+    @Test
+    fun noctSanctifiedPlayer_enforcesGeometricTransportLuminousScrubberAndDacTelemetry() {
+        // 1. Center 64dp Smoked Glass Play/Pause pad (#1E1E24 @ 0.72f) + crisp 2dp geometric corners
+        assertEquals(64.dp, com.prism.music.ui.player.NOCT_PLAY_PAD_SIZE)
+        assertEquals(Color(0xFF1E1E24).copy(alpha = 0.72f), com.prism.music.ui.player.NOCT_PLAY_PAD_FILL)
+        assertEquals(2.dp, com.prism.music.ui.player.NOCT_TRANSPORT_CORNER_RADIUS)
+        assertTrue(com.prism.music.ui.player.NOCT_PLAY_PAD_PRESS_SCALE in 0.88f..0.96f)
+
+        // 2. Gallery artwork expansion (+6~8% wider standard cover) & floating lyric breathing room
+        assertTrue(com.prism.music.ui.player.NOCT_GALLERY_ART_EXTRA_DP >= 10.dp)
+        assertTrue(com.prism.music.ui.player.NOCT_LYRIC_BREATHING_TOP >= 14.dp)
+        assertEquals(22.dp, com.prism.music.ui.player.NOCT_HEADER_ACTION_ICON_SIZE)
+
+        // 3. Hi-Fi Luminous Tip Scrubber defaults to 3dp idle -> 6dp elastic active spring
+        assertEquals(3.dp, com.prism.music.ui.player.NOCT_SCRUBBER_IDLE_HEIGHT)
+        assertEquals(6.dp, com.prism.music.ui.player.NOCT_SCRUBBER_ACTIVE_HEIGHT)
+        assertEquals(com.prism.music.data.prefs.ScrubberStyle.HAIRLINE, com.prism.music.data.prefs.AppSettings().scrubberStyle)
+        assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_ALPHA in 0.35f..0.55f)
+        assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE > com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_IDLE)
+
+        // 4. Technical Mono DAC telemetry formatter below scrubber
+        assertEquals(
+            "48KHZ · OPUS",
+            com.prism.music.ui.player.formatNoctAudioTelemetry(
+                com.prism.music.playback.NerdStats(codec = "audio/opus", sampleRate = 48_000, streamBitrateKbps = 160),
+            ),
+        )
+        assertEquals(
+            "96KHZ · FLAC",
+            com.prism.music.ui.player.formatNoctAudioTelemetry(
+                com.prism.music.playback.NerdStats(source = "Lossless · FLAC", codec = "audio/flac", sampleRate = 96_000),
+            ),
+        )
+        assertEquals(
+            "44.1KHZ · AAC",
+            com.prism.music.ui.player.formatNoctAudioTelemetry(
+                com.prism.music.playback.NerdStats(codec = "audio/mp4a-latm", sampleRate = 44_100),
+            ),
+        )
+        assertEquals(
+            "256KBPS · OPUS",
+            com.prism.music.ui.player.formatNoctAudioTelemetry(
+                com.prism.music.playback.NerdStats(codec = "audio/opus", sampleRate = 0, streamBitrateKbps = 256),
+            ),
+        )
+        assertEquals(
+            "",
+            com.prism.music.ui.player.formatNoctAudioTelemetry(com.prism.music.playback.NerdStats()),
+        )
+    }
+
+    @Test
+    fun noctOpticalGlassAnd3dGalleryLighting_enforcesCatchlightTopRimAndVignetteSpecs() {
+        // 1. Elliptical Catchlight: center white@0.28f tapering smoothly to corners white@0.04f;
+        //    SheetTopGlow extinguishes cleanly to 0.00f along vertical sides past top 12%
+        assertEquals(0.28f, com.prism.music.ui.theme.obsidian.OBSIDIAN_CATCHLIGHT_PEAK_ALPHA, 0.001f)
+        assertEquals(0.04f, com.prism.music.ui.theme.obsidian.OBSIDIAN_CATCHLIGHT_CORNER_ALPHA, 0.001f)
+        assertEquals(0.12f, com.prism.music.ui.theme.obsidian.OBSIDIAN_SHEET_TOP_GLOW_HEIGHT_RATIO, 0.001f)
+
+        val floatCenter = com.prism.music.ui.theme.obsidian.ellipticalCatchlightAlphaAt(
+            com.prism.music.ui.theme.obsidian.ObsidianStrokeTier.FloatingGlass, uX = 0.50f, uY = 0.00f,
+        )
+        val floatCorner = com.prism.music.ui.theme.obsidian.ellipticalCatchlightAlphaAt(
+            com.prism.music.ui.theme.obsidian.ObsidianStrokeTier.FloatingGlass, uX = 0.00f, uY = 0.00f,
+        )
+        assertEquals(0.28f, floatCenter, 0.005f)
+        assertTrue("Expected corner catchlight near 0.04f, got $floatCorner", floatCorner in 0.02f..0.05f)
+        assertTrue(floatCenter > floatCorner * 4f)
+
+        val sheetCenter = com.prism.music.ui.theme.obsidian.ellipticalCatchlightAlphaAt(
+            com.prism.music.ui.theme.obsidian.ObsidianStrokeTier.SheetTopGlow, uX = 0.50f, uY = 0.00f,
+        )
+        val sheetVerticalWall = com.prism.music.ui.theme.obsidian.ellipticalCatchlightAlphaAt(
+            com.prism.music.ui.theme.obsidian.ObsidianStrokeTier.SheetTopGlow, uX = 0.00f, uY = 0.14f,
+        )
+        val sheetLowerWall = com.prism.music.ui.theme.obsidian.ellipticalCatchlightAlphaAt(
+            com.prism.music.ui.theme.obsidian.ObsidianStrokeTier.SheetTopGlow, uX = 1.00f, uY = 0.50f,
+        )
+        assertEquals(0.28f, sheetCenter, 0.005f)
+        assertEquals(0.00f, sheetVerticalWall, 0.001f)
+        assertEquals(0.00f, sheetLowerWall, 0.001f)
+
+        // 2. Gallery Pin-Spotlight Top Rim (0.5dp, white@0.16f top, <=0.05f silhouette) + Deep Ambient Shadow (#000000@0.65f, blur 36dp, offsetY 16dp)
+        assertEquals(0.5.dp, com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_RIM_STROKE_WIDTH)
+        assertEquals(0.16f, com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_RIM_TOP_ALPHA, 0.001f)
+        assertTrue(com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_RIM_SILHOUETTE_ALPHA <= 0.05f)
+        assertEquals(0.65f, com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_ALPHA, 0.001f)
+        assertEquals(36.dp, com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_BLUR)
+        assertEquals(16.dp, com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_OFFSET_Y)
+
+        // 3. Album-Centered 3D Volumetric Backlight + #070709 Top/Bottom Vignette + 2% Film Grain
+        assertEquals(Color(0xFF070709), com.prism.music.ui.theme.obsidian.OBSIDIAN_VIGNETTE_COLOR)
+        assertEquals(0.80f, com.prism.music.ui.theme.obsidian.OBSIDIAN_VOLUMETRIC_CORE_WEIGHT, 0.001f)
+        assertEquals(0.02f, com.prism.music.ui.theme.obsidian.OBSIDIAN_FILM_GRAIN_STRENGTH, 0.001f)
+        assertTrue(com.prism.music.ui.theme.obsidian.OBSIDIAN_BACKDROP_AGSL.contains("uVignetteColor"))
+        assertTrue(com.prism.music.ui.theme.obsidian.OBSIDIAN_BACKDROP_AGSL.contains("coreBloom"))
+        assertTrue(com.prism.music.ui.theme.obsidian.OBSIDIAN_BACKDROP_AGSL.contains("filmGrain"))
+
+        // TitaniumMoonlight and extracted palettes both concentrate volumetric orbs behind the album art
+        val tm = ObsidianMoodPalette.TitaniumMoonlight
+        assertEquals(0.50f, tm.orb1CenterX, 0.01f)
+        assertTrue(tm.orb1CenterY in 0.28f..0.38f)
+        assertTrue("Orb2 should hug artwork shoulder rather than bottom-right corner", tm.orb2CenterY <= 0.50f)
+    }
+
+    @Test
+    fun noctSignatureMotionPhysicsAndDialHaptics_enforcesSpringsStaggerMorphAndDebounce() {
+        // 1. Play / Pause Lighting & Weight Synchronization
+        assertEquals(0.86f, com.prism.music.ui.player.NoctMotionPhysics.PAUSE_ART_SCALE, 0.001f)
+        assertEquals(1.00f, com.prism.music.ui.player.NoctMotionPhysics.PLAY_ART_SCALE, 0.001f)
+        val pauseSpring = com.prism.music.ui.player.NoctMotionPhysics.artScaleSpring(playing = false)
+        assertEquals(0.85f, pauseSpring.dampingRatio, 0.001f)
+        assertEquals(300f, pauseSpring.stiffness, 0.001f)
+        val playSpring = com.prism.music.ui.player.NoctMotionPhysics.artScaleSpring(playing = true)
+        assertEquals(0.72f, playSpring.dampingRatio, 0.001f)
+        assertEquals(280f, playSpring.stiffness, 0.001f)
+
+        assertEquals(1.00f, com.prism.music.ui.player.NoctMotionPhysics.targetBacklightIntensity(playing = true), 0.001f)
+        assertEquals(0.65f, com.prism.music.ui.player.NoctMotionPhysics.targetBacklightIntensity(playing = false), 0.001f)
+        assertTrue(
+            com.prism.music.ui.player.NoctMotionPhysics.targetShadowIntensity(playing = false) <
+                com.prism.music.ui.player.NoctMotionPhysics.targetShadowIntensity(playing = true),
+        )
+        assertTrue(
+            "AGSL shader must expose uIntensity uniform for 0-recomposition pause dimming",
+            com.prism.music.ui.theme.obsidian.OBSIDIAN_BACKDROP_AGSL.contains("uniform float uIntensity"),
+        )
+
+        // 2. 3-Beat Staggered Track Transition Choreography
+        assertEquals(260, com.prism.music.ui.player.NoctMotionPhysics.TRACK_ART_DURATION_MS)
+        assertEquals(0.96f, com.prism.music.ui.player.NoctMotionPhysics.TRACK_ART_START_SCALE, 0.001f)
+        assertEquals(60, com.prism.music.ui.player.NoctMotionPhysics.TRACK_TEXT_STAGGER_MS)
+        assertEquals(340, com.prism.music.ui.player.NoctMotionPhysics.TRACK_TEXT_DURATION_MS)
+        assertEquals(6.dp, com.prism.music.ui.player.NoctMotionPhysics.TRACK_TEXT_RISE_DP)
+        assertEquals(750, com.prism.music.ui.player.NoctMotionPhysics.TRACK_BACKDROP_DIMMER_MS)
+        assertEquals(750, com.prism.music.ui.theme.obsidian.OBSIDIAN_PALETTE_DIMMER_MS)
+
+        val midPalette = com.prism.music.ui.theme.obsidian.lerpObsidianMoodPalette(
+            start = ObsidianMoodPalette.TitaniumMoonlight,
+            stop = ObsidianMoodPalette.TitaniumMoonlight.copy(
+                orb1CenterX = 0.70f,
+                isTitaniumMoonlight = false,
+            ),
+            fraction = 0.5f,
+        )
+        assertEquals(0.60f, midPalette.orb1CenterX, 0.005f)
+
+        // 3. Continuous Mini Player <-> Full Player Morphing Math
+        val fromRect = androidx.compose.ui.geometry.Rect(16f, 800f, 64f, 848f)
+        val toRect = androidx.compose.ui.geometry.Rect(32f, 120f, 368f, 456f)
+        val midRect = com.prism.music.ui.player.NoctMotionPhysics.interpolateRect(fromRect, toRect, 0.5f)
+        assertEquals(24f, midRect.left, 0.01f)
+        assertEquals(460f, midRect.top, 0.01f)
+        assertEquals(216f, midRect.right, 0.01f)
+        assertEquals(652f, midRect.bottom, 0.01f)
+        assertEquals(1f, com.prism.music.ui.player.NoctMotionPhysics.miniBarAlpha(0f), 0.001f)
+        assertEquals(0f, com.prism.music.ui.player.NoctMotionPhysics.miniBarAlpha(1f), 0.001f)
+        assertEquals(0f, com.prism.music.ui.player.NoctMotionPhysics.fullPlayerChromeAlpha(0f), 0.001f)
+        assertEquals(1f, com.prism.music.ui.player.NoctMotionPhysics.fullPlayerChromeAlpha(1f), 0.001f)
+        assertEquals(0f, com.prism.music.ui.player.CoverFlight.expansionFraction(), 0.001f)
+
+        // 4. Restrained Hi-Fi Dial Haptics (PRIMITIVE_LOW_TICK @ 0.5f, 40~50ms debounce, lyric + edge detents)
+        assertEquals(0.5f, com.prism.music.ui.theme.NOCT_DIAL_HAPTIC_SCALE, 0.001f)
+        assertTrue(
+            "Dial haptic debounce must be in 40..50ms",
+            com.prism.music.ui.theme.NOCT_DIAL_HAPTIC_DEBOUNCE_MS in 40L..50L,
+        )
+        val debounce = com.prism.music.ui.theme.DialHapticDebounce(minIntervalMs = 45L)
+        assertTrue(debounce.shouldTrigger(1000L))
+        assertFalse("Rapid drag within 45ms must be debounced", debounce.shouldTrigger(1020L))
+        assertFalse("44ms must still be debounced", debounce.shouldTrigger(1044L))
+        assertTrue("45ms or more must allow next dial tick", debounce.shouldTrigger(1045L))
+
+        val lyricMarks = com.prism.music.ui.player.NoctMotionPhysics.computeLyricBoundaryFractions(
+            lineTimesMs = listOf(0L, 15_000L, 45_000L, 90_000L, 120_000L),
+            durationMs = 120_000L,
+        )
+        assertEquals(listOf(0.125f, 0.375f, 0.75f), lyricMarks)
+
+        // Crossing a lyric boundary triggers a single crisp detent
+        assertTrue(
+            com.prism.music.ui.player.NoctMotionPhysics.crossedDialDetent(0.10f, 0.14f, lyricMarks),
+        )
+        // Scrubbing within empty space between lyric lines stays completely silent
+        assertFalse(
+            com.prism.music.ui.player.NoctMotionPhysics.crossedDialDetent(0.15f, 0.30f, lyricMarks),
+        )
+        // Locking onto track start (0:00) or end (1.0) triggers once, never repeats while holding
+        assertTrue(
+            com.prism.music.ui.player.NoctMotionPhysics.crossedDialDetent(0.02f, 0.0f, lyricMarks),
+        )
+        assertFalse(
+            com.prism.music.ui.player.NoctMotionPhysics.crossedDialDetent(0.0f, 0.0f, lyricMarks),
+        )
+        assertTrue(
+            com.prism.music.ui.player.NoctMotionPhysics.crossedDialDetent(0.98f, 1.0f, lyricMarks),
+        )
+        assertFalse(
+            com.prism.music.ui.player.NoctMotionPhysics.crossedDialDetent(1.0f, 1.0f, lyricMarks),
+        )
+    }
+
+    @Test
+    fun noctFullRebrandingSplashLoadingAndEqualizer_enforcesBrandIconSplashAndMicroObjects() {
+        // 1. Brand identity default & backward-compatible migration
+        assertEquals(
+            com.prism.music.custom.AppBrandName.NOCT,
+            com.prism.music.custom.AppBrandName.fromKey(null),
+        )
+        assertEquals(
+            com.prism.music.custom.AppBrandName.NOCT,
+            com.prism.music.custom.AppBrandName.fromKey("prism"),
+        )
+        assertEquals(
+            com.prism.music.custom.AppBrandName.NOCT,
+            com.prism.music.custom.AppBrandName.fromKey("noct"),
+        )
+        assertEquals("NOCT", com.prism.music.custom.AppBrandName.NOCT.label)
+
+        // Strings.applyBrand normalizes legacy Prism / YT Music copy to NOCT while protecting upstream attribution & YouTube Music
+        Strings.setBrand(com.prism.music.custom.AppBrandName.NOCT)
+        assertEquals("Open in NOCT", Strings.applyBrand("Open in Prism"))
+        assertEquals("NOCT audio engine", Strings.applyBrand("YT Music audio engine"))
+        assertEquals(
+            "Sign in with YouTube Music",
+            Strings.applyBrand("Sign in with YouTube Music"),
+        )
+        assertEquals(
+            "Based on Original Prism (Yigder/Prism)",
+            Strings.applyBrand("Based on Original Prism (Yigder/Prism)"),
+        )
+
+        // 2. Signature NOCT Obsidian launcher icon preset is #1 default with legacy "default" migration
+        assertEquals(
+            com.prism.music.custom.CustomAppIconPreset.NOCT_OBSIDIAN,
+            com.prism.music.custom.CustomAppIconPreset.entries.first(),
+        )
+        assertEquals(
+            ".MainActivity",
+            com.prism.music.custom.CustomAppIconPreset.NOCT_OBSIDIAN.alias,
+        )
+        assertEquals(
+            com.prism.music.custom.CustomAppIconPreset.NOCT_OBSIDIAN,
+            com.prism.music.custom.CustomAppIconPreset.fromKey("default"),
+        )
+        assertEquals(
+            com.prism.music.custom.CustomAppIconPreset.NOCT_OBSIDIAN,
+            com.prism.music.custom.CustomAppIconPreset.fromKey(null),
+        )
+
+        // 3. 0.4s non-blocking breathing silver ring splash timing
+        assertEquals(400, com.prism.music.ui.theme.obsidian.NOCT_SPLASH_DURATION_MS)
+        assertEquals(
+            com.prism.music.ui.theme.obsidian.NOCT_SPLASH_DURATION_MS,
+            com.prism.music.ui.theme.obsidian.NOCT_SPLASH_BLOOM_MS +
+                com.prism.music.ui.theme.obsidian.NOCT_SPLASH_FADEOUT_MS,
+        )
+
+        // 4. Signature ultra-fine 1.5dp silver loading ring
+        assertEquals(1.5.dp, com.prism.music.ui.theme.obsidian.NOCT_LOADING_RING_STROKE)
+        assertEquals(Color(0xFFE6E6EE), com.prism.music.ui.theme.obsidian.NOCT_SILVER_RING_COLOR)
+
+        // 5. 3-bar sine-wave micro-equalizer settles cleanly on pause and stays bounded while playing
+        assertEquals(3, com.prism.music.ui.theme.obsidian.NOCT_EQ_BAR_COUNT)
+        for (bar in 0 until com.prism.music.ui.theme.obsidian.NOCT_EQ_BAR_COUNT) {
+            val pausedHeight = com.prism.music.ui.theme.obsidian.noctEqualizerBarHeight(
+                barIndex = bar,
+                phaseRad = 1.7f,
+                activeFactor = 0f,
+            )
+            assertEquals(
+                com.prism.music.ui.theme.obsidian.NOCT_EQ_PAUSED_HEIGHTS[bar],
+                pausedHeight,
+                0.001f,
+            )
+            val activeHeight = com.prism.music.ui.theme.obsidian.noctEqualizerBarHeight(
+                barIndex = bar,
+                phaseRad = 1.7f,
+                activeFactor = 1f,
+            )
+            assertTrue("Expected active bar height in 0.24..1.0, got $activeHeight", activeHeight in 0.24f..1.00f)
+        }
     }
 }
 

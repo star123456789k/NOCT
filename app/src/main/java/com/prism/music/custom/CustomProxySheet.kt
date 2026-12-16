@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -458,9 +457,8 @@ fun CustomProxySheet(
                         .testTag("proxy_test_button"),
                 ) {
                     if (testing) {
-                        CircularProgressIndicator(
+                        com.prism.music.ui.theme.obsidian.NoctLoadingRing(
                             modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(trBi("테스트 중…", "Testing…"))

@@ -108,6 +108,7 @@ fun ScreenHeader(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    titleStyle: TextStyle = pageTitleStyle(),
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val ui = LocalUi.current
@@ -119,7 +120,7 @@ fun ScreenHeader(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = pageTitleStyle(),
+                style = titleStyle,
                 color = if (dark) ObsidianColors.TextPrimary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -475,11 +476,19 @@ fun <T> ChoiceFlow(options: List<T>, selected: (T) -> Boolean, label: (T) -> Str
     }
 }
 
-/** A small uppercase label over a group: the overline style, widely spaced, quiet. */
+/** A small uppercase label over a group: Technical Mono (`10.5.sp`, `+0.10.em`, `white @ 0.42f`, `tnum`). */
 @Composable
-fun Eyebrow(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+fun Eyebrow(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = if (LocalIsDark.current) ObsidianColors.TechnicalMicroInk else MaterialTheme.colorScheme.onSurfaceVariant,
+) {
     Text(
-        text.uppercase(), modifier, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.1.em),
-        color = color, maxLines = 1,
+        text.uppercase(),
+        modifier,
+        style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }

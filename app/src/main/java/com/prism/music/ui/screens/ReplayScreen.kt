@@ -442,6 +442,7 @@ internal fun ReplayContent(
             com.prism.music.ui.components.ScreenHeader(
                 tr(R.string.replay_2),
                 subtitle = replayIncludes(counted) ?: tr(R.string.your_listening_recapped_on_device),
+                titleStyle = ObsidianTheme.typography.editorialTitle,
             )
         }
         // #296: while history is paused, Replay says so (and how to turn it back on).
@@ -746,23 +747,29 @@ internal const val REPLAY_HERO_UNIT_SCALE = 0.60f
 
 /**
  * Formats listening duration strings (e.g. "61시간 11분", "61h 11m", "1,204") into a single
- * baseline-aligned [AnnotatedString] with tabular figures (`tnum`): numeric runs are large & Bold,
- * while unit suffixes ("시간", "분", "h", "m") render at 60% size & Medium for editorial proportion.
+ * baseline-aligned [AnnotatedString] with tabular figures (`tnum`):
+ * - Numeric runs render in razor-sharp pure-white Editorial Serif ([numberFontFamily], `Instrument Serif`).
+ * - Unit suffixes ("시간", "분", "h", "m") render in existing sans-serif ([unitFontFamily]) at
+ *   60% scale ([REPLAY_HERO_UNIT_SCALE]) and [FontWeight.Medium] for crisp baseline alignment.
  */
 internal fun buildEditorialListenTimeAnnotatedString(
     rawText: String,
-    numberSize: TextUnit = 42.sp,
+    numberSize: TextUnit = 48.sp,
     unitScale: Float = REPLAY_HERO_UNIT_SCALE,
     numberColor: Color = ObsidianColors.TextPrimary,
     unitColor: Color = ObsidianColors.TextSecondary,
+    numberFontFamily: androidx.compose.ui.text.font.FontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif,
+    unitFontFamily: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.Default,
 ): AnnotatedString = buildAnnotatedString {
     val numberStyle = SpanStyle(
+        fontFamily = numberFontFamily,
         fontSize = numberSize,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Normal,
         color = numberColor,
         fontFeatureSettings = "tnum",
     )
     val unitStyle = SpanStyle(
+        fontFamily = unitFontFamily,
         fontSize = (numberSize.value * unitScale).sp,
         fontWeight = FontWeight.Medium,
         color = unitColor,
@@ -849,12 +856,8 @@ private fun HeroCard(d: ReplayData, period: Period, notYet: Boolean, loading: Bo
             ) {
                 Text(
                     (if (period.isYear) tr(R.string.rewind_x, period.year) else tr(R.string.replay_x, period.label)).uppercase(),
-                    color = Color(0xFF9EA4B4),
-                    style = ObsidianTheme.typography.labelSmall.copy(
-                        fontSize = 12.sp,
-                        letterSpacing = 0.08.em,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    color = ObsidianColors.TechnicalMicroInk,
+                    style = ObsidianTheme.typography.technicalMicro,
                     modifier = Modifier.testTag(ReplayTags.HERO_LABEL),
                 )
                 if (!notYet) {
@@ -867,10 +870,9 @@ private fun HeroCard(d: ReplayData, period: Period, notYet: Boolean, loading: Bo
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (loading) {
-                            androidx.compose.material3.CircularProgressIndicator(
+                            com.prism.music.ui.theme.obsidian.NoctLoadingRing(
                                 Modifier.size(13.dp),
                                 color = ObsidianColors.TextPrimary,
-                                strokeWidth = 1.8.dp,
                             )
                         } else {
                             Icon(PrismIcons.Play, null, Modifier.size(14.dp), tint = ObsidianColors.TextPrimary)
@@ -887,20 +889,22 @@ private fun HeroCard(d: ReplayData, period: Period, notYet: Boolean, loading: Bo
             }
             Spacer(Modifier.height(14.dp))
             val rawDurationText = total.text(anim.value.toLong())
+            val unitFontFamily = MaterialTheme.typography.bodyLarge.fontFamily ?: androidx.compose.ui.text.font.FontFamily.Default
             val editorialDuration = buildEditorialListenTimeAnnotatedString(
                 rawText = rawDurationText,
-                numberSize = 42.sp,
+                numberSize = 50.sp,
                 unitScale = REPLAY_HERO_UNIT_SCALE,
                 numberColor = ObsidianColors.TextPrimary,
                 unitColor = ObsidianColors.TextSecondary,
+                numberFontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif,
+                unitFontFamily = unitFontFamily,
             )
             Column(Modifier.fillMaxWidth().toggleListenUnit()) {
                 Text(
                     text = editorialDuration,
-                    style = ObsidianTheme.typography.statHero.copy(
-                        fontSize = 42.sp,
-                        lineHeight = 48.sp,
-                        fontWeight = FontWeight.Bold,
+                    style = ObsidianTheme.typography.editorialHeroNumber.copy(
+                        fontSize = 50.sp,
+                        lineHeight = 56.sp,
                         fontFeatureSettings = "tnum",
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
@@ -954,9 +958,9 @@ private fun HeroCard(d: ReplayData, period: Period, notYet: Boolean, loading: Bo
                     val topTranslated = com.prism.music.custom.CustomTitleTranslator.rememberListTranslatedTitle(top.toSong())
                     Column(Modifier.weight(1f)) {
                         Text(
-                            tr(R.string.your_1_song),
-                            color = Color(0xFF9EA4B4),
-                            style = ObsidianTheme.typography.labelSmall.copy(fontSize = 11.5.sp, letterSpacing = 0.03.em),
+                            tr(R.string.your_1_song).uppercase(),
+                            color = ObsidianColors.TechnicalMicroInk,
+                            style = ObsidianTheme.typography.technicalMicro,
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
@@ -1091,12 +1095,11 @@ private fun ReplaySongRow(i: Int, s: SongPlays, modifier: Modifier = Modifier, o
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "${i + 1}",
+            "%02d".format(Locale.US, i + 1),
             Modifier.width(36.dp),
-            style = ObsidianTheme.typography.statNumber.copy(
-                fontSize = 18.sp,
-                fontWeight = if (i < 3) FontWeight.Bold else FontWeight.Medium,
-                fontFeatureSettings = "tnum",
+            style = ObsidianTheme.typography.technicalRank.copy(
+                fontSize = 14.sp,
+                fontWeight = if (i < 3) FontWeight.SemiBold else FontWeight.Medium,
             ),
             color = if (i < 3) ObsidianColors.TextPrimary else ObsidianColors.TextTertiary,
         )

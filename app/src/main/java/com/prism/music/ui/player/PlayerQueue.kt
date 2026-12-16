@@ -737,7 +737,14 @@ private fun djBadge(key: com.prism.music.playback.MusicKey?, bpmValue: Double?):
 
 @Composable
 private fun Heading(title: String, modifier: Modifier = Modifier) {
-    Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier.fillMaxWidth())
+    Text(
+        title.uppercase(),
+        style = ObsidianTheme.typography.technicalMicro,
+        color = ObsidianColors.TechnicalMicroInk,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -888,7 +895,13 @@ internal fun QueueRow(
         }
         if (isCurrent) {
             Spacer(Modifier.width(12.dp))
-            Icon(PrismIcons.Equalizer, tr(R.string.widget_now_playing), tint = Color.White, modifier = Modifier.size(18.dp))
+            com.prism.music.ui.theme.obsidian.NoctMiniEqualizer(
+                playing = com.prism.music.ui.components.LocalMusicPlaying.current(),
+                color = Color.White,
+                modifier = Modifier
+                    .size(width = 14.dp, height = 14.dp)
+                    .testTag("queue_now_playing_equalizer"),
+            )
             Spacer(Modifier.width(8.dp))
         } else {
             Spacer(Modifier.width(8.dp))

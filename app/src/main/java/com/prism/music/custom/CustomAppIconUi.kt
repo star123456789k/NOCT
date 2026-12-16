@@ -257,7 +257,7 @@ object CustomAppIconUi {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = if (brand == AppBrandName.PRISM) trBi("%s (기본)", "%s (Default)", brand.label) else brand.label,
+                    text = if (brand == AppBrandName.NOCT) trBi("%s (시그니처)", "%s (Signature)", brand.label) else brand.label,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) Color.White else Color(0xFFE4E4EA),
@@ -320,7 +320,7 @@ object CustomAppIconUi {
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = if (preset == CustomAppIconPreset.DEFAULT) trBi("%s (기본)", "%s (Default)", preset.title) else preset.title,
+                    text = if (preset == CustomAppIconPreset.NOCT_OBSIDIAN) trBi("%s (기본)", "%s (Default)", preset.title) else preset.title,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) Color.White else Color(0xFFE4E4EA),

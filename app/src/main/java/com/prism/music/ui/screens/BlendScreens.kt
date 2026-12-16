@@ -47,7 +47,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -221,7 +220,7 @@ fun BlendsScreen(bottomPadding: Dp) {
             Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(10.dp), contentAlignment = Alignment.Center) {
                     val shown = qr
-                    if (shown == null) CircularProgressIndicator(color = Color.Black) else QrCode(shown, Modifier.fillMaxSize())
+                    if (shown == null) com.prism.music.ui.theme.obsidian.NoctLoadingRing(Modifier.size(28.dp), color = Color.Black) else QrCode(shown, Modifier.fillMaxSize())
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(

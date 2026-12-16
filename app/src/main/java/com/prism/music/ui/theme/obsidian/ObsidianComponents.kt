@@ -1,7 +1,10 @@
 package com.prism.music.ui.theme.obsidian
 
 import android.graphics.BlurMaskFilter
+import android.graphics.Matrix
 import android.graphics.Paint as AndroidPaint
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
@@ -59,7 +63,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * Surface hierarchy tiers for [ObsidianSurface].
@@ -112,8 +118,104 @@ enum class ObsidianStrokeTier {
 
 private val SpecularStrokeWidthDp = 0.75.dp
 
+/** NOCT 3/5 Smoked Optical Glass elliptical catchlight & 3D gallery lighting tokens. */
+const val OBSIDIAN_CATCHLIGHT_PEAK_ALPHA: Float = 0.28f
+const val OBSIDIAN_CATCHLIGHT_CORNER_ALPHA: Float = 0.04f
+const val OBSIDIAN_SHEET_TOP_GLOW_HEIGHT_RATIO: Float = 0.12f
+
+val OBSIDIAN_GALLERY_RIM_STROKE_WIDTH: Dp = 0.5.dp
+const val OBSIDIAN_GALLERY_RIM_TOP_ALPHA: Float = 0.16f
+const val OBSIDIAN_GALLERY_RIM_SILHOUETTE_ALPHA: Float = 0.04f
+const val OBSIDIAN_GALLERY_SHADOW_ALPHA: Float = 0.65f
+val OBSIDIAN_GALLERY_SHADOW_BLUR: Dp = 36.dp
+val OBSIDIAN_GALLERY_SHADOW_OFFSET_Y: Dp = 16.dp
+
 /**
- * Cached Top-Only Specular 0.75dp vertical gradient stroke rendered inside [Modifier.drawWithCache].
+ * Builds an anisotropic elliptical [ShaderBrush] centered at `(width * 0.5, 0)` (top-center)
+ * using a cached [RadialGradient] + local scale/translate [Matrix] for 120fps single-pass strokes.
+ */
+private fun ellipticalCatchlightBrush(
+    width: Float,
+    height: Float,
+    rxFraction: Float,
+    ryPx: Float,
+    colorStops: Array<Pair<Float, Color>>,
+): Brush {
+    if (width <= 0f || height <= 0f) return SolidColor(Color.Transparent)
+    val rx = (width * rxFraction).coerceAtLeast(1f)
+    val ry = ryPx.coerceAtLeast(1f)
+    val colors = IntArray(colorStops.size) { colorStops[it].second.toArgb() }
+    val positions = FloatArray(colorStops.size) { colorStops[it].first }
+    val gradient = RadialGradient(
+        0f,
+        0f,
+        1f,
+        colors,
+        positions,
+        Shader.TileMode.CLAMP,
+    )
+    val matrix = Matrix().apply {
+        setScale(rx, ry)
+        postTranslate(width * 0.5f, 0f)
+    }
+    gradient.setLocalMatrix(matrix)
+    return ShaderBrush(gradient)
+}
+
+/**
+ * Pure normalized intensity model for the NOCT 3/5 elliptical catchlight stroke at normalized outline coordinates
+ * `(uX ∈ [0, 1], uY ∈ [0, 1])` — used both for optical verification and unit testing.
+ */
+internal fun ellipticalCatchlightAlphaAt(
+    tier: ObsidianStrokeTier,
+    uX: Float,
+    uY: Float,
+): Float {
+    val cx = 0.5f
+    return when (tier) {
+        ObsidianStrokeTier.None -> 0f
+        ObsidianStrokeTier.FloatingGlass, ObsidianStrokeTier.SmokedGlass -> {
+            val d = kotlin.math.hypot((uX - cx) / 0.54f, uY / 0.88f).coerceIn(0f, 1f)
+            when {
+                d <= 0.42f -> androidx.compose.ui.util.lerp(OBSIDIAN_CATCHLIGHT_PEAK_ALPHA, 0.16f, d / 0.42f)
+                d <= 0.86f -> androidx.compose.ui.util.lerp(0.16f, OBSIDIAN_CATCHLIGHT_CORNER_ALPHA, (d - 0.42f) / 0.44f)
+                else -> androidx.compose.ui.util.lerp(OBSIDIAN_CATCHLIGHT_CORNER_ALPHA, 0.015f, (d - 0.86f) / 0.14f)
+            }
+        }
+        ObsidianStrokeTier.SheetTopGlow -> {
+            val d = kotlin.math.hypot((uX - cx) / 0.54f, uY / OBSIDIAN_SHEET_TOP_GLOW_HEIGHT_RATIO).coerceIn(0f, 1f)
+            when {
+                d <= 0.42f -> androidx.compose.ui.util.lerp(OBSIDIAN_CATCHLIGHT_PEAK_ALPHA, 0.16f, d / 0.42f)
+                d <= 0.80f -> androidx.compose.ui.util.lerp(0.16f, OBSIDIAN_CATCHLIGHT_CORNER_ALPHA, (d - 0.42f) / 0.38f)
+                d <= 0.94f -> androidx.compose.ui.util.lerp(OBSIDIAN_CATCHLIGHT_CORNER_ALPHA, 0.01f, (d - 0.80f) / 0.14f)
+                else -> androidx.compose.ui.util.lerp(0.01f, 0f, (d - 0.94f) / 0.06f)
+            }
+        }
+        ObsidianStrokeTier.Level2 -> {
+            val d = kotlin.math.hypot((uX - cx) / 0.56f, uY / 0.65f).coerceIn(0f, 1f)
+            when {
+                d <= 0.50f -> androidx.compose.ui.util.lerp(0.18f, 0.08f, d / 0.50f)
+                d <= 0.88f -> androidx.compose.ui.util.lerp(0.08f, 0.03f, (d - 0.50f) / 0.38f)
+                else -> androidx.compose.ui.util.lerp(0.03f, 0f, (d - 0.88f) / 0.12f)
+            }
+        }
+        ObsidianStrokeTier.Level1 -> {
+            val d = kotlin.math.hypot((uX - cx) / 0.56f, uY / 0.45f).coerceIn(0f, 1f)
+            when {
+                d <= 0.55f -> androidx.compose.ui.util.lerp(0.11f, 0.04f, d / 0.55f)
+                else -> androidx.compose.ui.util.lerp(0.04f, 0f, (d - 0.55f) / 0.45f)
+            }
+        }
+    }
+}
+
+/**
+ * Cached `0.75.dp` Top-Centered Elliptical Catchlight stroke rendered inside [Modifier.drawWithCache].
+ *
+ * - Floating dock, mini player, and smoked glass (`FloatingGlass` / `SmokedGlass`) catch ceiling light
+ *   brightest at top-center (`white @ 0.28f`) and taper horizontally toward the corners (`white @ 0.04f`).
+ * - Bottom sheets (`SheetTopGlow`) focus the elliptical catchlight exclusively onto the top `0..12%`
+ *   curved shoulder and extinguish cleanly to `0.00f` along both vertical walls.
  */
 fun Modifier.obsidianSpecularStroke(
     shape: Shape,
@@ -129,40 +231,65 @@ fun Modifier.obsidianSpecularStroke(
             height = (size.height - widthPx).coerceAtLeast(0f),
         )
         val brush = when (tier) {
-            ObsidianStrokeTier.Level1 -> Brush.verticalGradient(
-                0.00f to Color.White.copy(alpha = 0.09f),
-                0.35f to Color.White.copy(alpha = 0.02f),
-                1.00f to Color.Transparent,
-                startY = 0f,
-                endY = size.height,
+            ObsidianStrokeTier.Level1 -> ellipticalCatchlightBrush(
+                width = insetSize.width,
+                height = insetSize.height,
+                rxFraction = 0.56f,
+                ryPx = insetSize.height * 0.45f,
+                colorStops = arrayOf(
+                    0.00f to Color.White.copy(alpha = 0.11f),
+                    0.55f to Color.White.copy(alpha = 0.04f),
+                    1.00f to Color.Transparent,
+                ),
             )
-            ObsidianStrokeTier.Level2 -> Brush.verticalGradient(
-                0.00f to Color.White.copy(alpha = 0.16f),
-                0.45f to Color.White.copy(alpha = 0.03f),
-                1.00f to Color.Transparent,
-                startY = 0f,
-                endY = size.height,
+            ObsidianStrokeTier.Level2 -> ellipticalCatchlightBrush(
+                width = insetSize.width,
+                height = insetSize.height,
+                rxFraction = 0.56f,
+                ryPx = insetSize.height * 0.65f,
+                colorStops = arrayOf(
+                    0.00f to Color.White.copy(alpha = 0.18f),
+                    0.50f to Color.White.copy(alpha = 0.08f),
+                    0.88f to Color.White.copy(alpha = 0.03f),
+                    1.00f to Color.Transparent,
+                ),
             )
-            ObsidianStrokeTier.SmokedGlass -> Brush.verticalGradient(
-                0.00f to Color.White.copy(alpha = 0.18f),
-                1.00f to Color.White.copy(alpha = 0.02f),
-                startY = 0f,
-                endY = size.height,
+            ObsidianStrokeTier.SmokedGlass -> ellipticalCatchlightBrush(
+                width = insetSize.width,
+                height = insetSize.height,
+                rxFraction = 0.54f,
+                ryPx = insetSize.height * 0.90f,
+                colorStops = arrayOf(
+                    0.00f to Color.White.copy(alpha = OBSIDIAN_CATCHLIGHT_PEAK_ALPHA),
+                    0.44f to Color.White.copy(alpha = 0.15f),
+                    0.86f to Color.White.copy(alpha = OBSIDIAN_CATCHLIGHT_CORNER_ALPHA),
+                    1.00f to Color.White.copy(alpha = 0.015f),
+                ),
             )
-            ObsidianStrokeTier.FloatingGlass -> Brush.verticalGradient(
-                0.00f to Color.White.copy(alpha = 0.22f),
-                0.30f to Color.White.copy(alpha = 0.05f),
-                1.00f to Color.White.copy(alpha = 0.02f),
-                startY = 0f,
-                endY = size.height,
+            ObsidianStrokeTier.FloatingGlass -> ellipticalCatchlightBrush(
+                width = insetSize.width,
+                height = insetSize.height,
+                rxFraction = 0.54f,
+                ryPx = insetSize.height * 0.88f,
+                colorStops = arrayOf(
+                    0.00f to Color.White.copy(alpha = OBSIDIAN_CATCHLIGHT_PEAK_ALPHA),
+                    0.42f to Color.White.copy(alpha = 0.16f),
+                    0.85f to Color.White.copy(alpha = OBSIDIAN_CATCHLIGHT_CORNER_ALPHA),
+                    1.00f to Color.White.copy(alpha = 0.015f),
+                ),
             )
-            ObsidianStrokeTier.SheetTopGlow -> Brush.verticalGradient(
-                0.00f to Color.White.copy(alpha = 0.24f),
-                0.06f to Color.White.copy(alpha = 0.09f),
-                0.12f to Color.Transparent,
-                1.00f to Color.Transparent,
-                startY = 0f,
-                endY = size.height,
+            ObsidianStrokeTier.SheetTopGlow -> ellipticalCatchlightBrush(
+                width = insetSize.width,
+                height = insetSize.height,
+                rxFraction = 0.54f,
+                ryPx = insetSize.height * OBSIDIAN_SHEET_TOP_GLOW_HEIGHT_RATIO,
+                colorStops = arrayOf(
+                    0.00f to Color.White.copy(alpha = OBSIDIAN_CATCHLIGHT_PEAK_ALPHA),
+                    0.42f to Color.White.copy(alpha = 0.16f),
+                    0.80f to Color.White.copy(alpha = OBSIDIAN_CATCHLIGHT_CORNER_ALPHA),
+                    0.94f to Color.White.copy(alpha = 0.01f),
+                    1.00f to Color.Transparent,
+                ),
             )
             ObsidianStrokeTier.None -> SolidColor(Color.Transparent)
         }
@@ -181,17 +308,68 @@ fun Modifier.obsidianSpecularStroke(
 }
 
 /**
+ * NOCT 3/5 Gallery Pin-Spotlight Top Rim (`0.5.dp`) cached inside [Modifier.drawWithCache]:
+ * - Catches an ultra-fine overhead pin-light reflection (`white @ 0.16f -> 0.00f`) strictly along the top rim
+ *   of the LP artwork sleeve.
+ * - Preserves a whisper-quiet protective silhouette (`<= 0.05f`, default `0.04f`) around left, right, and bottom
+ *   edges so completely pitch-black album covers never vanish into the obsidian ground.
+ */
+fun Modifier.obsidianArtworkTopRim(
+    shape: Shape,
+    strokeWidth: Dp = OBSIDIAN_GALLERY_RIM_STROKE_WIDTH,
+    topPeakAlpha: Float = OBSIDIAN_GALLERY_RIM_TOP_ALPHA,
+    silhouetteAlpha: Float = OBSIDIAN_GALLERY_RIM_SILHOUETTE_ALPHA,
+): Modifier = drawWithCache {
+    val widthPx = strokeWidth.toPx()
+    val halfStroke = widthPx * 0.5f
+    val insetSize = Size(
+        width = (size.width - widthPx).coerceAtLeast(0f),
+        height = (size.height - widthPx).coerceAtLeast(0f),
+    )
+    val safeSilhouette = silhouetteAlpha.coerceIn(0f, 0.05f)
+    val rimBrush = ellipticalCatchlightBrush(
+        width = insetSize.width,
+        height = insetSize.height,
+        rxFraction = 0.56f,
+        ryPx = maxOf(insetSize.height * 0.14f, 20.dp.toPx()),
+        colorStops = arrayOf(
+            0.00f to Color.White.copy(alpha = topPeakAlpha),
+            0.40f to Color.White.copy(alpha = (topPeakAlpha * 0.52f).coerceAtLeast(safeSilhouette)),
+            0.84f to Color.White.copy(alpha = safeSilhouette),
+            1.00f to Color.White.copy(alpha = safeSilhouette),
+        ),
+    )
+    val outline = shape.createOutline(insetSize, layoutDirection, this)
+    val stroke = Stroke(width = widthPx)
+    onDrawWithContent {
+        drawContent()
+        if (insetSize.width > 0f && insetSize.height > 0f) {
+            drawContext.canvas.save()
+            drawContext.canvas.translate(halfStroke, halfStroke)
+            drawOutline(outline = outline, brush = rimBrush, style = stroke)
+            drawContext.canvas.restore()
+        }
+    }
+}
+
+/**
  * Drop shadow drawn outside the container using cached [BlurMaskFilter] (`#000000 @ 0.65f`,
  * blur `24.dp`, offsetY `8.dp` by default) without Material 3 tonal elevation side-effects.
+ *
+ * [intensityProvider] (`0f..1f`) is read strictly inside `onDrawBehind` (0 recompositions,
+ * 0 `BlurMaskFilter` reallocations) so pause/play weight transitions can contract and bloom
+ * the shadow spread and depth at 120fps.
  */
 fun Modifier.obsidianDropShadow(
     shape: Shape,
     color: Color = Color(0xFF000000).copy(alpha = 0.65f),
     blurRadius: Dp = 24.dp,
     offsetY: Dp = 8.dp,
+    intensityProvider: () -> Float = { 1f },
 ): Modifier = drawWithCache {
     val blurPx = blurRadius.toPx().coerceAtLeast(1f)
     val dyPx = offsetY.toPx()
+    val baseAlpha = color.alpha.coerceIn(0f, 1f)
     val outline = shape.createOutline(size, layoutDirection, this)
     val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
         this.color = color.toArgb()
@@ -218,11 +396,22 @@ fun Modifier.obsidianDropShadow(
         }
         else -> null
     }
+    val cx = size.width * 0.5f
+    val cy = size.height * 0.5f
     onDrawBehind {
+        val intensity = intensityProvider().coerceIn(0f, 1f)
+        if (intensity <= 0.005f) return@onDrawBehind
+        // Smoothly tighten shadow radius/spread, drop distance, and alpha when paused (0 allocations)
+        paint.alpha = (baseAlpha * (0.48f + 0.52f * intensity) * 255f).toInt().coerceIn(0, 255)
+        val spreadScale = 0.90f + 0.10f * intensity
+        val dynamicDy = dyPx * (0.55f + 0.45f * intensity)
         drawIntoCanvas { canvas ->
             val native = canvas.nativeCanvas
             native.save()
-            native.translate(0f, dyPx)
+            native.translate(0f, dynamicDy)
+            if (spreadScale < 0.999f) {
+                native.scale(spreadScale, spreadScale, cx, cy)
+            }
             when (outline) {
                 is Outline.Rectangle -> native.drawRect(
                     outline.rect.left,
@@ -423,6 +612,7 @@ fun ObsidianPill(
     enabled: Boolean = true,
     minHeight: Dp = 48.dp,
     shape: RoundedCornerShape = ObsidianTheme.shapes.pill,
+    labelStyle: TextStyle? = null,
     leading: (@Composable RowScope.() -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -469,7 +659,7 @@ fun ObsidianPill(
                 leading?.invoke(this)
                 BasicText(
                     text = label,
-                    style = typography.labelLarge.copy(color = textColor),
+                    style = (labelStyle ?: typography.labelLarge).copy(color = textColor),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -671,5 +861,48 @@ fun buildSongSubtitleAnnotatedString(
         if (wroteAny) withStyle(sepStyle) { append(" · ") }
         withStyle(artistStyle) { append(cleanExtra) }
     }
+}
+
+/**
+ * Signature Editorial Serif (`Instrument Serif`) wordmark for the `NOCT` hi-fi brand identity.
+ */
+@Composable
+fun NoctWordmark(
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 24.sp,
+    color: Color = ObsidianColors.TextPrimary,
+) {
+    val style = ObsidianTheme.typography.editorialWordmark.copy(
+        fontSize = fontSize,
+        lineHeight = fontSize * 1.08f,
+        color = color,
+    )
+    BasicText(
+        text = "NOCT",
+        style = style,
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Precision Technical Mono uppercase micro-label (`10.5.sp`, `+0.10.em`, `white @ 0.42f`, `tnum`)
+ * for hi-fi audio telemetry, `REWIND 2026`, `UP NEXT`, and section eyebrows.
+ */
+@Composable
+fun ObsidianTechnicalLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = ObsidianColors.TechnicalMicroInk,
+    maxLines: Int = 1,
+) {
+    BasicText(
+        text = text.uppercase(),
+        style = ObsidianTheme.typography.technicalMicro.copy(color = color),
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
 }
 

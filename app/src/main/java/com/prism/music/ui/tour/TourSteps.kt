@@ -1038,12 +1038,12 @@ const val V1_8_8_5 = 70
                     "Fine-tune the Obsidian dark canvas, Smoked Optical Glass coverage, cover luster, and ambient backdrops in Settings › Theme & Colors.",
                 ),
                 com.prism.music.trBi(
-                    "앱 이름을 기본 Prism 또는 YT Music으로 선택하면 앱 곳곳의 안내 문구와 아이콘 구성을 맞춰 줍니다.",
-                    "Switch the app branding between Prism and YT Music to automatically update labels and icons across the app.",
+                    "NOCT 시그니처 브랜드 정체성을 기본으로 사용하며, 필요 시 설정 › 테마 및 색상에서 라벨과 런처 아이콘 구성을 변경할 수 있습니다.",
+                    "Uses the signature NOCT brand identity by default, with optional label and launcher icon presets in Settings › Theme & Colors.",
                 ),
                 com.prism.music.trBi(
-                    "홈 화면 런처 아이콘 2종(Prism · YT Music)과 상태바 알림 아이콘 스타일(기본 · YouTube Music · 숨김)을 고를 수 있습니다.",
-                    "Choose between 2 launcher icons (Prism · YT Music) and 3 notification status-bar icon styles.",
+                    "홈 화면 런처 아이콘 1번 시그니처 'NOCT Obsidian'과 보조 아이콘, 상태바 알림 아이콘 스타일을 자유롭게 선택할 수 있습니다.",
+                    "Choose the signature NOCT Obsidian launcher icon (default) or optional presets and notification status-bar icon styles.",
                 ),
             ),
             listOf(PrismIcons.Palette, PrismIcons.Category),

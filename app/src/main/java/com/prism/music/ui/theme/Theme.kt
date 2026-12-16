@@ -345,7 +345,14 @@ fun appTypography(s: AppSettings): Typography {
     ).hyphenated()
 }
 
-val MonoStyle = TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp)
+val MonoStyle = TextStyle(
+    fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+    fontSize = 11.sp,
+    lineHeight = 15.sp,
+    letterSpacing = 0.02.em,
+    fontFeatureSettings = "tnum",
+    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+)
 
 /** Cinematic Obsidian is a dedicated dark OLED signature theme; legacy light/system mode keys are safely ignored. */
 @Composable
@@ -501,6 +508,8 @@ fun PrismTheme(
             moodPalette = moodPalette,
             bodyFontFamily = bodyFontFamily,
             titleFontFamily = titleFontFamily,
+            monoFontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+            editorialSerifFontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif,
         ) {
             MaterialTheme(colorScheme = scheme, typography = typography, shapes = ui.materialShapes) {
                 CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)

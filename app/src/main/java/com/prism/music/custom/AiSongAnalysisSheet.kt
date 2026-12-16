@@ -36,7 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import com.prism.music.ui.theme.obsidian.NoctLoadingRing
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -487,9 +487,8 @@ fun AiSongAnalysisSheet(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            CircularProgressIndicator(
+                            NoctLoadingRing(
                                 modifier = Modifier.size(34.dp),
-                                strokeWidth = 3.dp,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(

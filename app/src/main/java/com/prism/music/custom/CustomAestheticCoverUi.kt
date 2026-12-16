@@ -26,7 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
+import com.prism.music.ui.theme.obsidian.NoctLoadingRing
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,8 +61,11 @@ import com.prism.music.ui.components.PrismTextButton
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.PrismIcons
 import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianFonts
+import com.prism.music.ui.theme.obsidian.ObsidianPill
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
 import com.prism.music.ui.theme.obsidian.ObsidianTextField
+import com.prism.music.ui.theme.obsidian.ObsidianTheme
 import com.prism.music.ui.theme.obsidian.concentricShape
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import kotlinx.coroutines.Dispatchers
@@ -417,6 +420,36 @@ fun AestheticCoverStudioSheet(
             }
 
             if (config.placement != CoverTitlePlacement.NONE) {
+                // 4-1. 에디토리얼 타이포그래피 프리셋 3종 (ObsidianPill Level 2 + 순백 앵커)
+                SectionLabel(trBi("표지 폰트 프리셋", "Cover typography"))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(CoverFontPreset.entries, key = { it.name }) { preset ->
+                        val selected = config.fontPreset == preset
+                        val chipLabelStyle = when (preset) {
+                            CoverFontPreset.GROTESK -> ObsidianTheme.typography.labelLarge
+                            CoverFontPreset.EDITORIAL_SERIF -> ObsidianTheme.typography.labelLarge.copy(
+                                fontFamily = ObsidianFonts.EditorialSerif,
+                                fontWeight = FontWeight.Normal,
+                            )
+                            CoverFontPreset.TECHNICAL_MONO -> ObsidianTheme.typography.labelTabular.copy(
+                                fontFamily = ObsidianFonts.TechnicalMono,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        ObsidianPill(
+                            label = preset.label,
+                            onClick = { config = config.copy(fontPreset = preset) },
+                            selected = selected,
+                            useHighContrastAnchor = true,
+                            labelStyle = chipLabelStyle,
+                            modifier = Modifier.testTag("cover_studio_font_${preset.name.lowercase()}"),
+                        )
+                    }
+                }
+
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -546,9 +579,8 @@ fun AestheticCoverStudioSheet(
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     if (saving) {
-                        CircularProgressIndicator(
+                        NoctLoadingRing(
                             modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
                             color = ObsidianColors.AnchorInk,
                         )
                         Spacer(Modifier.width(8.dp))

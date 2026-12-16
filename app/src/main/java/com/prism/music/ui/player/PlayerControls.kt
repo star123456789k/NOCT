@@ -68,7 +68,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
+import com.prism.music.ui.theme.obsidian.NoctLoadingRing
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -145,18 +145,26 @@ fun formatTime(ms: Long): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s % 3600) / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
+/** NOCT 2/5 Luminous Tip Scrubber design tokens (3dp idle -> 6dp elastic spring expansion on touch/drag). */
+val NOCT_SCRUBBER_IDLE_HEIGHT: Dp = 3.dp
+val NOCT_SCRUBBER_ACTIVE_HEIGHT: Dp = 6.dp
+val NOCT_LUMINOUS_TIP_GLOW_RADIUS_IDLE: Dp = 9.dp
+val NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE: Dp = 13.dp
+const val NOCT_LUMINOUS_TIP_GLOW_ALPHA: Float = 0.44f
+const val NOCT_LUMINOUS_TIP_GLOW_ALPHA_ACTIVE: Float = 0.62f
+
 /** How near the mark (each side) a tap opens it ([ThinSlider]'s markTap). */
 internal val MARK_TAP_HALF = 12.dp
 
-/** A slim, refined progress capsule that thickens subtly under touch and reads [valueProvider] strictly in Draw phase (0 recompositions). */
+/** A slim Hi-Fi progress capsule with a Luminous Tip leading glow that expands elastically (`3.dp -> 6.dp`) under touch and reads [valueProvider] strictly in Draw phase (0 recompositions). */
 @Composable
 fun ThinSlider(
     value: Float = 0f,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     onValueChangeFinished: (() -> Unit)? = null,
-    idleHeight: Dp = 4.dp,
-    activeHeight: Dp = 7.dp,
+    idleHeight: Dp = NOCT_SCRUBBER_IDLE_HEIGHT,
+    activeHeight: Dp = NOCT_SCRUBBER_ACTIVE_HEIGHT,
     secondary: Float = 0f,
     /** Draw a thin vertical tick when explicitly chosen. */
     thumb: Boolean = false,
@@ -190,6 +198,8 @@ fun ThinSlider(
     @Suppress("UNUSED_PARAMETER") liquidPlayed: Boolean = false,
     /** Draw-phase progress lambda (0f..1f) to guarantee 0 recompositions during continuous playback. */
     valueProvider: (() -> Float)? = null,
+    /** Synced lyric timeline boundaries (0f..1f) for restrained NOCT 4/5 Hi-Fi dial haptics. */
+    lyricMarks: List<Float> = emptyList(),
 ) {
     var dragging by remember { mutableStateOf(false) }
     val markTapNow by androidx.compose.runtime.rememberUpdatedState(markTap.takeIf { onMarkTap != null })
@@ -200,22 +210,33 @@ fun ThinSlider(
     val marksNow by androidx.compose.runtime.rememberUpdatedState(marks)
     val quietNow by androidx.compose.runtime.rememberUpdatedState(quietMarks)
     val chaptersNow by androidx.compose.runtime.rememberUpdatedState(chapterMarks)
+    val lyricMarksNow by androidx.compose.runtime.rememberUpdatedState(lyricMarks)
     var last by remember { mutableFloatStateOf(-1f) }
     fun crossed(v: Float) {
-        if (last >= 0f && (
-                marksNow.any { m -> (last < m) != (v < m) } ||
-                quietNow.any { m -> (last < m) != (v < m) } ||
-                chaptersNow.any { m -> (last < m) != (v < m) }
-            )
-        ) haptics.tick()
+        val hitDialDetent = NoctMotionPhysics.crossedDialDetent(
+            prevFraction = last,
+            nextFraction = v,
+            lyricMarks = lyricMarksNow,
+            otherMarks = marksNow,
+        )
+        val hitAux = !hitDialDetent && last >= 0f && (
+            quietNow.any { m -> (last < m) != (v < m) } ||
+            chaptersNow.any { m -> (last < m) != (v < m) }
+        )
+        if (hitDialDetent || hitAux) haptics.dialTick()
         last = v
     }
     val onChange by androidx.compose.runtime.rememberUpdatedState(onValueChange)
     val onFinished by androidx.compose.runtime.rememberUpdatedState(onValueChangeFinished)
-    val height by animateDpAsState(
-        if (dragging) activeHeight else idleHeight,
-        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+    val heightState = animateDpAsState(
+        targetValue = if (dragging) activeHeight else idleHeight,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMediumLow),
         label = "sliderHeight",
+    )
+    val dragGlowState = animateFloatAsState(
+        targetValue = if (dragging) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
+        label = "luminousTipBloom",
     )
     Box(
         modifier
@@ -260,11 +281,13 @@ fun ThinSlider(
                 .then(if (markTag != null) Modifier.testTag(markTag) else Modifier)
                 .semantics { onClick(markLabel) { onMarkTap(); true } },
         )
-        val barMod = Modifier
-            .fillMaxWidth()
-            .height(height)
 
-        fun androidx.compose.ui.graphics.drawscope.DrawScope.drawForegroundMarkers(filled: Float, currentFraction: Float) {
+        fun androidx.compose.ui.graphics.drawscope.DrawScope.drawForegroundMarkers(
+            filled: Float,
+            currentFraction: Float,
+            barTop: Float,
+            barHeight: Float,
+        ) {
             // 유튜브 챕터(타임스탬프) 경계 구분 노치
             if (chapterMarks.isNotEmpty() && wave == null) {
                 val gapW = 1.6.dp.toPx()
@@ -272,8 +295,8 @@ fun ThinSlider(
                     val x = size.width * m.coerceIn(0.01f, 0.99f)
                     drawLine(
                         Color.Black.copy(alpha = 0.72f),
-                        Offset(x, 0f),
-                        Offset(x, size.height),
+                        Offset(x, barTop),
+                        Offset(x, barTop + barHeight),
                         gapW,
                         StrokeCap.Butt,
                     )
@@ -281,7 +304,7 @@ fun ThinSlider(
             }
             // SponsorBlock 세그먼트 구간 오버레이 표시
             if (sponsorSegments.isNotEmpty() && wave == null) {
-                val segCorner = CornerRadius(size.height / 2f)
+                val segCorner = CornerRadius(barHeight / 2f)
                 sponsorSegments.forEach { seg ->
                     val startX = (size.width * seg.startFraction.coerceIn(0f, 1f))
                     val endX = (size.width * seg.endFraction.coerceIn(0f, 1f))
@@ -289,8 +312,8 @@ fun ThinSlider(
                     if (segW > 0f) {
                         drawRoundRect(
                             color = Color(seg.colorArgb).copy(alpha = 0.72f),
-                            topLeft = Offset(startX, 0f),
-                            size = Size(segW.coerceAtMost(size.width - startX), size.height),
+                            topLeft = Offset(startX, barTop),
+                            size = Size(segW.coerceAtMost(size.width - startX), barHeight),
                             cornerRadius = segCorner,
                         )
                     }
@@ -298,68 +321,138 @@ fun ThinSlider(
             }
             marks.forEach { m ->
                 val x = size.width * m.coerceIn(0f, 1f)
-                drawLine(Color.White.copy(alpha = 0.34f), Offset(x, -1.5.dp.toPx()), Offset(x, size.height + 1.5.dp.toPx()), 1.dp.toPx(), StrokeCap.Round)
+                drawLine(
+                    Color.White.copy(alpha = 0.34f),
+                    Offset(x, barTop - 1.5.dp.toPx()),
+                    Offset(x, barTop + barHeight + 1.5.dp.toPx()),
+                    1.dp.toPx(),
+                    StrokeCap.Round,
+                )
             }
             if (thumb && thumbShape == com.prism.music.data.prefs.ScrubberThumb.LINE) {
                 val ride = if (shape != null && outline != null && wave == null) BlendShape.knobScale(shape.height(currentFraction)) else 1f
                 val base = (if (dragging) 8.dp else 6.dp).toPx()
                 val x = filled.coerceIn(2.dp.toPx(), (size.width - 2.dp.toPx()).coerceAtLeast(2.dp.toPx()))
-                val y = size.height / 2
-                val half = maxOf(size.height / 2 + 3.dp.toPx(), base * 0.85f) * ride
+                val y = barTop + barHeight * 0.5f
+                val half = maxOf(barHeight * 0.5f + 3.dp.toPx(), base * 0.85f) * ride
                 val w = (if (dragging) 3.dp else 2.dp).toPx()
                 drawLine(Color.Black.copy(alpha = 0.18f), Offset(x, y - half + 1f), Offset(x, y + half + 1f), w + 1.5f, StrokeCap.Round)
                 drawLine(Color.White, Offset(x, y - half), Offset(x, y + half), w, StrokeCap.Round)
             }
         }
 
-        // Single-pass crisp slim progress bar: translucent white track + pure white played fill, zero metallic gradients.
-        Canvas(barMod) {
-            val fraction = (valueProvider?.invoke() ?: value).coerceIn(0f, 1f)
-            val r = CornerRadius(size.height / 2f)
-            val filled = size.width * fraction
-            val brush = fill
-            if (wave != null && wave.isNotEmpty()) {
-                val step = size.width / wave.size
-                val w = (step * 0.6f).coerceAtLeast(1f)
-                val bars = CornerRadius(w / 2)
-                wave.forEachIndexed { i, v ->
-                    val h = size.height * (0.18f + 0.82f * v.coerceIn(0f, 1f))
-                    val x = step * i + (step - w) / 2
-                    val top = Offset(x, (size.height - h) / 2)
-                    val bar = Size(w, h)
-                    if (x + w / 2 <= filled) {
-                        if (brush != null) drawRoundRect(brush, top, bar, bars) else drawRoundRect(Color.White, top, bar, bars)
-                    } else {
-                        drawRoundRect(Color.White.copy(alpha = 0.22f), top, bar, bars)
-                    }
-                }
-            } else if (shape != null && outline != null) {
-                val path = outline.outline(shape, size.width, size.height)
-                drawPath(path, Color.White.copy(alpha = 0.22f))
-                if (secondary > 0f) clipRect(right = size.width * secondary.coerceIn(0f, 1f)) { drawPath(path, Color.White.copy(alpha = 0.12f)) }
-                if (filled > 0f) {
-                    clipRect(right = filled) {
-                        if (brush != null) drawPath(path, brush) else drawPath(path, Color.White)
-                    }
-                }
-            } else {
-                drawRoundRect(Color.White.copy(alpha = 0.22f), cornerRadius = r)
-                if (secondary > 0f) {
-                    drawRoundRect(
-                        Color.White.copy(alpha = 0.12f),
-                        size = Size(size.width * secondary.coerceIn(0f, 1f), size.height),
-                        cornerRadius = r,
+        // Single-pass 120fps drawWithCache Luminous Tip scrubber:
+        // Pre-caches radial glow brushes at Offset.Zero and translates to the leading tip in Draw phase (0 allocations/frame, 0 recompositions).
+        Spacer(
+            Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val idleGlowRadius = NOCT_LUMINOUS_TIP_GLOW_RADIUS_IDLE.toPx()
+                    val activeGlowRadius = NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE.toPx()
+                    val coreExtraIdle = 0.85.dp.toPx()
+                    val coreExtraActive = 1.55.dp.toPx()
+                    val idleGlowBrush = Brush.radialGradient(
+                        0.00f to Color.White.copy(alpha = NOCT_LUMINOUS_TIP_GLOW_ALPHA),
+                        0.42f to Color.White.copy(alpha = NOCT_LUMINOUS_TIP_GLOW_ALPHA * 0.36f),
+                        1.00f to Color.Transparent,
+                        center = Offset.Zero,
+                        radius = idleGlowRadius,
                     )
-                }
-                if (filled > 0f) {
-                    val played = Size(filled.coerceAtLeast(size.height).coerceAtMost(size.width), size.height)
-                    if (brush != null) drawRoundRect(brush, size = played, cornerRadius = r)
-                    else drawRoundRect(Color.White, size = played, cornerRadius = r)
-                    ribbons?.let { drawRibbonStrands(strands, filled, it(), brush) }
-                }
-            }
-            drawForegroundMarkers(filled, fraction)
-        }
+                    val activeGlowBrush = Brush.radialGradient(
+                        0.00f to Color.White.copy(alpha = NOCT_LUMINOUS_TIP_GLOW_ALPHA_ACTIVE),
+                        0.45f to Color.White.copy(alpha = NOCT_LUMINOUS_TIP_GLOW_ALPHA_ACTIVE * 0.40f),
+                        1.00f to Color.Transparent,
+                        center = Offset.Zero,
+                        radius = activeGlowRadius,
+                    )
+                    onDrawBehind {
+                        val fraction = (valueProvider?.invoke() ?: value).coerceIn(0f, 1f)
+                        val barH = heightState.value.toPx().coerceIn(1f, size.height)
+                        val barTop = (size.height - barH) * 0.5f
+                        val centerY = size.height * 0.5f
+                        val r = CornerRadius(barH * 0.5f)
+                        val filled = size.width * fraction
+                        val brush = fill
+                        if (wave != null && wave.isNotEmpty()) {
+                            val step = size.width / wave.size
+                            val w = (step * 0.6f).coerceAtLeast(1f)
+                            val bars = CornerRadius(w / 2f)
+                            wave.forEachIndexed { i, v ->
+                                val h = barH * (0.18f + 0.82f * v.coerceIn(0f, 1f))
+                                val x = step * i + (step - w) / 2f
+                                val top = Offset(x, centerY - h * 0.5f)
+                                val bar = Size(w, h)
+                                if (x + w / 2f <= filled) {
+                                    if (brush != null) drawRoundRect(brush, top, bar, bars) else drawRoundRect(Color.White, top, bar, bars)
+                                } else {
+                                    drawRoundRect(Color.White.copy(alpha = 0.22f), top, bar, bars)
+                                }
+                            }
+                        } else if (shape != null && outline != null) {
+                            translate(top = barTop) {
+                                val path = outline.outline(shape, size.width, barH)
+                                drawPath(path, Color.White.copy(alpha = 0.22f))
+                                if (secondary > 0f) clipRect(right = size.width * secondary.coerceIn(0f, 1f)) { drawPath(path, Color.White.copy(alpha = 0.12f)) }
+                                if (filled > 0f) {
+                                    clipRect(right = filled) {
+                                        if (brush != null) drawPath(path, brush) else drawPath(path, Color.White)
+                                    }
+                                }
+                            }
+                        } else {
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = 0.22f),
+                                topLeft = Offset(0f, barTop),
+                                size = Size(size.width, barH),
+                                cornerRadius = r,
+                            )
+                            if (secondary > 0f) {
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = 0.12f),
+                                    topLeft = Offset(0f, barTop),
+                                    size = Size(size.width * secondary.coerceIn(0f, 1f), barH),
+                                    cornerRadius = r,
+                                )
+                            }
+                            if (filled > 0f) {
+                                val played = Size(filled.coerceAtLeast(barH).coerceAtMost(size.width), barH)
+                                if (brush != null) {
+                                    drawRoundRect(brush, topLeft = Offset(0f, barTop), size = played, cornerRadius = r)
+                                } else {
+                                    drawRoundRect(Color.White, topLeft = Offset(0f, barTop), size = played, cornerRadius = r)
+                                }
+                                ribbons?.let {
+                                    translate(top = barTop) {
+                                        drawRibbonStrands(strands, filled, it(), brush, barHeight = barH)
+                                    }
+                                }
+                            }
+                        }
+                        drawForegroundMarkers(filled, fraction, barTop, barH)
+
+                        // Hi-Fi Luminous Tip: crisp pure-white core + soft radial optical diffusion halo at leading playhead
+                        if (wave == null && filled > 0f && !(thumb && thumbShape == com.prism.music.data.prefs.ScrubberThumb.LINE)) {
+                            val dragT = dragGlowState.value.coerceIn(0f, 1f)
+                            val halfH = barH * 0.5f
+                            val tipX = filled.coerceIn(halfH, (size.width - halfH).coerceAtLeast(halfH))
+                            val glowRadius = idleGlowRadius + (activeGlowRadius - idleGlowRadius) * dragT
+                            val coreRadius = halfH + coreExtraIdle + (coreExtraActive - coreExtraIdle) * dragT
+                            translate(left = tipX, top = centerY) {
+                                drawCircle(
+                                    brush = if (dragT > 0.5f) activeGlowBrush else idleGlowBrush,
+                                    radius = glowRadius,
+                                    center = Offset.Zero,
+                                )
+                                drawCircle(
+                                    color = Color.White,
+                                    radius = coreRadius,
+                                    center = Offset.Zero,
+                                )
+                            }
+                        }
+                    }
+                },
+        )
     }
 }
 
@@ -445,20 +538,40 @@ fun resolveDefaultScrubberThumb(
  * and isolates tabular (`tnum`) time labels into a second-quantized sub-composable.
  */
 @Composable
-fun PlayheadScrubber(position: androidx.compose.runtime.State<Long>, durationMs: Long, centerLabel: @Composable BoxScope.() -> Unit = {}) =
-    PlayerScrubberInternal(positionState = position, durationMs = durationMs, centerLabel = centerLabel)
+fun PlayheadScrubber(
+    position: androidx.compose.runtime.State<Long>,
+    durationMs: Long,
+    lyricMarks: List<Float> = emptyList(),
+    centerLabel: @Composable BoxScope.() -> Unit = {},
+) = PlayerScrubberInternal(
+    positionState = position,
+    durationMs = durationMs,
+    lyricMarks = lyricMarks,
+    centerLabel = centerLabel,
+)
 
 /** Seek bar with elapsed / remaining under it and a centre label between them. */
 @Composable
-fun PlayerScrubber(positionMs: Long, durationMs: Long, centerLabel: @Composable BoxScope.() -> Unit = {}) {
+fun PlayerScrubber(
+    positionMs: Long,
+    durationMs: Long,
+    lyricMarks: List<Float> = emptyList(),
+    centerLabel: @Composable BoxScope.() -> Unit = {},
+) {
     val state = rememberUpdatedState(positionMs)
-    PlayerScrubberInternal(positionState = state, durationMs = durationMs, centerLabel = centerLabel)
+    PlayerScrubberInternal(
+        positionState = state,
+        durationMs = durationMs,
+        lyricMarks = lyricMarks,
+        centerLabel = centerLabel,
+    )
 }
 
 @Composable
 private fun PlayerScrubberInternal(
     positionState: androidx.compose.runtime.State<Long>,
     durationMs: Long,
+    lyricMarks: List<Float> = emptyList(),
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     val pc = LocalContainer.current.player
@@ -573,7 +686,7 @@ private fun PlayerScrubberInternal(
                 ) {
                     Text(
                         text = "${activeChapIdx + 1}/${chapters.size}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        style = ObsidianTheme.typography.timeCompact,
                         color = Color.White.copy(alpha = 0.65f),
                     )
                     Text(
@@ -617,6 +730,7 @@ private fun PlayerScrubberInternal(
             markLabel = tr(R.string.transition_edit),
             chapterMarks = chapterMarks,
             sponsorSegments = sponsorSegments,
+            lyricMarks = lyricMarks,
         )
         ScrubberTimeRow(
             positionState = positionState,
@@ -641,10 +755,9 @@ private fun ScrubberTimeRow(
     onToggleShowLength: () -> Unit,
     centerLabel: @Composable BoxScope.() -> Unit,
 ) {
-    val baseTimeStyle = MaterialTheme.typography.labelMedium
     val times = ObsidianTheme.typography.tabularTime.copy(
-        fontSize = baseTimeStyle.fontSize,
-        lineHeight = baseTimeStyle.lineHeight,
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp,
         fontFeatureSettings = "tnum",
     )
     val timeTextAlpha = 0.62f
@@ -771,7 +884,7 @@ object BestPartButton {
     private const val AHEAD_MS = 3_000L
 }
 
-/** Previous, play/pause, next — oversized glyphs, no circles. */
+/** NOCT 2/5 Proprietary Geometric Transport Row: sharp precision Skip glyphs flanking a `64.dp` Smoked Glass Play/Pause center pad. */
 @Composable
 fun TransportRow(
     isPlaying: Boolean, isLoading: Boolean, previousEnabled: Boolean, nextEnabled: Boolean, compact: Boolean = false, episode: Boolean = false,
@@ -779,44 +892,48 @@ fun TransportRow(
     skips: Boolean = true,
 ) {
     val pc = LocalContainer.current.player
-    val style = LocalAppSettings.current.transportStyle
-    val playSize = if (compact) 54.dp else 68.dp
-    // With shuffle and repeat beside it, play's touch area gives a little room back (narrow phones).
-    val playTouch = if (compact) 74.dp else if (LocalAppSettings.current.player.shuffleRepeat) 78.dp else 88.dp
-    val skipSize = if (compact) 40.dp else 48.dp
     // Settings → Player: shuffle and repeat either side of the transport.
     val modes = LocalAppSettings.current.player.shuffleRepeat
     val shuffle by pc.shuffle.collectAsState()
     val smart by LocalContainer.current.queue.smartShuffle.collectAsState()
     val repeat by pc.repeatMode.collectAsState()
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+    // Settings → Player → "Hold to seek": holding previous / next jumps back / forward.
+    val holdMs = LocalAppSettings.current.holdSeekSeconds * 1000L
+    val back = if (holdMs > 0) ({ pc.seekBy(-holdMs) }) else null
+    val ahead = if (holdMs > 0) ({ pc.seekBy(holdMs) }) else null
+    Row(
+        Modifier.fillMaxWidth().testTag("noct_transport_row"),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         if (modes) ShuffleGlyph(shuffle, smart) { pc.toggleShuffle() }
-        val prevIcon = if (style == TransportStyle.GLYPHS) PrismIcons.Backward else PrismIcons.Previous
-        val nextIcon = if (style == TransportStyle.GLYPHS) PrismIcons.Forward else PrismIcons.Next
-        val skip = if (style == TransportStyle.GLYPHS) skipSize else skipSize * 0.82f
-        // Settings → Player → "Hold to seek": holding previous / next jumps back / forward.
-        val holdMs = LocalAppSettings.current.holdSeekSeconds * 1000L
-        val back = if (holdMs > 0) ({ pc.seekBy(-holdMs) }) else null
-        val ahead = if (holdMs > 0) ({ pc.seekBy(holdMs) }) else null
         // A podcast episode skips within itself, as podcast players do: back 15 s, ahead 30 s.
         if (skips || episode) {
             if (episode) SkipGlyph(EPISODE_BACK_S, ahead = false, touch = 53.dp) { pc.seekBy(-EPISODE_BACK_S * 1000L) }
-            else PreviousGlyph(prevIcon, skip, if (style == TransportStyle.GLYPHS) 0.85f else 1f, previousEnabled, holdSeek = back, onPrevious = pc::previous, onPreviousSong = pc::previousSong)
+            else NoctSkipButton(
+                forward = false,
+                enabled = previousEnabled,
+                compact = compact,
+                holdSeek = back,
+                onLongPressPrevious = pc::previousSong,
+                onClick = pc::previous,
+            )
         }
-        if (style == TransportStyle.GLYPHS) {
-            if (isLoading) {
-                Box(Modifier.size(playTouch), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Color.White.copy(alpha = 0.90f), strokeWidth = 2.8.dp, modifier = Modifier.size(if (compact) 28.dp else 36.dp))
-                }
-            } else {
-                TransportGlyph(if (isPlaying) PrismIcons.Pause else PrismIcons.Play, if (isPlaying) tr(R.string.widget_pause) else tr(R.string.widget_play), playSize, playTouch, activeAlpha = 0.91f) { pc.togglePlay() }
-            }
-        } else {
-            PlayDisc(isPlaying, isLoading, filled = style == TransportStyle.BUTTON, size = if (compact) 60.dp else 74.dp) { pc.togglePlay() }
-        }
+        NoctPlayPausePad(
+            isPlaying = isPlaying,
+            isLoading = isLoading,
+            compact = compact,
+            onClick = pc::togglePlay,
+        )
         if (skips || episode) {
             if (episode) SkipGlyph(EPISODE_AHEAD_S, ahead = true, touch = 53.dp) { pc.seekBy(EPISODE_AHEAD_S * 1000L) }
-            else TransportGlyph(nextIcon, tr(R.string.widget_next), skip, 53.dp, if (style == TransportStyle.GLYPHS) 0.85f else 1f, nextEnabled, activeAlpha = 0.86f, onHold = ahead) { pc.next() }
+            else NoctSkipButton(
+                forward = true,
+                enabled = nextEnabled,
+                compact = compact,
+                holdSeek = ahead,
+                onClick = pc::next,
+            )
         }
         if (modes) ModeGlyph(
             PrismIcons.Repeat,
@@ -827,16 +944,17 @@ fun TransportRow(
     }
 }
 
-/** The Minimal player's one control (1.7.4): play / pause, large, in the Controls style picked; gestures do the rest. */
+/** The Minimal player's single center anchor: NOCT `64.dp` Smoked Glass Play/Pause pad. */
 @Composable
 fun MinimalPlay(isPlaying: Boolean, isLoading: Boolean) {
     val pc = LocalContainer.current.player
-    val style = LocalAppSettings.current.transportStyle
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        if (style == TransportStyle.GLYPHS) {
-            if (isLoading) CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.padding(26.dp).size(40.dp))
-            else TransportGlyph(if (isPlaying) PrismIcons.Pause else PrismIcons.Play, if (isPlaying) tr(R.string.widget_pause) else tr(R.string.widget_play), 84.dp, 100.dp) { pc.togglePlay() }
-        } else PlayDisc(isPlaying, isLoading, filled = style == TransportStyle.BUTTON, size = 88.dp) { pc.togglePlay() }
+        NoctPlayPausePad(
+            isPlaying = isPlaying,
+            isLoading = isLoading,
+            size = 72.dp,
+            onClick = pc::togglePlay,
+        )
     }
 }
 
@@ -916,7 +1034,7 @@ private fun PlayDisc(isPlaying: Boolean, isLoading: Boolean, filled: Boolean, si
     ) {
         val discContent: @Composable () -> Unit = {
             val tint = if (filled) Color.Black else Color.White
-            if (isLoading) CircularProgressIndicator(color = tint, strokeWidth = 1.5.dp, modifier = Modifier.size(size * 0.42f))
+            if (isLoading) NoctLoadingRing(color = tint, modifier = Modifier.size(size * 0.42f))
             else Crossfade(isPlaying, animationSpec = tween(160), label = "playDisc") { p ->
                 Icon(
                     if (p) PrismIcons.Pause else PrismIcons.Play,
@@ -1479,7 +1597,7 @@ private fun PillSegment(
     ) {
         val tint = Color.White.copy(alpha = when { !enabled -> 0.35f; highlighted || isPressed -> 1f; else -> 0.72f })
         Crossfade(Triple(icon, label, loading), animationSpec = tween(200), label = "segment") { (ic, lb, busy) ->
-            if (busy) CircularProgressIndicator(color = Color.White, strokeWidth = 1.8.dp, modifier = Modifier.size(20.dp))
+            if (busy) NoctLoadingRing(color = Color.White, modifier = Modifier.size(20.dp))
             else if (ic != null) Icon(ic, description, tint = tint, modifier = Modifier.size(OBSIDIAN_BOTTOM_ACTION_ICON_SIZE))
             else if (lb != null) Text(
                 lb,
@@ -2091,9 +2209,56 @@ fun qualityText(stats: com.prism.music.playback.NerdStats): String {
     }
 }
 
-/** Quality badge between the timestamps; tap for the full stats panel. */
+/**
+ * Formats Hi-Fi DAC audio telemetry for the NOCT scrubber center label in crisp uppercase Technical Mono
+ * (e.g. `48KHZ · OPUS`, `96KHZ · FLAC`, `256KBPS · OPUS`). Returns an empty string when no stream metadata is known yet.
+ */
+fun formatNoctAudioTelemetry(stats: com.prism.music.playback.NerdStats): String {
+    val named = Regex("\\b(WAV|AIFF|FLAC|ALAC)\\b").find(stats.source)?.value
+    val codec = (named ?: stats.codec.takeIf { it.isNotBlank() }?.let(::codecName).orEmpty())
+        .trim()
+        .uppercase(java.util.Locale.ROOT)
+    val rateHz = stats.sampleRate.takeIf { it > 0 } ?: stats.outputSampleRate.takeIf { it > 0 } ?: 0
+    val rateText = if (rateHz > 0) {
+        if (rateHz % 1000 == 0) "${rateHz / 1000}KHZ"
+        else "%.1fKHZ".format(java.util.Locale.ROOT, rateHz / 1000f)
+    } else ""
+
+    return when {
+        rateText.isNotEmpty() && codec.isNotEmpty() -> "$rateText · $codec"
+        stats.streamBitrateKbps > 0 && codec.isNotEmpty() -> "${stats.streamBitrateKbps}KBPS · $codec"
+        codec.isNotEmpty() -> codec
+        rateText.isNotEmpty() -> rateText
+        else -> ""
+    }
+}
+
+/**
+ * Restrained NOCT Hi-Fi DAC telemetry micro-label (`48KHZ · OPUS`) centered cleanly between the scrubber timestamps
+ * in `Technical Mono` (`tnum`). Tapping reveals the full signal-path diagnostics panel.
+ */
 @Composable
 fun QualityLabel(modifier: Modifier = Modifier, selected: Boolean = false, onClick: () -> Unit) {
-    // 사용자 요청: 재생 화면 진행바 아래의 오디오 코덱/비트레이트(Opus 254 kbps 등) 표기를 숨깁니다.
-    return
+    val stats by LocalContainer.current.nerdStats.collectAsState()
+    val telemetry = remember(stats.codec, stats.sampleRate, stats.outputSampleRate, stats.streamBitrateKbps, stats.source) {
+        formatNoctAudioTelemetry(stats)
+    }
+    if (telemetry.isBlank()) return
+    val haptics = rememberHaptics()
+    val tint = if (selected) Color.White.copy(alpha = 0.90f) else ObsidianColors.TechnicalMicroInk
+    Text(
+        text = telemetry,
+        style = ObsidianTheme.typography.technicalMicro,
+        color = tint,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .testTag("noct_scrubber_audio_meta")
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+            .clickable(onClickLabel = tr(R.string.stats_for_nerds)) {
+                haptics.tick()
+                onClick()
+            }
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
 }

@@ -154,7 +154,7 @@ private fun placedWidgets(): List<PlacedWidget> {
 // ---------------------------------------------------------------------------- The page's parts for the map
 
 /** The root's line for Theme & colors: compact inline label for the single Obsidian signature look. */
-fun themeColorsValue(s: AppSettings, dark: Boolean): String = trBi("옵시디언", "Obsidian")
+fun themeColorsValue(s: AppSettings, dark: Boolean): String = trBi("NOCT 옵시디언", "NOCT Obsidian")
 
 /** The look settings "Reset this page" puts back. */
 val themeColorsLookKeys: List<String> = listOf("contrast_level")
@@ -201,13 +201,13 @@ val themeColorsIndex: List<SettingEntry> by lazy {
             page,
             branding,
             trBi("앱 이름", "App name"),
-            "앱 이름 변경 Prism YT Music 브랜드 문구 app name brand",
+            "앱 이름 변경 NOCT 브랜드 문구 app name brand",
         ),
         SettingEntry(
             page,
             branding,
             trBi("앱 아이콘", "App icon"),
-            "앱 아이콘 변경 런처 아이콘 홈 화면 Prism YT Music app icon launcher",
+            "앱 아이콘 변경 런처 아이콘 홈 화면 NOCT Obsidian app icon launcher",
         ),
         SettingEntry(
             page,

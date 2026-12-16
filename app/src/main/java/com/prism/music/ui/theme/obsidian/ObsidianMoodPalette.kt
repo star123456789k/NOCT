@@ -57,8 +57,8 @@ data class ObsidianMoodPalette(
          * Achromatic / monochrome fallback preset: 「Titanium Moonlight」.
          *
          * - Base: `#08080B`
-         * - Orb 1: Cool Platinum `#AAB6C8` (`0.17f -> 0.06f@55% -> 0.00f`, center `(0.5f, 0.32f)`, radius width 95%)
-         * - Orb 2: Deep Midnight Slate `#232C3B` (`0.32f -> 0.00f`, center `(0.85f, 0.78f)`, radius width 110%)
+         * - Orb 1: Cool Platinum `#AAB6C8` (`0.17f -> 0.06f@55% -> 0.00f`, album-centered volumetric spotlight `(0.50f, 0.33f)`, radius width 104%)
+         * - Orb 2: Deep Midnight Slate `#232C3B` (`0.32f` scaled to subtle volumetric depth aura around `(0.54f, 0.44f)`, radius width 88%)
          */
         val TitaniumMoonlight = ObsidianMoodPalette(
             base = Color(0xFF08080B),
@@ -67,13 +67,13 @@ data class ObsidianMoodPalette(
             orb1AlphaMid = 0.06f,
             orb1MidStop = 0.55f,
             orb1CenterX = 0.50f,
-            orb1CenterY = 0.32f,
-            orb1RadiusFraction = 0.95f,
+            orb1CenterY = 0.33f,
+            orb1RadiusFraction = 1.04f,
             orb2Color = Color(0xFF232C3B),
             orb2AlphaCenter = 0.32f,
-            orb2CenterX = 0.85f,
-            orb2CenterY = 0.78f,
-            orb2RadiusFraction = 1.10f,
+            orb2CenterX = 0.54f,
+            orb2CenterY = 0.44f,
+            orb2RadiusFraction = 0.88f,
             accent = Color(0xFFAAB6C8),
             isTitaniumMoonlight = true,
         )
@@ -185,17 +185,17 @@ object ObsidianMoodExtractor {
         return ObsidianMoodPalette(
             base = Color(0xFF09090B),
             orb1Color = primaryColor,
-            orb1AlphaCenter = 0.24f,
-            orb1AlphaMid = 0.08f,
+            orb1AlphaCenter = 0.28f,
+            orb1AlphaMid = 0.09f,
             orb1MidStop = 0.55f,
             orb1CenterX = 0.50f,
-            orb1CenterY = 0.30f,
-            orb1RadiusFraction = 0.95f,
+            orb1CenterY = 0.33f,
+            orb1RadiusFraction = 1.06f,
             orb2Color = secondaryColor,
-            orb2AlphaCenter = 0.28f,
-            orb2CenterX = 0.84f,
-            orb2CenterY = 0.78f,
-            orb2RadiusFraction = 1.10f,
+            orb2AlphaCenter = 0.24f,
+            orb2CenterX = 0.54f,
+            orb2CenterY = 0.44f,
+            orb2RadiusFraction = 0.88f,
             accent = primaryColor,
             isTitaniumMoonlight = false,
         )
@@ -341,13 +341,76 @@ fun rememberObsidianMoodPalette(artworkUrl: String?): ObsidianMoodPalette {
     return palette
 }
 
+/** NOCT 4/5 Beat-3 stage-dimmer ambient backdrop transition duration (750ms). */
+const val OBSIDIAN_PALETTE_DIMMER_MS: Int = 750
+
+/** Linearly interpolates two [ObsidianMoodPalette] values for smooth zero-recomposition stage-dimmer fades. */
+fun lerpObsidianMoodPalette(
+    start: ObsidianMoodPalette,
+    stop: ObsidianMoodPalette,
+    fraction: Float,
+): ObsidianMoodPalette {
+    val t = fraction.coerceIn(0f, 1f)
+    if (t <= 0f) return start
+    if (t >= 1f) return stop
+    return ObsidianMoodPalette(
+        base = androidx.compose.ui.graphics.lerp(start.base, stop.base, t),
+        orb1Color = androidx.compose.ui.graphics.lerp(start.orb1Color, stop.orb1Color, t),
+        orb1AlphaCenter = androidx.compose.ui.util.lerp(start.orb1AlphaCenter, stop.orb1AlphaCenter, t),
+        orb1AlphaMid = androidx.compose.ui.util.lerp(start.orb1AlphaMid, stop.orb1AlphaMid, t),
+        orb1MidStop = androidx.compose.ui.util.lerp(start.orb1MidStop, stop.orb1MidStop, t),
+        orb1CenterX = androidx.compose.ui.util.lerp(start.orb1CenterX, stop.orb1CenterX, t),
+        orb1CenterY = androidx.compose.ui.util.lerp(start.orb1CenterY, stop.orb1CenterY, t),
+        orb1RadiusFraction = androidx.compose.ui.util.lerp(start.orb1RadiusFraction, stop.orb1RadiusFraction, t),
+        orb2Color = androidx.compose.ui.graphics.lerp(start.orb2Color, stop.orb2Color, t),
+        orb2AlphaCenter = androidx.compose.ui.util.lerp(start.orb2AlphaCenter, stop.orb2AlphaCenter, t),
+        orb2CenterX = androidx.compose.ui.util.lerp(start.orb2CenterX, stop.orb2CenterX, t),
+        orb2CenterY = androidx.compose.ui.util.lerp(start.orb2CenterY, stop.orb2CenterY, t),
+        orb2RadiusFraction = androidx.compose.ui.util.lerp(start.orb2RadiusFraction, stop.orb2RadiusFraction, t),
+        accent = androidx.compose.ui.graphics.lerp(start.accent, stop.accent, t),
+        isTitaniumMoonlight = stop.isTitaniumMoonlight,
+    )
+}
+
 /**
- * Smoothly interpolates [target] palette across track transitions using
- * `tween(650, easing = FastOutSlowInEasing)`.
+ * Zero-recomposition stage-dimmer palette provider (`750ms`): returns a draw-phase lambda `() -> ObsidianMoodPalette`
+ * driven by a single [androidx.compose.animation.core.Animatable], preventing parent screen recompositions on every
+ * frame of a track transition while still gliding smoothly between vivid covers and Titanium Moonlight.
  */
 @Composable
-fun rememberAnimatedObsidianMoodPalette(target: ObsidianMoodPalette): ObsidianMoodPalette {
-    val spec = remember { tween<Color>(durationMillis = 650, easing = FastOutSlowInEasing) }
+fun rememberObsidianMoodPaletteProvider(
+    target: ObsidianMoodPalette,
+    durationMillis: Int = OBSIDIAN_PALETTE_DIMMER_MS,
+): () -> ObsidianMoodPalette {
+    val fromRef = remember { mutableStateOf(target) }
+    val toRef = remember { mutableStateOf(target) }
+    val progress = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(target, durationMillis) {
+        if (target == toRef.value) return@LaunchedEffect
+        fromRef.value = lerpObsidianMoodPalette(fromRef.value, toRef.value, progress.value)
+        toRef.value = target
+        if (durationMillis <= 0) {
+            progress.snapTo(1f)
+        } else {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(durationMillis = durationMillis, easing = FastOutSlowInEasing))
+        }
+    }
+    return remember {
+        { lerpObsidianMoodPalette(fromRef.value, toRef.value, progress.value) }
+    }
+}
+
+/**
+ * Smoothly interpolates [target] palette across track transitions using
+ * `tween(750, easing = FastOutSlowInEasing)` like a theatrical stage dimmer.
+ */
+@Composable
+fun rememberAnimatedObsidianMoodPalette(
+    target: ObsidianMoodPalette,
+    durationMillis: Int = OBSIDIAN_PALETTE_DIMMER_MS,
+): ObsidianMoodPalette {
+    val spec = remember(durationMillis) { tween<Color>(durationMillis = durationMillis, easing = FastOutSlowInEasing) }
     val base by animateColorAsState(target.base, spec, label = "obsidian_base")
     val orb1 by animateColorAsState(target.orb1Color, spec, label = "obsidian_orb1")
     val orb2 by animateColorAsState(target.orb2Color, spec, label = "obsidian_orb2")

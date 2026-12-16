@@ -1,0 +1,413 @@
+package com.prism.music.ui.theme.obsidian
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import com.prism.music.R
+import com.prism.music.tr
+import kotlin.math.PI
+import kotlin.math.sin
+
+// ── NOCT 5/5 Brand Micro-Object & Splash Constants ────────────────────────────
+
+/** Total non-blocking breathing silver ring splash duration (0.4s). */
+const val NOCT_SPLASH_DURATION_MS: Int = 400
+const val NOCT_SPLASH_BLOOM_MS: Int = 160
+const val NOCT_SPLASH_FADEOUT_MS: Int = 240
+
+/** NOCT ultra-fine metallic silver loading ring stroke weight. */
+val NOCT_LOADING_RING_STROKE: Dp = 1.5.dp
+val NOCT_SILVER_RING_COLOR: Color = Color(0xFFE6E6EE)
+const val NOCT_LOADING_ROTATE_MS: Int = 1250
+const val NOCT_LOADING_BREATHE_MS: Int = 1400
+
+/** 3-bar sine-wave micro-equalizer constants. */
+const val NOCT_EQ_BAR_COUNT: Int = 3
+const val NOCT_EQ_CYCLE_MS: Int = 1320
+val NOCT_EQ_PAUSED_HEIGHTS: FloatArray = floatArrayOf(0.22f, 0.30f, 0.18f)
+
+private val NOCT_EQ_FREQ_MULT = floatArrayOf(1.0f, 1.5f, 1.25f)
+private val NOCT_EQ_PHASE_OFFSETS = floatArrayOf(0.0f, 2.05f, 4.10f)
+
+/**
+ * Pure sine-wave height calculation for bar [barIndex] (0..2) in [NoctMiniEqualizer].
+ * Smoothly blends between resting low paused bars (`activeFactor = 0f`) and
+ * organic audio-cadence sine motion (`activeFactor = 1f`).
+ */
+fun noctEqualizerBarHeight(
+    barIndex: Int,
+    phaseRad: Float,
+    activeFactor: Float,
+): Float {
+    val idx = barIndex.coerceIn(0, NOCT_EQ_BAR_COUNT - 1)
+    val paused = NOCT_EQ_PAUSED_HEIGHTS[idx]
+    val a = activeFactor.coerceIn(0f, 1f)
+    if (a <= 0.001f) return paused
+    val wave = 0.5f + 0.5f * sin((phaseRad * NOCT_EQ_FREQ_MULT[idx] + NOCT_EQ_PHASE_OFFSETS[idx]).toDouble()).toFloat()
+    val dancing = lerp(0.24f, 1.00f, wave)
+    return lerp(paused, dancing, a)
+}
+
+/** Tracks single cold-launch display of [NoctSplashOverlay] per process. */
+internal object NoctSplashState {
+    @Volatile
+    var consumed: Boolean = false
+}
+
+/**
+ * Ultra-lightweight, non-blocking 0.4s NOCT breathing silver ring launch dissolve.
+ *
+ * - Never intercepts pointer events (touches pass straight through to Home).
+ * - Matches Android 12+ `#09090B` system SplashScreen canvas seamlessly with zero flash.
+ * - Zero recompositions per frame: all progress states are read strictly inside `drawWithCache` / `onDrawBehind`.
+ */
+@Composable
+fun NoctSplashOverlay(
+    reduceMotion: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    var visible by remember { mutableStateOf(!NoctSplashState.consumed && !reduceMotion) }
+    if (!visible) return
+
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        NoctSplashState.consumed = true
+        // 0.00 -> 0.40 (160ms): silver top-left catchlight breathes alive on #09090B obsidian
+        progress.animateTo(
+            targetValue = 0.40f,
+            animationSpec = tween(durationMillis = NOCT_SPLASH_BLOOM_MS, easing = FastOutSlowInEasing),
+        )
+        // 0.40 -> 1.00 (240ms): disc & obsidian veil dissolve smoothly into Home
+        progress.animateTo(
+            targetValue = 1.00f,
+            animationSpec = tween(durationMillis = NOCT_SPLASH_FADEOUT_MS, easing = FastOutSlowInEasing),
+        )
+        visible = false
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("noct_splash_overlay")
+            .drawWithCache {
+                val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                val baseRadius = 36.dp.toPx()
+                val ringStrokePx = 1.75.dp.toPx()
+                val haloStrokePx = 4.5.dp.toPx()
+                val subtleRimPx = 0.75.dp.toPx()
+                val discFillBrush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color(0xFF21212B),
+                        0.58f to Color(0xFF131319),
+                        1.00f to Color(0xFF0B0B0E),
+                    ),
+                    center = Offset(center.x - baseRadius * 0.35f, center.y - baseRadius * 0.35f),
+                    radius = baseRadius * 1.45f,
+                )
+                val catchlightStart = Offset(center.x - baseRadius * 0.92f, center.y - baseRadius * 0.25f)
+                val catchlightEnd = Offset(center.x - baseRadius * 0.25f, center.y - baseRadius * 0.92f)
+                val silverArcBrush = Brush.linearGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color.Transparent,
+                        0.28f to Color(0xAAE2E4EC),
+                        0.50f to Color.White,
+                        0.72f to Color(0xAAE2E4EC),
+                        1.00f to Color.Transparent,
+                    ),
+                    start = catchlightStart,
+                    end = catchlightEnd,
+                )
+                val haloArcBrush = Brush.linearGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color.Transparent,
+                        0.50f to Color(0x42F4F5FA),
+                        1.00f to Color.Transparent,
+                    ),
+                    start = catchlightStart,
+                    end = catchlightEnd,
+                )
+                onDrawBehind {
+                    val t = progress.value.coerceIn(0f, 1f)
+                    val fadePhase = ((t - 0.40f) / 0.60f).coerceIn(0f, 1f)
+                    val bloomPhase = (t / 0.40f).coerceIn(0f, 1f)
+
+                    // Veil dissolves smoothly into Home without blocking interaction
+                    val veilAlpha = (1f - fadePhase) * 0.92f
+                    if (veilAlpha > 0.002f) {
+                        drawRect(color = ObsidianColors.Canvas.copy(alpha = veilAlpha))
+                    }
+
+                    // Breathing scale (0.94 -> 1.00 -> 1.04) and optical silver ring luminance
+                    val scale = lerp(0.94f, 1.04f, t)
+                    val ringAlpha = lerp(0.32f, 1.0f, bloomPhase) * (1f - fadePhase)
+                    if (ringAlpha > 0.004f) {
+                        val r = baseRadius * scale
+                        val topLeft = Offset(center.x - r, center.y - r)
+                        val arcSize = Size(r * 2f, r * 2f)
+
+                        // Sculpted dark glass disc body
+                        drawCircle(
+                            brush = discFillBrush,
+                            radius = r,
+                            center = center,
+                            alpha = ringAlpha,
+                        )
+                        // Subtle obsidian rim silhouette
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.14f * ringAlpha),
+                            radius = r,
+                            center = center,
+                            style = Stroke(width = subtleRimPx),
+                        )
+                        // Center optical aperture
+                        drawCircle(
+                            color = Color(0xFF070709).copy(alpha = ringAlpha),
+                            radius = r * 0.28f,
+                            center = center,
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.22f * ringAlpha),
+                            radius = r * 0.28f,
+                            center = center,
+                            style = Stroke(width = subtleRimPx),
+                        )
+                        // Top-left 45-degree breathing silver catchlight arc (195°..255°)
+                        drawArc(
+                            brush = haloArcBrush,
+                            startAngle = 196f,
+                            sweepAngle = 58f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            alpha = ringAlpha,
+                            style = Stroke(width = haloStrokePx, cap = StrokeCap.Round),
+                        )
+                        drawArc(
+                            brush = silverArcBrush,
+                            startAngle = 196f,
+                            sweepAngle = 58f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            alpha = ringAlpha,
+                            style = Stroke(width = ringStrokePx, cap = StrokeCap.Round),
+                        )
+                    }
+                }
+            },
+    )
+}
+
+/**
+ * NOCT Signature Ultra-Fine Silver Breathing Ring (`1.5.dp`), replacing all stock Android
+ * `CircularProgressIndicator` spinners across the app.
+ *
+ * Strictly zero recompositions per frame: rotation and breathing luminance are read only inside
+ * `drawWithCache` -> `onDrawBehind`.
+ */
+@Composable
+fun NoctLoadingRing(
+    modifier: Modifier = Modifier,
+    size: Dp = 22.dp,
+    strokeWidth: Dp = NOCT_LOADING_RING_STROKE,
+    color: Color = NOCT_SILVER_RING_COLOR,
+    trackColor: Color = color.copy(alpha = 0.12f),
+    progress: (() -> Float)? = null,
+) {
+    val reduceMotion = com.prism.music.ui.theme.LocalUi.current.reduceMotion
+    val loadingDesc = tr(R.string.loading)
+
+    val rotationState: State<Float>
+    val breatheState: State<Float>
+    if (reduceMotion || progress != null) {
+        rotationState = remember { mutableFloatStateOf(0f) }
+        breatheState = remember { mutableFloatStateOf(0.88f) }
+    } else {
+        val infinite = rememberInfiniteTransition(label = "noct_loading_ring")
+        rotationState = infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = NOCT_LOADING_ROTATE_MS, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "noct_ring_rot",
+        )
+        breatheState = infinite.animateFloat(
+            initialValue = 0.44f,
+            targetValue = 0.96f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = NOCT_LOADING_BREATHE_MS, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "noct_ring_breathe",
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .semantics { contentDescription = loadingDesc }
+            .drawWithCache {
+                val strokePx = strokeWidth.toPx().coerceAtLeast(1f)
+                val inset = strokePx * 0.5f
+                val arcSize = Size(
+                    width = (this.size.width - strokePx).coerceAtLeast(1f),
+                    height = (this.size.height - strokePx).coerceAtLeast(1f),
+                )
+                val topLeft = Offset(inset, inset)
+                val trackStroke = Stroke(width = strokePx)
+                val activeStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+                val sweepBrush = Brush.sweepGradient(
+                    colorStops = arrayOf(
+                        0.00f to color.copy(alpha = 0.00f),
+                        0.18f to color.copy(alpha = 0.16f),
+                        0.55f to color.copy(alpha = 0.78f),
+                        0.78f to color,
+                        1.00f to color.copy(alpha = 0.00f),
+                    ),
+                    center = Offset(this.size.width * 0.5f, this.size.height * 0.5f),
+                )
+                onDrawBehind {
+                    // Subtle recessed obsidian track ring
+                    drawArc(
+                        color = trackColor,
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = trackStroke,
+                    )
+                    if (progress != null) {
+                        val sweep = (progress().coerceIn(0f, 1f) * 360f).coerceAtLeast(6f)
+                        drawArc(
+                            color = color,
+                            startAngle = -90f,
+                            sweepAngle = sweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = activeStroke,
+                        )
+                    } else {
+                        val breathe = breatheState.value
+                        rotate(degrees = rotationState.value) {
+                            drawArc(
+                                brush = sweepBrush,
+                                startAngle = 0f,
+                                sweepAngle = 290f,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                alpha = breathe,
+                                style = activeStroke,
+                            )
+                        }
+                    }
+                }
+            },
+    )
+}
+
+/**
+ * NOCT 3-Bar Sine-Wave Micro-Equalizer for currently-playing tracks in Queue, Playlists, and Library.
+ *
+ * - Single `Box` + `drawBehind` with zero child layout nodes and zero recompositions per frame
+ *   (120fps list-scroll safe).
+ * - Smoothly settles into calm low static bars (`NOCT_EQ_PAUSED_HEIGHTS`) when paused.
+ */
+@Composable
+fun NoctMiniEqualizer(
+    playing: Boolean,
+    modifier: Modifier = Modifier,
+    color: Color = Color.White,
+) {
+    val reduceMotion = com.prism.music.ui.theme.LocalUi.current.reduceMotion
+    val hidden = com.prism.music.ui.components.LocalHiddenByPlayer.current()
+    val isActive = playing && !reduceMotion && !hidden
+
+    // Smoothly settle bars down on pause instead of snapping abruptly
+    val activeFactorState = animateFloatAsState(
+        targetValue = if (isActive) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 260f),
+        label = "noct_eq_active",
+    )
+
+    val phaseState: State<Float> = if (isActive) {
+        rememberInfiniteTransition(label = "noct_eq_wave").animateFloat(
+            initialValue = 0f,
+            targetValue = (PI * 2.0).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = NOCT_EQ_CYCLE_MS, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "noct_eq_phase",
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+
+    Box(
+        modifier = modifier
+            .size(width = 14.dp, height = 14.dp)
+            .drawBehind {
+                val gapPx = 2.dp.toPx()
+                val barWidth = ((size.width - gapPx * (NOCT_EQ_BAR_COUNT - 1)) / NOCT_EQ_BAR_COUNT)
+                    .coerceAtLeast(1.5.dp.toPx())
+                val radius = CornerRadius(barWidth * 0.5f, barWidth * 0.5f)
+                val phase = phaseState.value
+                val active = activeFactorState.value
+                val barAlpha = lerp(0.55f, 1.00f, active)
+                val drawColor = color.copy(alpha = color.alpha * barAlpha)
+
+                for (i in 0 until NOCT_EQ_BAR_COUNT) {
+                    val hFrac = noctEqualizerBarHeight(i, phase, active)
+                    val barHeight = (size.height * hFrac).coerceAtLeast(barWidth)
+                    val x = i * (barWidth + gapPx)
+                    val y = size.height - barHeight
+                    drawRoundRect(
+                        color = drawColor,
+                        topLeft = Offset(x, y),
+                        size = Size(barWidth, barHeight),
+                        cornerRadius = radius,
+                    )
+                }
+            },
+    )
+}

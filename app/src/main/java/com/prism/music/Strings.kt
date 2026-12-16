@@ -17,9 +17,9 @@ object Strings {
     /** Set first thing in PrismApp.onCreate (the language's resources). */
     @Volatile var resources: Resources? = null
 
-    /** Active in-app brand name ("Prism" default, or "YT Music"). Backed by Compose state for instant UI updates. */
-    @Volatile private var brandBacking: com.prism.music.custom.AppBrandName = com.prism.music.custom.AppBrandName.PRISM
-    private val brandState = androidx.compose.runtime.mutableStateOf(com.prism.music.custom.AppBrandName.PRISM)
+    /** Active in-app brand name ("NOCT" signature default, or optional "YT Music"). Backed by Compose state for instant UI updates. */
+    @Volatile private var brandBacking: com.prism.music.custom.AppBrandName = com.prism.music.custom.AppBrandName.NOCT
+    private val brandState = androidx.compose.runtime.mutableStateOf(com.prism.music.custom.AppBrandName.NOCT)
 
     val brand: com.prism.music.custom.AppBrandName
         get() = runCatching { brandState.value }.getOrDefault(brandBacking)
@@ -35,23 +35,46 @@ object Strings {
     internal fun applyBrand(value: String): String {
         val active = brand
         return when (active) {
-            com.prism.music.custom.AppBrandName.PRISM -> {
-                if (!value.contains("YT Music") && !value.contains("YT MUSIC")) value
-                else value.replace("YT Music", "Prism").replace("YT MUSIC", "PRISM")
+            com.prism.music.custom.AppBrandName.NOCT -> {
+                val hasLegacy = value.contains("YT Music") || value.contains("YT MUSIC") ||
+                    value.contains("Prism") || value.contains("PRISM")
+                if (!hasLegacy) value
+                else value
+                    .replace("Yigder/Prism", "\u00020\u0002")
+                    .replace("원본 Prism", "\u00021\u0002")
+                    .replace("original Prism", "\u00022\u0002")
+                    .replace("Original Prism", "\u00023\u0002")
+                    .replace("upstream Prism", "\u00024\u0002")
+                    .replace("YT Music", "NOCT")
+                    .replace("YT MUSIC", "NOCT")
+                    .replace("Prism", "NOCT")
+                    .replace("PRISM", "NOCT")
+                    .replace("\u00020\u0002", "Yigder/Prism")
+                    .replace("\u00021\u0002", "원본 Prism")
+                    .replace("\u00022\u0002", "original Prism")
+                    .replace("\u00023\u0002", "Original Prism")
+                    .replace("\u00024\u0002", "upstream Prism")
             }
             com.prism.music.custom.AppBrandName.YT_MUSIC -> {
-                if (!value.contains("Prism") && !value.contains("PRISM")) value
+                if (!value.contains("Prism") && !value.contains("PRISM") && !value.contains("NOCT")) value
                 else value
-                    .replace("Yigder/Prism", "\u0002YIGDER_PRISM\u0002")
-                    .replace("원본 Prism", "\u0002ORIG_PRISM_KO\u0002")
-                    .replace("original Prism", "\u0002ORIG_PRISM_EN\u0002")
-                    .replace("Original Prism", "\u0002ORIG_PRISM_CAP\u0002")
+                    .replace("NOCT Obsidian", "\u00025\u0002")
+                    .replace("NOCT 옵시디언", "\u00026\u0002")
+                    .replace("Yigder/Prism", "\u00020\u0002")
+                    .replace("원본 Prism", "\u00021\u0002")
+                    .replace("original Prism", "\u00022\u0002")
+                    .replace("Original Prism", "\u00023\u0002")
+                    .replace("upstream Prism", "\u00024\u0002")
+                    .replace("NOCT", "YT Music")
                     .replace("Prism", "YT Music")
                     .replace("PRISM", "YT MUSIC")
-                    .replace("\u0002YIGDER_PRISM\u0002", "Yigder/Prism")
-                    .replace("\u0002ORIG_PRISM_KO\u0002", "원본 Prism")
-                    .replace("\u0002ORIG_PRISM_EN\u0002", "original Prism")
-                    .replace("\u0002ORIG_PRISM_CAP\u0002", "Original Prism")
+                    .replace("\u00025\u0002", "NOCT Obsidian")
+                    .replace("\u00026\u0002", "NOCT 옵시디언")
+                    .replace("\u00020\u0002", "Yigder/Prism")
+                    .replace("\u00021\u0002", "원본 Prism")
+                    .replace("\u00022\u0002", "original Prism")
+                    .replace("\u00023\u0002", "Original Prism")
+                    .replace("\u00024\u0002", "upstream Prism")
             }
         }
     }

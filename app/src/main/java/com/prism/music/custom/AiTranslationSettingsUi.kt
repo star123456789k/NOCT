@@ -27,7 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.prism.music.ui.theme.PrismIcons
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import com.prism.music.ui.theme.obsidian.NoctLoadingRing
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -760,9 +760,8 @@ object AiTranslationSettingsUi {
                                 .testTag("ai_slot_probe_button_${slot.id}"),
                         ) {
                             if (probing) {
-                                CircularProgressIndicator(
+                                NoctLoadingRing(
                                     modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(trBi("확인 중...", "Testing..."), maxLines = 1)

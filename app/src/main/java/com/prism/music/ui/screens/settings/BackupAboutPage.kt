@@ -312,7 +312,7 @@ val backupAboutIndex: List<SettingEntry> by lazy {
         SettingEntry(page, backup, tr(R.string.restore_from_a_backup), tr(R.string.import_move_new_phone)),
         SettingEntry(page, updates, tr(R.string.check_for_updates), tr(R.string.update_new_version) + " 자동 업데이트 릴리즈 버전 덮어쓰기 GitHub release"),
         // "Your data stays here" is the group's ⓘ now: its words still find About.
-        SettingEntry(page, about, tr(R.string.source_code), "Prism GPL-3.0 원본 출처 " + tr(R.string.app_name) + " " + tr(R.string.version_github) + " privacy " + tr(R.string.your_data_stays_here)),
+        SettingEntry(page, about, tr(R.string.source_code), "NOCT Prism GPL-3.0 원본 출처 " + tr(R.string.app_name) + " " + tr(R.string.version_github) + " privacy " + tr(R.string.your_data_stays_here)),
         SettingEntry(page, about, tr(R.string.guide), tr(R.string.guide_keywords) + " " + tr(R.string.take_the_tour) + " 가이드 사용법 기능 안내 튜토리얼 둘러보기"),
         SettingEntry(page, about, tr(R.string.open_source_licenses), "원본 Prism GNU GPL-3.0 오픈소스 라이선스 출처 " + tr(R.string.license_gpl)),
         SettingEntry(page, diagnostics, tr(R.string.selftest_title), tr(R.string.selftest_keywords) + " 재생이 잘 되고 있나요 재생 진단 오류 네트워크 스트림 배터리 알림"),

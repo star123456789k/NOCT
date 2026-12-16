@@ -126,20 +126,31 @@ fun SettingsGroup(
         kotlinx.coroutines.delay(1100)
         if (ui.reduceMotion) glow.snapTo(0f) else glow.animateTo(0f, tween(800))
     }
-    val headerColor = if (dark) SettingsEditorialTokens.SectionHeaderColor else scheme.onSurfaceVariant
-    val headerStyle = MaterialTheme.typography.labelMedium.copy(
-        fontSize = SettingsEditorialTokens.SectionHeaderSize,
-        letterSpacing = SettingsEditorialTokens.SectionHeaderTracking,
-        fontWeight = FontWeight.Medium,
-        platformStyle = PlatformTextStyle(includeFontPadding = false),
-    )
+    val isAsciiMicro = !title.isNullOrBlank() &&
+        title.any { it in 'A'..'Z' || it in 'a'..'z' } &&
+        title.none { it.code > 0x024F }
+    val headerColor = when {
+        !dark -> scheme.onSurfaceVariant
+        isAsciiMicro -> ObsidianColors.TechnicalMicroInk
+        else -> SettingsEditorialTokens.SectionHeaderColor
+    }
+    val headerStyle = if (isAsciiMicro) {
+        com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro
+    } else {
+        MaterialTheme.typography.labelMedium.copy(
+            fontSize = SettingsEditorialTokens.SectionHeaderSize,
+            letterSpacing = SettingsEditorialTokens.SectionHeaderTracking,
+            fontWeight = FontWeight.Medium,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        )
+    }
     Column(modifier.fillMaxWidth().testTag(SettingsTags.GROUP)) {
         if (!title.isNullOrBlank()) Row(
             Modifier.padding(start = 8.dp, end = 8.dp, bottom = if (info != null) 4.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                title,
+                if (isAsciiMicro) title.uppercase() else title,
                 Modifier.weight(1f, fill = false).semantics { heading() },
                 style = headerStyle,
                 color = headerColor,

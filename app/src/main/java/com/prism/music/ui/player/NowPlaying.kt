@@ -7,10 +7,12 @@ import com.prism.music.custom.CustomLiquidGlass.liquidGlassPress
 import com.prism.music.ui.theme.obsidian.ObsidianBackdrop
 import com.prism.music.ui.theme.obsidian.ObsidianColors
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianArtworkTopRim
 import com.prism.music.ui.theme.obsidian.obsidianDropShadow
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import com.prism.music.ui.theme.obsidian.rememberAnimatedObsidianMoodPalette
 import com.prism.music.ui.theme.obsidian.rememberObsidianMoodPalette
+import com.prism.music.ui.theme.obsidian.rememberObsidianMoodPaletteProvider
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.prism.music.data.prefs.CanvasPrefs
@@ -85,7 +87,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import com.prism.music.ui.theme.obsidian.NoctLoadingRing
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -177,7 +179,7 @@ import kotlin.math.roundToInt
 
 private val THUMB_SIZE = 54.dp
 private val HEADER_HEIGHT = 60.dp
-private val ART_TITLE_GAP = 12.dp
+private val ART_TITLE_GAP = 16.dp
 private val DISMISS_STRIP = 32.dp
 /** How far a swipe on the controls goes before it opens or closes the queue or the lyrics (#200), in pixels. */
 private const val PANEL_SWIPE_PX = 90f
@@ -615,11 +617,59 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     // The listener's own Reduce motion, not Performance mode's (Reddit, 1.7.9.3: Performance mode turns Reduce motion on,
     // which took the shrink away too; it's one scale of one layer, nothing to save).
     val ownReduceMotion = c.settings.stored.collectAsState().value.reduceMotion
-    val artScale by animateFloatAsState(
-        pausedCoverScale(isPlaying, settings.artShrinkOnPause, ownReduceMotion, fullWidth = settings.coverSize == com.prism.music.data.prefs.CoverSize.FULL),
-        spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow),
+    // NOCT 4/5 Play/Pause Lighting & Weight Sync (State<Float> without `by` -> 0 recompositions via () -> Float Phase Skipping)
+    val artScaleState = animateFloatAsState(
+        targetValue = pausedCoverScale(isPlaying, settings.artShrinkOnPause, ownReduceMotion, fullWidth = settings.coverSize == com.prism.music.data.prefs.CoverSize.FULL),
+        animationSpec = NoctMotionPhysics.artScaleSpring(isPlaying),
         label = "artScale",
     )
+    val backlightIntensityState = animateFloatAsState(
+        targetValue = if (ownReduceMotion) NoctMotionPhysics.BACKLIGHT_PLAY_INTENSITY else NoctMotionPhysics.targetBacklightIntensity(isPlaying),
+        animationSpec = NoctMotionPhysics.backlightIntensitySpring(isPlaying),
+        label = "noctBacklightIntensity",
+    )
+    val shadowIntensityState = animateFloatAsState(
+        targetValue = if (ownReduceMotion) NoctMotionPhysics.SHADOW_PLAY_INTENSITY else NoctMotionPhysics.targetShadowIntensity(isPlaying),
+        animationSpec = NoctMotionPhysics.artScaleSpring(isPlaying),
+        label = "noctShadowIntensity",
+    )
+
+    // NOCT 4/5 3-Beat Staggered Track Transition Choreography (read strictly in graphicsLayer -> 0 recompositions)
+    val trackArtProgress = remember { Animatable(1f) }
+    val trackTextProgress = remember { Animatable(1f) }
+    val trackSlideDir = remember { mutableFloatStateOf(1f) }
+    val lastSongIdRef = remember { mutableStateOf<String?>(null) }
+    val lastQueueIdxRef = remember { mutableIntStateOf(-1) }
+    LaunchedEffect(song.id) {
+        val currentIdx = pc.queue.value.indexOfFirst { it.song.id == song.id }
+        val prevId = lastSongIdRef.value
+        val prevIdx = lastQueueIdxRef.intValue
+        lastSongIdRef.value = song.id
+        lastQueueIdxRef.intValue = currentIdx
+        if (prevId == null || prevId == song.id || ownReduceMotion) {
+            trackArtProgress.snapTo(1f)
+            trackTextProgress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        trackSlideDir.floatValue = if (prevIdx >= 0 && currentIdx >= 0 && currentIdx < prevIdx) -1f else 1f
+        // Beat 1 (260ms): Album artwork reacts immediately with micro-scale (0.96 -> 1.0) & directional slide
+        launch {
+            trackArtProgress.snapTo(0f)
+            trackArtProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(NoctMotionPhysics.TRACK_ART_DURATION_MS, easing = FastOutSlowInEasing),
+            )
+        }
+        // Beat 2 (340ms after 60ms stagger): Title & artist drift upward 6dp like mist
+        launch {
+            trackTextProgress.snapTo(0f)
+            delay(NoctMotionPhysics.TRACK_TEXT_STAGGER_MS.toLong())
+            trackTextProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(NoctMotionPhysics.TRACK_TEXT_DURATION_MS, easing = FastOutSlowInEasing),
+            )
+        }
+    }
     val swipe = remember { Animatable(0f) }
     val haptics = com.prism.music.ui.theme.rememberHaptics()
     var seekFlash by remember { mutableStateOf<SeekFlash?>(null) }
@@ -871,7 +921,12 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         })
     }
     val rawObsidianMood = rememberObsidianMoodPalette(songArt)
-    val obsidianMood = rememberAnimatedObsidianMoodPalette(rawObsidianMood)
+    // Beat 3 (750ms): Stage-dimmer backdrop palette provider read strictly in Draw phase (0 recompositions on API 33+)
+    val obsidianMoodProvider = rememberObsidianMoodPaletteProvider(
+        target = rawObsidianMood,
+        durationMillis = if (ownReduceMotion) 0 else NoctMotionPhysics.TRACK_BACKDROP_DIMMER_MS,
+    )
+    val obsidianMood = rawObsidianMood
     val obsidianDriftPhase = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(isPlaying, covered, settings.reduceMotion) {
         if (!isPlaying || covered || settings.reduceMotion) return@LaunchedEffect
@@ -1000,9 +1055,12 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 ),
         ) {
         // Single-pass Obsidian AGSL (API 33+) / tiled grain fallback backdrop using Muddy-Zone-safe mood palette + Titanium Moonlight achromatic fallback
+        // Reads paletteProvider (750ms dimmer), driftPhase, and Play/Pause intensity (1.0 -> 0.65) strictly in Draw phase (0 recompositions)
         ObsidianBackdrop(
             palette = obsidianMood,
             driftPhase = { obsidianDriftPhase.floatValue },
+            intensity = { backlightIntensityState.value },
+            paletteProvider = obsidianMoodProvider,
             modifier = Modifier.fillMaxSize(),
         )
         if (fullBlur > 0f) {
@@ -1293,7 +1351,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             }
 
             val stripTopGapDp = com.prism.music.custom.CustomSettings.rememberStripTopGap().dp
-            val pillBarShown = !lyricsOpen && !queueOpen && !statsOpen && layout != com.prism.music.data.prefs.PlayerLayout.MINIMAL
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = PLAYER_GUTTER), horizontalAlignment = Alignment.CenterHorizontally) {
                 BoxWithConstraints(
                     Modifier.weight(1f).fillMaxWidth()
@@ -1302,11 +1359,20 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         // on it (the cover, the title's buttons) takes its own drags first.
                         .then(if (lyricsOpen || queueOpen || statsOpen) Modifier else dismissGesture)
                         .testTag("playerArtBox")
-                        .padding(top = ART_BOX_TOP_PAD, bottom = if (pillBarShown) 10.dp else if (settings.lyrics.onPlayer) stripTopGapDp else if (roomyCover) 12.dp else 18.dp),
+                        .padding(
+                            top = ART_BOX_TOP_PAD,
+                            bottom = if (settings.lyrics.onPlayer) maxOf(stripTopGapDp, NOCT_LYRIC_BREATHING_TOP) else if (roomyCover) 12.dp else 18.dp,
+                        ),
                 ) {
-                    // Settings → Player → Cover size: Large and Full width reach into the side margins (still square).
-                    // The Cover layout's cover is at least Large (its controls are out of the way).
-                    val extra = if (layout == com.prism.music.data.prefs.PlayerLayout.COVER) maxOf(settings.coverSize.extra, com.prism.music.data.prefs.CoverSize.LARGE.extra) else settings.coverSize.extra
+                    // NOCT 2/5 Gallery Scale: reclaiming the dismantled 4-pill bar expands standard artwork by ~6–8%
+                    // into calm exhibition proportions while respecting explicit Large / Full-width overrides.
+                    val baseExtra = if (layout == com.prism.music.data.prefs.PlayerLayout.COVER) {
+                        maxOf(settings.coverSize.extra, com.prism.music.data.prefs.CoverSize.LARGE.extra)
+                    } else {
+                        settings.coverSize.extra
+                    }
+                    val galleryBoost = if (settings.coverSize == com.prism.music.data.prefs.CoverSize.STANDARD) NOCT_GALLERY_ART_EXTRA_DP.value else 0f
+                    val extra = maxOf(baseExtra, galleryBoost)
                     // Full width meets the screen's sides whatever the player's height (#276); a record, a tape and a
                     // shaped cover stay whole.
                     val fullWidth = settings.coverSize == com.prism.music.data.prefs.CoverSize.FULL && !vinyl && !cassette && settings.shapes.player == com.prism.music.data.prefs.CoverShape.ROUNDED
@@ -1329,7 +1395,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     // above pushed the whole player down). The title drops into part of the room below, so no blank
                     // band opens up between the artist and the scrubber (issue #9).
                     val slack = (maxHeight - fullArt - ART_TITLE_GAP - headerHeight).coerceAtLeast(0.dp)
-                    val topFraction = if ((pillBarShown || settings.lyrics.onPlayer) && !bleedRoomy) (0.85f - (stripTopGapDp.value / 24f) * 0.35f).coerceIn(0.5f, 0.85f) else 0.5f
+                    val topFraction = if (settings.lyrics.onPlayer && !bleedRoomy) (0.72f - (stripTopGapDp.value / 24f) * 0.22f).coerceIn(0.45f, 0.72f) else 0.5f
                     val groupTop = slack * topFraction
                     // #293: the title sits right above the controls, and the picture runs down to it.
                     val titleDrop = if (bleedRoomy) slack - groupTop else minOf(slack - groupTop, TITLE_DROP_MAX)
@@ -1470,6 +1536,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     // #464: a play / pause tapped on the small cover over the lyrics shows its sign on it for a moment.
                     var playFlash by remember { mutableStateOf<PlayFlash?>(null) }
                     val coverReactiveVis: () -> Float = { if (heroMode || videoMode || canvasBehind) 0f else (1f - 2f * p()).coerceIn(0f, 1f) }
+                    val trackArtSlidePx = with(LocalDensity.current) { NoctMotionPhysics.TRACK_ART_SLIDE_DP.toPx() }
+                    val trackTextRisePx = with(LocalDensity.current) { NoctMotionPhysics.TRACK_TEXT_RISE_DP.toPx() }
                     Box(
                         Modifier
                             .offset { IntOffset(artStart().roundToPx(), artTop().roundToPx()) }
@@ -1478,10 +1546,21 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             .reactiveCoverLayer(
                                 state = if (heroMode || videoMode || canvasBehind) null else reactiveState,
                                 style = vizStyle,
-                                baseScale = { artScale + (1f - artScale) * p() },
-                                baseTranslationX = { swipe.value * (1f - p()) },
+                                baseScale = {
+                                    val pauseScale = artScaleState.value
+                                    val beat1T = trackArtProgress.value
+                                    val trackScale = NoctMotionPhysics.TRACK_ART_START_SCALE + (1f - NoctMotionPhysics.TRACK_ART_START_SCALE) * beat1T
+                                    (pauseScale + (1f - pauseScale) * p()) * (trackScale + (1f - trackScale) * p())
+                                },
+                                baseTranslationX = {
+                                    val slide = (1f - trackArtProgress.value) * trackArtSlidePx * trackSlideDir.floatValue
+                                    (swipe.value + slide) * (1f - p())
+                                },
                                 // Over a full-screen canvas the cover isn't seen: the picture has its place.
-                                baseAlpha = { ctl() * coverOverCanvas(canvasBehind, canvasBehindShown, p()) },
+                                baseAlpha = {
+                                    val beat1Alpha = 0.78f + 0.22f * trackArtProgress.value
+                                    ctl() * coverOverCanvas(canvasBehind, canvasBehindShown, p()) * beat1Alpha
+                                },
                                 visibility = coverReactiveVis,
                             )
                             .smallCoverTaps(
@@ -1514,8 +1593,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 },
                                 breathProvider = { obsidianDriftPhase.floatValue },
                                 visibilityProvider = {
-                                    val base = coverReactiveVis()
-                                    if (isPlaying) base else base * 0.45f
+                                    coverReactiveVis() * backlightIntensityState.value
                                 },
                                 modifier = Modifier.matchParentSize(),
                             )
@@ -1528,7 +1606,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .then(if (flightTarget) with(CoverFlight) { Modifier.playerCover() } else Modifier)
+                                .then(if (flightTarget) with(CoverFlight) { Modifier.playerCover(cornerDp = artCorners) } else Modifier)
                                 .coverHolographicTilt(
                                     enabled = !vinyl && !cassette && !videoMode && !heroMode && !coverAway,
                                     weightProvider = {
@@ -1551,21 +1629,23 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                     style = vizStyle,
                                     visibility = coverReactiveVis,
                                 )
-                                // Deep ambient drop shadow (#000000 @ 0.55f, blur 32dp, offsetY 14dp) floating the cover over platinum/colored light.
+                                // NOCT 3/5 + 4/5 3D Gallery Lighting: deep ambient LP sleeve shadow (#000000 @ 0.65f, blur 36dp, offsetY 16dp)
+                                // dynamically contracting on Pause via Draw-phase intensityProvider (0 recompositions) + 0.5dp top pin-spotlight rim.
                                 .then(
                                     if (vinyl || cassette) Modifier
                                     else Modifier
                                         .then(
                                             if (artLoaded) Modifier.obsidianDropShadow(
                                                 shape = artShape,
-                                                color = Color(0xFF000000).copy(alpha = 0.55f),
-                                                blurRadius = 32.dp,
-                                                offsetY = 14.dp,
+                                                color = Color(0xFF000000).copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_ALPHA),
+                                                blurRadius = com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_BLUR,
+                                                offsetY = com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_OFFSET_Y,
+                                                intensityProvider = { shadowIntensityState.value },
                                             ) else Modifier,
                                         )
                                         .clip(artShape)
                                         .background(ObsidianColors.SurfaceLevel1)
-                                        .border(0.5.dp, Color.White.copy(alpha = 0.08f), artShape),
+                                        .obsidianArtworkTopRim(shape = artShape),
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1622,8 +1702,10 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             }
                             .height(headerHeight)
                             .graphicsLayer {
-                                translationY = keptDrop()
-                                alpha = commentsTitleAlpha
+                                val textT = trackTextProgress.value
+                                val morphAlpha = if (CoverFlight.flying) NoctMotionPhysics.fullPlayerChromeAlpha(CoverFlight.expansionFraction()) else 1f
+                                translationY = keptDrop() + (1f - textT) * trackTextRisePx
+                                alpha = commentsTitleAlpha * textT * morphAlpha
                             }
                             .then(sleeveGesture)
                             .then(titleSwipe)
@@ -1634,7 +1716,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     ) {
                         // Settings → Player → Title (1.7.4): centred titles sit in the middle of the screen (a space as wide
                         // as the buttons on the right balances them), until the cover shrinks into the header.
-                        val showInlineButtons = collapsePastHalf || layout == com.prism.music.data.prefs.PlayerLayout.MINIMAL
                         val centred = false
                         // Like picked for the buttons row: one heart is enough while that row is on screen (the
                         // header keeps its own over the lyrics and the queue, and with Cover / Minimal, which hide the row).
@@ -1642,7 +1723,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             settings.shows(PlayerPart.BUTTONS) &&
                             layout != com.prism.music.data.prefs.PlayerLayout.MINIMAL && layout != com.prism.music.data.prefs.PlayerLayout.COVER &&
                             !lyricsOpen && !queueOpen && !statsOpen
-                        if (centred && showInlineButtons) Spacer(Modifier.width(if (heartBelow) TITLE_BUTTONS_WIDTH - LIKE_GLYPH_ROOM else TITLE_BUTTONS_WIDTH))
+                        if (centred) Spacer(Modifier.width(if (heartBelow) TITLE_BUTTONS_WIDTH - LIKE_GLYPH_ROOM else TITLE_BUTTONS_WIDTH))
                         val scrolls = playerTitleScrolls(collapse.value < 0.01f, covered, settings.player.titleScroll, isPlaying)
                         // "Cover and title blend too" (1.8.8): the song before's title and artist fade out over the new ones.
                         val titleFrom = blendingFrom(song.id)
@@ -1765,25 +1846,37 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 }
                             }
                         }
-                        // 기본 플레이어에서는 하트·댓글·가사·더보기 버튼이 제목 아래 알약 바로 이동하여 제목 가로 폭을 넓게 확보합니다.
-                        // 가사/대기열 축소 헤더 또는 미니멀 레이아웃에서는 우측 콤팩트 버튼을 유지합니다.
-                        if (showInlineButtons) {
-                            Row(Modifier.graphicsLayer { alpha = ctl() }, verticalAlignment = Alignment.CenterVertically) {
-                                Spacer(Modifier.width(10.dp))
-                                // A Smart Shuffle pick: keep it in the playlist, or turn it down.
-                                val smartPicks by c.queue.smartPicks.collectAsState()
-                                if (song.id in smartPicks) {
-                                    SmartPickButton(song)
-                                    Spacer(Modifier.width(8.dp))
+                        // NOCT 2/5 Sanctified Header: only 2 bare 1.8dp monochrome line icons (♡ Like & ⋯ Options/Save)
+                        // quietly aligned to the right end of the title/artist row, with zero pill/circle chrome or SNS counts.
+                        Row(Modifier.graphicsLayer { alpha = ctl() }, verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(Modifier.width(4.dp))
+                            // A Smart Shuffle pick: keep it in the playlist, or turn it down.
+                            val smartPicks by c.queue.smartPicks.collectAsState()
+                            if (song.id in smartPicks) {
+                                SmartPickButton(song)
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            val isLiked = song.id in liked
+                            if (!heartBelow && inHeader(PlayerPart.LIKE) && !song.isRss) {
+                                NoctHeaderActionGlyph(
+                                    icon = if (isLiked) PrismIcons.HeartFilled else PrismIcons.Heart,
+                                    description = if (isLiked) tr(R.string.remove_from_liked) else tr(R.string.widget_like),
+                                    active = isLiked,
+                                    modifier = Modifier
+                                        .testTag("player_like_button")
+                                        .then(com.prism.music.ui.tour.TourAnchor.PLAYER_LIKE.mark),
+                                ) {
+                                    c.library.toggleLike(song)
                                 }
-                                val isLiked = song.id in liked
-                                if (!heartBelow && inHeader(PlayerPart.LIKE) && !song.isRss) {
-                                    CircleGlyph(if (isLiked) PrismIcons.HeartFilled else PrismIcons.Heart, if (isLiked) tr(R.string.remove_from_liked) else tr(R.string.widget_like), isLiked, com.prism.music.ui.tour.TourAnchor.PLAYER_LIKE.mark) {
-                                        c.library.toggleLike(song)
-                                    }
-                                    Spacer(Modifier.width(8.dp))
+                            }
+                            if (settings.showsMenuButton() || collapsePastHalf) {
+                                NoctHeaderActionGlyph(
+                                    icon = PrismIcons.More,
+                                    description = tr(R.string.song_options),
+                                    modifier = Modifier.testTag("player_more_button"),
+                                ) {
+                                    showActions = true
                                 }
-                                if (settings.showsMenuButton() || collapsePastHalf) CircleGlyph(PrismIcons.More, tr(R.string.song_options)) { showActions = true }
                             }
                         }
                     }
@@ -1893,7 +1986,10 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         label = "commentsDeckAlpha",
                     )
                     Column(
-                        swipes.then(coverGestures).testTag("playerDeck").onSizeChanged { deckHeightPx = it.height }.graphicsLayer { alpha = ctl() * commentsDeckAlpha }.inked(),
+                        swipes.then(coverGestures).testTag("playerDeck").onSizeChanged { deckHeightPx = it.height }.graphicsLayer {
+                            val morphAlpha = if (CoverFlight.flying) NoctMotionPhysics.fullPlayerChromeAlpha(CoverFlight.expansionFraction()) else 1f
+                            alpha = ctl() * commentsDeckAlpha * morphAlpha
+                        }.inked(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         // #293: closer together over a full-bleed picture ("More room for the picture").
@@ -1907,26 +2003,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             modifier = Modifier.padding(bottom = 6.dp),
                             onAnalyze = { showAnalysis = true },
                         )
-                        // YT Music 스타일 하단 빠른 액션 알약 바 (좋아요+갯수 · 댓글 · 저장 · 옵션)
-                        val deckSmartPicks by c.queue.smartPicks.collectAsState()
-                        if (pillBarShown) {
-                            PlayerQuickPillRow(
-                                song = song,
-                                isLiked = song.id in liked,
-                                showLike = inHeader(PlayerPart.LIKE) && !song.isRss,
-                                showComments = !song.isLocal && !song.isRss,
-                                showPlaylist = !song.isRss,
-                                showMore = settings.showsMenuButton(),
-                                isSmartPick = song.id in deckSmartPicks,
-                                onToggleLike = { c.library.toggleLike(song) },
-                                onComments = { showComments = true },
-                                onAddToPlaylist = { showPlaylists = true },
-                                onMore = { showActions = true },
-                            )
-                            val hasStripNext = settings.lyrics.onPlayer && com.prism.music.data.prefs.DeckPart.STRIP in settings.player.deck
-                            val pillGap = if (hasStripNext) stripTopGapDp.coerceAtLeast(6.dp) else if (tightDeck) 8.dp else 12.dp
-                            Spacer(Modifier.height(pillGap))
-                        }
+                        // NOCT 2/5: 4-pill utility bar dismantled — album artwork & floating lyrics breathe in uninterrupted obsidian space.
                         // Minimal: play, and gestures for the rest (the lyrics and queue still have the whole deck).
                         if (layout == com.prism.music.data.prefs.PlayerLayout.MINIMAL && !lyricsOpen && !queueOpen && !statsOpen) {
                             MinimalPlay(isPlaying, buffering)
@@ -1944,10 +2021,20 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 .filter { it != com.prism.music.data.prefs.DeckPart.BUTTONS || settings.shows(PlayerPart.BUTTONS) }
                             // #329: what's hidden leaves no hole; the hidden volume bar's room is shared between the gaps.
                             val spacing = deckSpacing(parts, settings.shows(PlayerPart.VOLUME), small, tight = tightDeck)
+                            val scrubberLyricMarks = remember(lyricsState.lines, pc.shownDuration) {
+                                NoctMotionPhysics.computeLyricBoundaryFractions(
+                                    lineTimesMs = lyricsState.lines.map { it.timeMs },
+                                    durationMs = pc.shownDuration,
+                                )
+                            }
                             spacing.parts.forEachIndexed { i, part ->
                                 when (part) {
                                     com.prism.music.data.prefs.DeckPart.STRIP -> CurrentLyricStrip(lyricsState, isPlaying && !covered && !controlsGone, overScrubber = stripOverScrubber(spacing.parts, i), vocalEnergy = vocalEnergyReader, onClick = openLyrics)
-                                    com.prism.music.data.prefs.DeckPart.SCRUBBER -> PlayheadScrubber(position, pc.shownDuration) {
+                                    com.prism.music.data.prefs.DeckPart.SCRUBBER -> PlayheadScrubber(
+                                        position = position,
+                                        durationMs = pc.shownDuration,
+                                        lyricMarks = scrubberLyricMarks,
+                                    ) {
                                         // Settings → Player → "Stream quality" hides it (the full stats stay in the ⋯ menu).
                                         // In a song's opening seconds the middle offers its best part instead, while it's still ahead.
                                         // Q0 (1.8.8.5): nothing during a skip-blend; until the hand-over the stream is still the old song's.
@@ -2451,9 +2538,8 @@ private fun FullscreenVideo(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
                                 if (lyricsState.loading && !hasSyncedLyrics) {
-                                    CircularProgressIndicator(
+                                    NoctLoadingRing(
                                         modifier = Modifier.size(14.dp),
-                                        strokeWidth = 1.8.dp,
                                         color = Color.White,
                                     )
                                 } else {
@@ -2686,137 +2772,4 @@ internal fun playerHeaderHeight(
         with(density) { (line(title, titleStyle) + line(artist, artistStyle)).toDp() }
     }
     return maxOf(HEADER_HEIGHT, needed)
-}
-
-/** YT Music 스타일 재생화면 제목 아래 빠른 액션 알약 바 (좋아요+갯수 · 댓글 · 저장 · 옵션). */
-@Composable
-private fun PlayerQuickPillRow(
-    song: Song,
-    isLiked: Boolean,
-    showLike: Boolean,
-    showComments: Boolean,
-    showPlaylist: Boolean,
-    showMore: Boolean,
-    isSmartPick: Boolean,
-    onToggleLike: () -> Unit,
-    onComments: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onMore: () -> Unit,
-) {
-    val likeCountText = if (showLike) {
-        com.prism.music.custom.CustomSongStats.rememberLikeCountText(song, isLiked)
-    } else null
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (isSmartPick) SmartPickButton(song)
-        if (showLike) {
-            PlayerQuickPill(
-                icon = if (isLiked) PrismIcons.HeartFilled else PrismIcons.Heart,
-                label = likeCountText ?: tr(R.string.widget_like),
-                contentDescription = if (isLiked) tr(R.string.remove_from_liked) else tr(R.string.widget_like),
-                active = isLiked,
-                modifier = Modifier.weight(1f).then(com.prism.music.ui.tour.TourAnchor.PLAYER_LIKE.mark),
-                onClick = onToggleLike,
-            )
-        }
-        if (showPlaylist) {
-            PlayerQuickPill(
-                icon = PrismIcons.PlaylistAdd,
-                label = com.prism.music.trBi("저장", "Save"),
-                contentDescription = tr(R.string.add_to_playlist),
-                modifier = Modifier.weight(1f),
-                onClick = onAddToPlaylist,
-            )
-        }
-        if (showComments) {
-            PlayerQuickPill(
-                icon = com.prism.music.custom.CustomCommentIcons.Comment,
-                label = com.prism.music.trBi("댓글", "Comments"),
-                contentDescription = com.prism.music.trBi("유튜브 댓글", "YouTube comments"),
-                modifier = Modifier.weight(1f),
-                onClick = onComments,
-            )
-        }
-        if (showMore) {
-            PlayerQuickPill(
-                icon = PrismIcons.More,
-                label = com.prism.music.trBi("옵션", "Options"),
-                contentDescription = tr(R.string.song_options),
-                modifier = Modifier.weight(1f),
-                onClick = onMore,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun PlayerQuickPill(
-    icon: ImageVector,
-    label: String?,
-    contentDescription: String,
-    active: Boolean = false,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val haptics = com.prism.music.ui.theme.rememberHaptics()
-    val interaction = remember { MutableInteractionSource() }
-    val isPressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "pillScale",
-    )
-    val inkAlpha by animateFloatAsState(if (active) 1f else 0.90f, label = "pillInk")
-    val surfaceColor = when {
-        isPressed -> ObsidianColors.SurfaceLevel3
-        active -> ObsidianColors.SurfaceLevel3
-        else -> ObsidianColors.SurfaceLevel2
-    }
-    Box(
-        modifier = modifier
-            .height(36.dp)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(CircleShape)
-            .background(surfaceColor, CircleShape)
-            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
-            .clickable(interaction, indication = null, onClickLabel = contentDescription) {
-                haptics.click()
-                onClick()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                icon,
-                contentDescription,
-                tint = Color.White.copy(alpha = inkAlpha),
-                modifier = Modifier.size(16.dp),
-            )
-            if (label != null) {
-                Text(
-                    label,
-                    color = Color.White.copy(alpha = inkAlpha),
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
 }

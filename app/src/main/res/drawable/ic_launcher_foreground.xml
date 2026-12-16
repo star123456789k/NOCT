@@ -1,15 +1,105 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Prism mark (1.7): a rounded prism, its sound as seven bars inside it. 108-unit adaptive icon grid; the mark spans 32-76 x 35-74, inside the 66-unit safe circle. Classic: white prism, bars in the spectrum. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Up 2.5: a triangle's weight sits low (its centroid is two-thirds down), so a centred box looks low in a circle. -->
-    <group android:translateY="-2.5">
-    <path android:pathData="M49.67,37.5 A5,5 0 0 1 58.33,37.5 L75.07,66.5 A5,5 0 0 1 70.74,74 L37.26,74 A5,5 0 0 1 32.93,66.5 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M41.4,59.5 L41.4,62.5" android:strokeColor="#FFFF4D5E" android:strokeWidth="2.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M45.6,57 L45.6,65" android:strokeColor="#FFFF9F43" android:strokeWidth="2.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M49.8,54 L49.8,68" android:strokeColor="#FFFFD84D" android:strokeWidth="2.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M54,51 L54,71" android:strokeColor="#FF3DDC97" android:strokeWidth="2.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M58.2,54 L58.2,68" android:strokeColor="#FF36B8FF" android:strokeWidth="2.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M62.4,57 L62.4,65" android:strokeColor="#FF5A8BFF" android:strokeWidth="2.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M66.6,59.5 L66.6,62.5" android:strokeColor="#FF7C5CFF" android:strokeWidth="2.8" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    </group>
+<!-- NOCT Signature Adaptive Icon Foreground: sculpted dark optical glass disc (vinyl/lens metaphor)
+     with a single razor-sharp silver catchlight strictly along the top-left 45-degree edge.
+     All geometry sits cleanly within the 66dp safe zone of the 108dp adaptive icon grid. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Deep obsidian ambient seat shadow directly under the glass disc -->
+    <path
+        android:pathData="M54,28.8 A26.8,26.8 0 1,0 54,82.4 A26.8,26.8 0 1,0 54,28.8 Z"
+        android:fillColor="#8A000000" />
+
+    <!-- Sculpted Smoked Optical Glass Disc Body (center 54,54, r = 26) -->
+    <path android:pathData="M54,28 A26,26 0 1,0 54,80 A26,26 0 1,0 54,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="42"
+                android:centerY="41"
+                android:gradientRadius="42"
+                android:startColor="#FF25252F"
+                android:centerColor="#FF14141A"
+                android:endColor="#FF0B0B0F" />
+        </aapt:attr>
+    </path>
+
+    <!-- Ultra-fine precision vinyl / optical lens concentric micro-grooves -->
+    <path
+        android:pathData="M54,33.5 A20.5,20.5 0 1,0 54,74.5 A20.5,20.5 0 1,0 54,33.5 Z"
+        android:strokeColor="#14FFFFFF"
+        android:strokeWidth="0.65" />
+    <path
+        android:pathData="M54,38.8 A15.2,15.2 0 1,0 54,69.2 A15.2,15.2 0 1,0 54,38.8 Z"
+        android:strokeColor="#12FFFFFF"
+        android:strokeWidth="0.6" />
+
+    <!-- Subtle full-perimeter glass bevel silhouette (protects disc against pure black wallpapers) -->
+    <path
+        android:pathData="M54,28.3 A25.7,25.7 0 1,0 54,79.7 A25.7,25.7 0 1,0 54,28.3 Z"
+        android:strokeColor="#1AFFFFFF"
+        android:strokeWidth="0.7" />
+
+    <!-- Recessed Obsidian Center Aperture / Vinyl Spindle Hub (r = 7.4) -->
+    <path
+        android:pathData="M54,46.6 A7.4,7.4 0 1,0 54,61.4 A7.4,7.4 0 1,0 54,46.6 Z"
+        android:fillColor="#FF070709"
+        android:strokeColor="#22FFFFFF"
+        android:strokeWidth="0.65" />
+
+    <!-- Micro center aperture catchlight along top-left 45 degrees -->
+    <path
+        android:pathData="M47.4,50.8 A7.4,7.4 0 0,1 51.2,47.1"
+        android:strokeColor="#88F4F5FA"
+        android:strokeWidth="0.85"
+        android:strokeLineCap="round" />
+
+    <!-- Center machined silver spindle pin -->
+    <path
+        android:pathData="M54,52.3 A1.7,1.7 0 1,0 54,55.7 A1.7,1.7 0 1,0 54,52.3 Z"
+        android:fillColor="#7AE2E4EC" />
+
+    <!-- Signature NOCT Top-Left 45-degree Silver Catchlight — Soft Optical Bloom -->
+    <path
+        android:pathData="M29.4,47.4 A25.6,25.6 0 0,1 47.4,29.4"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="29.4"
+                android:startY="47.4"
+                android:endX="47.4"
+                android:endY="29.4">
+                <item android:offset="0.0" android:color="#00FFFFFF" />
+                <item android:offset="0.5" android:color="#4CF2F4FA" />
+                <item android:offset="1.0" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Signature NOCT Top-Left 45-degree Silver Catchlight — Razor-Sharp Edge Reflection -->
+    <path
+        android:pathData="M29.4,47.4 A25.6,25.6 0 0,1 47.4,29.4"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="29.4"
+                android:startY="47.4"
+                android:endX="47.4"
+                android:endY="29.4">
+                <item android:offset="0.0" android:color="#00FFFFFF" />
+                <item android:offset="0.22" android:color="#88E6E8F0" />
+                <item android:offset="0.50" android:color="#FFFFFFFF" />
+                <item android:offset="0.78" android:color="#88E6E8F0" />
+                <item android:offset="1.0" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

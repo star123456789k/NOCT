@@ -141,26 +141,52 @@ fun MiniPlayer(
         else GlassSurface(m, shape = shape, tint = tint, scrimFloor = true, liveBlur = false, content = content)
     }
 
+    val flightEnabled = settings.view.coverFlight && !settings.reduceMotion
+    val miniArtCornerDp = if (style == MiniPlayerStyle.PILL) artSize / 2 else 8.dp
     surface(
         modifier
             .fillMaxWidth()
             .height(height)
             .testTag("miniPlayer")
             .tourAnchor(TourAnchor.MINI_PLAYER)
+            .let { m -> with(CoverFlight) { m.miniBar() } }
             .offset { IntOffset(drag.value.roundToInt(), pull.value.roundToInt()) }
-            .graphicsLayer { alpha = 1f - (pull.value / (height.toPx() * 1.6f)).coerceIn(0f, 0.85f) }
-            .pointerInput(Unit) {
+            .graphicsLayer {
+                val pullAlpha = 1f - (pull.value / (height.toPx() * 1.6f)).coerceIn(0f, 0.85f)
+                val morphAlpha = if (CoverFlight.isMorphing) {
+                    NoctMotionPhysics.miniBarAlpha(CoverFlight.expansionFraction())
+                } else 1f
+                alpha = (pullAlpha * morphAlpha).coerceIn(0f, 1f)
+            }
+            .pointerInput(flightEnabled) {
                 val stopAt = height.toPx() * 0.9f
-                // Up (#149, 1.7.7): the card lifts a little against the finger (a third of the drag, at most a third of its
-                // height) and opens the player, or does what's set, once lifted past [upAt].
+                // Up (#149, 1.7.7 + NOCT 4/5): dragging up tracks live continuous expansionFraction when opening player.
                 val upAt = -height.toPx() * 0.22f
                 val upMost = -height.toPx() * 0.34f
+                val morphTravelPx = NoctMotionPhysics.MORPH_DRAG_DISTANCE_DP.toPx()
                 var raw = 0f
+                var morphingUp = false
                 detectVerticalDragGestures(
-                    onDragStart = { raw = pull.value },
+                    onDragStart = {
+                        raw = pull.value
+                        morphingUp = false
+                    },
                     onDragEnd = {
                         scope.launch {
                             val up = container.settings.current.gestures.miniSwipeUp
+                            if (morphingUp) {
+                                morphingUp = false
+                                val committed = CoverFlight.expansionFraction() >= NoctMotionPhysics.MORPH_COMMIT_THRESHOLD || pull.value <= upAt
+                                if (committed) {
+                                    haptics.gestureEnd()
+                                    onOpen()
+                                    pull.snapTo(0f)
+                                } else {
+                                    launch { CoverFlight.cancelMiniDrag() }
+                                    pull.animateTo(0f, NoctMotionPhysics.morphCloseSpring())
+                                }
+                                return@launch
+                            }
                             if (pull.value <= upAt && up != PlayerGesture.NONE) {
                                 haptics.gestureEnd()
                                 runMiniGesture(up)
@@ -182,19 +208,45 @@ fun MiniPlayer(
                             } else pull.animateTo(0f)
                         }
                     },
-                    onDragCancel = { scope.launch { pull.animateTo(0f) } },
+                    onDragCancel = {
+                        scope.launch {
+                            if (morphingUp) {
+                                morphingUp = false
+                                launch { CoverFlight.cancelMiniDrag() }
+                            }
+                            pull.animateTo(0f, NoctMotionPhysics.morphCloseSpring())
+                        }
+                    },
                 ) { change, d ->
                     change.consume()
                     raw += d
                     // #222: a way with no gesture set (Settings → Player → Gestures: Nothing) doesn't move the card at all.
                     val now = container.settings.current
-                    val after = when {
-                        raw >= 0f -> if (now.gestures.miniSwipeDown == PlayerGesture.NONE) 0f else raw
-                        now.gestures.miniSwipeUp == PlayerGesture.NONE -> 0f
-                        else -> (raw / 3f).coerceAtLeast(upMost)
+                    val continuousOpen = flightEnabled && raw < 0f && now.gestures.miniSwipeUp == PlayerGesture.OPEN
+                    if (continuousOpen) {
+                        val dragFrac = (-raw / morphTravelPx).coerceIn(0f, 1f)
+                        val prevFrac = CoverFlight.expansionFraction()
+                        if ((prevFrac < NoctMotionPhysics.MORPH_COMMIT_THRESHOLD) != (dragFrac < NoctMotionPhysics.MORPH_COMMIT_THRESHOLD)) {
+                            haptics.threshold()
+                        }
+                        morphingUp = true
+                        scope.launch {
+                            CoverFlight.updateMiniDrag(dragFrac)
+                            pull.snapTo((raw * 0.22f).coerceAtLeast(upMost))
+                        }
+                    } else {
+                        if (morphingUp && raw >= 0f) {
+                            morphingUp = false
+                            scope.launch { CoverFlight.cancelMiniDrag() }
+                        }
+                        val after = when {
+                            raw >= 0f -> if (now.gestures.miniSwipeDown == PlayerGesture.NONE) 0f else raw
+                            now.gestures.miniSwipeUp == PlayerGesture.NONE -> 0f
+                            else -> (raw / 3f).coerceAtLeast(upMost)
+                        }
+                        if ((pull.value < stopAt) != (after < stopAt) || (pull.value > upAt) != (after > upAt)) haptics.threshold()
+                        scope.launch { pull.snapTo(after) }
                     }
-                    if ((pull.value < stopAt) != (after < stopAt) || (pull.value > upAt) != (after > upAt)) haptics.threshold()
-                    scope.launch { pull.snapTo(after) }
                 }
             }
             .pointerInput(Unit) {
@@ -253,8 +305,8 @@ fun MiniPlayer(
             Artwork(
                 com.prism.music.data.PlaylistCovers.artOf(s),
                 with(CoverFlight) {
-                    Modifier.size(artSize).miniCover()
-                        .graphicsLayer { alpha = if (returning) 0f else 1f }
+                    Modifier.size(artSize).miniCover(cornerDp = miniArtCornerDp)
+                        .graphicsLayer { alpha = if (returning || draggingFromMini) 0f else 1f }
                         .let { m ->
                             if (glassOn) with(CustomLiquidGlass) { m.extendedGlassRim(artShape, dark = dark, width = 0.75.dp) } else m
                         }

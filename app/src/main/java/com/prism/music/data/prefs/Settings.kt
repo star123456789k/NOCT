@@ -1917,7 +1917,7 @@ data class AppSettings(
     // Player look
     val coverSize: CoverSize = CoverSize.STANDARD,
     val transportStyle: TransportStyle = TransportStyle.GLYPHS,
-    val scrubberStyle: ScrubberStyle = ScrubberStyle.BOLD,
+    val scrubberStyle: ScrubberStyle = ScrubberStyle.HAIRLINE,
     val artShrinkOnPause: Boolean = true,
     val showOutputDevice: Boolean = false,
     /** Lyrics, your way (1.7.5), in one value since 1.7.7 ([LyricsLookPrefs]); read as `lyricsStyle` etc. below. */

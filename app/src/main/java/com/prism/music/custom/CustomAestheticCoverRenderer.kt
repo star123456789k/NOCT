@@ -103,6 +103,18 @@ enum class CoverTitlePlacement(private val labelKo: String, private val labelEn:
 }
 
 /**
+ * 커버 스튜디오 에디토리얼 타이포그래피 프리셋 3종.
+ */
+@Serializable
+enum class CoverFontPreset(private val labelKo: String, private val labelEn: String) {
+    GROTESK("그로테스크", "Grotesk"),
+    EDITORIAL_SERIF("에디토리얼 세리프", "Editorial Serif"),
+    TECHNICAL_MONO("테크니컬 모노", "Technical Mono");
+
+    val label: String get() = trBi(labelKo, labelEn)
+}
+
+/**
  * 에스테틱 커버 생성 설정 상태.
  */
 @Immutable
@@ -116,6 +128,7 @@ data class AestheticCoverConfig(
     val title: String = "",
     val subtitle: String = "",
     val placement: CoverTitlePlacement = CoverTitlePlacement.TOP_LEFT,
+    val fontPreset: CoverFontPreset = CoverFontPreset.GROTESK,
     val grain: Boolean = true,
     val variantSeed: Int = 0,
 ) {
@@ -135,6 +148,8 @@ data class AestheticCoverConfig(
  * 영속화·분리 렌더링을 위한 구조화된 커버 스튜디오 데이터 스펙.
  * - 보관함 썸네일 / 카드: `showTitle = true`
  * - 플레이리스트 상세 풀블리드 히어로: `showTitle = false` (상단 뒤로가기 버튼 충돌·제목 중복 방지)
+ *
+ * 하위 호환성: 기존 저장 JSON에 `fontPreset` 필드가 없어도 기본값 [CoverFontPreset.GROTESK]로 안전하게 역직렬화됩니다.
  */
 @Immutable
 @Serializable
@@ -148,6 +163,7 @@ data class CoverSpec(
     val title: String = "",
     val subtitle: String = "",
     val placementName: String = CoverTitlePlacement.TOP_LEFT.name,
+    val fontPreset: CoverFontPreset = CoverFontPreset.GROTESK,
     val grain: Boolean = true,
     val variantSeed: Int = 0,
 ) {
@@ -168,6 +184,7 @@ data class CoverSpec(
             title = title,
             subtitle = subtitle,
             placement = resolvedPlacement,
+            fontPreset = fontPreset,
             grain = grain,
             variantSeed = variantSeed,
         )
@@ -184,6 +201,7 @@ data class CoverSpec(
             title = config.title,
             subtitle = config.subtitle,
             placementName = config.placement.name,
+            fontPreset = config.fontPreset,
             grain = config.grain,
             variantSeed = config.variantSeed,
         )
@@ -1075,33 +1093,71 @@ private fun DrawScope.drawCoverTypography(config: AestheticCoverConfig, textMeas
     )
     val align = if (config.placement == CoverTitlePlacement.CENTER) TextAlign.Center else TextAlign.Start
 
-    val titleScale = when {
+    val baseTitleScale = when {
         name.length <= 8 -> 0.132f
         name.length <= 16 -> 0.108f
         name.length <= 28 -> 0.090f
         else -> 0.076f
     }
-    val titlePx = w * titleScale
-    val titleStyle = TextStyle(
-        color = ink,
-        fontFamily = aestheticHeadlineFont,
-        fontWeight = FontWeight.Bold,
-        fontSize = (titlePx / density).sp,
-        lineHeight = (titlePx * 1.08f / density).sp,
-        letterSpacing = (-0.02).em,
-        textAlign = align,
-        shadow = shadow,
-    )
+    val noFontPadding = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+    val titleStyle = when (config.fontPreset) {
+        CoverFontPreset.GROTESK -> {
+            val titlePx = w * baseTitleScale
+            TextStyle(
+                color = ink,
+                fontFamily = aestheticHeadlineFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = (titlePx / density).sp,
+                lineHeight = (titlePx * 1.08f / density).sp,
+                letterSpacing = (-0.02).em,
+                textAlign = align,
+                shadow = shadow,
+                platformStyle = noFontPadding,
+            )
+        }
+        CoverFontPreset.EDITORIAL_SERIF -> {
+            val titlePx = w * (baseTitleScale * 1.18f)
+            TextStyle(
+                color = ink,
+                fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif,
+                fontWeight = FontWeight.Normal,
+                fontSize = (titlePx / density).sp,
+                lineHeight = (titlePx * 1.02f / density).sp,
+                letterSpacing = (-0.01).em,
+                textAlign = align,
+                shadow = shadow,
+                platformStyle = noFontPadding,
+            )
+        }
+        CoverFontPreset.TECHNICAL_MONO -> {
+            val titlePx = w * (baseTitleScale * 0.88f)
+            TextStyle(
+                color = ink,
+                fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+                fontWeight = FontWeight.Medium,
+                fontSize = (titlePx / density).sp,
+                lineHeight = (titlePx * 1.14f / density).sp,
+                letterSpacing = 0.02.em,
+                fontFeatureSettings = "tnum",
+                textAlign = align,
+                shadow = shadow,
+                platformStyle = noFontPadding,
+            )
+        }
+    }
     val subPx = w * 0.036f
+    val useMonoSub = config.fontPreset != CoverFontPreset.GROTESK
     val subStyle = TextStyle(
         color = ink.copy(alpha = 0.78f),
-        fontFamily = aestheticHeadlineFont,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = (subPx / density).sp,
+        fontFamily = if (useMonoSub) com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono else aestheticHeadlineFont,
+        fontWeight = if (useMonoSub) FontWeight.Medium else FontWeight.SemiBold,
+        fontSize = ((if (useMonoSub) subPx * 0.92f else subPx) / density).sp,
         lineHeight = (subPx * 1.2f / density).sp,
-        letterSpacing = 0.12.em,
+        letterSpacing = if (useMonoSub) 0.14.em else 0.12.em,
+        fontFeatureSettings = if (useMonoSub) "tnum" else null,
         textAlign = align,
         shadow = shadow,
+        platformStyle = noFontPadding,
     )
 
     val titleLayout = if (name.isNotEmpty()) {

@@ -29,7 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import com.prism.music.ui.theme.obsidian.NoctLoadingRing
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -639,10 +639,9 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(
+                    NoctLoadingRing(
                         modifier = Modifier.size(36.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        strokeWidth = 3.dp
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.height(14.dp))
                     Text(
@@ -872,9 +871,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        CircularProgressIndicator(
+                                        NoctLoadingRing(
                                             modifier = Modifier.size(20.dp),
-                                            strokeWidth = 2.dp
                                         )
                                         Text(
                                             text = trBi("댓글 더 불러오는 중...", "Loading more comments..."),
@@ -989,9 +987,8 @@ private fun CommentsSummaryCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    CircularProgressIndicator(
+                    NoctLoadingRing(
                         modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
@@ -1183,9 +1180,8 @@ private fun CommentsHeader(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         if (isSummarizing) {
-                            CircularProgressIndicator(
+                            NoctLoadingRing(
                                 modifier = Modifier.size(14.dp),
-                                strokeWidth = 1.8.dp,
                                 color = if (summaryExpanded) MaterialTheme.colorScheme.onPrimary
                                 else MaterialTheme.colorScheme.primary
                             )
@@ -1545,9 +1541,9 @@ private fun CommentRow(
                     )
                     if (isTranslating) {
                         Spacer(Modifier.width(6.dp))
-                        CircularProgressIndicator(
+                        NoctLoadingRing(
                             modifier = Modifier.size(12.dp),
-                            strokeWidth = 1.4.dp,
+                            strokeWidth = 1.2.dp,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -1610,9 +1606,9 @@ private fun CommentRow(
 
                     if (comment.isLoadingReplies) {
                         Spacer(Modifier.width(6.dp))
-                        CircularProgressIndicator(
+                        NoctLoadingRing(
                             modifier = Modifier.size(12.dp),
-                            strokeWidth = 1.5.dp,
+                            strokeWidth = 1.2.dp,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -1794,7 +1790,7 @@ private fun ReplyRow(
                     )
                     if (isTranslating) {
                         Spacer(Modifier.width(4.dp))
-                        CircularProgressIndicator(
+                        NoctLoadingRing(
                             modifier = Modifier.size(10.dp),
                             strokeWidth = 1.2.dp,
                             color = MaterialTheme.colorScheme.primary

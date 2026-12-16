@@ -11,35 +11,37 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** 앱 표시 이름 선택지: 기본 Prism, 선택 시 YT Music (앱 내 문구 및 런처 라벨 모두 연동). */
+/** 앱 표시 이름 선택지: 시그니처 기본 NOCT (앱 내 문구 및 런처 라벨 모두 연동). */
 enum class AppBrandName(
     val key: String,
     val label: String,
     private val descriptionKo: String,
     private val descriptionEn: String,
 ) {
-    PRISM(
-        key = "prism",
-        label = "Prism",
-        descriptionKo = "기본 앱 이름 · 앱 내 문구를 Prism으로 표시",
-        descriptionEn = "Default app name · Displays Prism throughout the app",
+    NOCT(
+        key = "noct",
+        label = "NOCT",
+        descriptionKo = "시그니처 기본 앱 이름 · 앱 내 문구를 NOCT로 표시",
+        descriptionEn = "Signature default name · Displays NOCT throughout the app",
     ),
     YT_MUSIC(
         key = "yt_music",
         label = "YT Music",
-        descriptionKo = "앱 이름과 앱 내 문구를 YT Music으로 표시",
-        descriptionEn = "Displays YT Music as the app name and in-app label",
+        descriptionKo = "보조 옵션 · 앱 이름과 문구를 YT Music으로 표시",
+        descriptionEn = "Optional legacy label · Displays YT Music as the app name",
     );
 
     val description: String get() = com.prism.music.trBi(descriptionKo, descriptionEn)
 
     companion object {
-        fun fromKey(key: String?): AppBrandName =
-            entries.firstOrNull { it.key == key } ?: PRISM
+        fun fromKey(key: String?): AppBrandName = when (key) {
+            YT_MUSIC.key -> YT_MUSIC
+            else -> NOCT // null, "noct", and legacy "prism" cleanly resolve to NOCT
+        }
     }
 }
 
-/** 앱 런처 아이콘 선택지: 기본 Prism 아이콘, YT Music 아이콘 2종. */
+/** 앱 런처 아이콘 선택지: 1번 시그니처 기본 NOCT Obsidian, 보조 클래식 레드(YTM). */
 enum class CustomAppIconPreset(
     val key: String,
     val title: String,
@@ -49,14 +51,14 @@ enum class CustomAppIconPreset(
     private val descriptionKo: String,
     private val descriptionEn: String,
 ) {
-    DEFAULT(
-        key = "default",
-        title = "Prism",
+    NOCT_OBSIDIAN(
+        key = "noct_obsidian",
+        title = "NOCT Obsidian",
         alias = ".MainActivity",
         backgroundRes = R.drawable.ic_launcher_background,
         foregroundRes = R.drawable.ic_launcher_foreground,
-        descriptionKo = "기본 Prism 아이콘",
-        descriptionEn = "Default Prism icon",
+        descriptionKo = "시그니처 NOCT 옵시디언 글래스 원반 아이콘",
+        descriptionEn = "Signature NOCT obsidian glass disc icon",
     ),
     YTM(
         key = "ytm",
@@ -64,19 +66,21 @@ enum class CustomAppIconPreset(
         alias = ".IconCustomYtm",
         backgroundRes = R.drawable.ic_custom_bg_ytm,
         foregroundRes = R.drawable.ic_custom_fg_ytm,
-        descriptionKo = "YT Music 스타일 아이콘",
-        descriptionEn = "YT Music style icon",
+        descriptionKo = "보조 YT Music 클래식 아이콘",
+        descriptionEn = "Optional classic YT Music icon",
     );
 
     val description: String get() = com.prism.music.trBi(descriptionKo, descriptionEn)
 
     companion object {
-        fun fromKey(key: String?): CustomAppIconPreset =
-            entries.firstOrNull { it.key == key } ?: DEFAULT
+        fun fromKey(key: String?): CustomAppIconPreset = when (key) {
+            YTM.key -> YTM
+            else -> NOCT_OBSIDIAN // null, "noct_obsidian", and legacy "default" map to NOCT Obsidian
+        }
 
         fun fromAlias(alias: String): CustomAppIconPreset = when (alias) {
             ".IconCustomYtm", ".IconYtmNamePrism" -> YTM
-            else -> DEFAULT
+            else -> NOCT_OBSIDIAN
         }
     }
 }
@@ -108,10 +112,10 @@ object CustomAppIconHelper {
         ".IconCustomColorful",
     )
 
-    private val _currentPresetFlow = MutableStateFlow(CustomAppIconPreset.DEFAULT)
+    private val _currentPresetFlow = MutableStateFlow(CustomAppIconPreset.NOCT_OBSIDIAN)
     val currentPresetFlow: StateFlow<CustomAppIconPreset> = _currentPresetFlow.asStateFlow()
 
-    private val _currentBrandFlow = MutableStateFlow(AppBrandName.PRISM)
+    private val _currentBrandFlow = MutableStateFlow(AppBrandName.NOCT)
     val currentBrandFlow: StateFlow<AppBrandName> = _currentBrandFlow.asStateFlow()
 
     private fun component(context: Context, alias: String): ComponentName =
@@ -119,12 +123,12 @@ object CustomAppIconHelper {
 
     /** (아이콘, 앱 이름) 조합에 대응하는 단일 런처 activity-alias 이름. */
     fun aliasFor(preset: CustomAppIconPreset, brand: AppBrandName): String = when (preset) {
-        CustomAppIconPreset.DEFAULT -> when (brand) {
-            AppBrandName.PRISM -> ".MainActivity"
+        CustomAppIconPreset.NOCT_OBSIDIAN -> when (brand) {
+            AppBrandName.NOCT -> ".MainActivity"
             AppBrandName.YT_MUSIC -> ".IconPrismNameYtm"
         }
         CustomAppIconPreset.YTM -> when (brand) {
-            AppBrandName.PRISM -> ".IconYtmNamePrism"
+            AppBrandName.NOCT -> ".IconYtmNamePrism"
             AppBrandName.YT_MUSIC -> ".IconCustomYtm"
         }
     }
@@ -151,7 +155,7 @@ object CustomAppIconHelper {
                 return AppBrandName.YT_MUSIC
             }
         }
-        return AppBrandName.PRISM
+        return AppBrandName.NOCT
     }
 
     fun getCurrentPreset(context: Context): CustomAppIconPreset {
@@ -166,7 +170,7 @@ object CustomAppIconHelper {
                 return CustomAppIconPreset.YTM
             }
         }
-        return CustomAppIconPreset.DEFAULT
+        return CustomAppIconPreset.NOCT_OBSIDIAN
     }
 
     /**

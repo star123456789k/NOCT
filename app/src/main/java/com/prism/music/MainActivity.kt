@@ -1140,6 +1140,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                         if (yes) com.prism.music.data.looks.BuiltInLooks.of(season.lookId)?.let { look -> c.scope.launch { c.looks.apply(look) } }
                     }
                 }
+                com.prism.music.ui.theme.obsidian.NoctSplashOverlay(reduceMotion = settings.reduceMotion)
             }
         }
     }

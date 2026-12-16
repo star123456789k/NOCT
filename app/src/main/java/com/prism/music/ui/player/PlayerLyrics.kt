@@ -60,7 +60,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import com.prism.music.ui.theme.obsidian.NoctLoadingRing
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -622,7 +622,7 @@ fun CurrentLyricStrip(
     val readingHeight = if (songHasPronunciation) with(density) { readingLineHeight.toDp() } + 2.dp else 0.dp
     val transHeight = if (showStripTranslation) with(density) { transLineHeight.toDp() } + 2.dp else 0.dp
     val fixedStripHeight by animateDpAsState(
-        targetValue = origHeight + readingHeight + transHeight + 22.dp,
+        targetValue = origHeight + readingHeight + transHeight + 30.dp,
         animationSpec = tween(220),
         label = "stripHeight",
     )
@@ -631,7 +631,7 @@ fun CurrentLyricStrip(
         Modifier
             .fillMaxWidth()
             .height(fixedStripHeight)
-            .padding(bottom = 4.dp),
+            .padding(vertical = 8.dp),
         contentAlignment = place,
     ) {
         when {
@@ -1998,7 +1998,7 @@ fun LyricsPanel(
 
     if (lines.isEmpty()) {
         Box(modifier.pointerInput(Unit) { detectTapGestures { onRevealControls() } }, contentAlignment = Alignment.Center) {
-            if (state.loading) CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp)
+            if (state.loading) NoctLoadingRing(size = 28.dp, color = Color.White)
             else androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(tr(R.string.no_lyrics_for_this_track), style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.6f))
                 // 1.8.7 (6.2): every source asked again, past what was noted as "not found".
@@ -2411,7 +2411,7 @@ fun LyricsProviderSheet(state: LyricsState, onDismiss: () -> Unit) {
                     }
                     when {
                         chosen -> Icon(PrismIcons.Check, tr(R.string.selected), tint = scheme.primary)
-                        st == ProviderState.LOADING -> CircularProgressIndicator(Modifier.size(18.dp), color = scheme.onSurfaceVariant, strokeWidth = 2.dp)
+                        st == ProviderState.LOADING -> NoctLoadingRing(Modifier.size(18.dp), color = scheme.onSurfaceVariant)
                     }
                 }
             }

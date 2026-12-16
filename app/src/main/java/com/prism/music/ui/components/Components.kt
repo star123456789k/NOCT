@@ -51,7 +51,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -351,7 +350,8 @@ fun SongRowLayout(
                 else Spacer(Modifier.width(11.dp))
                 Spacer(Modifier.width(3.dp))
                 Text(
-                    "$index", style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    "%02d".format(java.util.Locale.US, index),
+                    style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalRank,
                     color = if (playing) scheme.onSurface else scheme.ink3,
                 )
             }
@@ -560,36 +560,19 @@ internal const val LIST_LINE_ALPHA = 0.14f
 internal const val LIST_STRIPE_ALPHA = 0.06f
 
 /**
- * Three bouncing bars: what's playing. [spectrum]: Spectrum's mark, the bars in the split light (red, green, violet)
- * instead of [color]. Still with reduced motion, and while the music is paused ([playing], #302: they bounced on).
+ * NOCT 3-bar sine-wave micro-equalizer for currently playing tracks across lists, playlists, and library.
+ * Delegates to [com.prism.music.ui.theme.obsidian.NoctMiniEqualizer] (`drawBehind` + 0 recompositions)
+ * and settles smoothly to calm low bars when paused.
  */
 @Composable
 fun PlayingBars(modifier: Modifier = Modifier, color: Color = Color.White, spectrum: Boolean = false, playing: Boolean = LocalMusicPlaying.current()) {
-    val still = com.prism.music.ui.theme.LocalUi.current.reduceMotion || !playing
     val barColor = if (spectrum) MaterialTheme.colorScheme.primary else color
-    val colors = listOf(barColor, barColor, barColor)
-    // With reduced motion there's no animation running at all (it used to tick every frame and just not show it); nor
-    // while the full player hides the list it's in, nor while the song is paused.
-    val hidden = LocalHiddenByPlayer.current()
-    val heights: List<androidx.compose.runtime.State<Float>> = if (still || hidden) STILL_BARS else {
-        val t = rememberInfiniteTransition(label = "bars")
-        listOf(
-            t.animateFloat(0.3f, 1f, infiniteRepeatable(tween(420), RepeatMode.Reverse), label = "a"),
-            t.animateFloat(1f, 0.25f, infiniteRepeatable(tween(530), RepeatMode.Reverse), label = "b"),
-            t.animateFloat(0.5f, 0.9f, infiniteRepeatable(tween(370), RepeatMode.Reverse), label = "d"),
-        )
-    }
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
-        heights.forEachIndexed { i, h ->
-            // The heights are read as the bars are drawn: each frame moves them without recomposing the row.
-            Box(Modifier.weight(1f).fillMaxSize().graphicsLayer {
-                scaleY = h.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-            }.clip(RoundedCornerShape(1.dp)).background(colors[i]))
-        }
-    }
+    com.prism.music.ui.theme.obsidian.NoctMiniEqualizer(
+        playing = playing,
+        modifier = modifier,
+        color = barColor,
+    )
 }
-
-private val STILL_BARS: List<androidx.compose.runtime.State<Float>> = listOf(0.6f, 1f, 0.75f).map { androidx.compose.runtime.mutableFloatStateOf(it) }
 
 @Composable
 fun ItemCard(item: BrowseItem, modifier: Modifier = Modifier, width: Dp = Dp.Unspecified, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
@@ -716,25 +699,13 @@ fun LoadingState(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(56.dp), contentAlignment = Alignment.Center) { PrismSpinner(Modifier.size(30.dp)) }
 }
 
-/** Loading: an arc of split light going round. */
+/** NOCT ultra-fine metallic silver breathing loading ring (replaces rainbow spectrum spinner). */
 @Composable
-fun PrismSpinner(modifier: Modifier = Modifier, stroke: androidx.compose.ui.unit.Dp = 2.5.dp) {
-    val still = com.prism.music.ui.theme.LocalUi.current.reduceMotion
-    // With reduced motion it doesn't turn, and no animation runs for it.
-    val turn = if (still) null else rememberInfiniteTransition(label = "spin").animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "turn")
-    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-    androidx.compose.foundation.Canvas(modifier.then(Modifier.semantics { contentDescription = tr(R.string.loading) })) {
-        val w = stroke.toPx()
-        val inset = w / 2
-        val arc = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
-        drawArc(track, 0f, 360f, false, androidx.compose.ui.geometry.Offset(inset, inset), arc, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
-        rotate(turn?.value ?: 0f) {
-            drawArc(
-                com.prism.music.ui.theme.PrismTokens.spectrumRing(center), -90f, 270f, false, androidx.compose.ui.geometry.Offset(inset, inset), arc,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round),
-            )
-        }
-    }
+fun PrismSpinner(modifier: Modifier = Modifier, stroke: androidx.compose.ui.unit.Dp = com.prism.music.ui.theme.obsidian.NOCT_LOADING_RING_STROKE) {
+    com.prism.music.ui.theme.obsidian.NoctLoadingRing(
+        modifier = modifier,
+        strokeWidth = stroke.coerceAtMost(com.prism.music.ui.theme.obsidian.NOCT_LOADING_RING_STROKE),
+    )
 }
 
 /**

@@ -22,20 +22,31 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** NOCT 3/5 3D Volumetric Backlight & Pitch-Black Edge Vignette tokens. */
+val OBSIDIAN_VIGNETTE_COLOR: Color = Color(0xFF070709)
+const val OBSIDIAN_VOLUMETRIC_CORE_WEIGHT: Float = 0.80f
+const val OBSIDIAN_SECONDARY_AURA_SCALE: Float = 0.42f
+const val OBSIDIAN_TOP_VIGNETTE_MAX_ALPHA: Float = 0.86f
+const val OBSIDIAN_BOTTOM_VIGNETTE_MAX_ALPHA: Float = 0.94f
+const val OBSIDIAN_FILM_GRAIN_STRENGTH: Float = 0.02f
+
 /**
  * Single-pass AGSL shader for API 33+ (Android 13+):
- * Computes [Base Canvas + 2-Orb radial blending + 2% mathematical hash monochrome film grain]
+ * Computes [Base Canvas + Album-Centered 3D Volumetric Backlight (80% core energy) +
+ * Top/Bottom Pitch-Black Vignette (#070709) + 2% mathematical hash monochrome film grain]
  * in a single fragment pass (1 overdraw, zero OLED color banding).
  */
 internal const val OBSIDIAN_BACKDROP_AGSL = """
 uniform float2 uResolution;
 uniform half4 uBaseColor;
+uniform half4 uVignetteColor;
 uniform half4 uOrb1Color;
 uniform float4 uOrb1Geom;      // xy = center UV, z = radius width fraction, w = drift phase
 uniform float3 uOrb1Curve;     // x = alphaCenter, y = alphaMid, z = midStop (0.55)
 uniform half4 uOrb2Color;
 uniform float4 uOrb2Geom;      // xy = center UV, z = radius width fraction, w = alphaCenter
 uniform float uGrainStrength;  // 0.02
+uniform float uIntensity;      // Play=1.0 -> Pause=0.65 (35% standby amp dimming)
 
 half filmGrain(float2 p) {
     float n = fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453123);
@@ -45,11 +56,13 @@ half filmGrain(float2 p) {
 half4 main(float2 fragCoord) {
     float w = max(uResolution.x, 1.0);
     float h = max(uResolution.y, 1.0);
+    float2 uv = float2(fragCoord.x / w, fragCoord.y / h);
     float phase = uOrb1Geom.w;
-    float driftX = sin(phase) * 0.025;
-    float driftY = cos(phase * 0.7) * 0.018;
+    float driftX = sin(phase) * 0.022;
+    float driftY = cos(phase * 0.7) * 0.015;
+    float dimmer = clamp(uIntensity, 0.0, 1.5);
 
-    // Orb 1: 3-stop smooth radial falloff (alphaCenter -> alphaMid @ midStop -> 0.0)
+    // Primary Volumetric Core (80% of light energy concentrated directly behind the album artwork center)
     float2 c1 = float2((uOrb1Geom.x + driftX) * w, (uOrb1Geom.y + driftY) * h);
     float r1 = max(uOrb1Geom.z * w, 1.0);
     float d1 = clamp(length(fragCoord - c1) / r1, 0.0, 1.0);
@@ -62,18 +75,28 @@ half4 main(float2 fragCoord) {
         float t = smoothstep(midStop, 1.0, d1);
         a1 = mix(uOrb1Curve.y, 0.0, t);
     }
+    // Tight volumetric pin-core bloom behind the LP sleeve radiating deeply in all directions
+    float coreBloom = exp(-d1 * d1 * 4.6) * uOrb1Curve.x * 0.42;
+    float volPrimary = clamp((a1 + coreBloom) * dimmer, 0.0, 0.78);
 
-    // Orb 2: 2-stop smooth radial falloff (alphaCenter -> 0.0)
-    float2 c2 = float2((uOrb2Geom.x - driftX * 0.8) * w, (uOrb2Geom.y - driftY * 0.8) * h);
+    // Secondary Atmospheric Depth Aura (~20% complementary depth hugging the artwork shoulder, never flooding bottom controls)
+    float2 c2 = float2((uOrb2Geom.x - driftX * 0.7) * w, (uOrb2Geom.y - driftY * 0.7) * h);
     float r2 = max(uOrb2Geom.z * w, 1.0);
     float d2 = clamp(length(fragCoord - c2) / r2, 0.0, 1.0);
-    float a2 = mix(uOrb2Geom.w, 0.0, smoothstep(0.0, 1.0, d2));
+    float a2 = mix(uOrb2Geom.w * 0.42, 0.0, smoothstep(0.0, 1.0, d2)) * dimmer;
 
     half3 rgb = uBaseColor.rgb;
-    rgb = mix(rgb, uOrb1Color.rgb, half(a1));
     rgb = mix(rgb, uOrb2Color.rgb, half(a2));
+    rgb = mix(rgb, uOrb1Color.rgb, half(volPrimary));
 
-    // 2% monochrome mathematical hash film grain to eliminate 8-bit OLED banding
+    // Top status-bar & bottom controller pitch-black obsidian vignette (#070709)
+    float topVig = (1.0 - smoothstep(0.00, 0.16, uv.y)) * 0.86;
+    float botVig = smoothstep(0.58, 0.95, uv.y) * 0.94;
+    float sideVig = smoothstep(0.38, 0.56, abs(uv.x - 0.5)) * 0.22;
+    float vig = clamp(max(max(topVig, botVig), sideVig), 0.0, 0.96);
+    rgb = mix(rgb, uVignetteColor.rgb, half(vig));
+
+    // 2% monochrome mathematical hash film grain applied after vignette to eliminate 8-bit OLED banding
     half grain = filmGrain(fragCoord);
     rgb = clamp(rgb + half3(grain), half3(0.0), half3(1.0));
 
@@ -104,26 +127,37 @@ internal object ObsidianGrainTexture {
 }
 
 /**
- * 120fps single-pass cinematic obsidian ambient backdrop.
+ * 120fps single-pass cinematic obsidian 3D volumetric ambient backdrop.
  *
- * - **API 33+ (Android 13+):** Renders `[Base Canvas + 2-Orb radial blending + 2% hash film grain]`
- *   inside a single AGSL [RuntimeShader] pass (1 overdraw, zero banding).
- * - **API < 33:** Uses [Modifier.drawWithCache] with 2-Orb [Brush.radialGradient] + tiled 128×128
- *   `ALPHA_8` monochrome noise (`ImageShader(TileMode.Repeated)`) at `alpha = 0.022f` with
- *   `Paint.isDither = true`.
- * - **Phase Skipping:** [driftPhase] is read strictly inside the draw phase (`onDrawBehind`),
- *   causing 0 recompositions during continuous animation.
+ * - **API 33+ (Android 13+):** Renders `[Base Canvas + 80% Album-Centered Volumetric Backlight +
+ *   Top/Bottom #070709 Vignette + 2% hash film grain]` inside a single AGSL [RuntimeShader] pass
+ *   (1 overdraw, zero banding).
+ * - **API < 33:** Uses [Modifier.drawWithCache] with cached album-centered volumetric [Brush.radialGradient] +
+ *   cached top/bottom `#070709` [Brush.verticalGradient] vignette + tiled 128×128 `ALPHA_8` monochrome noise
+ *   (`ImageShader(TileMode.Repeated)`) at `alpha = 0.022f` with `Paint.isDither = true`.
+ * - **Phase Skipping:** [driftPhase], [intensity], and optional [paletteProvider] are read strictly inside
+ *   the draw phase (`onDrawBehind`), causing 0 recompositions during continuous animation or pause dimming.
  */
 @Composable
 fun ObsidianBackdrop(
     palette: ObsidianMoodPalette = ObsidianTheme.mood,
     driftPhase: () -> Float = { 0f },
+    intensity: () -> Float = { 1f },
+    paletteProvider: (() -> ObsidianMoodPalette)? = null,
     modifier: Modifier = Modifier,
 ) {
     val drawModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        modifier.obsidianBackdropAgsl(palette = palette, driftPhase = driftPhase)
+        modifier.obsidianBackdropAgsl(
+            paletteProvider = paletteProvider ?: { palette },
+            driftPhase = driftPhase,
+            intensity = intensity,
+        )
     } else {
-        modifier.obsidianBackdropLegacy(palette = palette, driftPhase = driftPhase)
+        modifier.obsidianBackdropLegacy(
+            palette = paletteProvider?.invoke() ?: palette,
+            driftPhase = driftPhase,
+            intensity = intensity,
+        )
     }
     Box(modifier = drawModifier)
 }
@@ -131,8 +165,9 @@ fun ObsidianBackdrop(
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 private fun Modifier.obsidianBackdropAgsl(
-    palette: ObsidianMoodPalette,
+    paletteProvider: () -> ObsidianMoodPalette,
     driftPhase: () -> Float,
+    intensity: () -> Float,
 ): Modifier {
     val shader = remember { RuntimeShader(OBSIDIAN_BACKDROP_AGSL) }
     val brush = remember(shader) { ShaderBrush(shader) }
@@ -140,13 +175,22 @@ private fun Modifier.obsidianBackdropAgsl(
         val w = size.width.coerceAtLeast(1f)
         val h = size.height.coerceAtLeast(1f)
         onDrawBehind {
+            val palette = paletteProvider()
             val phaseRad = driftPhase() * 2f * PI.toFloat()
+            val dimmer = intensity().coerceIn(0f, 1.5f)
             shader.setFloatUniform("uResolution", w, h)
             shader.setFloatUniform(
                 "uBaseColor",
                 palette.base.red,
                 palette.base.green,
                 palette.base.blue,
+                1f,
+            )
+            shader.setFloatUniform(
+                "uVignetteColor",
+                OBSIDIAN_VIGNETTE_COLOR.red,
+                OBSIDIAN_VIGNETTE_COLOR.green,
+                OBSIDIAN_VIGNETTE_COLOR.blue,
                 1f,
             )
             shader.setFloatUniform(
@@ -183,7 +227,8 @@ private fun Modifier.obsidianBackdropAgsl(
                 palette.orb2RadiusFraction,
                 palette.orb2AlphaCenter,
             )
-            shader.setFloatUniform("uGrainStrength", 0.02f)
+            shader.setFloatUniform("uGrainStrength", OBSIDIAN_FILM_GRAIN_STRENGTH)
+            shader.setFloatUniform("uIntensity", dimmer)
             drawRect(brush = brush)
         }
     }
@@ -192,6 +237,7 @@ private fun Modifier.obsidianBackdropAgsl(
 private fun Modifier.obsidianBackdropLegacy(
     palette: ObsidianMoodPalette,
     driftPhase: () -> Float,
+    intensity: () -> Float,
 ): Modifier = drawWithCache {
     val w = size.width.coerceAtLeast(1f)
     val h = size.height.coerceAtLeast(1f)
@@ -214,9 +260,11 @@ private fun Modifier.obsidianBackdropLegacy(
 
     val baseC1 = Offset(palette.orb1CenterX * w, palette.orb1CenterY * h)
     val baseC2 = Offset(palette.orb2CenterX * w, palette.orb2CenterY * h)
+    val coreAlpha = (palette.orb1AlphaCenter * 1.32f).coerceAtMost(0.68f)
     val orb1Brush = Brush.radialGradient(
         colorStops = arrayOf(
-            0.00f to palette.orb1Color.copy(alpha = palette.orb1AlphaCenter),
+            0.00f to palette.orb1Color.copy(alpha = coreAlpha),
+            0.24f to palette.orb1Color.copy(alpha = palette.orb1AlphaCenter),
             palette.orb1MidStop to palette.orb1Color.copy(alpha = palette.orb1AlphaMid),
             1.00f to Color.Transparent,
         ),
@@ -225,17 +273,31 @@ private fun Modifier.obsidianBackdropLegacy(
     )
     val orb2Brush = Brush.radialGradient(
         colorStops = arrayOf(
-            0.00f to palette.orb2Color.copy(alpha = palette.orb2AlphaCenter),
+            0.00f to palette.orb2Color.copy(alpha = palette.orb2AlphaCenter * OBSIDIAN_SECONDARY_AURA_SCALE),
             1.00f to Color.Transparent,
         ),
         center = baseC2,
         radius = r2,
     )
+    // Cached top status-bar & bottom controller deep pitch-black obsidian vignette (#070709)
+    val vignetteBrush = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.00f to OBSIDIAN_VIGNETTE_COLOR.copy(alpha = OBSIDIAN_TOP_VIGNETTE_MAX_ALPHA),
+            0.16f to Color.Transparent,
+            0.58f to Color.Transparent,
+            0.82f to OBSIDIAN_VIGNETTE_COLOR.copy(alpha = 0.72f),
+            0.96f to OBSIDIAN_VIGNETTE_COLOR.copy(alpha = OBSIDIAN_BOTTOM_VIGNETTE_MAX_ALPHA),
+            1.00f to OBSIDIAN_VIGNETTE_COLOR.copy(alpha = OBSIDIAN_BOTTOM_VIGNETTE_MAX_ALPHA),
+        ),
+        startY = 0f,
+        endY = h,
+    )
 
     onDrawBehind {
         val phaseRad = driftPhase() * 2f * PI.toFloat()
-        val dx = sin(phaseRad) * 0.025f * w
-        val dy = cos(phaseRad * 0.7f) * 0.018f * h
+        val glowIntensity = intensity().coerceIn(0f, 1f)
+        val dx = sin(phaseRad) * 0.022f * w
+        val dy = cos(phaseRad * 0.7f) * 0.015f * h
 
         drawIntoCanvas { canvas ->
             // Base canvas fill with dithering enabled
@@ -243,19 +305,22 @@ private fun Modifier.obsidianBackdropLegacy(
             ditherPaint.shader = null
             canvas.drawRect(0f, 0f, w, h, ditherPaint)
 
-            // Orb 1 radial blend (translated for zero per-frame Brush allocation)
-            canvas.save()
-            canvas.translate(dx, dy)
-            drawRect(brush = orb1Brush, topLeft = Offset(-dx, -dy))
-            canvas.restore()
-
-            // Orb 2 radial blend
-            val dx2 = -dx * 0.8f
-            val dy2 = -dy * 0.8f
+            // Secondary volumetric depth aura scaled by Play/Pause dimmer (0 Brush allocations)
+            val dx2 = -dx * 0.7f
+            val dy2 = -dy * 0.7f
             canvas.save()
             canvas.translate(dx2, dy2)
-            drawRect(brush = orb2Brush, topLeft = Offset(-dx2, -dy2))
+            drawRect(brush = orb2Brush, topLeft = Offset(-dx2, -dy2), alpha = glowIntensity)
             canvas.restore()
+
+            // Primary 80% album-centered volumetric spotlight (translated + dimmed in Draw phase)
+            canvas.save()
+            canvas.translate(dx, dy)
+            drawRect(brush = orb1Brush, topLeft = Offset(-dx, -dy), alpha = glowIntensity)
+            canvas.restore()
+
+            // Deep #070709 top status-bar & bottom controller vignette
+            drawRect(brush = vignetteBrush)
 
             // 128x128 ALPHA_8 tiled monochrome film grain at 2.2% alpha
             canvas.drawRect(0f, 0f, w, h, grainPaint)

@@ -9,14 +9,57 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.prism.music.R
+
+/**
+ * Bundled OFL signature font families for NOCT's hybrid typography system.
+ *
+ * All font files are packaged locally under `res/font/` for zero-FOUT offline rendering:
+ * - [TechnicalMono]: `geist_mono.ttf` (variable weight axis) for hi-fi DAC telemetry, timestamps,
+ *   chart ranks, and uppercase technical micro-labels.
+ * - [EditorialSerif]: `instrument_serif.ttf` (Regular) for the `NOCT` wordmark, editorial titles,
+ *   and giant hero numerals.
+ */
+object ObsidianFonts {
+    @OptIn(ExperimentalTextApi::class)
+    val TechnicalMono: FontFamily = FontFamily(
+        Font(
+            R.font.geist_mono,
+            FontWeight.Normal,
+            variationSettings = FontVariation.Settings(FontVariation.weight(400)),
+        ),
+        Font(
+            R.font.geist_mono,
+            FontWeight.Medium,
+            variationSettings = FontVariation.Settings(FontVariation.weight(500)),
+        ),
+        Font(
+            R.font.geist_mono,
+            FontWeight.SemiBold,
+            variationSettings = FontVariation.Settings(FontVariation.weight(600)),
+        ),
+        Font(
+            R.font.geist_mono,
+            FontWeight.Bold,
+            variationSettings = FontVariation.Settings(FontVariation.weight(700)),
+        ),
+    )
+
+    val EditorialSerif: FontFamily = FontFamily(
+        Font(R.font.instrument_serif, FontWeight.Normal),
+    )
+}
 
 /**
  * Independent OLED-safe color palette for the Cinematic Obsidian & Smoked Optical Glass system.
@@ -54,6 +97,8 @@ data class ObsidianColors(
     val textSecondary: Color = Color(0xFFB3B3BC),
     /** Strict luminance tier 3: Tertiary quiet gray ink (~48% luminance). */
     val textTertiary: Color = Color(0xFF7A7A85),
+    /** Technical Mono uppercase micro-label ink (`white @ 42%`). */
+    val technicalMicroInk: Color = Color.White.copy(alpha = 0.42f),
     /** Dynamic accent derived from the current track's [ObsidianMoodPalette]. */
     val accent: Color = ObsidianMoodPalette.TitaniumMoonlight.accent,
     /** Hairline divider tone for subtle internal separation. */
@@ -86,6 +131,9 @@ data class ObsidianColors(
         val TextSecondary: Color = Color(0xFFB3B3BC)
         val TextTertiary: Color = Color(0xFF7A7A85)
 
+        /** Technical Mono micro-label ink (`white @ 0.42f`). */
+        val TechnicalMicroInk: Color = Color.White.copy(alpha = 0.42f)
+
         /** Top-Only Specular vertical gradient stroke stops. */
         val StrokeLevel1Top: Color = Color.White.copy(alpha = 0.09f)
         val StrokeLevel1Mid: Color = Color.White.copy(alpha = 0.02f)
@@ -102,10 +150,16 @@ data class ObsidianColors(
 }
 
 /**
- * Independent typography scale for [ObsidianTheme].
+ * Independent hybrid typography scale for [ObsidianTheme].
+ *
+ * - Body copy, song titles, artists, and lyrics keep crisp sans-serif readability.
+ * - Technical telemetry, playback timestamps, chart ranks, and uppercase micro-labels use
+ *   [ObsidianFonts.TechnicalMono] (`Geist Mono`) with tabular numerals (`tnum`).
+ * - Brand wordmark (`NOCT`), `Replay` display heading, and giant hero numbers use
+ *   [ObsidianFonts.EditorialSerif] (`Instrument Serif`).
  *
  * Every [TextStyle] enforces `PlatformTextStyle(includeFontPadding = false)` for exact vertical
- * optical alignment, and numeric tokens enable tabular figures (`tnum`) to prevent jitter.
+ * optical alignment.
  */
 @Immutable
 data class ObsidianTypography(
@@ -122,16 +176,26 @@ data class ObsidianTypography(
     val labelLarge: TextStyle,
     val labelMedium: TextStyle,
     val labelSmall: TextStyle,
-    /** Tabular-figure style for playback timestamps and scrubbers (`tnum`). */
+    /** Technical Mono tabular-figure style for playback timestamps and scrubbers (`tnum`). */
     val timeDisplay: TextStyle,
-    /** Compact tabular-figure style for track durations and inline counters (`tnum`). */
+    /** Compact Technical Mono tabular-figure style for track durations and inline counters (`tnum`). */
     val timeCompact: TextStyle,
     /** Large tabular-figure style for hero listening statistics (`tnum`). */
     val statHero: TextStyle,
     /** Medium tabular-figure style for numeric metric cards (`tnum`). */
     val statNumber: TextStyle,
-    /** Tabular-figure badge/pill numeric label (`tnum`). */
+    /** Technical Mono tabular-figure badge/pill numeric label (`tnum`). */
     val labelTabular: TextStyle,
+    /** Technical Mono uppercase micro-label (`10.5.sp`, `+0.10.em`, `tnum`) for DAC/section eyebrows. */
+    val technicalMicro: TextStyle,
+    /** Technical Mono chart & playlist rank numerals (`01`, `02`, `tnum`). */
+    val technicalRank: TextStyle,
+    /** Editorial Serif (`Instrument Serif`) brand wordmark (`NOCT`). */
+    val editorialWordmark: TextStyle,
+    /** Editorial Serif (`Instrument Serif`) display title for Replay header. */
+    val editorialTitle: TextStyle,
+    /** Editorial Serif (`Instrument Serif`) giant hero numeral (`tnum`). */
+    val editorialHeroNumber: TextStyle,
 ) {
     val tabularTime: TextStyle get() = timeDisplay
     val tabularStat: TextStyle get() = statNumber
@@ -142,7 +206,8 @@ data class ObsidianTypography(
         fun create(
             bodyFamily: FontFamily = FontFamily.Default,
             titleFamily: FontFamily = bodyFamily,
-            monoFamily: FontFamily = bodyFamily,
+            monoFamily: FontFamily = ObsidianFonts.TechnicalMono,
+            editorialSerifFamily: FontFamily = ObsidianFonts.EditorialSerif,
         ): ObsidianTypography {
             fun token(
                 sizeSp: Float,
@@ -175,11 +240,16 @@ data class ObsidianTypography(
                 labelLarge = token(14f, 18f, FontWeight.SemiBold, 0.01f, bodyFamily),
                 labelMedium = token(12.5f, 16f, FontWeight.Medium, 0.018f, bodyFamily),
                 labelSmall = token(11f, 14f, FontWeight.Medium, 0.04f, bodyFamily),
-                timeDisplay = token(13f, 16f, FontWeight.Medium, 0.01f, monoFamily, tabular = true),
-                timeCompact = token(11.5f, 14f, FontWeight.Medium, 0.015f, monoFamily, tabular = true),
+                timeDisplay = token(12.5f, 16f, FontWeight.Medium, 0.02f, monoFamily, tabular = true),
+                timeCompact = token(11f, 14f, FontWeight.Medium, 0.02f, monoFamily, tabular = true),
                 statHero = token(40f, 44f, FontWeight.SemiBold, -0.02f, titleFamily, tabular = true),
                 statNumber = token(20f, 24f, FontWeight.SemiBold, -0.01f, titleFamily, tabular = true),
-                labelTabular = token(12f, 15f, FontWeight.SemiBold, 0.02f, bodyFamily, tabular = true),
+                labelTabular = token(11.5f, 15f, FontWeight.Medium, 0.03f, monoFamily, tabular = true),
+                technicalMicro = token(10.5f, 14f, FontWeight.Medium, 0.10f, monoFamily, tabular = true),
+                technicalRank = token(13f, 17f, FontWeight.Medium, 0.04f, monoFamily, tabular = true),
+                editorialWordmark = token(24f, 26f, FontWeight.Normal, 0.04f, editorialSerifFamily),
+                editorialTitle = token(36f, 40f, FontWeight.Normal, -0.01f, editorialSerifFamily),
+                editorialHeroNumber = token(50f, 54f, FontWeight.Normal, -0.015f, editorialSerifFamily, tabular = true),
             )
         }
     }
@@ -255,7 +325,8 @@ fun ObsidianTheme(
     moodPalette: ObsidianMoodPalette = ObsidianMoodPalette.TitaniumMoonlight,
     bodyFontFamily: FontFamily = FontFamily.Default,
     titleFontFamily: FontFamily = bodyFontFamily,
-    monoFontFamily: FontFamily = bodyFontFamily,
+    monoFontFamily: FontFamily = ObsidianFonts.TechnicalMono,
+    editorialSerifFontFamily: FontFamily = ObsidianFonts.EditorialSerif,
     shapes: ObsidianShapes = ObsidianShapes(),
     content: @Composable () -> Unit,
 ) {
@@ -263,11 +334,12 @@ fun ObsidianTheme(
     val colors = remember(animatedMood.accent) {
         ObsidianColors(accent = animatedMood.accent)
     }
-    val typography = remember(bodyFontFamily, titleFontFamily, monoFontFamily) {
+    val typography = remember(bodyFontFamily, titleFontFamily, monoFontFamily, editorialSerifFontFamily) {
         ObsidianTypography.create(
             bodyFamily = bodyFontFamily,
             titleFamily = titleFontFamily,
             monoFamily = monoFontFamily,
+            editorialSerifFamily = editorialSerifFontFamily,
         )
     }
 

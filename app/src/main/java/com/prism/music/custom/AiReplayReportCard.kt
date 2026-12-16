@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import com.prism.music.ui.theme.obsidian.NoctLoadingRing
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -320,9 +320,8 @@ fun AiReplayReportCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        CircularProgressIndicator(
+                        NoctLoadingRing(
                             modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
                             color = accentPrimary,
                         )
                         Text(
@@ -625,9 +624,8 @@ fun AiReplayReportCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        CircularProgressIndicator(
+                        NoctLoadingRing(
                             modifier = Modifier.size(22.dp),
-                            strokeWidth = 2.4.dp,
                             color = accentPrimary,
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -835,9 +833,8 @@ private fun GlassPrimaryActionBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (loading) {
-            CircularProgressIndicator(
+            NoctLoadingRing(
                 modifier = Modifier.size(16.dp),
-                strokeWidth = 2.dp,
                 color = ObsidianColors.TextPrimary,
             )
         } else {
@@ -896,9 +893,8 @@ private fun GlassActionPill(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             if (loading) {
-                CircularProgressIndicator(
+                NoctLoadingRing(
                     modifier = Modifier.size(13.dp),
-                    strokeWidth = 1.8.dp,
                     color = ObsidianColors.TextPrimary,
                 )
             } else if (icon != null) {

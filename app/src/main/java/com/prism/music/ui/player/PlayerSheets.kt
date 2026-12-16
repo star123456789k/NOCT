@@ -170,7 +170,11 @@ fun NerdStatsPanel(modifier: Modifier = Modifier) {
             .verticalScroll(scrollState)
             .padding(top = 6.dp, bottom = 28.dp),
     ) {
-        Text(tr(R.string.stats_for_nerds), color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelLarge)
+        Text(
+            tr(R.string.stats_for_nerds).uppercase(),
+            color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk,
+            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
+        )
         Spacer(Modifier.height(10.dp))
         // A saved copy playing in its own format, or Premium's best held back by the mobile data quality (1.8.7, #373).
         // Read again whenever the stats change (the source is set as the song's audio is looked up).
@@ -187,6 +191,20 @@ fun NerdStatsPanel(modifier: Modifier = Modifier) {
         if (stats.codec.isBlank() && stats.streamBitrateKbps <= 0) {
             Text(tr(R.string.play_the_song_to_see_its), color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.bodyMedium)
             return@Column
+        }
+        val dacMeta = listOfNotNull(
+            stats.sampleRate.takeIf { it > 0 }?.let { sampleRateText(it).replace(" ", "") },
+            stats.codec.takeIf { it.isNotBlank() }?.let(::codecName),
+            stats.streamBitrateKbps.takeIf { it > 0 }?.let { "${it}KBPS" },
+        ).joinToString(" · ").uppercase()
+        if (dacMeta.isNotEmpty()) {
+            Text(
+                dacMeta,
+                color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk,
+                style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(10.dp))
         }
         // The essentials, big: what the audio is.
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -226,8 +244,13 @@ fun NerdStatsPanel(modifier: Modifier = Modifier) {
             tr(R.string.session) to tr(R.string.underruns, stats.audioSessionId, stats.underruns),
         ) + if (stats.videoResolution.isNotBlank()) listOf(tr(R.string.video) to tr(R.string.dropped, stats.videoResolution, stats.videoCodec, stats.droppedFrames)) else emptyList()
         rows.forEach { (k, v) ->
-            Row(Modifier.padding(vertical = 3.dp)) {
-                Text(k, style = MonoStyle, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.width(92.dp))
+            Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    k.uppercase(),
+                    style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
+                    color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk,
+                    modifier = Modifier.width(96.dp),
+                )
                 Text(v.ifBlank { "—" }, style = MonoStyle, color = Color.White.copy(alpha = 0.9f))
             }
         }
@@ -395,8 +418,22 @@ fun BestPartSheet(onDismiss: () -> Unit) {
 @Composable
 private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier.clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 12.dp, vertical = 10.dp)) {
-        Text(label, color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.labelSmall)
-        Text(value, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 2)
+        Text(
+            label.uppercase(),
+            color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk,
+            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            value,
+            color = Color.White,
+            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.timeDisplay.copy(
+                fontSize = androidx.compose.ui.unit.TextUnit(14.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                lineHeight = androidx.compose.ui.unit.TextUnit(19f, androidx.compose.ui.unit.TextUnitType.Sp),
+            ),
+            maxLines = 2,
+        )
     }
 }
 

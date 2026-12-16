@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -327,12 +326,11 @@ private fun AppleChartSongRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            track.rank.toString(),
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = if (track.rank <= 3) FontWeight.Bold else FontWeight.Medium,
-                fontFeatureSettings = "tnum",
+            "%02d".format(java.util.Locale.US, track.rank),
+            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalRank.copy(
+                fontWeight = if (track.rank <= 3) FontWeight.SemiBold else FontWeight.Medium,
             ),
-            color = if (track.rank <= 3) scheme.primary else scheme.onSurfaceVariant,
+            color = if (track.rank <= 3) com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary else com.prism.music.ui.theme.obsidian.ObsidianColors.TextTertiary,
             textAlign = TextAlign.Center,
             modifier = Modifier.width(30.dp),
         )
@@ -340,9 +338,8 @@ private fun AppleChartSongRow(
         Box(contentAlignment = Alignment.Center) {
             Artwork(track.artworkUrl, Modifier.size(48.dp), ui.songArt, size = 226)
             if (loading) {
-                CircularProgressIndicator(
+                com.prism.music.ui.theme.obsidian.NoctLoadingRing(
                     modifier = Modifier.size(22.dp),
-                    strokeWidth = 2.2.dp,
                     color = scheme.primary,
                 )
             }
@@ -410,16 +407,28 @@ private fun AppleChartAlbumCard(
         Box(contentAlignment = Alignment.Center) {
             Artwork(album.artworkUrl, Modifier.size(142.dp), ui.albumArt, size = 544)
             if (loading) {
-                CircularProgressIndicator(
+                com.prism.music.ui.theme.obsidian.NoctLoadingRing(
                     modifier = Modifier.size(28.dp),
-                    strokeWidth = 2.6.dp,
                     color = scheme.primary,
                 )
             }
         }
         Spacer(Modifier.height(6.dp))
+        val rankedAlbumTitle = androidx.compose.ui.text.buildAnnotatedString {
+            pushStyle(
+                androidx.compose.ui.text.SpanStyle(
+                    fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+                    fontWeight = FontWeight.Medium,
+                    color = com.prism.music.ui.theme.obsidian.ObsidianColors.TextTertiary,
+                    fontFeatureSettings = "tnum",
+                ),
+            )
+            append("%02d ".format(java.util.Locale.US, album.rank))
+            pop()
+            append(album.title)
+        }
         Text(
-            "${album.rank}. ${album.title}",
+            rankedAlbumTitle,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = scheme.onSurface,

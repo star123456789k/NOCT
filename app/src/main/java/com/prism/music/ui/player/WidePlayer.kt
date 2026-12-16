@@ -5,11 +5,14 @@ import com.prism.music.tr
 import com.prism.music.custom.CustomLiquidGlass.coverHolographicTilt
 import com.prism.music.ui.theme.obsidian.ObsidianColors
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianArtworkTopRim
 import com.prism.music.ui.theme.obsidian.obsidianDropShadow
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -66,6 +69,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -138,11 +142,17 @@ internal fun WidePlayerContent(
     val density = LocalDensity.current
 
     val pastStart by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { position.value > 3000 } }
+    val scrubberLyricMarks = remember(lyricsState.lines, pc.shownDuration) {
+        NoctMotionPhysics.computeLyricBoundaryFractions(
+            lineTimesMs = lyricsState.lines.map { it.timeMs },
+            durationMs = pc.shownDuration,
+        )
+    }
     val deck: @Composable (short: Boolean) -> Unit = { short ->
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             // What's on the player (1.8.0) hides parts here too.
             if (settings.shows(PlayerPart.PROGRESS)) {
-                PlayheadScrubber(position, pc.shownDuration) {
+                PlayheadScrubber(position, pc.shownDuration, lyricMarks = scrubberLyricMarks) {
                     if (!BestPartChip() && settings.showQuality) QualityLabel(Modifier.align(Alignment.Center), selected = pane == PlayerPane.STATS) {
                         onPane(if (pane == PlayerPane.STATS) PlayerPane.LYRICS else PlayerPane.STATS)
                     }
@@ -279,15 +289,48 @@ private fun WideCover(
     val seekStep = settings.doubleTapSeekSeconds
     val shape = RoundedCornerShape(settings.player.artCorners.dp)
     val sized = if (maxSide != Dp.Unspecified) Modifier.size(maxSide) else Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true)
+    val ownReduceMotion = c.settings.stored.collectAsState().value.reduceMotion
+    val artScaleState = animateFloatAsState(
+        targetValue = pausedCoverScale(isPlaying, settings.artShrinkOnPause, ownReduceMotion),
+        animationSpec = NoctMotionPhysics.artScaleSpring(isPlaying),
+        label = "wideArtScale",
+    )
+    val shadowIntensityState = animateFloatAsState(
+        targetValue = if (ownReduceMotion) NoctMotionPhysics.SHADOW_PLAY_INTENSITY else NoctMotionPhysics.targetShadowIntensity(isPlaying),
+        animationSpec = NoctMotionPhysics.artScaleSpring(isPlaying),
+        label = "wideShadowIntensity",
+    )
+    val backlightIntensityState = animateFloatAsState(
+        targetValue = if (ownReduceMotion) NoctMotionPhysics.BACKLIGHT_PLAY_INTENSITY else NoctMotionPhysics.targetBacklightIntensity(isPlaying),
+        animationSpec = NoctMotionPhysics.backlightIntensitySpring(isPlaying),
+        label = "wideBacklightIntensity",
+    )
+    val trackArtProgress = remember { Animatable(1f) }
+    val lastWideSongId = remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(song.id) {
+        val prev = lastWideSongId.value
+        lastWideSongId.value = song.id
+        if (prev == null || prev == song.id || ownReduceMotion) {
+            trackArtProgress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        trackArtProgress.snapTo(0f)
+        trackArtProgress.animateTo(1f, tween(NoctMotionPhysics.TRACK_ART_DURATION_MS, easing = FastOutSlowInEasing))
+    }
+    val trackArtSlidePx = with(LocalDensity.current) { NoctMotionPhysics.TRACK_ART_SLIDE_DP.toPx() }
     val wideVis: () -> Float = { if (videoMode) 0f else 1f }
     Box(
         sized
             .reactiveCoverLayer(
                 state = if (videoMode) null else reactiveState,
                 style = reactiveStyle,
-                baseScale = { 1f },
-                baseTranslationX = { swipe.value },
-                baseAlpha = { 1f },
+                baseScale = {
+                    val t = trackArtProgress.value
+                    val beat1Scale = NoctMotionPhysics.TRACK_ART_START_SCALE + (1f - NoctMotionPhysics.TRACK_ART_START_SCALE) * t
+                    artScaleState.value * beat1Scale
+                },
+                baseTranslationX = { swipe.value + (1f - trackArtProgress.value) * trackArtSlidePx },
+                baseAlpha = { 0.78f + 0.22f * trackArtProgress.value },
                 visibility = wideVis,
             )
             .pointerInput(seekStep) {
@@ -358,7 +401,7 @@ private fun WideCover(
                     } else 0f
                 },
                 breathProvider = { 0f },
-                visibilityProvider = { if (isPlaying) wideVis() else wideVis() * 0.45f },
+                visibilityProvider = { wideVis() * backlightIntensityState.value },
                 modifier = Modifier.matchParentSize(),
             )
             Box(
@@ -371,12 +414,14 @@ private fun WideCover(
                     .reactiveCoverChroma(reactiveState, reactiveStyle, wideVis)
                     .obsidianDropShadow(
                         shape = shape,
-                        color = Color(0xFF000000).copy(alpha = 0.55f),
-                        blurRadius = 32.dp,
-                        offsetY = 14.dp,
+                        color = Color(0xFF000000).copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_ALPHA),
+                        blurRadius = com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_BLUR,
+                        offsetY = com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_OFFSET_Y,
+                        intensityProvider = { shadowIntensityState.value },
                     )
                     .clip(shape)
-                    .background(ObsidianColors.SurfaceLevel1),
+                    .background(ObsidianColors.SurfaceLevel1)
+                    .obsidianArtworkTopRim(shape = shape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (song.isLocal) com.prism.music.ui.components.LocalCoverFill(song)
@@ -432,142 +477,139 @@ internal fun PlayerCredits(song: Song, onMore: () -> Unit, onCollapse: () -> Uni
     // Scroll long titles only while playing (C25: a paused player draws nothing).
     val playing by c.player.isPlaying.collectAsState()
     val scrolls = playerTitleScrolls(open = true, covered = false, setting = settings.player.titleScroll, playing = playing)
-    Column(Modifier.fillMaxWidth()) {
-        // #328: the title, artists and album of the version picked to play in its place, if any.
-        val shown = com.prism.music.data.SongVersions.shownOf(song)
-        if (settings.shows(PlayerPart.TITLE)) PlayerMarquee(
-            shown.title, MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp), Color.White, scrolls,
-            Modifier.combinedClickable(enabled = shown.album?.id != null || menuHeld != null, onLongClick = menuHeld) {
-                shown.album?.id?.let { onCollapse(); nav.go(Routes.album(it)) }
+    val ownReduceMotion = c.settings.stored.collectAsState().value.reduceMotion
+    val trackTextProgress = remember { Animatable(1f) }
+    val lastCreditsSongId = remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(song.id) {
+        val prev = lastCreditsSongId.value
+        lastCreditsSongId.value = song.id
+        if (prev == null || prev == song.id || ownReduceMotion) {
+            trackTextProgress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        trackTextProgress.snapTo(0f)
+        delay(NoctMotionPhysics.TRACK_TEXT_STAGGER_MS.toLong())
+        trackTextProgress.animateTo(1f, tween(NoctMotionPhysics.TRACK_TEXT_DURATION_MS, easing = FastOutSlowInEasing))
+    }
+    val trackTextRisePx = with(LocalDensity.current) { NoctMotionPhysics.TRACK_TEXT_RISE_DP.toPx() }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                val t = trackTextProgress.value
+                translationY = (1f - t) * trackTextRisePx
+                alpha = t
             },
-        )
-        val translatedTitle = com.prism.music.custom.CustomTitleTranslator.rememberTranslatedTitle(shown)
-        val titleTransScale = com.prism.music.custom.CustomSettings.rememberTitleTranslationScale()
-        val linked = com.prism.music.ui.components.openableArtists(shown)
-        var pickArtist by remember(shown.id) { mutableStateOf(false) }
-        val showTranslatedLine = settings.shows(PlayerPart.TITLE) && !translatedTitle.isNullOrBlank()
-        if (showTranslatedLine || settings.shows(PlayerPart.ARTIST)) {
-            val transSize = (14f * titleTransScale).sp
-            val showArtistText = settings.shows(PlayerPart.ARTIST) && shown.artistText.isNotBlank()
-            val artistRowClickable = settings.shows(PlayerPart.ARTIST) && (linked.isNotEmpty() || menuHeld != null)
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .then(
-                        if (settings.shows(PlayerPart.ARTIST)) {
-                            Modifier.combinedClickable(enabled = artistRowClickable, onLongClick = menuHeld) {
-                                if (linked.size > 1) pickArtist = true else linked.firstOrNull()?.let { onCollapse(); nav.go(Routes.artist(it)) }
-                            }
-                        } else Modifier,
-                    )
-                    .padding(top = 2.dp),
-            ) {
-                val wideCombined = if (showArtistText && showTranslatedLine) {
-                    val artistLine = artistLinkText(shown.artistText, linked, settings.view.artistLinks) { a -> onCollapse(); nav.go(Routes.artist(a)) }
-                    androidx.compose.ui.text.buildAnnotatedString {
-                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_ARTIST_ALPHA)))
-                        append(artistLine)
-                        pop()
-                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_SEPARATOR_ALPHA)))
-                        append(" · ")
-                        pop()
-                        pushStyle(
-                            androidx.compose.ui.text.SpanStyle(
-                                color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_TRANSLATED_TITLE_ALPHA),
-                                fontWeight = FontWeight.Medium,
-                            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            // #328: the title, artists and album of the version picked to play in its place, if any.
+            val shown = com.prism.music.data.SongVersions.shownOf(song)
+            if (settings.shows(PlayerPart.TITLE)) PlayerMarquee(
+                shown.title, MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp), Color.White, scrolls,
+                Modifier.combinedClickable(enabled = shown.album?.id != null || menuHeld != null, onLongClick = menuHeld) {
+                    shown.album?.id?.let { onCollapse(); nav.go(Routes.album(it)) }
+                },
+            )
+            val translatedTitle = com.prism.music.custom.CustomTitleTranslator.rememberTranslatedTitle(shown)
+            val titleTransScale = com.prism.music.custom.CustomSettings.rememberTitleTranslationScale()
+            val linked = com.prism.music.ui.components.openableArtists(shown)
+            var pickArtist by remember(shown.id) { mutableStateOf(false) }
+            val showTranslatedLine = settings.shows(PlayerPart.TITLE) && !translatedTitle.isNullOrBlank()
+            if (showTranslatedLine || settings.shows(PlayerPart.ARTIST)) {
+                val transSize = (14f * titleTransScale).sp
+                val showArtistText = settings.shows(PlayerPart.ARTIST) && shown.artistText.isNotBlank()
+                val artistRowClickable = settings.shows(PlayerPart.ARTIST) && (linked.isNotEmpty() || menuHeld != null)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .then(
+                            if (settings.shows(PlayerPart.ARTIST)) {
+                                Modifier.combinedClickable(enabled = artistRowClickable, onLongClick = menuHeld) {
+                                    if (linked.size > 1) pickArtist = true else linked.firstOrNull()?.let { onCollapse(); nav.go(Routes.artist(it)) }
+                                }
+                            } else Modifier,
                         )
-                        append(translatedTitle!!)
-                        pop()
-                    }
-                } else if (showArtistText) {
-                    artistLinkText(shown.artistText, linked, settings.view.artistLinks) { a -> onCollapse(); nav.go(Routes.artist(a)) }
-                } else {
-                    com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(
-                        translatedTitle = translatedTitle,
-                        baseColor = Color.White,
-                    )
-                }
-                PlayerMarquee(
-                    wideCombined,
-                    if (showTranslatedLine) {
-                        MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = transSize,
-                            lineHeight = transSize * 1.28f,
-                            textAlign = TextAlign.Start,
-                        )
+                        .padding(top = 2.dp),
+                ) {
+                    val wideCombined = if (showArtistText && showTranslatedLine) {
+                        val artistLine = artistLinkText(shown.artistText, linked, settings.view.artistLinks) { a -> onCollapse(); nav.go(Routes.artist(a)) }
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_ARTIST_ALPHA)))
+                            append(artistLine)
+                            pop()
+                            pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_SEPARATOR_ALPHA)))
+                            append(" · ")
+                            pop()
+                            pushStyle(
+                                androidx.compose.ui.text.SpanStyle(
+                                    color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_TRANSLATED_TITLE_ALPHA),
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                            )
+                            append(translatedTitle!!)
+                            pop()
+                        }
+                    } else if (showArtistText) {
+                        artistLinkText(shown.artistText, linked, settings.view.artistLinks) { a -> onCollapse(); nav.go(Routes.artist(a)) }
                     } else {
-                        MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.W500,
-                            fontSize = 17.sp,
-                            lineHeight = 22.sp,
-                            textAlign = TextAlign.Start,
+                        com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(
+                            translatedTitle = translatedTitle,
+                            baseColor = Color.White,
                         )
-                    },
-                    Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_ARTIST_ALPHA),
-                    scrolls,
-                    Modifier.fillMaxWidth(),
-                    delayMs = if (showTranslatedLine) 4500 else 5500,
-                )
-                if (settings.shows(PlayerPart.ARTIST)) {
-                    com.prism.music.ui.components.PrismDropdownMenu(pickArtist, { pickArtist = false }, onMedia = true) {
-                        linked.forEach { a ->
-                            DropdownMenuItem({ Text(a.name) }, { pickArtist = false; onCollapse(); nav.go(Routes.artist(a)) }, leadingIcon = { Icon(PrismIcons.Person, null) })
+                    }
+                    PlayerMarquee(
+                        wideCombined,
+                        if (showTranslatedLine) {
+                            MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = transSize,
+                                lineHeight = transSize * 1.28f,
+                                textAlign = TextAlign.Start,
+                            )
+                        } else {
+                            MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.W500,
+                                fontSize = 17.sp,
+                                lineHeight = 22.sp,
+                                textAlign = TextAlign.Start,
+                            )
+                        },
+                        Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_ARTIST_ALPHA),
+                        scrolls,
+                        Modifier.fillMaxWidth(),
+                        delayMs = if (showTranslatedLine) 4500 else 5500,
+                    )
+                    if (settings.shows(PlayerPart.ARTIST)) {
+                        com.prism.music.ui.components.PrismDropdownMenu(pickArtist, { pickArtist = false }, onMedia = true) {
+                            linked.forEach { a ->
+                                DropdownMenuItem({ Text(a.name) }, { pickArtist = false; onCollapse(); nav.go(Routes.artist(a)) }, leadingIcon = { Icon(PrismIcons.Person, null) })
+                            }
                         }
                     }
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.width(4.dp))
         val isLiked = song.id in liked
-        val likeCountText = if (heart && !song.isRss) {
-            com.prism.music.custom.CustomSongStats.rememberLikeCountText(song, isLiked)
-        } else null
-        var pickPlaylist by remember(song.id) { mutableStateOf(false) }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (heart && !song.isRss) {
-                PlayerQuickPill(
-                    icon = if (isLiked) PrismIcons.HeartFilled else PrismIcons.Heart,
-                    label = likeCountText ?: tr(R.string.widget_like),
-                    contentDescription = if (isLiked) tr(R.string.remove_from_liked) else tr(R.string.widget_like),
-                    active = isLiked,
-                    modifier = Modifier.weight(1f),
-                    onClick = { c.library.toggleLike(song) },
-                )
-            }
-            if (!song.isRss) {
-                PlayerQuickPill(
-                    icon = PrismIcons.PlaylistAdd,
-                    label = com.prism.music.trBi("저장", "Save"),
-                    contentDescription = tr(R.string.add_to_playlist),
-                    modifier = Modifier.weight(1f),
-                    onClick = { pickPlaylist = true },
-                )
-            }
-            if (!song.isLocal && !song.isRss) {
-                PlayerQuickPill(
-                    icon = com.prism.music.custom.CustomCommentIcons.Comment,
-                    label = com.prism.music.trBi("댓글", "Comments"),
-                    contentDescription = com.prism.music.trBi("유튜브 댓글", "YouTube comments"),
-                    modifier = Modifier.weight(1f),
-                    onClick = onComments,
-                )
-            }
-            if (settings.showsMenuButton(wide = true)) {
-                PlayerQuickPill(
-                    icon = PrismIcons.More,
-                    label = com.prism.music.trBi("옵션", "Options"),
-                    contentDescription = tr(R.string.song_options),
-                    modifier = Modifier.weight(1f),
-                    onClick = onMore,
-                )
+        if (heart && !song.isRss) {
+            NoctHeaderActionGlyph(
+                icon = if (isLiked) PrismIcons.HeartFilled else PrismIcons.Heart,
+                description = if (isLiked) tr(R.string.remove_from_liked) else tr(R.string.widget_like),
+                active = isLiked,
+                modifier = Modifier.testTag("wide_player_like_button"),
+            ) {
+                c.library.toggleLike(song)
             }
         }
-        if (pickPlaylist) com.prism.music.ui.components.PlaylistPicker(song) { pickPlaylist = false }
+        if (settings.showsMenuButton(wide = true)) {
+            NoctHeaderActionGlyph(
+                icon = PrismIcons.More,
+                description = tr(R.string.song_options),
+                modifier = Modifier.testTag("wide_player_more_button"),
+            ) {
+                onMore()
+            }
+        }
     }
 }

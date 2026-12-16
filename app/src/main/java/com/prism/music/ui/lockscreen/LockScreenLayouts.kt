@@ -34,7 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import com.prism.music.ui.theme.obsidian.NoctLoadingRing
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -594,7 +594,12 @@ private fun RepeatGlyph(c: LockScreenContent, size: Dp) {
 private fun UpNext(c: LockScreenContent, most: Int, modifier: Modifier = Modifier) {
     if (c.upNext.isEmpty()) return
     Column(modifier.fillMaxWidth().testTag(LockTags.UP_NEXT), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(tr(R.string.up_next).uppercase(), style = MaterialTheme.typography.labelSmall, letterSpacing = 1.4.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+        Text(
+            tr(R.string.up_next).uppercase(),
+            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
+            color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk,
+            maxLines = 1,
+        )
         c.upNext.take(most).forEach { line ->
             Text(line, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -648,7 +653,7 @@ private fun playClick(actions: LockScreenActions?, playing: Boolean, tick: () ->
 
 @Composable
 private fun PlayGlyph(c: LockScreenContent, size: Dp, tint: Color) {
-    if (c.loading) CircularProgressIndicator(color = tint, strokeWidth = 1.5.dp, modifier = Modifier.size(size))
+    if (c.loading) NoctLoadingRing(color = tint, modifier = Modifier.size(size))
     else Icon(if (c.playing) PrismIcons.Pause else PrismIcons.Play, tr(if (c.playing) R.string.widget_pause else R.string.widget_play), Modifier.size(size), tint = tint)
 }
 

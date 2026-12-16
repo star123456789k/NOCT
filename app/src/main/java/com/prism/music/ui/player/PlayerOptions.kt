@@ -402,10 +402,24 @@ fun PlayerOptionsSheet(
                 else { onCollapse(); nav.go(Routes.settings(com.prism.music.ui.screens.SettingsSection.PLAYER.key)) }
             }
             if (activeTab == 0) {
-                QuickActions(layout.tiles.mapNotNull { a -> items[a]?.firstOrNull()?.tile(a) }) { runAction(it, close) }
+                val quickSaveItem = items[MenuAction.ADD_TO_PLAYLIST]?.firstOrNull()
+                if (quickSaveItem != null) {
+                    NoctQuickSaveRow(
+                        item = quickSaveItem,
+                        onClick = { runAction(quickSaveItem, close) },
+                    )
+                }
+                QuickActions(
+                    layout.tiles
+                        .filter { it != MenuAction.ADD_TO_PLAYLIST || quickSaveItem == null }
+                        .mapNotNull { a -> items[a]?.firstOrNull()?.tile(a) },
+                ) { runAction(it, close) }
                 layout.groups.forEach { (group, actions) ->
-                    val groupLabel = if (group == MenuGroup.HELP) com.prism.music.trBi("정보 및 진단", "Info & Diagnostics") else group.label
-                    ActionGroup(groupLabel, actions.flatMap { items[it].orEmpty() }) { runAction(it, close) }
+                    val filtered = if (quickSaveItem != null) actions.filter { it != MenuAction.ADD_TO_PLAYLIST } else actions
+                    if (filtered.isNotEmpty()) {
+                        val groupLabel = if (group == MenuGroup.HELP) com.prism.music.trBi("정보 및 진단", "Info & Diagnostics") else group.label
+                        ActionGroup(groupLabel, filtered.flatMap { items[it].orEmpty() }) { runAction(it, close) }
+                    }
                 }
                 // Hidden with Edit this menu: folded here, a tap away.
                 if (layout.more.isNotEmpty()) {
@@ -479,6 +493,59 @@ fun PlayerOptionsSheet(
             }
         }
     }
+
+/** NOCT 2/5: 1-tap Save (Add to playlist) primary surface pinned at the very top of the `...` options sheet. */
+@Composable
+private fun NoctQuickSaveRow(
+    item: ActionItem,
+    onClick: () -> Unit,
+) {
+    val haptics = com.prism.music.ui.theme.rememberHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .let { m ->
+                with(com.prism.music.custom.CustomLiquidGlass) {
+                    m.liquidGlassPress(interaction, scaleDown = 0.97f)
+                }
+            }
+            .clip(shape)
+            .background(ObsidianColors.SurfaceLevel2, shape)
+            .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level2)
+            .testTag("player_options_quick_save")
+            .clickable(interactionSource = interaction, indication = null, onClickLabel = item.label) {
+                haptics.click()
+                onClick()
+            }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = item.icon,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(22.dp),
+        )
+        Text(
+            text = item.label,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "SAVE",
+            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
+            color = ObsidianColors.TechnicalMicroInk,
+            maxLines = 1,
+        )
+    }
+}
 
 @Composable
 private fun PlayerOptionsTabBar(

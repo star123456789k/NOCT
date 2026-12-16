@@ -26,7 +26,7 @@ class PlaylistCovers(private val context: Context) {
     private val prefs = context.getSharedPreferences("playlist_covers", Context.MODE_PRIVATE)
     private val specPrefs = context.getSharedPreferences("playlist_cover_specs", Context.MODE_PRIVATE)
     private val heroPrefs = context.getSharedPreferences("playlist_cover_hero_bg", Context.MODE_PRIVATE)
-    private val specJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val specJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
     /** Compose state, so every cover on screen updates the moment one is changed. */
     private val covers = mutableStateMapOf<String, String>().apply {
         prefs.all.forEach { (k, v) -> (v as? String)?.let { put(k, it) } }

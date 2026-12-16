@@ -45,7 +45,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -961,7 +960,7 @@ fun LibraryScreen(bottomPadding: Dp) {
                                 }
                                 if (fromLoading) {
                                     Spacer(Modifier.width(10.dp))
-                                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    com.prism.music.ui.theme.obsidian.NoctLoadingRing(Modifier.size(16.dp))
                                 }
                             }
                         }

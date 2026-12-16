@@ -101,9 +101,15 @@ private val CARD_HEIGHT = 156.dp
 fun ReplayCard(d: ReplayCardData, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val ui = LocalUi.current
     val shape = ui.card
-    val heroText = buildEditorialListenTimeAnnotatedString(d.total, numberSize = 32.sp)
-    val baseTextStyle = MaterialTheme.typography.displaySmall.copy(
-        fontWeight = FontWeight.Bold,
+    val unitFamily = MaterialTheme.typography.bodyLarge.fontFamily ?: androidx.compose.ui.text.font.FontFamily.Default
+    val heroText = buildEditorialListenTimeAnnotatedString(
+        rawText = d.total,
+        numberSize = 38.sp,
+        unitFontFamily = unitFamily,
+    )
+    val baseTextStyle = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.editorialHeroNumber.copy(
+        fontSize = 38.sp,
+        lineHeight = 42.sp,
         fontFeatureSettings = "tnum",
         platformStyle = PlatformTextStyle(includeFontPadding = false),
     )
@@ -145,7 +151,7 @@ fun ReplayCard(d: ReplayCardData, modifier: Modifier = Modifier, onClick: () -> 
             ) {
                 Eyebrow(
                     tr(R.string.replay, d.year),
-                    color = Color(0xFF9A9AA8),
+                    color = ObsidianColors.TechnicalMicroInk,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(

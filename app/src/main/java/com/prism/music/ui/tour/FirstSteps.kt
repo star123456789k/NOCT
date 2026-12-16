@@ -126,7 +126,7 @@ object FirstSteps {
 
     /** 14 detailed, friendly steps covering core actions + every custom feature. */
     fun steps(loadPick: (TourState) -> Unit): List<CoachStep> {
-        val appName = Strings.applyBrand("Prism")
+        val appName = Strings.applyBrand("NOCT")
         var startSong: String? = null
         var startPlaying = false
         var likedSong: String? = null
@@ -368,7 +368,7 @@ object FirstSteps {
                 caption = com.prism.music.trBi("앱의 질감부터 이름과 아이콘까지 내 취향에 꼭 맞게 꾸며 보세요.", "Tailor everything from optical glass finishes to the app's name and icon."),
                 tips = listOf(
                     com.prism.music.trBi("리퀴드 글래스: 카드·바텀시트·미니플레이어에 투명하고 입체적인 유리 질감을 적용해요.", "Liquid Glass brings translucent depth to cards, bottom sheets, and the mini player."),
-                    com.prism.music.trBi("앱 이름 & 아이콘: Prism 또는 YT Music 중 원하는 이름(전체 문구 자동 반영)과 아이콘 2종을 고를 수 있어요.", "Switch between Prism and YT Music branding and choose from 2 launcher icons."),
+                    com.prism.music.trBi("NOCT 브랜딩 & 아이콘: 시그니처 NOCT 앱 이름과 NOCT Obsidian 런처 아이콘을 기본으로 제공해요.", "NOCT Branding & Icon: Features the signature NOCT identity and NOCT Obsidian launcher icon by default."),
                     com.prism.music.trBi("알림 바 아이콘도 깔끔한 공식 스타일 디자인으로 통일되어 있어요.", "Choose a matching notification status-bar icon style under Theme & Colors."),
                 ),
                 done = { false },

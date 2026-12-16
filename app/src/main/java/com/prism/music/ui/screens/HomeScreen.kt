@@ -75,6 +75,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.times
 import coil3.compose.AsyncImage
 import com.prism.music.data.model.AlbumItem
@@ -744,7 +745,18 @@ private fun HomeTopRow(greeting: String, today: String, showGreeting: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showGreeting) Column(Modifier.weight(1f)) {
-            com.prism.music.ui.components.Eyebrow(today)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                com.prism.music.ui.theme.obsidian.NoctWordmark(
+                    fontSize = 18.sp,
+                    color = if (com.prism.music.ui.theme.LocalIsDark.current) com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("noct_brand_wordmark"),
+                )
+                com.prism.music.ui.components.Eyebrow("· $today")
+            }
+            Spacer(Modifier.height(2.dp))
             Text(
                 greeting,
                 style = com.prism.music.ui.components.pageTitleStyle(),
@@ -1398,7 +1410,10 @@ private fun ReplayTeaser(cfg: HomeSectionConfig, now: Long) {
             .padding(20.dp),
     ) {
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.78f)) {
-            com.prism.music.ui.components.Eyebrow(tr(R.string.rewind, year), color = Color(0xFF9A9AA8))
+            com.prism.music.ui.components.Eyebrow(
+                tr(R.string.rewind, year),
+                color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk,
+            )
             Spacer(Modifier.height(8.dp))
             Text(
                 tr(R.string.your_year_in_music),

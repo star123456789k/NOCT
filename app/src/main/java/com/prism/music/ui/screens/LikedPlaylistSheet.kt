@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -119,7 +118,7 @@ fun LikedPlaylistSheet(art: String?, onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                 ) {
                     if (making) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = scheme.onPrimary)
+                        com.prism.music.ui.theme.obsidian.NoctLoadingRing(Modifier.size(18.dp), color = scheme.onPrimary)
                         Spacer(Modifier.width(10.dp))
                         Text(tr(R.string.making_it))
                     } else Text(tr(R.string.make_playlist), fontWeight = FontWeight.Medium)

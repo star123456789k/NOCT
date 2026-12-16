@@ -1,32 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Prism in this language, translated by Claude. Corrections welcome: see CONTRIBUTING.md (Translations). -->
 <resources>
-    <string name="app_name">Prism</string>
+    <string name="app_name">NOCT</string>
     <string name="app_name_ytm">YT Music</string>
     <string name="tile_recognize">노래 인식</string>
-    <string name="tile_play">Prism</string>
+    <string name="tile_play">NOCT</string>
     <string name="tile_floating_lyrics">플로팅 가사</string>
     <string name="downloads">다운로드</string>
     <string name="playback">재생</string>
-    <string name="open_in_prism">Prism에서 재생</string>
-    <string name="widget_prism_name">Prism</string>
+    <string name="open_in_prism">NOCT에서 재생</string>
+    <string name="widget_prism_name">NOCT</string>
     <string name="widget_prism_desc">커버로 만든 반투명 유리 위의 지금 재생 중인 곡</string>
-    <string name="widget_spotify_name">Prism · Spotify 스타일</string>
+    <string name="widget_spotify_name">NOCT · Spotify 스타일</string>
     <string name="widget_spotify_desc">초록색 재생 버튼이 있는 얇고 어두운 바</string>
-    <string name="widget_apple_name">Prism · Apple Music 스타일</string>
+    <string name="widget_apple_name">NOCT · Apple Music 스타일</string>
     <string name="widget_apple_desc">커버 색상의 카드 위에 큰 커버</string>
-    <string name="widget_ytmusic_name">Prism · YouTube Music 스타일</string>
+    <string name="widget_ytmusic_name">NOCT · YouTube Music 스타일</string>
     <string name="widget_ytmusic_desc">어두운 배경에 좋아요 버튼과 빨간 진행 선</string>
-    <string name="widget_cover_name">Prism · 커버</string>
+    <string name="widget_cover_name">NOCT · 커버</string>
     <string name="widget_cover_desc">작은 정사각형을 채운 커버와 제목, 재생 버튼</string>
-    <string name="widget_disc_name">Prism · 디스크</string>
+    <string name="widget_disc_name">NOCT · 디스크</string>
     <string name="widget_disc_desc">둥근 디스크 모양의 커버와 곡이 재생될수록 채워지는 링</string>
-    <string name="widget_strip_name">Prism · 스트립</string>
+    <string name="widget_strip_name">NOCT · 스트립</string>
     <string name="widget_strip_desc">커버 색상의 얇은 바와 이전, 재생, 다음 버튼</string>
-    <string name="widget_recognize_name">Prism · 노래 인식</string>
-    <string name="widget_replay_song_name">Prism · 최애곡</string>
+    <string name="widget_recognize_name">NOCT · 노래 인식</string>
+    <string name="widget_replay_song_name">NOCT · 최애곡</string>
     <string name="widget_replay_song_desc">이번 주 최애곡 (Replay)</string>
-    <string name="widget_replay_name">Prism · Replay</string>
+    <string name="widget_replay_name">NOCT · Replay</string>
     <string name="widget_replay_desc">이번 주 최애곡과 최애 아티스트 (Replay)</string>
     <string name="widget_replay_song_label">이번 주 최애곡</string>
     <string name="widget_replay_artist_label">최애 아티스트</string>
@@ -5493,7 +5493,7 @@
     <string name="welcome_line_haptic">서브우퍼 저음 햅틱 &amp; 클래식 비주얼라이저</string>
     <string name="welcome_line_haptic_sub">저음 비트에 맞춘 섬세한 진동(싱크 조절 지원)과 강조 색상 비주얼라이저를 제공해요.</string>
     <string name="welcome_line_looks">리퀴드 글래스 · 앱 이름 &amp; 아이콘 커스텀</string>
-    <string name="welcome_line_looks_sub">투명한 글래스 UI와 테마 색상, 앱 이름(Prism / YT Music) 및 아이콘까지 내 취향대로 바꿔요.</string>
+    <string name="welcome_line_looks_sub">시네마틱 옵시디언과 스모크드 옵티컬 글래스 UI, NOCT 시그니처 아이콘까지 완성된 하이파이 감성을 경험해요.</string>
     <string name="whats_new">새로운 기능</string>
     <string name="back_to_whats_new">새로운 기능으로 돌아가기</string>
     <string name="whats_new_in_the_guide">모든 팁은 설정 → 백업 및 정보의 가이드에도 있어요.</string>

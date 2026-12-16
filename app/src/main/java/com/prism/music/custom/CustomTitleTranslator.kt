@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1230,7 +1229,7 @@ fun TranslatedTitleEditSheet(
                     },
                 ) {
                     if (retranslating) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        com.prism.music.ui.theme.obsidian.NoctLoadingRing(modifier = Modifier.size(16.dp))
                     } else {
                         Icon(PrismIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
