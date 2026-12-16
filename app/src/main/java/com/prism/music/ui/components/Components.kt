@@ -872,8 +872,7 @@ fun PrismSheet(
     containerColor: Color = androidx.compose.material3.BottomSheetDefaults.ContainerColor,
     contentColor: Color = androidx.compose.material3.contentColorFor(containerColor),
     dragHandle: (@Composable () -> Unit)? = {
-        if (com.prism.music.custom.CustomLiquidGlass.isEnabled()) com.prism.music.custom.CustomLiquidGlass.GlassDragHandle()
-        else androidx.compose.material3.BottomSheetDefaults.DragHandle()
+        com.prism.music.custom.CustomLiquidGlass.GlassDragHandle()
     },
     content: @Composable androidx.compose.foundation.layout.ColumnScope.(close: (then: () -> Unit) -> Unit) -> Unit,
 ) {
@@ -904,40 +903,25 @@ fun PrismSheet(
         }
     }
     com.prism.music.custom.PauseBackgroundEffectsWhileOpen()
-    val settings = com.prism.music.ui.theme.LocalAppSettings.current
-    val glassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass
-    val scheme = MaterialTheme.colorScheme
-    val isDefaultSurface = containerColor == androidx.compose.material3.BottomSheetDefaults.ContainerColor ||
-        containerColor == scheme.surfaceContainerLow ||
-        containerColor == scheme.surface
-    val resolvedContainer = when {
-        glassOff -> if (containerColor == androidx.compose.material3.BottomSheetDefaults.ContainerColor) {
-            ObsidianColors.SurfaceLevel1
-        } else {
-            containerColor.copy(alpha = 1f)
-        }
-        glassOn && isDefaultSurface ->
-            com.prism.music.custom.CustomLiquidGlass.glassReadingSheetContainerColor(ObsidianColors.SurfaceLevel1)
-        else -> containerColor
-    }
     val sheetShape = com.prism.music.ui.theme.LocalUi.current.sheetTop
     ModalBottomSheet(
         onDismissRequest = finish,
         sheetState = state,
         shape = sheetShape,
-        containerColor = resolvedContainer,
+        containerColor = Color.Transparent,
         contentColor = contentColor,
         tonalElevation = 0.dp,
         scrimColor = com.prism.music.custom.CustomLiquidGlass.readingSheetScrimColor(),
         dragHandle = null,
     ) {
+        com.prism.music.custom.CustomLiquidGlass.ApplyModalWindowBlur()
         val keep = remember { KeepFlingsOffSheet() }
-        val sheetMod = Modifier
-            .fillMaxWidth()
-            .clip(sheetShape)
-            .obsidianSpecularStroke(sheetShape, ObsidianStrokeTier.FLOATING_GLASS)
-            .nestedScroll(keep)
+        val sheetMod = with(com.prism.music.custom.CustomLiquidGlass) {
+            Modifier
+                .fillMaxWidth()
+                .obsidianModalSheetSurface(shape = sheetShape, denseTextOverlay = false)
+                .nestedScroll(keep)
+        }
         Column(sheetMod) {
             if (dragHandle != null) {
                 Box(

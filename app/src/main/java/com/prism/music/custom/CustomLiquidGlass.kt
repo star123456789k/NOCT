@@ -53,11 +53,22 @@ import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.LocalHazeState
 import com.prism.music.ui.theme.LocalIsDark
 import com.prism.music.ui.theme.glassSamplesThePage
+import android.view.WindowManager
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.window.DialogWindowProvider
 import com.prism.music.ui.theme.obsidian.ObsidianColors
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
 import com.prism.music.ui.theme.obsidian.anodizedSmokedObsidian
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.abs
 import kotlin.math.max
@@ -584,54 +595,208 @@ object CustomLiquidGlass {
     }
 
     /** 시트 등 Z축 상위 레이어 뒤쪽 배경에 적용하는 광학 가우시안 블러 반경(dp) */
-    internal const val MODAL_BACKDROP_BLUR_DP = 32f
+    internal const val MODAL_BACKDROP_BLUR_DP = 40f
 
-    /** 바텀 시트용 스모크드 옵시디언 컨테이너 색상 */
+    /** 바텀시트 상단 드래그 핸들 표준 불투명도 (테두리 없는 단색 white @ 0.22f) */
+    internal const val OBSIDIAN_DRAG_HANDLE_ALPHA = 0.22f
+
+    /** 바텀시트 내부 리스트 그룹(단일/복수 항목 공통) 통일 모서리 반경 */
+    internal const val OBSIDIAN_SHEET_GROUP_RADIUS_DP = 16f
+    val OBSIDIAN_SHEET_GROUP_RADIUS: Dp = OBSIDIAN_SHEET_GROUP_RADIUS_DP.dp
+
+    /** 댓글·AI 분석 등 텍스트 밀도가 높은 오버레이용 딥 스모크 베이스 틴트 */
+    val OBSIDIAN_DENSE_OVERLAY_TINT: Color = Color(0xFF0C0C0F)
+    internal const val OBSIDIAN_DENSE_OVERLAY_BLUR_ALPHA = 0.86f
+    internal const val OBSIDIAN_DENSE_OVERLAY_FALLBACK_ALPHA = 0.96f
+
+    /** API 31+에서 현재 ModalBottomSheet 다이얼로그 윈도우에 실시간 블러 사용 가능 여부 */
+    @Composable
+    fun supportsModalWindowBlur(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !isEnabled()) return false
+        val settings = LocalAppSettings.current
+        if (settings.performanceMode || settings.performancePauses(PerformancePart.GLASS)) return false
+        val view = LocalView.current
+        return remember(view) {
+            runCatching {
+                val window = (view.parent as? DialogWindowProvider)?.window
+                window?.windowManager?.isCrossWindowBlurEnabled == true
+            }.getOrDefault(false)
+        }
+    }
+
+    /**
+     * API 31+ ModalBottomSheet 다이얼로그 윈도우 뒤에 실시간 광학 블러를 적용합니다.
+     * API < 31 또는 저사양·성능 모드 기기에서는 안전하게 생략되며, 시트 본체는 아노다이징 스모크드 옵시디언으로 자동 폴백됩니다.
+     */
+    @Composable
+    fun ApplyModalWindowBlur(
+        enabled: Boolean = true,
+        radiusDp: Dp = MODAL_BACKDROP_BLUR_DP.dp,
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val settings = LocalAppSettings.current
+        val active = enabled && isEnabled() && !settings.performanceMode && !settings.performancePauses(PerformancePart.GLASS)
+        val view = LocalView.current
+        val radiusPx = with(LocalDensity.current) { radiusDp.roundToPx().coerceIn(0, 120) }
+        SideEffect {
+            runCatching {
+                val window = (view.parent as? DialogWindowProvider)?.window ?: return@runCatching
+                val canBlur = active && window.windowManager.isCrossWindowBlurEnabled
+                if (canBlur && radiusPx > 0) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    val attrs = window.attributes
+                    if (attrs.blurBehindRadius != radiusPx) {
+                        attrs.blurBehindRadius = radiusPx
+                        window.attributes = attrs
+                    }
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    val attrs = window.attributes
+                    if (attrs.blurBehindRadius != 0) {
+                        attrs.blurBehindRadius = 0
+                        window.attributes = attrs
+                    }
+                }
+            }
+        }
+    }
+
+    /** 바텀 시트용 스모크드 옵시디언 컨테이너 색상 (블러 불가 시 아노다이징 스모크드 옵시디언 0.96f로 자동 폴백) */
     @Composable
     fun glassSheetContainerColor(fallback: Color = ObsidianColors.SurfaceLevel1): Color {
         if (!isEnabled()) return fallback
-        val hasHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        return ObsidianColors.SurfaceLevel1.copy(alpha = if (hasHardwareBlur) 0.88f else 0.96f)
+        val liveWindowBlur = supportsModalWindowBlur()
+        return if (liveWindowBlur) {
+            ObsidianColors.SurfaceLevel1.copy(alpha = 0.86f)
+        } else {
+            ObsidianColors.SurfaceLevel1.copy(alpha = 0.96f)
+        }
     }
 
-    /** AI 가사 해석·댓글·옵션 시트용 고가독성 스모크드 옵시디언 배경색 */
+    /** AI 가사 해석·옵션 등 읽기 중심 바텀시트용 고가독성 스모크드 옵시디언 배경색 */
     @Composable
     fun glassReadingSheetContainerColor(fallback: Color = ObsidianColors.SurfaceLevel1): Color {
         if (!isEnabled()) return fallback
-        val hasHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        return ObsidianColors.SurfaceLevel1.copy(alpha = if (hasHardwareBlur) 0.90f else 0.96f)
+        val liveWindowBlur = supportsModalWindowBlur()
+        return if (liveWindowBlur) {
+            OBSIDIAN_DENSE_OVERLAY_TINT.copy(alpha = OBSIDIAN_DENSE_OVERLAY_BLUR_ALPHA)
+        } else {
+            OBSIDIAN_DENSE_OVERLAY_TINT.copy(alpha = OBSIDIAN_DENSE_OVERLAY_FALLBACK_ALPHA)
+        }
+    }
+
+    /** 댓글창·AI 해설 등 텍스트 밀도가 높은 오버레이용 고밀도 딥 스모크 컨테이너 색상 */
+    @Composable
+    fun denseOverlaySheetContainerColor(liveBlurActive: Boolean = supportsModalWindowBlur()): Color {
+        return if (liveBlurActive && isEnabled()) {
+            OBSIDIAN_DENSE_OVERLAY_TINT.copy(alpha = OBSIDIAN_DENSE_OVERLAY_BLUR_ALPHA)
+        } else {
+            OBSIDIAN_DENSE_OVERLAY_TINT.copy(alpha = OBSIDIAN_DENSE_OVERLAY_FALLBACK_ALPHA)
+        }
     }
 
     /** 바텀 시트 뒤쪽 스크림 */
     @Composable
     fun readingSheetScrimColor(): Color {
-        val hasHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isEnabled()
-        return Color.Black.copy(alpha = if (hasHardwareBlur) 0.48f else 0.65f)
+        val liveWindowBlur = supportsModalWindowBlur()
+        return Color.Black.copy(alpha = if (liveWindowBlur) 0.52f else 0.68f)
     }
 
-    /** 바텀 시트 상단 드래그 핸들 */
+    /** 바텀 시트 상단 드래그 핸들 — 테두리 없는 얇은 반투명 단색 막대 (white @ 0.22f) */
     @Composable
     fun GlassDragHandle(modifier: Modifier = Modifier) {
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(top = 10.dp, bottom = 8.dp),
+                .padding(top = 10.dp, bottom = 8.dp)
+                .testTag("obsidian_sheet_drag_handle"),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 Modifier
                     .size(width = 38.dp, height = 4.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.24f)),
+                    .background(Color.White.copy(alpha = OBSIDIAN_DRAG_HANDLE_ALPHA)),
             )
+        }
+    }
+
+    /**
+     * 모달 바텀시트 & 도킹 오버레이 외곽 표면 물성:
+     * - API 31+ 실시간 블러([hazeState] 제공 시 Haze 40dp 블러, 또는 다이얼로그 윈도우 블러) + 어두운 스모크 틴트 + `0.75.dp` Top-Only Specular(`FloatingGlass`).
+     * - API < 31 / 저사양 / 블러 비활성 시 **아노다이징 스모크드 옵시디언**(`#1E1E24 @ 0.94f` → `#111115 @ 0.96f`, 고밀도 텍스트 오버레이는 `#15151A @ 0.96f` → `#0C0C0F @ 0.98f`) 자동 폴백.
+     */
+    @Composable
+    fun Modifier.obsidianModalSheetSurface(
+        shape: Shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        denseTextOverlay: Boolean = false,
+        hazeState: HazeState? = null,
+    ): Modifier {
+        val settings = LocalAppSettings.current
+        val allowLiveBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            isEnabled() &&
+            !settings.performanceMode &&
+            !settings.performancePauses(PerformancePart.GLASS)
+
+        if (allowLiveBlur && hazeState != null) {
+            val veil = remember(denseTextOverlay) {
+                if (denseTextOverlay) {
+                    OBSIDIAN_DENSE_OVERLAY_TINT.copy(alpha = OBSIDIAN_DENSE_OVERLAY_BLUR_ALPHA)
+                } else {
+                    ObsidianColors.SurfaceLevel1.copy(alpha = 0.86f)
+                }
+            }
+            val blurStyle = remember(veil) {
+                HazeBlurStyle {
+                    blurRadius(MODAL_BACKDROP_BLUR_DP.dp)
+                    noiseFactor(0f)
+                    colorEffects(listOf(HazeColorEffect.tint(veil)))
+                }
+            }
+            return this
+                .clip(shape)
+                .hazeBlur(
+                    input = HazeInput.Backdrop(hazeState),
+                    style = blurStyle,
+                    performanceMode = HazePerformanceMode.Default,
+                )
+                .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.FloatingGlass)
+        }
+
+        val windowBlurActive = allowLiveBlur && supportsModalWindowBlur()
+        if (windowBlurActive) {
+            val fill = if (denseTextOverlay) {
+                OBSIDIAN_DENSE_OVERLAY_TINT.copy(alpha = OBSIDIAN_DENSE_OVERLAY_BLUR_ALPHA)
+            } else {
+                ObsidianColors.SurfaceLevel1.copy(alpha = 0.86f)
+            }
+            return this
+                .clip(shape)
+                .background(fill, shape)
+                .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.FloatingGlass)
+        }
+
+        // API < 31 / 저사양 / non-blur 폴백: 아노다이징 스모크드 옵시디언
+        return if (denseTextOverlay) {
+            val denseGradient = remember {
+                Brush.verticalGradient(
+                    0f to Color(0xFF15151A).copy(alpha = OBSIDIAN_DENSE_OVERLAY_FALLBACK_ALPHA),
+                    1f to OBSIDIAN_DENSE_OVERLAY_TINT.copy(alpha = 0.98f),
+                )
+            }
+            this
+                .clip(shape)
+                .background(denseGradient, shape)
+                .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.FloatingGlass)
+        } else {
+            this
+                .anodizedSmokedObsidian(shape = shape, withShadow = false, floatingStroke = true)
         }
     }
 
     /** 바텀 시트 상단 아노다이징 스모크드 옵시디언 베벨 장식 Modifier */
     @Composable
     fun Modifier.glassSheetSurface(shape: Shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)): Modifier {
-        return this
-            .anodizedSmokedObsidian(shape = shape, withShadow = false)
-            .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.FloatingGlass)
+        return this.obsidianModalSheetSurface(shape = shape, denseTextOverlay = false)
     }
 }

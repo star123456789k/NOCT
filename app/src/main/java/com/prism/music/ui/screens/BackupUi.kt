@@ -255,7 +255,7 @@ fun NewSignatureSheet(version: String, apk: File, onDismiss: () -> Unit) {
                 .onFailure { Toast.makeText(context, tr(R.string.couldn_t_save_it, it.message), Toast.LENGTH_LONG).show() }
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.prism.music.ui.components.PrismSheet(onDismiss = onDismiss) { _ ->
         Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(tr(R.string.moving_to_prism, version), style = MaterialTheme.typography.titleLarge)
             Text(

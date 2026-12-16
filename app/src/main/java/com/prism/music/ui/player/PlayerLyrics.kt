@@ -2380,7 +2380,8 @@ fun LyricsProviderSheet(state: LyricsState, onDismiss: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 24.dp),
             )
         }
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().pane(ui.card, scheme.surfaceContainerHigh)) {
+        val groupShape = RoundedCornerShape(com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_SHEET_GROUP_RADIUS)
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().pane(groupShape, com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1)) {
             settings.lyricsSources.forEachIndexed { i, src ->
                 val st = state.providers[src] ?: ProviderState.UNKNOWN
                 val starred = state.censoredSources[src] == true
@@ -2432,7 +2433,8 @@ private fun SearchAsPane(state: LyricsState, sources: List<LyricsSource>, onSear
     var open by remember(state.song.id) { mutableStateOf(false) }
     var title by remember(state.song.id) { mutableStateOf(current?.first ?: state.song.title) }
     var artist by remember(state.song.id) { mutableStateOf(current?.second?.ifBlank { null } ?: state.song.primaryArtist) }
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).fillMaxWidth().pane(ui.card, scheme.surfaceContainerHigh)) {
+    val groupShape = RoundedCornerShape(com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_SHEET_GROUP_RADIUS)
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).fillMaxWidth().pane(groupShape, com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1)) {
         Row(
             Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,

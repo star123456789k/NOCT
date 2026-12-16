@@ -1612,6 +1612,11 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     }
 
                     // ---- Credits: title, artist, like, menu
+                    val commentsTitleAlpha by animateFloatAsState(
+                        if (showComments && !wide) 0f else 1f,
+                        tween(180),
+                        label = "commentsTitleAlpha",
+                    )
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -1624,7 +1629,10 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 }
                             }
                             .height(headerHeight)
-                            .graphicsLayer { translationY = keptDrop() }
+                            .graphicsLayer {
+                                translationY = keptDrop()
+                                alpha = commentsTitleAlpha
+                            }
                             .then(sleeveGesture)
                             .then(titleSwipe)
                             .testTag("playerTitleRow")
@@ -2032,6 +2040,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 songTitle = song.title,
                 onDismiss = { showComments = false },
                 modifier = Modifier.fillMaxSize(),
+                hazeState = if (playerGlassOn) playerHaze else null,
             )
         }
         }

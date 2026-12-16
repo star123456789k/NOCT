@@ -72,6 +72,9 @@ import com.prism.music.data.model.hiRes
 import com.prism.music.playback.QueueEntry
 import com.prism.music.ui.components.listRowLook
 import com.prism.music.ui.theme.LocalContainer
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -279,14 +282,14 @@ fun InlineQueue(onRevealPlayer: () -> Unit, onHidePlayer: () -> Unit, modifier: 
             }
         }
         undo?.let { (title, putBack) ->
-            CustomLiquidGlass.MediaGlassBox(
-                modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                active = false,
-                elevation = 6.dp,
-                glassTint = Color.Black.copy(alpha = 0.24f),
-                fallbackBg = Color.Black.copy(alpha = 0.34f),
-                fallbackBorder = Color.White.copy(alpha = 0.18f),
+            val undoShape = RoundedCornerShape(14.dp)
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp)
+                    .fillMaxWidth()
+                    .clip(undoShape)
+                    .background(ObsidianColors.SurfaceLevel2)
+                    .obsidianSpecularStroke(undoShape, ObsidianStrokeTier.Level2),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Row(
@@ -515,10 +518,22 @@ internal fun QueueHeader(
             val lockPressed by lockInteraction.collectIsPressedAsState()
             val lockHaptics = com.prism.music.ui.theme.rememberHaptics()
             Box(Modifier.padding(start = 8.dp)) {
-                CustomLiquidGlass.MediaGlassBox(
+                Box(
                     modifier = Modifier
                         .size(36.dp)
                         .liquidGlassPress(lockInteraction, scaleDown = 0.92f)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                locked -> ObsidianColors.SurfaceLevel3
+                                lockPressed -> ObsidianColors.SurfaceLevel3
+                                else -> ObsidianColors.SurfaceLevel2
+                            },
+                        )
+                        .obsidianSpecularStroke(
+                            CircleShape,
+                            if (locked) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
+                        )
                         .clickable(
                             interactionSource = lockInteraction,
                             indication = null,
@@ -527,18 +542,12 @@ internal fun QueueHeader(
                             lockHaptics.click()
                             onLock()
                         },
-                    shape = CircleShape,
-                    active = locked,
-                    pressed = lockPressed,
-                    elevation = if (locked) 8.dp else 5.dp,
-                    glassTint = if (locked) Color.White.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.22f),
-                    fallbackBg = if (locked) Color.White.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.30f),
-                    fallbackBorder = Color.White.copy(alpha = if (locked) 0.48f else 0.18f),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         PrismIcons.Lock,
                         if (locked) tr(R.string.order_locked) else tr(R.string.lock_the_order),
-                        tint = if (locked) Color.White else Color.White.copy(alpha = 0.88f),
+                        tint = if (locked) Color.White else Color.White.copy(alpha = 0.84f),
                         modifier = Modifier.size(17.dp),
                     )
                 }
@@ -580,6 +589,10 @@ internal fun queueDjWhy(why: com.prism.music.playback.MixWhy?, mixing: Boolean):
 /** Test tag of the DJ chip's ⓘ. */
 internal const val QUEUE_DJ_WHY = "queue/dj-why"
 
+/** Bare action icon opacity constants for queue rows (45~50% resting, crisp on press). */
+internal const val QUEUE_BARE_ACTION_REST_ALPHA = 0.48f
+internal const val QUEUE_BARE_ACTION_PRESSED_ALPHA = 0.92f
+
 /** The small ⓘ by the DJ chip: [text] opens under it (#493). */
 @Composable
 private fun QueueWhy(text: String) {
@@ -587,25 +600,28 @@ private fun QueueWhy(text: String) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     Box {
-        CustomLiquidGlass.MediaGlassBox(
+        Box(
             modifier = Modifier
                 .testTag(QUEUE_DJ_WHY)
                 .size(32.dp)
                 .liquidGlassPress(interaction, scaleDown = 0.92f)
+                .clip(CircleShape)
+                .background(
+                    if (open || pressed) ObsidianColors.SurfaceLevel3
+                    else ObsidianColors.SurfaceLevel2,
+                )
+                .obsidianSpecularStroke(
+                    CircleShape,
+                    if (open) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
+                )
                 .clickable(interaction, indication = null) { open = !open },
-            shape = CircleShape,
-            active = open,
-            pressed = pressed,
-            elevation = 4.dp,
-            glassTint = if (open) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.22f),
-            fallbackBg = if (open) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.30f),
-            fallbackBorder = Color.White.copy(alpha = if (open) 0.42f else 0.18f),
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 PrismIcons.Info,
                 tr(R.string.mix_why_last_blend),
-                tint = Color.White.copy(alpha = if (open) 1f else 0.82f),
-                modifier = Modifier.size(17.dp),
+                tint = Color.White.copy(alpha = if (open) 1f else 0.80f),
+                modifier = Modifier.size(16.dp),
             )
         }
         com.prism.music.ui.components.PrismDropdownMenu(expanded = open, onDismissRequest = { open = false }, onMedia = true) {
@@ -614,34 +630,40 @@ private fun QueueWhy(text: String) {
     }
 }
 
-/** A small action at the top of the queue ("Save", "Clear"; [selected] for a switch like "DJ"). */
+/** A small action pill at the top of the queue ("DJ", "Save", "Clear") — Level 2 + Top-Only Specular. */
 @Composable
 private fun QueueChip(label: String, selected: Boolean = false, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val haptics = com.prism.music.ui.theme.rememberHaptics()
-    CustomLiquidGlass.MediaGlassBox(
+    Box(
         modifier = Modifier
             .height(34.dp)
             .liquidGlassPress(interaction, scaleDown = 0.94f)
+            .clip(CircleShape)
+            .background(
+                when {
+                    selected -> ObsidianColors.SurfaceLevel3
+                    pressed -> ObsidianColors.SurfaceLevel3
+                    else -> ObsidianColors.SurfaceLevel2
+                },
+            )
+            .obsidianSpecularStroke(
+                CircleShape,
+                if (selected) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
+            )
             .clickable(interaction, indication = null) {
                 haptics.click()
                 onClick()
             },
-        shape = CircleShape,
-        active = selected,
-        pressed = pressed,
-        elevation = if (selected) 8.dp else 5.dp,
-        glassTint = if (selected) Color.White.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.22f),
-        fallbackBg = if (selected) Color.White.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.30f),
-        fallbackBorder = Color.White.copy(alpha = if (selected) 0.48f else 0.18f),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
             style = MaterialTheme.typography.labelLarge.copy(
                 fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
             ),
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.92f),
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.88f),
             // Never on two lines (#427): in a row too narrow for it, it ends in "…".
             maxLines = 1,
             softWrap = false,
@@ -651,6 +673,7 @@ private fun QueueChip(label: String, selected: Boolean = false, onClick: () -> U
     }
 }
 
+/** Queue mode toggle pill ("Shuffle", "Repeat", "Autoplay") — Level 2 + Top-Only Specular. */
 @Composable
 private fun QueueModeToggleChip(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -662,23 +685,29 @@ private fun QueueModeToggleChip(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val haptics = com.prism.music.ui.theme.rememberHaptics()
-    val tint = if (active) Color.White else Color.White.copy(alpha = 0.84f)
-    CustomLiquidGlass.MediaGlassBox(
+    val tint = if (active) Color.White else Color.White.copy(alpha = 0.82f)
+    Box(
         modifier = Modifier
             .testTag(tag)
             .height(34.dp)
             .liquidGlassPress(interaction, scaleDown = 0.94f)
+            .clip(CircleShape)
+            .background(
+                when {
+                    active -> ObsidianColors.SurfaceLevel3
+                    pressed -> ObsidianColors.SurfaceLevel3
+                    else -> ObsidianColors.SurfaceLevel2
+                },
+            )
+            .obsidianSpecularStroke(
+                CircleShape,
+                if (active) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
+            )
             .clickable(interaction, indication = null) {
                 haptics.click()
                 onClick()
             },
-        shape = CircleShape,
-        active = active,
-        pressed = pressed,
-        elevation = if (active) 7.dp else 4.dp,
-        glassTint = if (active) Color.White.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.22f),
-        fallbackBg = if (active) Color.White.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.30f),
-        fallbackBorder = Color.White.copy(alpha = if (active) 0.46f else 0.18f),
+        contentAlignment = Alignment.Center,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp),
@@ -869,32 +898,37 @@ internal fun QueueRow(
             val morePressed by moreInteraction.collectIsPressedAsState()
             Box(
                 Modifier
-                    .size(32.dp)
+                    .size(36.dp)
                     .liquidGlassPress(moreInteraction, scaleDown = 0.88f)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = if (morePressed) 0.20f else 0.06f))
-                    .border(0.7.dp, Color.White.copy(alpha = if (morePressed) 0.42f else 0.12f), CircleShape)
-                    .clickable(moreInteraction, indication = null, onClick = onMore),
+                    .clickable(moreInteraction, indication = null, onClick = onMore)
+                    .testTag("queue_row_more_${song.id}"),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(PrismIcons.More, tr(R.string.more_for, song.title), tint = Color.White.copy(alpha = if (morePressed) 1f else 0.72f), modifier = Modifier.size(18.dp))
+                Icon(
+                    PrismIcons.More,
+                    tr(R.string.more_for, song.title),
+                    tint = Color.White.copy(alpha = if (morePressed) QUEUE_BARE_ACTION_PRESSED_ALPHA else QUEUE_BARE_ACTION_REST_ALPHA),
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
         if (onRemove != null && removeButton) {
-            Spacer(Modifier.width(4.dp))
             val removeInteraction = remember { MutableInteractionSource() }
             val removePressed by removeInteraction.collectIsPressedAsState()
             Box(
                 Modifier
-                    .size(32.dp)
+                    .size(36.dp)
                     .liquidGlassPress(removeInteraction, scaleDown = 0.88f)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = if (removePressed) 0.20f else 0.06f))
-                    .border(0.7.dp, Color.White.copy(alpha = if (removePressed) 0.42f else 0.12f), CircleShape)
-                    .clickable(removeInteraction, indication = null, onClick = onRemove),
+                    .clickable(removeInteraction, indication = null, onClick = onRemove)
+                    .testTag("queue_row_remove_${song.id}"),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(PrismIcons.Close, tr(R.string.remove), tint = Color.White.copy(alpha = if (removePressed) 1f else 0.72f), modifier = Modifier.size(18.dp))
+                Icon(
+                    PrismIcons.Close,
+                    tr(R.string.remove),
+                    tint = Color.White.copy(alpha = if (removePressed) QUEUE_BARE_ACTION_PRESSED_ALPHA else QUEUE_BARE_ACTION_REST_ALPHA),
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

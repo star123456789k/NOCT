@@ -73,6 +73,10 @@ import com.prism.music.isKoreanLocale
 import com.prism.music.trBi
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.PrismIcons
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianDropShadow
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -95,19 +99,23 @@ fun YouTubeCommentsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CustomLiquidGlass.glassReadingSheetContainerColor(MaterialTheme.colorScheme.surface),
+        containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
         shape = sheetShape,
         dragHandle = null,
     ) {
+        CustomLiquidGlass.ApplyModalWindowBlur()
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(sheetShape)
+            modifier = with(CustomLiquidGlass) {
+                Modifier
+                    .fillMaxWidth()
+                    .obsidianModalSheetSurface(shape = sheetShape, denseTextOverlay = true)
+            }
                 .navigationBarsPadding()
                 .padding(bottom = 12.dp)
+                .testTag("comments_modal_sheet_surface"),
         ) {
             Box(
                 modifier = Modifier.fillMaxWidth(),
@@ -133,7 +141,7 @@ fun YouTubeCommentsSheet(
 /**
  * 유튜브 스타일 도킹 댓글 패널:
  * - 상단 영상/앨범 커버 영역 아래 라인에 맞춰 도킹되어 영상·표지·분위기 이펙트·비주얼라이저를 가리지 않고 유지합니다.
- * - 상단 드래그 핸들 및 헤더를 아래로 스와이프하거나 닫기 버튼/뒤로가기로 자연스럽게 닫을 수 있습니다.
+ * - 고밀도 딥 스모크(`#0C0C0F @ 0.86f` + `40.dp` 블러, 폴백 `0.96f`)로 하단 재생 화면 텍스트 비침을 완전히 차단합니다.
  */
 @Composable
 fun YouTubeCommentsDockedPanel(
@@ -141,11 +149,10 @@ fun YouTubeCommentsDockedPanel(
     songTitle: String = "",
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    hazeState: dev.chrisbanes.haze.HazeState? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val dark = com.prism.music.ui.theme.LocalIsDark.current
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    val containerColor = CustomLiquidGlass.glassReadingSheetContainerColor(MaterialTheme.colorScheme.surface)
     val dragOffset = remember { androidx.compose.animation.core.Animatable(0f) }
     val dismissThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 110.dp.toPx() }
     val dragToDismissModifier = Modifier.pointerInput(onDismiss) {
@@ -176,56 +183,59 @@ fun YouTubeCommentsDockedPanel(
         )
     }
 
-    androidx.compose.material3.Surface(
-        modifier = modifier
-            .offset { androidx.compose.ui.unit.IntOffset(0, dragOffset.value.toInt()) }
-            .pointerInput(Unit) {
-                // 패널 내부 터치가 하단 플레이어 제스처로 새지 않도록 소비
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent()
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary,
+    ) {
+        Box(
+            modifier = modifier
+                .offset { androidx.compose.ui.unit.IntOffset(0, dragOffset.value.toInt()) }
+                .pointerInput(Unit) {
+                    // 패널 내부 터치가 하단 플레이어 제스처로 새지 않도록 소비
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent()
+                        }
                     }
                 }
-            },
-        shape = sheetShape,
-        color = containerColor,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 0.dp,
-        shadowElevation = 16.dp,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(sheetShape)
-                .then(
-                    if (CustomLiquidGlass.isEnabled()) {
-                        with(CustomLiquidGlass) {
-                            Modifier.specularGlassBorder(
-                                shape = sheetShape,
-                                dark = dark,
-                                width = 0.75.dp,
-                            )
-                        }
-                    } else Modifier
+                .obsidianDropShadow(
+                    shape = sheetShape,
+                    color = Color.Black.copy(alpha = 0.65f),
+                    blurRadius = 24.dp,
+                    offsetY = (-4).dp,
                 )
-                .navigationBarsPadding()
-                .padding(bottom = 8.dp),
+                .let { base ->
+                    with(CustomLiquidGlass) {
+                        base.obsidianModalSheetSurface(
+                            shape = sheetShape,
+                            denseTextOverlay = true,
+                            hazeState = hazeState,
+                        )
+                    }
+                }
+                .testTag("comments_docked_panel_surface"),
         ) {
-            Box(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .then(dragToDismissModifier),
-                contentAlignment = Alignment.Center,
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(bottom = 8.dp),
             ) {
-                CustomLiquidGlass.GlassDragHandle()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(dragToDismissModifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CustomLiquidGlass.GlassDragHandle()
+                }
+                YouTubeCommentsBody(
+                    videoId = videoId,
+                    songTitle = songTitle,
+                    fillHeight = true,
+                    headerModifier = dragToDismissModifier,
+                    onClose = onDismiss,
+                )
             }
-            YouTubeCommentsBody(
-                videoId = videoId,
-                songTitle = songTitle,
-                fillHeight = true,
-                headerModifier = dragToDismissModifier,
-                onClose = onDismiss,
-            )
         }
     }
 }
@@ -911,14 +921,14 @@ private fun CommentsSummaryCard(
 ) {
     val dark = com.prism.music.ui.theme.LocalIsDark.current
     val accent = CustomLiquidGlass.harmonizeAccentForGlass(MaterialTheme.colorScheme.primary, dark)
-    val cardShape = RoundedCornerShape(20.dp)
+    val cardShape = RoundedCornerShape(CustomLiquidGlass.OBSIDIAN_SHEET_GROUP_RADIUS)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(cardShape)
-            .background(accent.copy(alpha = if (dark) 0.14f else 0.10f))
-            .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(cardShape, dark = dark, width = 1.dp, accentTint = accent) })
+            .background(ObsidianColors.SurfaceLevel1)
+            .obsidianSpecularStroke(cardShape, ObsidianStrokeTier.Level1)
             .padding(14.dp)
     ) {
         Row(
@@ -1244,23 +1254,15 @@ private fun CommentsHeader(
                 modifier = with(CustomLiquidGlass) {
                     Modifier.liquidGlassPress(chipInteraction, scaleDown = LiquidCapsuleMotion.BUTTON_PRESS_SCALE)
                 }
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = 38.dp)
                     .clip(CircleShape)
                     .background(
-                        if (selected) sortAccent.copy(alpha = if (sortDark) 0.22f else 0.16f)
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = if (sortDark) 0.06f else 0.05f),
+                        if (selected) ObsidianColors.AnchorFill
+                        else ObsidianColors.SurfaceLevel2,
                     )
                     .then(
-                        if (CustomLiquidGlass.isEnabled()) {
-                            with(CustomLiquidGlass) {
-                                Modifier.specularGlassBorder(
-                                    shape = CircleShape,
-                                    dark = sortDark,
-                                    width = 0.75.dp,
-                                    accentTint = if (selected) sortAccent else Color.Unspecified,
-                                )
-                            }
-                        } else Modifier
+                        if (selected) Modifier
+                        else Modifier.obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2),
                     )
                     .clickable(interactionSource = chipInteraction, indication = null, onClick = onClick)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -1269,8 +1271,9 @@ private fun CommentsHeader(
                 Text(
                     text = label,
                     fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) sortAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selected) com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorInk
+                    else com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary,
                     maxLines = 1,
                 )
             }
@@ -1437,12 +1440,23 @@ private fun CommentRow(
                 }
 
                 if (comment.isPinned) {
-                    Text(
-                        text = trBi("📌 고정됨", "📌 Pinned"),
-                        color = MaterialTheme.colorScheme.secondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(
+                            imageVector = PrismIcons.Pin,
+                            contentDescription = null,
+                            modifier = Modifier.size(11.dp),
+                            tint = com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary,
+                        )
+                        Text(
+                            text = trBi("고정됨", "Pinned"),
+                            color = com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                 }
 
                 Text(

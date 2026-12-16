@@ -82,6 +82,9 @@ import com.prism.music.ui.components.runAction
 import com.prism.music.ui.components.shareTarget
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.LocalUi
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -482,13 +485,7 @@ private fun PlayerOptionsTabBar(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val dark = com.prism.music.ui.theme.LocalIsDark.current
     val settings = com.prism.music.ui.theme.LocalAppSettings.current
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass
-    val accent = com.prism.music.custom.CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark)
-    val extended = com.prism.music.custom.CustomLiquidGlass.isEnabled()
-    val glassScale = com.prism.music.custom.CustomLiquidGlass.intensityScale()
     val reduceMotion = settings.reduceMotion
     val haptics = com.prism.music.ui.theme.rememberHaptics()
     val containerShape = CircleShape
@@ -503,15 +500,8 @@ private fun PlayerOptionsTabBar(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(containerShape)
-            .then(
-                if (glassOff) {
-                    Modifier.background(scheme.surfaceContainerHigh).border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.4f), containerShape)
-                } else {
-                    Modifier
-                        .background(com.prism.music.custom.CustomLiquidGlass.recessedGlassFill(dark, scheme.surfaceContainerHigh, alpha = if (dark) 0.44f else 0.72f))
-                        .then(with(com.prism.music.custom.CustomLiquidGlass) { Modifier.specularGlassBorder(containerShape, dark = dark, width = 0.75.dp) })
-                },
-            )
+            .background(ObsidianColors.SurfaceLevel1)
+            .obsidianSpecularStroke(containerShape, ObsidianStrokeTier.Level1)
             .padding(3.dp)
             .liquidCapsuleContainer(capsuleState),
     ) {
@@ -523,28 +513,8 @@ private fun PlayerOptionsTabBar(
                     reduceMotion = reduceMotion,
                 )
                 .clip(containerShape)
-                .let { m ->
-                    when {
-                        glassOff -> m.background(scheme.primaryContainer)
-                        extended -> m.background(accent.copy(alpha = 0.22f)).let { inner ->
-                            with(com.prism.music.custom.CustomLiquidGlass) {
-                                inner.liquidGlassChrome(
-                                    shape = containerShape,
-                                    dark = dark,
-                                    active = true,
-                                    accentTint = accent,
-                                    intensity = glassScale * 0.85f,
-                                    borderWidth = 0.75.dp,
-                                )
-                            }
-                        }
-                        else -> m.background(accent.copy(alpha = 0.22f)).let { inner ->
-                            with(com.prism.music.custom.CustomLiquidGlass) {
-                                inner.specularGlassBorder(containerShape, dark = dark, width = 0.75.dp, accentTint = accent)
-                            }
-                        }
-                    }
-                },
+                .background(ObsidianColors.SurfaceLevel2)
+                .obsidianSpecularStroke(containerShape, ObsidianStrokeTier.FloatingGlass),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -558,9 +528,9 @@ private fun PlayerOptionsTabBar(
                         .weight(1f)
                         .liquidCapsuleSlot(capsuleState, idx)
                         .let { m ->
-                            if (extended) with(com.prism.music.custom.CustomLiquidGlass) {
+                            with(com.prism.music.custom.CustomLiquidGlass) {
                                 m.liquidGlassPress(tabInteraction, scaleDown = LiquidCapsuleMotion.BUTTON_PRESS_SCALE)
-                            } else m
+                            }
                         }
                         .clip(containerShape)
                         .clickable(interactionSource = tabInteraction, indication = null) {
@@ -577,10 +547,10 @@ private fun PlayerOptionsTabBar(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (glassOff) {
-                            if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant
+                        color = if (selected) {
+                            com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary
                         } else {
-                            if (selected) scheme.onSurface else scheme.onSurfaceVariant
+                            com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary
                         },
                         maxLines = 1,
                     )
@@ -590,7 +560,7 @@ private fun PlayerOptionsTabBar(
     }
 }
 
-/** 재생 화면 옵션(⋯) 최하단의 비주얼라이저 · 햅틱 · 분위기 이펙트 카드. */
+/** 재생 화면 옵션(⋯) 최하단의 비주얼라이저 · 햅틱 · 분위기 이펙트 카드 (이모지 전면 퇴출 · 1.8dp 모노크롬 벡터 심볼). */
 @Composable
 private fun VisualizerModeQuickCard(
     visualizerOn: Boolean,
@@ -607,16 +577,13 @@ private fun VisualizerModeQuickCard(
     onSetMoodEffectEnabled: (Boolean) -> Unit,
     onSelectMoodOverride: (String) -> Unit,
 ) {
-    val ui = LocalUi.current
-    val scheme = MaterialTheme.colorScheme
-    val dark = com.prism.music.ui.theme.LocalIsDark.current
-    val settings = com.prism.music.ui.theme.LocalAppSettings.current
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass
-    val accent = com.prism.music.custom.CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark)
     val haptics = com.prism.music.ui.theme.rememberHaptics()
-    val innerButtonShape = ui.shape(com.prism.music.ui.theme.obsidian.concentricRadius(com.prism.music.ui.theme.AppCorners.Large, 10.dp))
-    val pillShape = innerButtonShape
-    val speedPillShape = innerButtonShape
+    val outerCardRadius = com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_SHEET_GROUP_RADIUS
+    val cardPadding = 8.dp
+    val cardShape = RoundedCornerShape(outerCardRadius)
+    val innerButtonShape = RoundedCornerShape(
+        com.prism.music.ui.theme.obsidian.concentricRadius(outerCardRadius, cardPadding),
+    )
 
     val options = listOf(
         false to com.prism.music.trBi("끄기", "Off"),
@@ -624,82 +591,40 @@ private fun VisualizerModeQuickCard(
     )
     val hapticLabels = com.prism.music.custom.CustomSettings.BASS_HAPTIC_LABELS
 
-    val cardShape = ui.card as? RoundedCornerShape ?: com.prism.music.ui.theme.AppCorners.LargeShape
-    val hazeReady = com.prism.music.custom.CustomLiquidGlass.isHazeReady()
-    val useGlassCard = !glassOff && hazeReady
-    val cardTint = com.prism.music.custom.CustomLiquidGlass.recessedGlassFill(dark, scheme.surfaceContainerHigh, alpha = if (dark) 0.46f else 0.72f)
-
     @Composable
-    fun optionPillMod(shape: androidx.compose.ui.graphics.Shape, active: Boolean, activeWidth: Dp = 0.75.dp, onClick: () -> Unit): Modifier {
-        return Modifier
+    fun optionPillMod(shape: androidx.compose.ui.graphics.Shape, active: Boolean, onClick: () -> Unit): Modifier {
+        val base = Modifier
             .clip(shape)
-            .then(
-                if (glassOff) {
-                    Modifier
-                        .background(if (active) scheme.primaryContainer else scheme.surfaceContainerHighest)
-                        .then(if (active) Modifier.border(0.75.dp, scheme.primary.copy(alpha = 0.45f), shape) else Modifier)
-                } else {
-                    Modifier
-                        .background(if (active) accent.copy(alpha = 0.24f) else scheme.onSurface.copy(alpha = 0.05f))
-                        .then(
-                            with(com.prism.music.custom.CustomLiquidGlass) {
-                                Modifier.specularGlassBorder(
-                                    shape = shape,
-                                    dark = dark,
-                                    width = if (active) activeWidth else 0.75.dp,
-                                    accentTint = if (active) accent else Color.Unspecified,
-                                )
-                            },
-                        )
-                },
+            .background(
+                if (active) ObsidianColors.AnchorFill
+                else ObsidianColors.SurfaceLevel2,
             )
-            .clickable(onClick = onClick)
+        return (if (active) {
+            base
+        } else {
+            base.obsidianSpecularStroke(shape, ObsidianStrokeTier.Level2)
+        }).clickable(onClick = onClick)
     }
 
     @Composable
-    fun optionPillTextColor(active: Boolean): Color = if (glassOff) {
-        if (active) scheme.onPrimaryContainer else scheme.onSurfaceVariant
+    fun optionPillContentColor(active: Boolean): Color = if (active) {
+        ObsidianColors.AnchorInk
     } else {
-        if (active) scheme.onSurface else scheme.onSurfaceVariant
+        ObsidianColors.TextSecondary
     }
 
     @Composable
     fun OptionSectionCard(title: String, body: @Composable ColumnScope.() -> Unit) {
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
             Eyebrow(title, Modifier.padding(start = 8.dp, bottom = 8.dp))
-            when {
-                glassOff -> {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(cardShape)
-                            .background(scheme.surfaceContainerHigh),
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(10.dp), content = body)
-                    }
-                }
-                useGlassCard -> {
-                    com.prism.music.custom.CustomLiquidGlass.SurfaceGlassBox(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = cardShape,
-                        tint = cardTint,
-                        elevation = 4.dp,
-                        contentAlignment = Alignment.TopStart,
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(10.dp), content = body)
-                    }
-                }
-                else -> {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(cardShape)
-                            .background(cardTint)
-                            .then(with(com.prism.music.custom.CustomLiquidGlass) { Modifier.specularGlassBorder(cardShape, dark = dark, width = 0.75.dp) }),
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(10.dp), content = body)
-                    }
-                }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(ObsidianColors.SurfaceLevel1)
+                    .obsidianSpecularStroke(cardShape, ObsidianStrokeTier.Level1),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(cardPadding), content = body)
             }
         }
     }
@@ -716,7 +641,7 @@ private fun VisualizerModeQuickCard(
                     modifier = Modifier
                         .weight(1f)
                         .then(
-                            optionPillMod(pillShape, isSelected, activeWidth = 1.15.dp) {
+                            optionPillMod(innerButtonShape, isSelected) {
                                 if (!isSelected) {
                                     haptics.click()
                                     onSetVisualizerOn(enabled)
@@ -731,7 +656,7 @@ private fun VisualizerModeQuickCard(
                         style = MaterialTheme.typography.labelLarge,
                         fontSize = 12.5.sp,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = optionPillTextColor(isSelected),
+                        color = optionPillContentColor(isSelected),
                         maxLines = 1,
                     )
                 }
@@ -742,7 +667,7 @@ private fun VisualizerModeQuickCard(
             Text(
                 text = pausedNotice,
                 style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
+                color = com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
@@ -751,7 +676,7 @@ private fun VisualizerModeQuickCard(
     // 2. 햅틱 그룹
     OptionSectionCard(com.prism.music.trBi("햅틱", "Haptics")) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -759,27 +684,31 @@ private fun VisualizerModeQuickCard(
                 Text(
                     text = com.prism.music.trBi("서브우퍼 저음 햅틱", "Subwoofer Bass Haptics"),
                     style = MaterialTheme.typography.labelMedium,
-                    color = scheme.onSurface,
+                    color = com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary,
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
                     text = com.prism.music.trBi("모든 곡에 저음 진동 적용", "Applies low-end bass vibration to all songs"),
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 11.sp,
-                    color = scheme.onSurfaceVariant.copy(alpha = 0.80f),
+                    color = com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary,
                 )
             }
             Text(
                 text = hapticLabels[bassHapticLevel.coerceIn(0, hapticLabels.lastIndex)],
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (bassHapticLevel > 0) accent else scheme.onSurfaceVariant,
+                color = if (bassHapticLevel > 0) {
+                    com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary
+                } else {
+                    com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary
+                },
             )
         }
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             hapticLabels.forEachIndexed { idx, label ->
                 val active = bassHapticLevel == idx
@@ -787,7 +716,7 @@ private fun VisualizerModeQuickCard(
                     modifier = Modifier
                         .weight(1f)
                         .then(
-                            optionPillMod(speedPillShape, active) {
+                            optionPillMod(innerButtonShape, active) {
                                 if (!active) {
                                     onSelectBassHapticLevel(idx)
                                 }
@@ -801,7 +730,7 @@ private fun VisualizerModeQuickCard(
                         style = MaterialTheme.typography.labelMedium,
                         fontSize = 10.5.sp,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        color = optionPillTextColor(active),
+                        color = optionPillContentColor(active),
                         maxLines = 1,
                     )
                 }
@@ -809,30 +738,55 @@ private fun VisualizerModeQuickCard(
         }
     }
 
-    // 3. 분위기 이펙트 그룹
+    // 3. 분위기 이펙트 그룹 (이모지 전면 삭제 -> 1.8dp 모노크롬 실버/화이트 벡터 심볼)
     OptionSectionCard(com.prism.music.trBi("분위기 이펙트", "Mood Effects")) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 text = com.prism.music.trBi("곡 분위기 자동 이펙트 (AI·가사)", "Auto Song Mood Effects (AI · Lyrics)"),
                 style = MaterialTheme.typography.labelMedium,
-                color = scheme.onSurfaceVariant,
+                color = com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary,
             )
+            val statusIcon: ImageVector? = when {
+                !moodEffectEnabled -> null
+                activeMood != null -> ObsidianMoodSymbols.of(activeMood.theme)
+                noLyricsAccent -> ObsidianMoodSymbols.AccentRing
+                else -> ObsidianMoodSymbols.AutoSparkle
+            }
             val statusLabel = when {
                 !moodEffectEnabled -> com.prism.music.trBi("꺼짐", "Off")
-                activeMood != null -> "${activeMood.theme.emoji} ${activeMood.theme.label}"
-                noLyricsAccent -> com.prism.music.trBi("🎨 강조 색상 이펙트", "🎨 Accent color effect")
+                activeMood != null -> activeMood.theme.label
+                noLyricsAccent -> com.prism.music.trBi("강조 색상 이펙트", "Accent color effect")
                 else -> com.prism.music.trBi("키워드 탐색 중", "Scanning keywords")
             }
-            Text(
-                text = statusLabel,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (moodEffectEnabled) accent else scheme.onSurfaceVariant,
-            )
+            val statusTint = if (moodEffectEnabled) {
+                com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary
+            } else {
+                com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (statusIcon != null) {
+                    Icon(
+                        imageVector = statusIcon,
+                        contentDescription = null,
+                        tint = statusTint,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = statusTint,
+                    maxLines = 1,
+                )
+            }
         }
         Spacer(Modifier.height(8.dp))
         Row(
@@ -845,7 +799,7 @@ private fun VisualizerModeQuickCard(
                     modifier = Modifier
                         .weight(1f)
                         .then(
-                            optionPillMod(speedPillShape, active) {
+                            optionPillMod(innerButtonShape, active) {
                                 if (!active) {
                                     haptics.click()
                                     onSetMoodEffectEnabled(enabled)
@@ -859,7 +813,7 @@ private fun VisualizerModeQuickCard(
                         text = label,
                         fontSize = 12.sp,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        color = optionPillTextColor(active),
+                        color = optionPillContentColor(active),
                         maxLines = 1,
                     )
                 }
@@ -868,43 +822,67 @@ private fun VisualizerModeQuickCard(
         if (moodEffectEnabled) {
             Spacer(Modifier.height(8.dp))
             LazyRow(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().testTag("mood_effects_chip_row"),
                 contentPadding = PaddingValues(horizontal = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 item(key = "mood_auto") {
                     val isAuto = moodEffectOverride.isBlank()
                     val chipShape = com.prism.music.ui.theme.AppCorners.Pill
-                    Box(
+                    val contentColor = optionPillContentColor(isAuto)
+                    Row(
                         modifier = optionPillMod(chipShape, isAuto) {
                             if (!isAuto) {
                                 haptics.click()
                                 onSelectMoodOverride("")
                             }
-                        }.padding(horizontal = 10.dp, vertical = 5.dp),
+                        }
+                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                            .testTag("mood_chip_auto"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
+                        Icon(
+                            imageVector = ObsidianMoodSymbols.AutoSparkle,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier.size(13.dp),
+                        )
                         Text(
-                            text = com.prism.music.trBi("✨ 자동 매칭", "✨ Auto Match"),
-                            fontSize = 11.sp,
-                            fontWeight = if (isAuto) FontWeight.SemiBold else FontWeight.Normal,
-                            color = optionPillTextColor(isAuto),
+                            text = com.prism.music.trBi("자동 매칭", "Auto Match"),
+                            fontSize = 11.5.sp,
+                            fontWeight = if (isAuto) FontWeight.SemiBold else FontWeight.Medium,
+                            color = contentColor,
+                            maxLines = 1,
                         )
                     }
                 }
                 items(com.prism.music.custom.MoodEffectTheme.entries, key = { it.name }) { theme ->
                     val active = moodEffectOverride == theme.name
                     val chipShape = com.prism.music.ui.theme.AppCorners.Pill
-                    Box(
+                    val contentColor = optionPillContentColor(active)
+                    Row(
                         modifier = optionPillMod(chipShape, active) {
                             haptics.click()
                             onSelectMoodOverride(if (active) "" else theme.name)
-                        }.padding(horizontal = 10.dp, vertical = 5.dp),
+                        }
+                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                            .testTag("mood_chip_${theme.name.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
+                        Icon(
+                            imageVector = ObsidianMoodSymbols.of(theme),
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier.size(13.dp),
+                        )
                         Text(
-                            text = "${theme.emoji} ${theme.label}",
-                            fontSize = 11.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                            color = optionPillTextColor(active),
+                            text = theme.label,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            color = contentColor,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -1062,7 +1040,8 @@ fun MenuEditorContent(
             val actions = MenuAction.entries.filter { it != MenuAction.SING && it != MenuAction.EQUALIZER && it != MenuAction.BEST_PART && it != MenuAction.ROMANIZE && it.group == g && (!it.fromPlayer || (it.foldable && it in fromPlayer)) }
             Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
                 Eyebrow(g.label, Modifier.padding(start = 8.dp, bottom = 8.dp))
-                Column(Modifier.fillMaxWidth().pane(LocalUi.current.card)) {
+                val groupShape = RoundedCornerShape(com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_SHEET_GROUP_RADIUS)
+                Column(Modifier.fillMaxWidth().pane(groupShape)) {
                     actions.forEachIndexed { i, a ->
                         if (i > 0) {
                             HorizontalDivider(Modifier.padding(start = 54.dp), color = scheme.onSurface.copy(alpha = 0.07f))

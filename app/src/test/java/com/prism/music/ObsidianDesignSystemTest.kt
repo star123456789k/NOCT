@@ -297,6 +297,39 @@ class ObsidianDesignSystemTest {
         val faded = base.obsidianLyricsOverflowFade(hasVisualOverflow = true)
         assertNotEquals(base, faded)
     }
+
+    @Test
+    fun bottomSheets_enforceSolidDragHandleDenseOverlayIsolationAndUniformGroupRadii() {
+        assertEquals(0.22f, com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_DRAG_HANDLE_ALPHA, 0.001f)
+        assertTrue(com.prism.music.custom.CustomLiquidGlass.MODAL_BACKDROP_BLUR_DP >= 36f)
+        assertEquals(Color(0xFF0C0C0F), com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_DENSE_OVERLAY_TINT)
+        assertTrue(com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_DENSE_OVERLAY_BLUR_ALPHA >= 0.82f)
+        assertTrue(com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_DENSE_OVERLAY_FALLBACK_ALPHA >= 0.95f)
+
+        // Single-row & multi-row sheet groups keep the exact same architectural radius (< half row height so 1-row never morphs into a pill)
+        val groupRadius = com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_SHEET_GROUP_RADIUS
+        assertEquals(16.dp, groupRadius)
+        assertEquals(8.dp, concentricRadius(groupRadius, 8.dp))
+    }
+
+    @Test
+    fun effectsSheet_mapsEveryMoodThemeToMonochrome1_8DpVectorSymbolWithZeroEmoji() {
+        val map = com.prism.music.ui.player.ObsidianMoodSymbols.allThemeSymbols()
+        assertEquals(com.prism.music.custom.MoodEffectTheme.entries.size, map.size)
+        for ((theme, vector) in map) {
+            assertTrue("Vector for ${theme.name} should have non-empty nodes", vector.root.size > 0)
+            assertEquals(24.dp, vector.defaultWidth)
+            assertEquals(24.dp, vector.defaultHeight)
+        }
+        assertTrue(com.prism.music.ui.player.ObsidianMoodSymbols.AutoSparkle.root.size > 0)
+        assertTrue(com.prism.music.ui.player.ObsidianMoodSymbols.AccentRing.root.size > 0)
+    }
+
+    @Test
+    fun queueRow_bareActionIconsUseLightweight45To50PercentRestingOpacity() {
+        assertTrue(com.prism.music.ui.player.QUEUE_BARE_ACTION_REST_ALPHA in 0.45f..0.50f)
+        assertTrue(com.prism.music.ui.player.QUEUE_BARE_ACTION_PRESSED_ALPHA >= 0.85f)
+    }
 }
 
 

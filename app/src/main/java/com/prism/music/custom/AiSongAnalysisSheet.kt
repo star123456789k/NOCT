@@ -275,17 +275,20 @@ fun AiSongAnalysisSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CustomLiquidGlass.glassReadingSheetContainerColor(MaterialTheme.colorScheme.surface),
+        containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
         shape = sheetShape,
         dragHandle = null,
     ) {
+        CustomLiquidGlass.ApplyModalWindowBlur()
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(sheetShape)
+            modifier = with(CustomLiquidGlass) {
+                Modifier
+                    .fillMaxWidth()
+                    .obsidianModalSheetSurface(shape = sheetShape, denseTextOverlay = true)
+            }
                 .heightIn(min = 340.dp)
                 .padding(bottom = 16.dp),
         ) {

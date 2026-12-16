@@ -176,32 +176,22 @@ fun ActionHeader(
 @Composable
 fun SheetIconButton(icon: ImageVector, description: String, active: Boolean = false, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val settings = LocalAppSettings.current
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass
-    val hazeReady = com.prism.music.custom.CustomLiquidGlass.isHazeReady()
-    if (glassOff) {
-        Box(
-            Modifier.padding(start = 4.dp).size(48.dp).clip(CircleShape)
-                .background(if (active) ObsidianColors.SurfaceLevel3 else ObsidianColors.SurfaceLevel2)
-                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
-                .clickable(onClickLabel = description, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, description, Modifier.size(21.dp), tint = if (active) scheme.onSurface else scheme.onSurfaceVariant) }
-    } else if (hazeReady) {
-        com.prism.music.custom.CustomLiquidGlass.SurfaceGlassBox(
-            modifier = Modifier.padding(start = 4.dp).size(48.dp).clip(CircleShape).clickable(onClickLabel = description, onClick = onClick),
-            shape = CircleShape,
-            elevation = 4.dp,
-            active = active,
-        ) { Icon(icon, description, Modifier.size(21.dp), tint = if (active) scheme.onSurface else scheme.onSurfaceVariant) }
-    } else {
-        Box(
-            Modifier.padding(start = 4.dp).size(48.dp).clip(CircleShape)
-                .background(if (active) ObsidianColors.SurfaceLevel3 else ObsidianColors.SurfaceLevel2)
-                .obsidianSpecularStroke(CircleShape, if (active) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2)
-                .clickable(onClickLabel = description, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, description, Modifier.size(21.dp), tint = if (active) scheme.onSurface else scheme.onSurfaceVariant) }
+    Box(
+        Modifier.padding(start = 4.dp).size(48.dp).clip(CircleShape)
+            .background(if (active) ObsidianColors.SurfaceLevel3 else ObsidianColors.SurfaceLevel2)
+            .obsidianSpecularStroke(
+                CircleShape,
+                if (active) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
+            )
+            .clickable(onClickLabel = description, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            description,
+            Modifier.size(21.dp),
+            tint = if (active) ObsidianColors.TextPrimary else scheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -259,65 +249,36 @@ fun QuickActions(items: List<ActionItem>, unifiedTone: Boolean = false, onPick: 
     }
 }
 
-/** A titled pane of glass with rows in it, like a settings group. */
+/**
+ * A titled group card inside a sheet: Level 1 (`#141417`) + `0.75.dp` Top-Only Specular,
+ * keeping an identical rounded-rectangle corner radius (`16.dp`) for both single-item
+ * (e.g. "전문가용 통계", "더보기") and multi-item groups so vertical silhouettes never warp into pills.
+ */
 @Composable
 fun ActionGroup(title: String?, items: List<ActionItem>, onPick: (ActionItem) -> Unit) {
     if (items.isEmpty()) return
-    val ui = LocalUi.current
-    val dark = com.prism.music.ui.theme.LocalIsDark.current
     val scheme = MaterialTheme.colorScheme
-    val settings = LocalAppSettings.current
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass
-    val hazeReady = com.prism.music.custom.CustomLiquidGlass.isHazeReady()
-    val cardShape = ui.card as? androidx.compose.foundation.shape.RoundedCornerShape
-        ?: com.prism.music.ui.theme.AppCorners.LargeShape
-    val recessedTint = com.prism.music.custom.CustomLiquidGlass.recessedGlassFill(
-        dark = dark,
-        surfaceHint = ObsidianColors.SurfaceLevel1,
-        alpha = if (dark) 0.68f else 0.78f,
+    val cardShape = androidx.compose.foundation.shape.RoundedCornerShape(
+        com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_SHEET_GROUP_RADIUS,
     )
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
         if (title != null) Eyebrow(title, Modifier.padding(start = 8.dp, bottom = 8.dp))
-        if (glassOff) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(cardShape)
-                    .background(ObsidianColors.SurfaceLevel1)
-                    .obsidianSpecularStroke(cardShape, ObsidianStrokeTier.Level1),
-            ) {
-                items.forEachIndexed { i, a ->
-                    if (i > 0) HorizontalDivider(Modifier.padding(start = 54.dp), color = scheme.onSurface.copy(alpha = 0.08f))
-                    ActionRow(a) { onPick(a) }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(ObsidianColors.SurfaceLevel1)
+                .obsidianSpecularStroke(cardShape, ObsidianStrokeTier.Level1),
+        ) {
+            items.forEachIndexed { i, a ->
+                if (i > 0) {
+                    HorizontalDivider(
+                        Modifier.padding(start = 54.dp, end = 16.dp),
+                        thickness = 0.5.dp,
+                        color = Color.White.copy(alpha = 0.06f),
+                    )
                 }
-            }
-        } else if (hazeReady) {
-            com.prism.music.custom.CustomLiquidGlass.SurfaceGlassBox(
-                modifier = Modifier.fillMaxWidth(),
-                shape = cardShape,
-                tint = recessedTint,
-                elevation = 4.dp,
-                contentAlignment = Alignment.TopStart,
-            ) {
-                Column(Modifier.fillMaxWidth()) {
-                    items.forEachIndexed { i, a ->
-                        if (i > 0) HorizontalDivider(Modifier.padding(start = 54.dp), color = scheme.onSurface.copy(alpha = 0.07f))
-                        ActionRow(a) { onPick(a) }
-                    }
-                }
-            }
-        } else {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(cardShape)
-                    .background(recessedTint)
-                    .obsidianSpecularStroke(cardShape, ObsidianStrokeTier.Level1),
-            ) {
-                items.forEachIndexed { i, a ->
-                    if (i > 0) HorizontalDivider(Modifier.padding(start = 54.dp), color = scheme.onSurface.copy(alpha = 0.07f))
-                    ActionRow(a) { onPick(a) }
-                }
+                ActionRow(a) { onPick(a) }
             }
         }
     }

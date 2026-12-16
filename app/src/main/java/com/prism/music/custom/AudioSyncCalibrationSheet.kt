@@ -333,27 +333,24 @@ fun AudioSyncCalibrationSheet(
         },
         sheetState = sheetState,
         shape = sheetShape,
-        containerColor = sheetBg,
+        containerColor = Color.Transparent,
         tonalElevation = 0.dp,
-        scrimColor = Color.Black.copy(alpha = if (isDark) 0.44f else 0.24f),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 6.dp)
-                    .size(width = 38.dp, height = 4.dp)
-                    .clip(CircleShape)
-                    .background(scheme.onSurface.copy(alpha = 0.26f)),
-            )
-        },
+        scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
+        dragHandle = null,
     ) {
+        CustomLiquidGlass.ApplyModalWindowBlur()
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
+            modifier = with(CustomLiquidGlass) {
+                Modifier
+                    .fillMaxWidth()
+                    .obsidianModalSheetSurface(shape = sheetShape, denseTextOverlay = false)
+            }
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            CustomLiquidGlass.GlassDragHandle()
             // 상단 헤더: 제목 + 닫기
             Row(
                 modifier = Modifier.fillMaxWidth(),

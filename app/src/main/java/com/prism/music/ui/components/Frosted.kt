@@ -519,40 +519,16 @@ fun Modifier.pane(shape: Shape, fallback: Color = Color.Unspecified): Modifier {
             .background(solidFill)
             .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
     }
-    val extended = com.prism.music.custom.CustomLiquidGlass.isEnabled()
-    val scale = com.prism.music.custom.CustomLiquidGlass.intensityScale()
-    val dark = LocalIsDark.current
     if (LocalFrosted.current) {
-        if (extended) {
-            return clip(shape)
-                .background(frostFill(1.06f))
-                .let { m ->
-                    with(com.prism.music.custom.CustomLiquidGlass) {
-                        m.liquidGlassChrome(
-                            shape = shape,
-                            dark = dark,
-                            intensity = scale * 0.85f,
-                            borderWidth = 0.75.dp,
-                        )
-                    }
-                }
-        }
         return clip(shape)
             .background(frostFill())
             .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
     }
     val cardFill = if (fallback != Color.Unspecified) fallback
-    else com.prism.music.custom.CustomLiquidGlass.recessedGlassFill(
-        dark = dark,
-        surfaceHint = com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1,
-        alpha = if (dark) 0.92f else 0.88f,
-    )
+    else com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1
     return clip(shape)
         .background(cardFill)
-        .let { m ->
-            if (extended) m.border(0.75.dp, com.prism.music.custom.CustomLiquidGlass.specularRimBrush(dark = dark, intensity = scale * 0.72f), shape)
-            else m.obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
-        }
+        .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
 }
 
 /** The fill of a feature card (a session code, the account, a call to action): a [pane]. Text on it uses [featureInk]. */
