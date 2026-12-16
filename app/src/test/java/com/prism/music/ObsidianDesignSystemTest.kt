@@ -936,6 +936,71 @@ class ObsidianDesignSystemTest {
             assertTrue("Expected NoctLinearProgressBar in $rel", txt.contains("NoctLinearProgressBar("))
         }
     }
+
+    @Test
+    fun noctFinalQa_enforcesCleanBrandSwitchingZeroMaterialIndicatorsAndRepoCompatibility() {
+        // 1. Brand switching & description integrity
+        try {
+            Strings.setBrand(com.prism.music.custom.AppBrandName.NOCT)
+            assertTrue(com.prism.music.custom.AppBrandName.YT_MUSIC.description.contains("YT Music"))
+            assertTrue(com.prism.music.custom.CustomAppIconPreset.YTM.description.contains("YT Music"))
+            assertEquals("원본 Prism 출처", Strings.applyBrand("원본 Prism 출처"))
+            assertEquals("오픈소스 Prism 기반", Strings.applyBrand("오픈소스 Prism 기반"))
+
+            Strings.setBrand(com.prism.music.custom.AppBrandName.YT_MUSIC)
+            assertEquals("NOCT Obsidian", Strings.applyBrand("NOCT Obsidian"))
+            assertEquals("원본 Prism 출처", Strings.applyBrand("원본 Prism 출처"))
+            assertEquals("오픈소스 Prism 기반", Strings.applyBrand("오픈소스 Prism 기반"))
+        } finally {
+            Strings.setBrand(com.prism.music.custom.AppBrandName.NOCT)
+        }
+
+        val root = java.io.File("src/main/java/com/prism/music")
+        val customIconUi = java.io.File(root, "custom/CustomAppIconUi.kt").readText()
+        assertFalse(
+            "AppBrandCard must not pass brand.label through trBi()",
+            customIconUi.contains("trBi(\"%s (시그니처)\", \"%s (Signature)\", brand.label)"),
+        )
+
+        // 2. XML strings & NOCT onboarding copy integrity
+        val enStrings = java.io.File("src/main/res/values/strings.xml").readText()
+        val koStrings = java.io.File("src/main/res/values-ko/strings.xml").readText()
+        assertTrue(enStrings.contains("<string name=\"widget_open\">Open NOCT</string>"))
+        assertTrue(koStrings.contains("<string name=\"widget_open\">NOCT 열기</string>"))
+
+        val welcomeLooksSubMatch = Regex("<string name=\"welcome_line_looks_sub\">(.*?)</string>").find(enStrings)
+        assertTrue("welcome_line_looks_sub must exist in values/strings.xml", welcomeLooksSubMatch != null)
+        val brandedWelcomeLooksSub = Strings.applyBrand(welcomeLooksSubMatch!!.groupValues[1])
+        assertFalse("welcome_line_looks_sub must not contain NOCT/NOCT", brandedWelcomeLooksSub.contains("NOCT/NOCT"))
+        assertFalse("welcome_line_looks_sub must not contain Prism", brandedWelcomeLooksSub.contains("Prism"))
+
+        // 3. Repository & release metadata point to star123456789k/NOCT
+        assertEquals("star123456789k/NOCT", com.prism.music.data.UpdateChecker.REPO)
+        assertEquals("Prism-release.apk", com.prism.music.data.UpdateChecker.RELEASE_APK_NAME)
+        assertEquals("https://github.com/star123456789k/NOCT", com.prism.music.ui.screens.FORK_SOURCE_URL)
+
+        // 4. Zero active CircularProgressIndicator / LinearProgressIndicator imports or calls in app/src/main/java
+        val javaFiles = java.io.File("src/main/java").walkTopDown().filter { it.isFile && (it.extension == "kt" || it.extension == "java") }.toList()
+        assertTrue(javaFiles.isNotEmpty())
+        for (file in javaFiles) {
+            if (file.name == "NoctBrandComponents.kt") continue
+            val content = file.readText()
+            assertFalse(
+                "Unexpected CircularProgressIndicator reference in ${file.path}",
+                content.contains("CircularProgressIndicator"),
+            )
+            assertFalse(
+                "Unexpected LinearProgressIndicator reference in ${file.path}",
+                content.contains("LinearProgressIndicator"),
+            )
+        }
+
+        // 5. Compatibility invariant: applicationId and package namespace remain preserved
+        val buildGradle = java.io.File("build.gradle.kts").readText()
+        assertTrue(buildGradle.contains("namespace = \"com.prism.music\""))
+        assertTrue(buildGradle.contains("applicationId = \"com.star.prism\""))
+        assertTrue(root.isDirectory)
+    }
 }
 
 

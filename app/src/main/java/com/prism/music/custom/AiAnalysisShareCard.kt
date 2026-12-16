@@ -371,7 +371,7 @@ fun AiAnalysisShareDialog(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = trBi("AI 가사 해석 카드", "AI Lyrics Analysis Card"),
+                                text = trBi("NOCT · AI 가사 해석 카드", "NOCT · AI Lyrics Analysis Card"),
                                 fontSize = 10.sp,
                                 color = Color.White.copy(alpha = 0.48f),
                             )
@@ -462,7 +462,7 @@ private suspend fun saveGraphicsLayerToGallery(
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Prism")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/NOCT")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
             val resolver = context.contentResolver

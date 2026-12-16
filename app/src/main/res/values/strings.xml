@@ -45,7 +45,7 @@
     <string name="widget_now_playing">Now playing</string>
     <string name="widget_nothing">Nothing playing</string>
     <string name="widget_tap_to_play">Tap play to pick up where you left off</string>
-    <string name="widget_open">Open Prism</string>
+    <string name="widget_open">Open NOCT</string>
     <string name="widget_play">Play</string>
     <string name="widget_pause">Pause</string>
     <string name="widget_next">Next</string>
@@ -5775,7 +5775,7 @@
     <string name="welcome_line_haptic">Subwoofer Bass Haptics &amp; Classic Visualizer</string>
     <string name="welcome_line_haptic_sub">Feel low-end bass beats with fine sync tuning and a clean accent-colored visualizer.</string>
     <string name="welcome_line_looks">Liquid Glass · App Name &amp; Icon Customization</string>
-    <string name="welcome_line_looks_sub">Make it yours with Liquid Glass, custom accent colors, Prism/YT Music branding &amp; icons.</string>
+    <string name="welcome_line_looks_sub">Experience Cinematic Obsidian, Smoked Optical Glass UI, and signature NOCT icons crafted for pure hi-fi listening.</string>
     <!-- 1.8.8 tour, parts C and D (plan-tour.md): What's new and the Guide. -->
     <string name="whats_new">What\'s new</string>
     <string name="back_to_whats_new">Back to what\'s new</string>

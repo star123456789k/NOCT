@@ -1034,8 +1034,8 @@ const val V1_8_8_5 = 70
             ),
             listOf(
                 com.prism.music.trBi(
-                    "설정 › 테마 및 색상에서 옵시디언 다크 캔버스, 스모크드 글래스 적용 범위, 커버 광택과 앰비언트 배경을 세부 조절하세요.",
-                    "Fine-tune the Obsidian dark canvas, Smoked Optical Glass coverage, cover luster, and ambient backdrops in Settings › Theme & Colors.",
+                    "설정 › 테마 및 색상에서 화면 전환 모션, 텍스트 대비, NOCT 브랜드 라벨 및 시그니처 NOCT Obsidian 런처 아이콘을 한곳에서 정리할 수 있습니다.",
+                    "Customize screen transition motion, text contrast, NOCT branding, and the signature NOCT Obsidian launcher icon in Settings › Theme & Colors.",
                 ),
                 com.prism.music.trBi(
                     "NOCT 시그니처 브랜드 정체성을 기본으로 사용하며, 필요 시 설정 › 테마 및 색상에서 라벨과 런처 아이콘 구성을 변경할 수 있습니다.",

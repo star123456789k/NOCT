@@ -28,7 +28,7 @@ import androidx.compose.runtime.remember
 import com.prism.music.ui.components.SearchField
 
 const val SOURCE_URL = "https://github.com/Yigder/Prism"
-const val FORK_SOURCE_URL = "https://github.com/star123456789k/star"
+const val FORK_SOURCE_URL = "https://github.com/star123456789k/NOCT"
 
 /** A library shipped in the APK; [text] names its license text in assets/licenses/. */
 private class Library(val name: String, val by: String, val license: String, val text: String, val url: String)

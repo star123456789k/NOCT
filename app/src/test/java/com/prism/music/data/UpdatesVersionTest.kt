@@ -36,14 +36,14 @@ class UpdatesVersionTest {
 
     @Test
     fun repoAndRedirectParsingMatchStarReleaseFormat() {
-        assertEquals("star123456789k/star", UpdateChecker.REPO)
+        assertEquals("star123456789k/NOCT", UpdateChecker.REPO)
         assertEquals("Prism-release.apk", UpdateChecker.RELEASE_APK_NAME)
         assertEquals(
             "1.8.8.5-b77",
             UpdateChecker.versionFromLatestRedirect(
-                "https://github.com/star123456789k/star/releases/tag/v1.8.8.5-b77"
+                "https://github.com/star123456789k/NOCT/releases/tag/v1.8.8.5-b77"
             ),
         )
-        assertNull(UpdateChecker.versionFromLatestRedirect("https://github.com/star123456789k/star/releases"))
+        assertNull(UpdateChecker.versionFromLatestRedirect("https://github.com/star123456789k/NOCT/releases"))
     }
 }

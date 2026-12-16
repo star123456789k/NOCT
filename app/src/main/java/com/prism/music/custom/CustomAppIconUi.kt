@@ -82,7 +82,7 @@ object CustomAppIconUi {
     }
 
     /**
-     * 설정 화면에 표시되는 앱 이름(Prism / YT Music) 및 앱 아이콘(2종) 선택 섹션
+     * 설정 화면에 표시되는 앱 이름(NOCT / YT Music) 및 앱 아이콘(2종) 선택 섹션
      */
     @Composable
     fun CustomAppIconSection(modifier: Modifier = Modifier) {
@@ -99,7 +99,7 @@ object CustomAppIconUi {
                 .fillMaxWidth()
                 .padding(vertical = 8.dp),
         ) {
-            // 1. 앱 이름 선택 (Prism 기본 / YT Music)
+            // 1. 앱 이름 선택 (NOCT 시그니처 기본 / YT Music)
             SectionHeader(
                 title = trBi("앱 이름", "App name"),
                 subtitle = trBi("앱 이름과 앱 내 표시 문구를 선택하세요", "Choose the app name and in-app branding"),
@@ -131,7 +131,7 @@ object CustomAppIconUi {
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // 2. 앱 아이콘 선택 (기본 Prism / YT Music 2종)
+            // 2. 앱 아이콘 선택 (기본 NOCT Obsidian / YT Music 2종)
             SectionHeader(
                 title = trBi("앱 아이콘", "App icon"),
                 subtitle = trBi("홈 화면 런처 아이콘을 선택하세요 (탭하여 즉시 적용)", "Choose your home screen launcher icon (tap to apply)"),
@@ -257,7 +257,7 @@ object CustomAppIconUi {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = if (brand == AppBrandName.NOCT) trBi("%s (시그니처)", "%s (Signature)", brand.label) else brand.label,
+                    text = if (brand == AppBrandName.NOCT) "${brand.label} (${if (com.prism.music.isKoreanLocale()) "시그니처" else "Signature"})" else brand.label,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) Color.White else Color(0xFFE4E4EA),
@@ -320,7 +320,7 @@ object CustomAppIconUi {
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = if (preset == CustomAppIconPreset.NOCT_OBSIDIAN) trBi("%s (기본)", "%s (Default)", preset.title) else preset.title,
+                    text = if (preset == CustomAppIconPreset.NOCT_OBSIDIAN) "${preset.title} (${if (com.prism.music.isKoreanLocale()) "기본" else "Default"})" else preset.title,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) Color.White else Color(0xFFE4E4EA),

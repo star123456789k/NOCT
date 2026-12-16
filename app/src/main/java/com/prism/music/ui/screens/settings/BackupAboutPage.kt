@@ -215,7 +215,7 @@ internal fun BackupAboutContent(
                 com.prism.music.trBi("원본 Prism 출처", "Original Prism source"),
                 value = "github.com/Yigder/Prism · GNU GPL-3.0",
                 info = com.prism.music.trBi(
-                    "이 앱은 오픈소스 Prism 프로젝트를 기반으로 제작되었으며 GNU GPL-3.0 라이선스를 따릅니다.",
+                    "이 앱은 오픈소스 원본 Prism 프로젝트를 기반으로 제작되었으며 GNU GPL-3.0 라이선스를 따릅니다.",
                     "Based on the open-source original Prism project and licensed under GNU GPL-3.0.",
                 ),
                 external = true,

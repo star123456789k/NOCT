@@ -31,7 +31,7 @@ enum class AppBrandName(
         descriptionEn = "Optional legacy label · Displays YT Music as the app name",
     );
 
-    val description: String get() = com.prism.music.trBi(descriptionKo, descriptionEn)
+    val description: String get() = if (com.prism.music.isKoreanLocale()) descriptionKo else descriptionEn
 
     companion object {
         fun fromKey(key: String?): AppBrandName = when (key) {
@@ -70,7 +70,7 @@ enum class CustomAppIconPreset(
         descriptionEn = "Optional classic YT Music icon",
     );
 
-    val description: String get() = com.prism.music.trBi(descriptionKo, descriptionEn)
+    val description: String get() = if (com.prism.music.isKoreanLocale()) descriptionKo else descriptionEn
 
     companion object {
         fun fromKey(key: String?): CustomAppIconPreset = when (key) {
@@ -250,6 +250,14 @@ object CustomAppIconHelper {
         val targetAlias = aliasFor(preset, brand)
         val targetComponent = component(context, targetAlias)
 
+        runCatching {
+            pm.setComponentEnabledSetting(
+                targetComponent,
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        }
+
         ALL_KNOWN_ALIASES.filter { it != targetAlias }.forEach { otherAlias ->
             runCatching {
                 pm.setComponentEnabledSetting(
@@ -258,14 +266,6 @@ object CustomAppIconHelper {
                     PackageManager.DONT_KILL_APP,
                 )
             }
-        }
-
-        runCatching {
-            pm.setComponentEnabledSetting(
-                targetComponent,
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                PackageManager.DONT_KILL_APP,
-            )
         }
     }
 }

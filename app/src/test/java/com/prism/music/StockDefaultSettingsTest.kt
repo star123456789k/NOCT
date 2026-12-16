@@ -79,7 +79,7 @@ class StockDefaultSettingsTest {
         assertEquals(1.2690579f, d.player.blur, 1e-5f)
         assertFalse(d.player.shuffleRepeat)
         assertEquals(TransportStyle.GLYPHS, d.transportStyle)
-        assertEquals(ScrubberStyle.BOLD, d.scrubberStyle)
+        assertEquals(ScrubberStyle.HAIRLINE, d.scrubberStyle)
         assertEquals(ScrubberThumb.NONE, d.scrubberThumb)
         assertFalse(d.showOutputDevice)
         assertTrue(d.showTrackLength)

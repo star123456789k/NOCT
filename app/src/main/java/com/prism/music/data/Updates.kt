@@ -129,7 +129,7 @@ class UpdateChecker(private val context: Context, private val http: OkHttpClient
 
     private fun fetch() {
         val req = Request.Builder().url("https://api.github.com/repos/$REPO/releases/latest")
-            .header("Accept", "application/vnd.github+json").header("User-Agent", "Prism/${BuildConfig.VERSION_NAME}")
+            .header("Accept", "application/vnd.github+json").header("User-Agent", "NOCT/${BuildConfig.VERSION_NAME}")
             // GitHub answers "not modified" when the latest release is the one seen last time (and doesn't count it
             // against its hourly limit), so asking every hour costs next to nothing.
             .apply { prefs.getString("etag", null)?.takeIf { _available.value != null || prefs.contains("latest_version") }?.let { header("If-None-Match", it) } }
@@ -159,7 +159,7 @@ class UpdateChecker(private val context: Context, private val http: OkHttpClient
 
     /** The latest version from where github.com/…/releases/latest redirects to. False when it can't tell. */
     private fun fetchFromReleasePage(): Boolean = runCatching {
-        val req = Request.Builder().url("https://github.com/$REPO/releases/latest").header("User-Agent", "Prism/${BuildConfig.VERSION_NAME}").build()
+        val req = Request.Builder().url("https://github.com/$REPO/releases/latest").header("User-Agent", "NOCT/${BuildConfig.VERSION_NAME}").build()
         http.newBuilder().followRedirects(false).followSslRedirects(false).build().newCall(req).execute().use { r ->
             val version = versionFromLatestRedirect(r.header("Location")) ?: return@use false
             prefs.edit().putString("repo", REPO).putString("latest_version", version)
@@ -207,7 +207,7 @@ class UpdateChecker(private val context: Context, private val http: OkHttpClient
             }
             result.exceptionOrNull()?.let { e ->
                 if (!isActive) return@let
-                _progress.value = if (e is SignatureChanged) UpdateProgress.NewSignature(update.version, File(dir, "Prism-${update.version}.apk"))
+                _progress.value = if (e is SignatureChanged) UpdateProgress.NewSignature(update.version, File(dir, "NOCT-${update.version}.apk"))
                 else UpdateProgress.Failed(e.friendlyMessage(tr(R.string.the_update_didn_t_download)))
             }
         }
@@ -215,10 +215,10 @@ class UpdateChecker(private val context: Context, private val http: OkHttpClient
 
     private fun download(update: AppUpdate): File {
         dir.mkdirs()
-        val file = File(dir, "Prism-${update.version}.apk")
+        val file = File(dir, "NOCT-${update.version}.apk")
         if (file.exists()) return file
         val part = File(dir, file.name + ".part")
-        val req = Request.Builder().url(update.url).header("User-Agent", "Prism/${BuildConfig.VERSION_NAME}").build()
+        val req = Request.Builder().url(update.url).header("User-Agent", "NOCT/${BuildConfig.VERSION_NAME}").build()
         http.newCall(req).execute().use { r ->
             if (!r.isSuccessful) error(tr(R.string.github_answered, r.code))
             val body = r.body
@@ -403,7 +403,7 @@ class UpdateChecker(private val context: Context, private val http: OkHttpClient
     enum class InstallStep { START, WAIT, REOPEN }
 
     companion object {
-        const val REPO = "star123456789k/star"
+        const val REPO = "star123456789k/NOCT"
         const val RELEASE_APK_NAME = "Prism-release.apk"
 
         /** How long between background checks after the initial launch check (10 minutes; ETag makes 304 free). */

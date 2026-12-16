@@ -45,6 +45,7 @@ object Strings {
                     .replace("original Prism", "\u00022\u0002")
                     .replace("Original Prism", "\u00023\u0002")
                     .replace("upstream Prism", "\u00024\u0002")
+                    .replace("오픈소스 Prism", "\u00027\u0002")
                     .replace("YT Music", "NOCT")
                     .replace("YT MUSIC", "NOCT")
                     .replace("Prism", "NOCT")
@@ -54,6 +55,7 @@ object Strings {
                     .replace("\u00022\u0002", "original Prism")
                     .replace("\u00023\u0002", "Original Prism")
                     .replace("\u00024\u0002", "upstream Prism")
+                    .replace("\u00027\u0002", "오픈소스 Prism")
             }
             com.prism.music.custom.AppBrandName.YT_MUSIC -> {
                 if (!value.contains("Prism") && !value.contains("PRISM") && !value.contains("NOCT")) value
@@ -65,6 +67,7 @@ object Strings {
                     .replace("original Prism", "\u00022\u0002")
                     .replace("Original Prism", "\u00023\u0002")
                     .replace("upstream Prism", "\u00024\u0002")
+                    .replace("오픈소스 Prism", "\u00027\u0002")
                     .replace("NOCT", "YT Music")
                     .replace("Prism", "YT Music")
                     .replace("PRISM", "YT MUSIC")
@@ -75,6 +78,7 @@ object Strings {
                     .replace("\u00022\u0002", "original Prism")
                     .replace("\u00023\u0002", "Original Prism")
                     .replace("\u00024\u0002", "upstream Prism")
+                    .replace("\u00027\u0002", "오픈소스 Prism")
             }
         }
     }
