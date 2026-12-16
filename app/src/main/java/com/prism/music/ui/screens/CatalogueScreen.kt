@@ -405,6 +405,15 @@ private fun HeaderPictureRow(changed: Boolean) {
     }
 }
 
+private fun savePhoto(context: android.content.Context, uri: android.net.Uri, name: String): java.io.File? = runCatching {
+    val dir = java.io.File(context.filesDir, "backdrops").apply { mkdirs() }
+    val out = java.io.File(dir, "$name-${System.currentTimeMillis()}.jpg")
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        out.outputStream().use { output -> input.copyTo(output) }
+    } ?: return null
+    out
+}.getOrNull()
+
 /** One section on Home: tap to show or hide it; ⋮ moves, restyles or removes it. */
 @Composable
 private fun SectionRow(

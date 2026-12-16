@@ -437,6 +437,54 @@ class ObsidianDesignSystemTest {
         assertEquals(2.dp, com.prism.music.custom.COVER_STUDIO_OFFSET_RING_GAP)
         assertEquals(1.5.dp, com.prism.music.custom.COVER_STUDIO_OFFSET_RING_WIDTH)
     }
+
+    @Test
+    fun appearanceSettingsPruning_removesObsidianConflictingLookKeysAndNormalizesRuntime() {
+        assertEquals(listOf("contrast_level"), com.prism.music.ui.screens.settings.themeColorsLookKeys)
+
+        val textKeys = com.prism.music.ui.screens.settings.textIconsLookKeys
+        assertFalse("type_classic" in textKeys)
+        assertFalse("button_shape" in textKeys)
+        assertFalse("play_outlined" in textKeys)
+        assertFalse("controls_classic" in textKeys)
+
+        val tabKeys = com.prism.music.ui.screens.settings.tabsMiniPlayerLookKeys
+        assertFalse("nav_bar_fill" in tabKeys)
+        assertFalse("tab_icon_tint" in tabKeys)
+        assertFalse("tab_line_hidden" in tabKeys)
+        assertFalse("mini_progress_color" in tabKeys)
+        assertFalse("mini_cover_color" in tabKeys)
+        assertFalse("mini_fill_strength" in tabKeys)
+
+        val playerKeys = com.prism.music.ui.screens.settings.playerLookKeys
+        assertFalse("player_background" in playerKeys)
+        assertFalse("player_backdrop_show" in playerKeys)
+        assertFalse("player_gradient_depth" in playerKeys)
+        assertFalse("mesh_speed" in playerKeys)
+        assertFalse("player_blur" in playerKeys)
+        assertFalse("play_ring" in playerKeys)
+        assertFalse("scrubber_color" in playerKeys)
+
+        val hlKeys = com.prism.music.ui.screens.settings.homeLibraryLookKeys
+        assertFalse("replay_card" in hlKeys)
+        assertTrue("replay_card_graph" in hlKeys)
+
+        val legacySettings = com.prism.music.data.prefs.AppSettings(
+            pureBlack = true,
+            surfaceTint = com.prism.music.data.prefs.SurfaceTint.CUSTOM,
+            surfaceColor = 0xFFFF0000.toInt(),
+        )
+        val colors = com.prism.music.ui.theme.themeColors(legacySettings, dark = true, seed = Color.Red, dynamic = null)
+        assertEquals(ObsidianColors.Canvas, colors.scheme.background)
+        assertEquals(ObsidianColors.Canvas, colors.scheme.surface)
+        assertEquals(ObsidianColors.SurfaceLevel1, colors.scheme.surfaceContainerLow)
+        assertEquals(ObsidianColors.SurfaceLevel2, colors.scheme.surfaceContainerHigh)
+        assertEquals(ObsidianColors.SurfaceLevel3, colors.scheme.surfaceContainerHighest)
+
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        com.prism.music.custom.CustomSettings.setMoodEffectGlobal(ctx, true)
+        assertFalse(com.prism.music.custom.CustomSettings.isMoodEffectGlobal(ctx))
+    }
 }
 
 

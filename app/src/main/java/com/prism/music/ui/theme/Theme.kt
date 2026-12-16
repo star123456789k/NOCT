@@ -336,10 +336,9 @@ fun classicTypography(family: FontFamily, titleFamily: FontFamily = family, weig
     )
 }
 
-/** The app's type for [s]: its font, titles in their own font if one's picked, the weight and spacing (1.7.7). */
+/** The app's type for [s]: its font, titles in their own font if one's picked, the weight and spacing. */
 fun appTypography(s: AppSettings): Typography {
     val family = AppFonts.family(s.fontChoice)
-    if (s.type.classic) return classicTypography(family, s.type.titleFont?.let { AppFonts.family(it) } ?: family, s.type.weight.shift, s.type.spacing.em).hyphenated()
     return prismTypography(
         family, s.type.titleFont?.let { AppFonts.family(it) } ?: family,
         weightShift = s.type.weight.shift, tracking = s.type.spacing.em,
@@ -348,12 +347,9 @@ fun appTypography(s: AppSettings): Typography {
 
 val MonoStyle = TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp)
 
+/** Cinematic Obsidian is a dedicated dark OLED signature theme; legacy light/system mode keys are safely ignored. */
 @Composable
-fun isAppDark(settings: AppSettings = LocalAppSettings.current): Boolean = when (settings.themeMode) {
-    ThemeMode.SYSTEM -> isSystemInDarkTheme()
-    ThemeMode.LIGHT -> false
-    ThemeMode.DARK -> true
-}
+fun isAppDark(settings: AppSettings = LocalAppSettings.current): Boolean = true
 
 /** The playing cover's color as the theme has it (for Settings' examples of "Now playing"). */
 val LocalArtworkColor = staticCompositionLocalOf<Color?> { null }
@@ -396,38 +392,26 @@ fun dynamicSchemes(s: AppSettings, context: android.content.Context): ((Boolean)
 
 /** See [ThemeColors]. [seed] is [seedFor] (animated, in the app); [dynamic] is [dynamicSchemes]. */
 fun themeColors(s: AppSettings, dark: Boolean, seed: Color, dynamic: ((Boolean) -> ColorScheme)?): ThemeColors {
-    val white = s.lightStyle == com.prism.music.data.prefs.LightStyle.WHITE
+    val white = true
     val light = SpectrumPresets.light(s.spectrumPreset, s.spectrumStops, s.spectrumBands)
     val minRatio = s.contrast.minRatio
-    val custom = s.colorSource == ColorSource.CUSTOM
-    val exact = custom && s.accentExact
-    fun accentScheme(d: Boolean): ColorScheme =
-        dynamic?.invoke(d) ?: schemeFromSeed(if (d == dark || !custom) seed else seedFor(s, d, null), d, s.pureBlack, exact, minRatio)
-    val accented = accentScheme(dark).let { sc ->
-        if (dark && s.pureBlack && dynamic != null) sc.copy(background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black) else sc
-    }
-    val accentful = dynamic != null || !isNeutralSeed(seed.toArgb())
-    // White light: neutral surfaces with the accent's own colors swapped in (greys only for a white accent).
-    val built = if (!white) accented else {
-        val neutral = schemeFromSeed(Color.White, dark, s.pureBlack, minRatio = minRatio)
-        if (!accentful) neutral
-        else neutral.copy(
-            primary = accented.primary, onPrimary = accented.onPrimary, primaryContainer = accented.primaryContainer,
-            onPrimaryContainer = accented.onPrimaryContainer, inversePrimary = accented.inversePrimary, surfaceTint = accented.primary,
+    // Ignore legacy pureBlack (#000000 smearing) and custom surface tints: always anchor dark surfaces to OLED-safe Obsidian tiers.
+    val neutral = schemeFromSeed(Color.White, dark, pureBlack = false, minRatio = minRatio)
+    val obsidian = if (dark) {
+        neutral.copy(
+            background = com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas,
+            surface = com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas,
+            surfaceContainerLowest = com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas,
+            surfaceContainerLow = com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1,
+            surfaceContainer = com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1,
+            surfaceContainerHigh = com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2,
+            surfaceContainerHighest = com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel3,
+            surfaceVariant = com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2,
         )
+    } else {
+        neutral
     }
-    // Appearance → Color → Background (1.7.2): Automatic keeps what each style always had.
-    val tinted = when (s.surfaceTint) {
-        com.prism.music.data.prefs.SurfaceTint.AUTO -> built
-        com.prism.music.data.prefs.SurfaceTint.NEUTRAL -> withSurfaces(built, 0f, 0f, dark, s.pureBlack, minRatio)
-        // The accent's hue: the wallpaper's own when the accent follows it (the stored pick isn't what's shown then).
-        com.prism.music.data.prefs.SurfaceTint.ACCENT -> withSurfaces(built, (if (dynamic != null) accented.primary else seed).toHsl().first, s.surfaceTintStrength, dark, s.pureBlack, minRatio)
-        com.prism.music.data.prefs.SurfaceTint.CUSTOM -> withSurfaces(built, Color(s.surfaceColor).toHsl().first, s.surfaceTintStrength, dark, s.pureBlack, minRatio)
-    }
-    val scheme = if (minRatio > 4.5f) firmed(tinted, minRatio) else tinted
-    // The White preset (1.7.2, "Black" in light mode) lights progress, Play and switches in white / black whatever the
-    // accent: it's one of the Spectrum's lights, named for what it shows. (Until then White light put the accent there.)
-    // The accent stays on the accent's own things (②).
+    val scheme = if (minRatio > 4.5f) firmed(obsidian, minRatio) else obsidian
     val whiteAccent: PrismTokens.Accent? = null
     return ThemeColors(scheme, whiteAccent, light, white, dark, s.contrast.ordinal.coerceIn(0, 2), s)
 }

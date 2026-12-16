@@ -37,8 +37,6 @@ import com.prism.music.ui.screens.ArrangeSearchSheet
 import com.prism.music.ui.screens.HomeChoices
 import com.prism.music.ui.screens.LibraryTilesSheet
 import com.prism.music.ui.screens.Needs
-import com.prism.music.ui.screens.ReplayCardPreview
-import com.prism.music.ui.screens.ReplayCardStyle
 import com.prism.music.ui.screens.SettingEntry
 import com.prism.music.ui.screens.ShowOption
 import com.prism.music.ui.screens.TopButtons
@@ -97,8 +95,6 @@ fun HomeLibraryPage(bottomPadding: Dp, find: String? = null, showBack: Boolean =
     val arrangeChanged = reset.add(tr(R.string.arrange_search), s.searchSections to s.searchChips, arrangeDefault, asPrismComes(arrangeDefault)) { (sections, chips) ->
         prefs.setSearchSections(sections); prefs.setSearchChips(chips)
     }
-    val look = replayCardStyle(s)
-    val lookChanged = reset.add(tr(R.string.hl_card_style), look, replayCardStyle(d), { it.label }) { prefs.setReplayCard(it.name) }
     val graphChanged = reset.add(tr(R.string.replay_card_graph), s.view.replayGraph, d.view.replayGraph, { it.label }) { prefs.setReplayGraph(it) }
     val tilesDefault = d.library.tiles to d.library.playlistsFirst
     val tilesChanged = reset.add(tr(R.string.library_tiles), s.library.tiles to s.library.playlistsFirst, tilesDefault, asPrismComes(tilesDefault)) { (tiles, first) ->
@@ -158,14 +154,7 @@ fun HomeLibraryPage(bottomPadding: Dp, find: String? = null, showBack: Boolean =
                 tr(R.string.arrange_search), value = tr(R.string.hl_shown_of, s.searchSections.size, SearchSection.entries.size), changed = arrangeChanged,
             ) { arranging = true }
         }
-        // Not "Replay card" for the row too: a group and a row never share a name.
         group(HlGroups.replayCard) {
-            PickCardsRow(
-                tr(R.string.hl_card_style), ReplayCardStyle.entries, look, { it.label },
-                info = tr(R.string.how_replay_looks_on_home_from, look.label, look.note), changed = lookChanged,
-                onPick = { prefs.setReplayCard(it.name) },
-            ) { ReplayCardPreview(it) }
-            // #286: what the bars are, on the looks that draw them.
             ChoiceRow(
                 tr(R.string.replay_card_graph), ReplayGraph.entries, s.view.replayGraph, { it.label },
                 info = tr(R.string.replay_card_graph_info), changed = graphChanged,
@@ -284,8 +273,6 @@ private fun shownWords(labels: List<String>): String = labels.joinToString(" · 
 /** A reset line's words for a list kept in a sheet: "Changed", and "As Prism comes" for [default]. */
 internal fun <T> asPrismComes(default: T): (T) -> String = { if (it == default) tr(R.string.hl_as_prism_comes) else tr(R.string.changed) }
 
-private fun replayCardStyle(s: AppSettings): ReplayCardStyle = ReplayCardStyle.entries.firstOrNull { it.name == s.replayCard } ?: ReplayCardStyle.WASH
-
 // ---------------------------------------------------------------------------- One control instead of several (plan §2.5)
 // Each keeps its stored values as they are: `…ToMerged` reads them into the control, `…ToStored` is what it writes.
 
@@ -360,7 +347,7 @@ fun homeLibraryValue(s: AppSettings, dark: Boolean): String {
  * aren't part of a Look); these are the ones among them that a Look holds.
  */
 val homeLibraryLookKeys: List<String> = listOf(
-    "replay_card", "replay_card_graph", "library_view", "library_views", "library_columns", "library_subtitles",
+    "replay_card_graph", "library_view", "library_views", "library_columns", "library_subtitles",
     "playlist_hero_cover", "album_hero_cover", "downloads_albums", "list_rows",
 )
 
@@ -399,7 +386,6 @@ val homeLibraryIndex: List<SettingEntry> by lazy {
         SettingEntry(page, g.search, tr(R.string.open_the_keyboard), tr(R.string.search_typing)),
         SettingEntry(page, g.search, tr(R.string.arrange_search), words(R.string.hl_arrange_search_keywords, R.string.search_chips)),
         // Replay card
-        SettingEntry(page, g.replayCard, tr(R.string.hl_card_style),tr(R.string.replay_teaser_look_style_design_quiet), shown = g.replayCard),
         SettingEntry(page, g.replayCard, tr(R.string.replay_card_graph), tr(R.string.replay_card_graph_keywords)),
         // Library
         SettingEntry(page, g.library, tr(R.string.library_tiles), words(R.string.liked_downloads_local_files_replay_podcasts, R.string.where_your_playlists_go, R.string.playlists_first, R.string.tiles_first)),

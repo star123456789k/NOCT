@@ -40,7 +40,6 @@ object Routes {
     const val DOWNLOADS = "downloads"
     const val LOCAL = "local"
     const val MOODS = "moods"
-    const val BACKGROUNDS = "backgrounds"
     const val IMPORT = "import"
     const val TOGETHER = "together"
     const val PODCASTS = "podcasts"

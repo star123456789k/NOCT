@@ -28,14 +28,11 @@ import com.prism.music.data.prefs.AppSettings
 import com.prism.music.data.prefs.CardSize
 import com.prism.music.data.prefs.MiniPlayerStyle
 import com.prism.music.data.prefs.MiniProgress
-import com.prism.music.data.prefs.NavBarFill
 import com.prism.music.data.prefs.NavBarSize
 import com.prism.music.data.prefs.NavBarStyle
 import com.prism.music.data.prefs.NavLabels
 import com.prism.music.data.prefs.NavTab
-import com.prism.music.data.prefs.ScrubberColor
 import com.prism.music.data.prefs.TabBarPosition
-import com.prism.music.data.prefs.TabTint
 import com.prism.music.data.prefs.TitleSize
 import com.prism.music.data.prefs.UiDensity
 import com.prism.music.data.prefs.cleanTabName
@@ -113,9 +110,6 @@ internal const val SETTINGS_LIST_TAG = "settings:list"
 
 private fun onOff(on: Boolean) = if (on) tr(R.string.on_2) else tr(R.string.off)
 
-/** "Plain" for the mini player's white (it is the text's color there, black in light mode). */
-private fun progressColorName(c: ScrubberColor) = if (c == ScrubberColor.WHITE) tr(R.string.plain) else c.label
-
 /**
  * Settings → Tabs & mini player (1.8.4's map, plan §2.3), rebuilt with the kit. This file is the only place for the
  * page: its composable, its lines in Settings' search ([tabsMiniPlayerIndex]), its "Reset this page" keys
@@ -145,10 +139,7 @@ fun TabsMiniPlayerPage(bottomPadding: Dp, find: String? = null, showBack: Boolea
         Triple(tr(R.string.navigation_bar), s.navStyle.label, d.navStyle.label),
         Triple(tr(R.string.labels), s.navLabels.label, d.navLabels.label),
         Triple(tr(R.string.height), s.navBarSize.label, d.navBarSize.label),
-        Triple(tr(R.string.background), s.navBarFill.label, d.navBarFill.label),
         Triple(tr(R.string.tabs_on_a_tablet), s.behavior.tabBarPosition.label, d.behavior.tabBarPosition.label),
-        Triple(tr(R.string.the_tab_you_re_on), s.shapes.tabTint.label, d.shapes.tabTint.label),
-        Triple(tr(R.string.hide_the_tab_line), onOff(s.shapes.tabLineHidden), onOff(d.shapes.tabLineHidden)),
         Triple(tr(R.string.shrink_while_scrolling), onOff(s.navHideOnScroll), onOff(d.navHideOnScroll)),
         Triple(tr(R.string.tabs), tabs.joinToString(" · ") { name(it) }, d.navTabs.joinToString(" · ") { it.label }),
         Triple(tr(R.string.open_prism_on), start.label, d.startTab.label),
@@ -156,9 +147,6 @@ fun TabsMiniPlayerPage(bottomPadding: Dp, find: String? = null, showBack: Boolea
         Triple(tr(R.string.joined_to_the_tab_bar), onOff(s.miniPlayerJoined), onOff(d.miniPlayerJoined)),
         Triple(tr(R.string.mini_player_buttons), miniButtonsText(buttons), miniButtonsText(buttonsDefault)),
         Triple(tr(R.string.progress), s.miniProgress.label, d.miniProgress.label),
-        Triple(tr(R.string.mini_player_progress_color_row), progressColorName(s.view.miniProgressColor), progressColorName(d.view.miniProgressColor)),
-        Triple(tr(R.string.tint_with_the_cover_color), onOff(s.view.miniCoverColor), onOff(d.view.miniCoverColor)),
-        Triple(tr(R.string.fill_strength), percent(s.view.miniFillStrength), percent(d.view.miniFillStrength)),
         Triple(tr(R.string.spacing), s.uiDensity.label, d.uiDensity.label),
         Triple(tr(R.string.page_titles), s.titleSize.label, d.titleSize.label),
         Triple(tr(R.string.album_playlist_cards), s.cardSize.label, d.cardSize.label),
@@ -198,23 +186,11 @@ internal fun TabsMiniPlayerBarRows() {
         changed = s.navLabels != d.navLabels, searchable = false,
     ) { prefs.setNavLabels(it) }
     ChoiceRow(tr(R.string.height), NavBarSize.entries, s.navBarSize, { it.label }, changed = s.navBarSize != d.navBarSize) { prefs.setNavBarSize(it) }
-    ChoiceRow(
-        tr(R.string.background), NavBarFill.entries, s.navBarFill, { it.label }, info = tr(R.string.see_through_lets_the_page_show),
-        changed = s.navBarFill != d.navBarFill,
-    ) { prefs.setNavBarFill(it) }
     // #264 (1.8.0): only where it means something, a tablet or wide window (phones: always the bottom).
     if (tablet) ChoiceRow(
         tr(R.string.tabs_on_a_tablet), TabBarPosition.entries, s.behavior.tabBarPosition, { it.label }, info = tr(R.string.tabs_on_a_tablet_info),
         changed = s.behavior.tabBarPosition != d.behavior.tabBarPosition,
     ) { prefs.setTabBarPosition(it) }
-    // A color only: chips (plan §2.4).
-    ChoiceRow(tr(R.string.the_tab_you_re_on), TabTint.entries, s.shapes.tabTint, { it.label }, changed = s.shapes.tabTint != d.shapes.tabTint) { prefs.setTabTint(it) }
-    // u/BigCat211221 (1.8.8.5). The Minimal bar, the words-free labels and the tabs down a tablet's side draw no line.
-    val sideRail = tablet && s.behavior.tabBarPosition == TabBarPosition.SIDE
-    if (s.navStyle != NavBarStyle.MINIMAL && s.navLabels == com.prism.music.data.prefs.NavLabels.ALWAYS && !sideRail) SwitchRow(
-        tr(R.string.hide_the_tab_line), s.shapes.tabLineHidden, info = tr(R.string.hide_the_tab_line_info),
-        changed = s.shapes.tabLineHidden != d.shapes.tabLineHidden,
-    ) { prefs.setTabLineHidden(it) }
     SwitchRow(tr(R.string.shrink_while_scrolling), s.navHideOnScroll, changed = s.navHideOnScroll != d.navHideOnScroll) { prefs.setNavHideOnScroll(it) }
 }
 
@@ -242,23 +218,7 @@ internal fun TabsMiniPlayerMiniRows() {
         changed = buttons != buttonsDefault,
     )
     ChoiceRow(tr(R.string.progress), MiniProgress.entries, s.miniProgress, { it.label }, changed = s.miniProgress != d.miniProgress) { prefs.setMiniProgress(it) }
-    // #231 (1.7.9.2): its color, and how strongly Fill tints the card.
-    if (s.miniProgress != MiniProgress.NONE) ChoiceRow(
-        tr(R.string.mini_player_progress_color_row), ScrubberColor.entries, s.view.miniProgressColor, ::progressColorName,
-        changed = s.view.miniProgressColor != d.view.miniProgressColor,
-    ) { prefs.setMiniProgressColor(it) }
-    // #601 (1.8.8.5): the whole card in the cover's color, at the Fill strength, whatever Progress shows.
-    SwitchRow(
-        tr(R.string.tint_with_the_cover_color), s.view.miniCoverColor, info = tr(R.string.tint_with_the_cover_color_info),
-        changed = s.view.miniCoverColor != d.view.miniCoverColor,
-    ) { prefs.setMiniCoverColor(it) }
-    if (miniFillShown(s)) SliderRow(
-        tr(R.string.fill_strength), s.view.miniFillStrength, 0.1f..0.9f, ::percent, changed = s.view.miniFillStrength != d.view.miniFillStrength,
-    ) { prefs.setMiniFillStrength(it) }
 }
-
-/** Fill strength means something with Fill, or with the card in the cover's color (#601). */
-internal fun miniFillShown(s: AppSettings) = s.miniProgress == MiniProgress.FILL || s.view.miniCoverColor
 
 /** The Pages group's rows: on the page, and in "Customize this" for a Home section. */
 @Composable
@@ -349,11 +309,9 @@ fun tabsMiniPlayerValue(s: AppSettings, dark: Boolean): String = SettingsSection
 
 /** The look settings "Reset this page" puts back. */
 val tabsMiniPlayerLookKeys: List<String> = listOf(
-    // 1.8.0: the tab you're on's tint is with the tab bar now (from Icons & shapes).
-    "tab_icon_tint", "tab_line_hidden",
     "nav_style", "nav_labels", "nav_hide_on_scroll", "nav_tabs", "start_tab", "mini_player_style", "mini_skip_buttons",
-    "mini_prev_button", "mini_play_button", "mini_progress", "mini_progress_color", "mini_fill_strength", "ui_density", "title_size", "card_size", "hide_status_bar", "hide_status_bar_player",
-    "tab_names", "nav_bar_size", "nav_bar_fill", "mini_player_joined", "mini_cover_color",
+    "mini_prev_button", "mini_play_button", "mini_progress", "ui_density", "title_size", "card_size", "hide_status_bar", "hide_status_bar_player",
+    "tab_names", "nav_bar_size", "mini_player_joined",
 )
 
 /** Old group titles → this page's group keys (a group's key is its title): the old Screen group's switches are Pages' Status bar. */
@@ -377,11 +335,7 @@ val tabsMiniPlayerIndex: List<SettingEntry> by lazy {
         SettingEntry(page, bar, tr(R.string.labels), tr(R.string.tab_bar_names),
             needs = Needs(tr(R.string.the_minimal_bar_has_no_labels)) { it.navStyle != NavBarStyle.MINIMAL }),
         SettingEntry(page, bar, tr(R.string.height), tr(R.string.tab_bar_size_tall_compact)),
-        SettingEntry(page, bar, tr(R.string.background), tr(R.string.tab_bar_see_through_solid_opacity)),
         SettingEntry(page, bar, tr(R.string.tabs_on_a_tablet), tr(R.string.down_the_side) + " " + tr(R.string.at_the_bottom)),
-        SettingEntry(page, bar, tr(R.string.the_tab_you_re_on), tr(R.string.tab_icon_color_tint_accent_light)),
-        SettingEntry(page, bar, tr(R.string.hide_the_tab_line), tr(R.string.hide_the_tab_line_keywords),
-            needs = Needs(tr(R.string.hide_the_tab_line_needs)) { it.navStyle != NavBarStyle.MINIMAL && it.navLabels == com.prism.music.data.prefs.NavLabels.ALWAYS }),
         SettingEntry(page, bar, tr(R.string.shrink_while_scrolling), tr(R.string.tab_bar_hide)),
         SettingEntry(page, tabs, tabs, tr(R.string.tab_bar_order_home_search_library)),
         SettingEntry(page, tabs, tr(R.string.open_prism_on), tr(R.string.start_tab_first_screen)),
@@ -394,11 +348,6 @@ val tabsMiniPlayerIndex: List<SettingEntry> by lazy {
         SettingEntry(page, mini, tr(R.string.play_pause_button), tr(R.string.play_pause), shown = shownAs(buttons, MiniButton.PLAY_PAUSE.label)),
         SettingEntry(page, mini, tr(R.string.next_button), tr(R.string.skip_forward), shown = shownAs(buttons, MiniButton.NEXT.label)),
         SettingEntry(page, mini, tr(R.string.progress)),
-        SettingEntry(page, mini, tr(R.string.mini_player_progress_color_row), tr(R.string.scrubber_color_accent_white_cover_spectrum) + " " + tr(R.string.progress_bar_color),
-            needs = Needs(tr(R.string.mini_player_progress_needs)) { it.miniProgress != MiniProgress.NONE }),
-        SettingEntry(page, mini, tr(R.string.tint_with_the_cover_color), tr(R.string.tint_with_the_cover_color_keywords)),
-        SettingEntry(page, mini, tr(R.string.fill_strength),
-            needs = Needs(tr(R.string.mini_player_fill_needs_cover)) { miniFillShown(it) }),
         SettingEntry(page, pages, tr(R.string.spacing), tr(R.string.density_compact)),
         SettingEntry(page, pages, tr(R.string.page_titles)),
         SettingEntry(page, pages, tr(R.string.album_playlist_cards)),

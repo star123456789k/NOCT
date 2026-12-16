@@ -346,13 +346,7 @@ internal val playerSettings: List<PlayerSetting<*>> by lazy {
         // Layout
         ps(listOf("player_layout"), g.layout, R.string.layout, { it.player.layout }, { it.label }) { p, v -> p.setPlayerLayout(v) },
         ps(listOf("vinyl_tonearm", "vinyl_tonearm_style"), g.layout, R.string.tonearm, ::tonearmChoice, { it.label }) { p, v -> setTonearm(p, v) },
-        ps(listOf("player_background"), g.layout, R.string.background, { it.player.background }, { it.label }) { p, v -> p.setPlayerBackground(v) },
-        ps(listOf("player_backdrop_show"), g.layout, R.string.show_background, { it.player.backdropShow }, { backdropShowWords(com.prism.music.ui.player.backdropShowOnSlider(it)) }) { p, v -> p.setPlayerBackdropShow(v) },
-        ps(listOf("player_gradient_depth"), g.layout, R.string.gradient_depth, { it.view.gradientDepth }, ::percent) { p, v -> p.setGradientDepth(v) },
-        ps(listOf("mesh_speed", "mesh_intensity"), g.layout, R.string.background_movement, { it.meshSpeed to it.meshIntensity }, { movementWords(it.first) }) { p, v -> p.setMeshSpeed(v.first); p.setMeshIntensity(v.second) },
-        ps(listOf("player_blur"), g.layout, R.string.softness, { it.player.blur }, ::percent) { p, v -> p.setPlayerBlur(v) },
         ps(listOf("transport_style"), g.layout, R.string.controls, { it.transportStyle }, { it.label }) { p, v -> p.setTransportStyle(v) },
-        flag(listOf("play_ring"), g.layout, R.string.ring_on_the_play_button, { it.view.playRing }) { p, v -> p.setPlayRing(v) },
         ps(listOf("player_buttons_pill"), g.layout, R.string.buttons, { it.view.buttonsPill }, { if (it) tr(R.string.in_a_capsule) else tr(R.string.apart) }) { p, v -> p.setButtonsPill(v) },
         ps(
             listOf("video_controls_hide", "video_buttons_hide"), g.layout, R.string.settings_player_controls_over_videos,
@@ -360,7 +354,6 @@ internal val playerSettings: List<PlayerSetting<*>> by lazy {
         ) { p, v -> p.setVideoControlsHide(v.first); p.setVideoButtonsHide(v.second) },
         // Progress bar and times
         ps(listOf("scrubber_style"), g.progress, R.string.style, { it.scrubberStyle }, { it.label }) { p, v -> p.setScrubberStyle(v) },
-        ps(listOf("scrubber_color"), g.progress, R.string.progress_bar_color, { it.scrubberColor }, { it.label }) { p, v -> p.setScrubberColor(v) },
         ps(listOf("scrubber_thickness"), g.progress, R.string.progress_bar_thickness, { it.scrubberThickness }, ::thicknessWords) { p, v -> p.setScrubberThickness(v) },
         ps(listOf("scrubber_thumb"), g.progress, R.string.progress_bar_knob, { it.scrubberThumb }, { it.label }) { p, v -> p.setScrubberThumb(v) },
         flag(listOf("volume_matches_progress"), g.progress, R.string.volume_bar_like_the_progress_bar, { it.volumeMatchesProgress }) { p, v -> p.setVolumeMatchesProgress(v) },

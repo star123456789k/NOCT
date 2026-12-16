@@ -244,7 +244,7 @@ internal fun TextIconsPreview(s: AppSettings, icons: IconChoices, strip: Boolean
     val scheme = MaterialTheme.colorScheme
     val type = remember(s.fontChoice, s.fontStamp, s.type) { appTypography(s) }
     val ui = remember(s.shapes, s.corners) { PrismUi.from(s) }
-    val drawn = rememberIconSamples(icons.fill, icons.pack)
+    val drawn = rememberIconSamples(IconFill.OUTLINE, IconPack.PRISM)
     if (strip) {
         Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr(R.string.songs), Modifier.weight(1f), style = type.titleLarge, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -256,21 +256,9 @@ internal fun TextIconsPreview(s: AppSettings, icons: IconChoices, strip: Boolean
         Column(Modifier.weight(1f)) {
             Text(tr(R.string.songs), style = type.headlineSmall, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(tr(R.string.played_today), style = type.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 drawn.forEach { Icon(it, null, Modifier.size(22.dp), tint = scheme.onSurface) }
-            }
-            Spacer(Modifier.height(12.dp))
-            val outlined = s.shapes.playOutlined
-            Row(
-                Modifier.height(30.dp).clip(ui.button)
-                    .then(if (outlined) Modifier.border(1.5.dp, scheme.onSurface, ui.button) else Modifier.background(scheme.onSurface))
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(PrismIcons.Play, null, Modifier.size(14.dp), tint = if (outlined) scheme.onSurface else scheme.surface)
-                Spacer(Modifier.width(4.dp))
-                Text(tr(R.string.widget_play), style = type.labelMedium, color = if (outlined) scheme.onSurface else scheme.surface, maxLines = 1)
             }
         }
         Spacer(Modifier.width(16.dp))

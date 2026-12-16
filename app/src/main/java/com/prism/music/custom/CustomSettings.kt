@@ -676,25 +676,15 @@ object CustomSettings {
         }
     }
 
-    /** 켜져 있으면 곡 분위기 이펙트가 홈·플레이리스트 등 앱 전역 배경에도, 꺼져 있으면 재생 화면에만 나타납니다. */
-    fun isMoodEffectGlobal(context: Context): Boolean {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getBoolean(KEY_MOOD_EFFECT_GLOBAL, false)
-    }
+    /** 시네마틱 옵시디언 정책: 곡 분위기 이펙트는 재생 화면(플레이어)에만 표시되며, 홈·보관함·설정은 #09090B로 고정됩니다. */
+    fun isMoodEffectGlobal(context: Context): Boolean = false
 
     fun setMoodEffectGlobal(context: Context, enabled: Boolean) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_MOOD_EFFECT_GLOBAL, enabled).apply()
-        getMoodEffectGlobalFlow(context).value = enabled
+        _moodEffectGlobalFlow?.value = false
     }
 
     @Composable
-    fun rememberMoodEffectGlobal(): Boolean {
-        val context = LocalContext.current
-        val flow = remember(context) { getMoodEffectGlobalFlow(context) }
-        val state by flow.collectAsState()
-        return state
-    }
+    fun rememberMoodEffectGlobal(): Boolean = false
 
     private fun getMoodEffectIntensityFlow(context: Context): MutableStateFlow<Int> {
         return _moodEffectIntensityFlow ?: synchronized(this) {

@@ -25,14 +25,12 @@ import com.prism.music.data.prefs.LockLayout
 import com.prism.music.data.prefs.LockPaused
 import com.prism.music.data.prefs.LyricsBackground
 import com.prism.music.data.prefs.PanelPlayer
-import com.prism.music.data.prefs.PlayerBackground
 import com.prism.music.data.prefs.PlayerLayout
 import com.prism.music.data.prefs.PlayerPart
 import com.prism.music.data.prefs.PlayerTimes
 import com.prism.music.data.prefs.PlayerTitleAlign
 import com.prism.music.data.prefs.PlayerTitleSize
 import com.prism.music.data.prefs.PlayerTitleWeight
-import com.prism.music.data.prefs.ScrubberColor
 import com.prism.music.data.prefs.ScrubberStyle
 import com.prism.music.data.prefs.ScrubberThumb
 import com.prism.music.data.prefs.TransportStyle
@@ -42,7 +40,6 @@ import com.prism.music.data.prefs.canHide
 import com.prism.music.data.prefs.shows
 import com.prism.music.tr
 import com.prism.music.ui.LocalNavigator
-import com.prism.music.ui.Routes
 import com.prism.music.ui.components.PrismTextButton
 import com.prism.music.ui.screens.ArtistLinksSample
 import com.prism.music.ui.screens.KnobSample
@@ -50,7 +47,6 @@ import com.prism.music.ui.screens.LayoutSample
 import com.prism.music.ui.screens.LyricsSample
 import com.prism.music.ui.screens.Needs
 import com.prism.music.ui.screens.OrderRow
-import com.prism.music.ui.screens.PlayerBackgroundSample
 import com.prism.music.ui.screens.PlayerPartsPreview
 import com.prism.music.ui.screens.RowButtons
 import com.prism.music.ui.screens.ScrubberStyleSample
@@ -60,12 +56,9 @@ import com.prism.music.ui.screens.SettingsSection
 import com.prism.music.ui.screens.ShowOption
 import com.prism.music.ui.screens.TimesSample
 import com.prism.music.ui.screens.TitleSample
-import com.prism.music.ui.screens.backgroundSample
 import com.prism.music.ui.screens.currentLook
 import com.prism.music.ui.screens.deckIcon
 import com.prism.music.ui.screens.deckPart
-import com.prism.music.ui.screens.meshHeldBy
-import com.prism.music.ui.screens.meshMovement
 import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.PrismIcons
@@ -142,9 +135,6 @@ internal fun PlayerLayoutRows() {
     val s = LocalAppSettings.current
     val c = LocalContainer.current
     val prefs = c.settings
-    val nav = LocalNavigator.current
-    val song by c.player.currentSong.collectAsState()
-    val art = song?.let { com.prism.music.data.PlaylistCovers.artOf(it) }
     val layoutInfo = when (s.player.layout) {
         PlayerLayout.MINIMAL -> tr(R.string.minimal_swipe_the_cover_for_the)
         PlayerLayout.COVER -> tr(R.string.cover_tap_the_cover_for_the)
@@ -159,38 +149,7 @@ internal fun PlayerLayoutRows() {
         tr(R.string.tonearm), TonearmChoice.entries, tonearmChoice(s), { it.label },
         info = tr(R.string.swings_onto_the_record_while_it) + ". " + tr(R.string.tonearm_choice_info), changed = ch("vinyl_tonearm"),
     ) { setTonearm(prefs, it) }
-    PickCardsRow(
-        tr(R.string.background), PlayerBackground.entries, s.player.background, { it.label },
-        info = tr(R.string.player_background_white_info) + " " + tr(R.string.cover_gradient_info), changed = ch("player_background"), columns = 3,
-        onPick = { prefs.setPlayerBackground(it) },
-    ) { PlayerBackgroundSample(it, art) }
-    // What the picked background can be tuned by takes the place of "Background movement".
-    when (s.player.background) {
-        PlayerBackground.MESH -> SliderRow(
-            tr(R.string.background_movement), s.meshSpeed, 0f..1f, ::movementWords,
-            // What else holds it still says so (#284).
-            info = if (s.meshSpeed > 0f) meshHeldBy(s, LocalContext.current) else null, changed = ch("mesh_speed"),
-        ) { v -> meshMovement(v).let { (speed, colors) -> prefs.setMeshSpeed(speed); prefs.setMeshIntensity(colors) } }
-        PlayerBackground.GRADIENT -> SliderRow(
-            tr(R.string.gradient_depth), s.view.gradientDepth, 0f..1f, ::percent, info = tr(R.string.gradient_depth_info), changed = ch("player_gradient_depth"),
-        ) { prefs.setGradientDepth(it) }
-        PlayerBackground.BLUR -> {
-            ShowBackgroundRow()
-            SliderRow(tr(R.string.softness), s.player.blur, 0.5f..1.5f, ::percent, changed = ch("player_blur")) { prefs.setPlayerBlur(it) }
-        }
-        PlayerBackground.APPEARANCE -> {
-            val own = s.backdrops[com.prism.music.ui.theme.PLAYER_BACKDROP]
-            LinkRow(
-                tr(R.string.which_background),
-                value = if (own == null) tr(R.string.same_as_home_darkened, com.prism.music.ui.theme.Backdrop.parse(s.backdrops[com.prism.music.ui.theme.BackdropScreen.HOME.name]).first.label)
-                else com.prism.music.ui.theme.Backdrop.parse(own).first.label + tr(R.string.darkened_2),
-            ) { nav.go(Routes.BACKGROUNDS + "?player=true") }
-            ShowBackgroundRow()
-        }
-        else -> {}
-    }
     PickListRow(tr(R.string.controls), TransportStyle.entries, s.transportStyle, { it.label }, changed = ch("transport_style")) { prefs.setTransportStyle(it) }
-    SwitchRow(tr(R.string.ring_on_the_play_button), s.view.playRing, info = tr(R.string.the_split_light_around_play_and_pause), changed = ch("play_ring")) { prefs.setPlayRing(it) }
     PickCardsRow(
         tr(R.string.buttons), listOf(true, false), s.view.buttonsPill, { if (it) tr(R.string.in_a_capsule) else tr(R.string.apart) },
         changed = ch("player_buttons_pill"), onPick = { prefs.setButtonsPill(it) },
@@ -200,17 +159,6 @@ internal fun PlayerLayoutRows() {
         tr(R.string.settings_player_controls_over_videos), VideoControls.choices(video), video, { it.label },
         info = words(tr(R.string.while_a_music_video_plays_the), tr(R.string.buttons_on_videos_wait_for_a_tap_info)), changed = ch("video_controls_hide"),
     ) { v -> v.toStored().let { (controls, buttons) -> prefs.setVideoControlsHide(controls); prefs.setVideoButtonsHide(buttons) } }
-}
-
-/** How much of a blurred cover or your own background shows (#309: down to a fully dark player). */
-@Composable
-private fun ShowBackgroundRow() {
-    val s = LocalAppSettings.current
-    val prefs = LocalContainer.current.settings
-    SliderRow(
-        tr(R.string.show_background), com.prism.music.ui.player.backdropShowOnSlider(s.player.backdropShow), 0f..1f, ::backdropShowWords,
-        info = tr(R.string.show_background_info), changed = ch("player_backdrop_show"),
-    ) { prefs.setPlayerBackdropShow(com.prism.music.ui.player.backdropShowFromSlider(it)) }
 }
 
 // ---------------------------------------------------------------------------- Progress bar and times
@@ -227,8 +175,7 @@ internal fun PlayerProgressRows() {
             else -> null
         },
         changed = ch("scrubber_style"), onPick = { prefs.setScrubberStyle(it) },
-    ) { ScrubberStyleSample(it, s.scrubberColor) }
-    ChoiceRow(tr(R.string.progress_bar_color), ScrubberColor.entries, s.scrubberColor, { it.label }, changed = ch("scrubber_color")) { prefs.setScrubberColor(it) }
+    ) { ScrubberStyleSample(it, com.prism.music.data.prefs.ScrubberColor.WHITE) }
     SliderRow(
         tr(R.string.progress_bar_thickness), s.scrubberThickness, 0.6f..2f, ::thicknessWords,
         info = if (s.scrubberStyle == ScrubberStyle.WAVE) tr(R.string.the_waveform_keeps_its_own_height) else null, changed = ch("scrubber_thickness"),
@@ -601,16 +548,6 @@ internal fun PlayerVisualizerRows() {
         ),
         changed = !moodEffectOn,
     ) { com.prism.music.custom.CustomSettings.setMoodEffectEnabled(context, it) }
-    val moodGlobalOn = com.prism.music.custom.CustomSettings.rememberMoodEffectGlobal()
-    SwitchRow(
-        com.prism.music.trBi("앱 전역에 분위기 이펙트 표시", "Show mood effects app-wide"),
-        moodGlobalOn,
-        info = com.prism.music.trBi(
-            "켜면 홈·플레이리스트·보관함·아티스트 등 앱 전체 배경에도 곡 분위기 이펙트가 나타납니다. 끄면 재생 화면(플레이어)에서만 표시됩니다.",
-            "When enabled, mood effects also appear across Home, Playlists, Library, and Artist screens. When off, they appear only in the player.",
-        ),
-        changed = !moodGlobalOn,
-    ) { com.prism.music.custom.CustomSettings.setMoodEffectGlobal(context, it) }
 }
 
 /** Prism's own lock screen (1.8.2): the permission steps a phone still needs, then its layout and what it shows. */
@@ -668,19 +605,18 @@ private fun LockScreenOptions(canStart: Boolean) {
 
 // ---------------------------------------------------------------------------- The page's parts for the map
 
-/** The root's line for Player: its layout and background. */
+/** The root's line for Player: its layout. */
 fun playerValue(s: AppSettings, dark: Boolean): String =
-    // 1.8.4: its layout and background only, so it fits one line on the root (with animated covers it ran to "…").
-    listOf(tr(R.string.player_layout_x, s.player.layout.label), s.player.background.label).joinToString(" · ")
+    tr(R.string.player_layout_x, s.player.layout.label)
 
 /**
  * The look settings "Reset this page" puts back by their keys: every setting of the page that is part of a Look. (The
  * page's other settings go back by their setters, see `resetPlayerPage`; no key may be in two pages' lists.)
  */
 val playerLookKeys: List<String> = listOf(
-    "player_layout", "vinyl_tonearm", "vinyl_tonearm_style", "player_background", "player_backdrop_show", "player_gradient_depth", "mesh_speed", "mesh_intensity",
-    "player_blur", "transport_style", "play_ring", "player_buttons_pill", "video_controls_hide", "video_buttons_hide",
-    "scrubber_style", "scrubber_color", "scrubber_thickness", "scrubber_thumb", "crossfade_shape", "volume_matches_progress", "player_times",
+    "player_layout", "vinyl_tonearm", "vinyl_tonearm_style",
+    "transport_style", "player_buttons_pill", "video_controls_hide", "video_buttons_hide",
+    "scrubber_style", "scrubber_thickness", "scrubber_thumb", "crossfade_shape", "volume_matches_progress", "player_times",
     "player_title_align", "player_title_size", "player_title_weight", "player_title_scroll", "player_artist_links",
     "cover_size", "player_art_corners", "full_bleed_artwork", "video_full_bleed", "bleed_fit", "bleed_roomy", "art_shrink_on_pause",
     "cover_flight", "cover_flight_back", "canvas_fills_background",
@@ -712,7 +648,6 @@ val playerOldGroups: Map<String, String> by lazy {
 val playerIndex: List<SettingEntry> by lazy {
     with(SettingNeeds) {
         val g = PlayerGroups
-        fun bg(name: Int, vararg which: PlayerBackground) = Needs(tr(R.string.turn_on_first, tr(name))) { it.player.background in which }
         val volumeShown = turnOn(tr(R.string.volume)) { it.shows(PlayerPart.VOLUME) }
         val edge = turnOn(tr(R.string.settings_player_edge_to_edge)) { it.fullBleedArtwork || it.videoFullBleed }
         val canvasVideos = turnOn(tr(R.string.canvas)) { CanvasKinds.shown(it).videos }
@@ -724,22 +659,7 @@ val playerIndex: List<SettingEntry> by lazy {
             // Layout
             SettingEntry(page, g.layout, tr(R.string.layout), tr(R.string.player_layout_standard_cover_lyrics_minimal)),
             SettingEntry(page, g.layout, tr(R.string.tonearm), tr(R.string.vinyl_record_turntable_arm_needle), needs = turnOn(tr(R.string.vinyl_layout)) { it.player.layout == PlayerLayout.VINYL }),
-            SettingEntry(page, g.layout, tr(R.string.background), tr(R.string.player_blur_cover_color) + " " + tr(R.string.cover_gradient) + " " + tr(R.string.look)),
-            SettingEntry(page, g.layout, tr(R.string.show_background), needs = bg(R.string.blurred_cover, PlayerBackground.BLUR, PlayerBackground.APPEARANCE)),
-            SettingEntry(page, g.layout, tr(R.string.gradient_depth), tr(R.string.gradient_depth_info), needs = bg(R.string.cover_gradient, PlayerBackground.GRADIENT)),
-            // 1.8.0: Motion and Colors are one slider (old names still find it).
-            SettingEntry(
-                page, g.layout, tr(R.string.background_movement),
-                tr(R.string.mesh_background_drift_animate_move_still) + " " + tr(R.string.mesh_background_saturation_vivid_soft_rich) + " " + tr(R.string.motion) + " " + tr(R.string.colors),
-                needs = Needs(tr(R.string.turn_on_first, PlayerBackground.MESH.label)) { it.player.background == PlayerBackground.MESH },
-            ),
-            SettingEntry(page, g.layout, tr(R.string.softness), tr(R.string.blur_background_strength_soft_clear), needs = bg(R.string.blurred_cover, PlayerBackground.BLUR)),
-            SettingEntry(
-                page, g.layout, tr(R.string.which_background), tr(R.string.player_background_own_design_photo_pattern),
-                needs = Needs(tr(R.string.turn_on_first, PlayerBackground.APPEARANCE.label)) { it.player.background == PlayerBackground.APPEARANCE },
-            ),
             SettingEntry(page, g.layout, tr(R.string.controls), tr(R.string.buttons_transport)),
-            SettingEntry(page, g.layout, tr(R.string.ring_on_the_play_button), tr(R.string.the_split_light_around_play_and_pause)),
             SettingEntry(page, g.layout, tr(R.string.buttons), tr(R.string.player_bottom_row_buttons_lyrics_video) + " " + tr(R.string.in_a_capsule) + " " + tr(R.string.apart)),
             SettingEntry(
                 page, g.layout, tr(R.string.settings_player_controls_over_videos),
@@ -747,7 +667,6 @@ val playerIndex: List<SettingEntry> by lazy {
             ),
             // Progress bar and times
             SettingEntry(page, g.progress, tr(R.string.style), tr(R.string.progress_bar) + " " + tr(R.string.scrubber_seek_bar)),
-            SettingEntry(page, g.progress, tr(R.string.progress_bar_color), tr(R.string.scrubber_color_accent_white_cover_spectrum)),
             SettingEntry(page, g.progress, tr(R.string.progress_bar_thickness), tr(R.string.scrubber_thick_thin_height_bold)),
             SettingEntry(page, g.progress, tr(R.string.progress_bar_knob), tr(R.string.scrubber_thumb_knob_dot_line_ring)),
             SettingEntry(page, g.progress, tr(R.string.volume_bar_like_the_progress_bar), tr(R.string.volume_bar_keywords)),
@@ -836,7 +755,6 @@ val playerIndex: List<SettingEntry> by lazy {
             SettingEntry(page, g.modes, com.prism.music.trBi("서브우퍼 저음 햅틱 (전역)", "Subwoofer bass haptics (global)"), "서브우퍼 저음 베이스 진동 햅틱 타격 킥 드럼 전역 bass subwoofer haptic vibration"),
             SettingEntry(page, g.modes, com.prism.music.trBi("보컬 성량 연동 가사 타이포", "Vocal-reactive lyrics typography"), "보컬 반응 가사 성량 광채 호흡 타이포 vocal reactive lyrics glow"),
             SettingEntry(page, g.modes, com.prism.music.trBi("곡 분위기 자동 이펙트 (AI · 가사)", "Auto song mood effects (AI · lyrics)"), "곡 분위기 자동 이펙트 60종 비 눈 벚꽃 불꽃 사랑 밤하늘 유성우 윤슬 촛불 크리스탈 파티클 자동 매칭 AI 가사 mood effect particles"),
-            SettingEntry(page, g.modes, com.prism.music.trBi("앱 전역에 분위기 이펙트 표시", "Show mood effects app-wide"), "곡 분위기 전역 표시 앱 전체 화면 홈 보관함 플레이리스트 배경 분위기 이펙트 global mood effect"),
             SettingEntry(
                 page, g.modes, tr(R.string.settings_player_cover_animation),
                 tr(R.string.cover_flies_into_place) + " " + tr(R.string.cover_flies_back_too) + " " + tr(R.string.animation_transition_open_player_cover_mini),

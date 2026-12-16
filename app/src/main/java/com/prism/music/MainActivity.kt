@@ -558,7 +558,6 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
         val inSettingsScreen = route != null && (
             route == Routes.SETTINGS ||
                 route.startsWith("settings/") ||
-                route.startsWith(Routes.BACKGROUNDS) ||
                 route.startsWith(Routes.ACCOUNT) ||
                 route == Routes.EXCLUSIONS ||
                 route == Routes.BRING_HISTORY ||
@@ -833,13 +832,6 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                         composable(Routes.LIBRARY) { ScreenBackdrop(BackdropScreen.LIBRARY) { LibraryScreen(bottomPadding) } }
                         composable(Routes.REPLAY) { ScreenBackdrop(BackdropScreen.REPLAY) { ReplayScreen(bottomPadding) } }
                         composable(Routes.SETTINGS) { ScreenBackdrop(BackdropScreen.SETTINGS) { SettingsScreen(bottomPadding) } }
-                        composable(
-                            Routes.BACKGROUNDS + "?player={player}",
-                            listOf(navArgument("player") { type = NavType.BoolType; defaultValue = false }),
-                        ) {
-                            val player = it.arguments?.getBoolean("player") == true
-                            ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.screens.BackgroundsScreen(bottomPadding, forPlayer = player) }
-                        }
                         composable(
                             "settings/{section}?find={find}",
                             listOf(
@@ -1488,19 +1480,12 @@ private fun swipeBetweenTabs(tabs: List<Tab>, route: String?, onSelect: (String)
     }
 }
 
-/** The tab bar's own background (1.7.6), the mini player's too: unspecified keeps the glass as it is. */
+/** The tab bar's own background: always Anodized Smoked Obsidian (legacy navBarFill values ignored). */
 @Composable
 internal fun navFill(fill: com.prism.music.data.prefs.NavBarFill): Color {
-    val scheme = MaterialTheme.colorScheme
-    val dark = com.prism.music.ui.theme.LocalIsDark.current
     val settings = com.prism.music.ui.theme.LocalAppSettings.current
     val glassOff = !settings.liquidGlass && !settings.frostedGlass
-    if (glassOff) return com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1
-    return when (fill) {
-        com.prism.music.data.prefs.NavBarFill.GLASS -> if (dark) Color.Unspecified else Color(0xFFF6F7FB).copy(alpha = 0.72f)
-        com.prism.music.data.prefs.NavBarFill.LIGHT -> scheme.surfaceContainerHigh.copy(alpha = if (dark) 0.64f else 0.52f)
-        com.prism.music.data.prefs.NavBarFill.SOLID -> com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1
-    }
+    return if (glassOff) com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1 else Color.Unspecified
 }
 
 /**
@@ -1540,20 +1525,8 @@ internal fun TabItem(
         onClick = onClick,
     ).semantics { this.selected = selected }.then(tabMark(tab.route))
     val icon = if (selected) tab.selectedIcon else tab.icon
-    val tabTint = com.prism.music.ui.theme.LocalAppSettings.current.shapes.tabTint
-    val lineHidden = com.prism.music.ui.theme.LocalAppSettings.current.shapes.tabLineHidden
-    val spectrumLine = if (lineHidden) Modifier else Modifier.drawWithContent {
-        drawContent()
-        if (mark > 0f) {
-            val w = (if (line) 28.dp else 16.dp).toPx() * mark
-            val x = (size.width - w) / 2
-            val y = if (line) 0f else size.height - 5.dp.toPx()
-            drawRoundRect(
-                com.prism.music.ui.theme.PrismTokens.spectrum(dark, x, x + w),
-                Offset(x, y), androidx.compose.ui.geometry.Size(w, 2.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()),
-            )
-        }
-    }
+    val tabTint = com.prism.music.data.prefs.TabTint.INK
+    val spectrumLine = Modifier
     when (labels) {
         NavLabels.ALWAYS -> Column(
             modifier.clip(RoundedCornerShape(26.dp)).background(indicator).then(spectrumLine).then(click),
@@ -1619,8 +1592,8 @@ internal fun MinimalTab(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val tint = com.prism.music.ui.theme.LocalAppSettings.current.shapes.tabTint
-    val accent = tint == com.prism.music.data.prefs.TabTint.ACCENT
+    val tint = com.prism.music.data.prefs.TabTint.INK
+    val accent = false
     val bg by animateColorAsState(if (selected && showOwnIndicator) (if (accent) scheme.primary else scheme.onSurface) else Color.Transparent, label = "minTab")
     val minInteraction = remember { MutableInteractionSource() }
     val minGlassOn = CustomLiquidGlass.isEnabled()

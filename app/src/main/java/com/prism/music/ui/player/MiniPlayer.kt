@@ -224,24 +224,13 @@ fun MiniPlayer(
                 }
             },
     ) {
-        // #601 (1.8.8.5): the whole card in the cover's color, at the Fill strength, under whatever Progress shows.
-        if (settings.view.miniCoverColor) {
-            val cover = com.prism.music.ui.components.rememberArtPalette(com.prism.music.data.PlaylistCovers.artOf(s))?.vibrant
-            if (cover != null) Box(
-                Modifier.matchParentSize().drawBehind {
-                    drawRect(cover, alpha = settings.view.miniFillStrength * (if (dark) 1f else 0.82f))
-                },
-            )
-        }
-        // Fill: the played part of the song tints the whole card, in the split light (red at the start, violet at the
-        // end; White light's accent or greys).
+        // Fill: subtle monochrome silver progress sweep across the smoked obsidian mini player.
         if (settings.miniProgress == MiniProgress.FILL) Box(
             Modifier.matchParentSize().drawBehind {
                 val f = fraction()
                 if (f > 0f) drawRect(
-                    progressBrush ?: com.prism.music.ui.theme.PrismTokens.spectrum(dark, 0f, size.width),
+                    Color.White.copy(alpha = 0.12f),
                     size = androidx.compose.ui.geometry.Size(size.width * f, size.height),
-                    alpha = settings.view.miniFillStrength * (if (dark) 1f else 0.82f),
                 )
             },
         )

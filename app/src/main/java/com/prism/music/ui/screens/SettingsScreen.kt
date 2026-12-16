@@ -85,7 +85,6 @@ import com.prism.music.ui.screens.settings.SettingsTarget
 import com.prism.music.ui.screens.settings.TabsMiniPlayerBarRows
 import com.prism.music.ui.screens.settings.TabsMiniPlayerMiniRows
 import com.prism.music.ui.screens.settings.TabsMiniPlayerPagesRows
-import com.prism.music.ui.screens.settings.TextIconsButtonsRows
 import com.prism.music.ui.screens.settings.TextIconsShapesRows
 import com.prism.music.ui.screens.settings.lookKeys
 
@@ -547,7 +546,6 @@ private fun CustomizeSheetContent(target: com.prism.music.ui.components.Customiz
                     }
                     SettingsGroup(tr(R.string.pages)) { TabsMiniPlayerPagesRows() }
                     SettingsGroup(tr(R.string.text_icons_shapes)) { TextIconsShapesRows() }
-                    SettingsGroup(tr(R.string.buttons)) { TextIconsButtonsRows() }
                 }
             }
             // The Undo bar sits under the sheet: a change made here can be taken back here.

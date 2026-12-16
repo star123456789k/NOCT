@@ -1363,76 +1363,60 @@ private fun ReplayTeaser(cfg: HomeSectionConfig, now: Long) {
     // Quiet glass with a hairline edge; the color is a faint wash of split light from one corner, a short spectrum
     // dash under the label, and the year's months as small bars in hue order (this month brightest). The time listened
     // is set large and light in plain ink.
-    val dark = com.prism.music.ui.theme.LocalIsDark.current
-    val scheme = MaterialTheme.colorScheme
     val months = soFar.months
-    // The listener's pick of looks (Settings → Home screen → Replay card); December's Rewind card keeps its own below.
     if (!rewind) {
-        val look = ReplayCardStyle.entries.firstOrNull { it.name == LocalAppSettings.current.replayCard } ?: ReplayCardStyle.WASH
-        val coverUrl = top.first?.thumbnail?.takeIf { look == ReplayCardStyle.COVER }
-        val art = if (coverUrl != null) coil3.compose.rememberAsyncImagePainter(coverUrl) else null
-        // How far through the year, to the minute; looked at again every 10 minutes while Home is open (the Ring shows
-        // tenths of a percent, which step up about every nine hours, not only when the page is rebuilt).
         val yearDone by produceState(com.prism.music.ui.screens.yearFraction()) {
             while (true) { kotlinx.coroutines.delay(600_000); value = com.prism.music.ui.screens.yearFraction() }
         }
         ReplayCard(
-            look,
             ReplayCardData(year, total.full, months, top.first?.title, top.first?.artistName, top.second?.artistName, yearDone, 0, soFar.graph),
-            art, Modifier.padding(vertical = ui.gap(16.dp)),
+            Modifier.padding(vertical = ui.gap(16.dp)),
         ) { nav.go(Routes.REPLAY) }
         return
     }
-    val hues = com.prism.music.ui.theme.PrismTokens.spectrumColors(dark).map { it.second }
-    val wash = if (dark) 0.16f else 0.10f
     Box(
-        Modifier.padding(horizontal = 16.dp, vertical = ui.gap(16.dp)).fillMaxWidth().height(156.dp)
-            .pane(ui.card).border(0.7.dp, com.prism.music.ui.components.glassEdge(), ui.card)
+        Modifier
+            .padding(horizontal = 16.dp, vertical = ui.gap(16.dp))
+            .fillMaxWidth()
+            .height(156.dp)
+            .clip(ui.card)
+            .background(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1)
             .drawBehind {
-                // Light through a prism landing on the card: three soft pools of color fanning from the top-right corner.
-                listOf(0.0f to 0.62f, 0.5f to 0.48f, 1.0f to 0.34f).forEach { (t, r) ->
-                    val col = hues[(t * (hues.size - 1)).toInt()]
-                    drawCircle(
-                        Brush.radialGradient(listOf(col.copy(alpha = wash), Color.Transparent), center = Offset(size.width * (0.98f - t * 0.16f), size.height * (0.04f + t * 0.22f)), radius = size.width * r),
-                        radius = size.width * r, center = Offset(size.width * (0.98f - t * 0.16f), size.height * (0.04f + t * 0.22f)),
-                    )
-                }
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0xFFAAB6C8).copy(alpha = 0.14f), Color(0xFF232C3B).copy(alpha = 0.06f), Color.Transparent),
+                        center = Offset(size.width * 0.90f, size.height * 0.14f),
+                        radius = size.width * 0.64f,
+                    ),
+                )
             }
+            .obsidianSpecularStroke(ui.card, com.prism.music.ui.theme.obsidian.ObsidianStrokeTier.LEVEL_1)
             .clickable {
-                if (rewind) c.rewindRequest.value = year
+                c.rewindRequest.value = year
                 nav.go(Routes.REPLAY)
             }
-            .padding(22.dp),
+            .padding(20.dp),
     ) {
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.68f)) {
-            com.prism.music.ui.components.Eyebrow(if (rewind) tr(R.string.rewind, year) else tr(R.string.replay, year))
-            Box(Modifier.padding(top = 6.dp, bottom = 8.dp).size(28.dp, 2.dp).clip(CircleShape).background(com.prism.music.ui.theme.PrismTokens.spectrum(dark)))
-            val big = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraLight)
-            if (rewind) Text(tr(R.string.your_year_in_music), style = big, color = scheme.onSurface, maxLines = 1)
-            else Text(total.full, Modifier.toggleListenUnit(), style = big, color = scheme.onSurface, maxLines = 1)
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.78f)) {
+            com.prism.music.ui.components.Eyebrow(tr(R.string.rewind, year), color = Color(0xFF9A9AA8))
+            Spacer(Modifier.height(8.dp))
             Text(
-                (if (rewind) tr(R.string.your_top_songs_and_artists_your, total.full) else tr(R.string.your_top_songs_artists_and_genres)),
-                color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 2,
+                tr(R.string.your_year_in_music),
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                color = Color(0xFFF4F4F6),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                tr(R.string.your_top_songs_and_artists_your, total.full),
+                color = Color(0xFF8E8E9A),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        // The year by month: one slim bar for each month so far, in hue order, the current one fully lit.
-        if (months.size >= 2 && !rewind) {
-            val most = months.max().coerceAtLeast(1L)
-            androidx.compose.foundation.Canvas(Modifier.align(Alignment.BottomEnd).size(width = (months.size * 7).dp, height = 54.dp)) {
-                val w = 3.dp.toPx()
-                val step = size.width / months.size
-                months.forEachIndexed { i, ms ->
-                    val h = (size.height * (ms.toFloat() / most)).coerceAtLeast(w)
-                    val col = hues[(i * (hues.size - 1)) / 11]
-                    val x = step * i + (step - w) / 2
-                    drawRoundRect(
-                        col.copy(alpha = if (i == months.lastIndex) 0.95f else 0.5f),
-                        topLeft = Offset(x, size.height - h), size = androidx.compose.ui.geometry.Size(w, h),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(w / 2),
-                    )
-                }
-            }
-        } else Icon(PrismIcons.Play, null, tint = scheme.onSurface, modifier = Modifier.align(Alignment.TopEnd))
+        Icon(PrismIcons.Play, null, tint = Color(0xFFF4F4F6), modifier = Modifier.align(Alignment.TopEnd).size(20.dp))
     }
 }
 

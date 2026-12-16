@@ -76,9 +76,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 
 private val ButtonPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp)
 
-/** Classic controls (1.7.8, #155): Material's own drawing, in the accent, as Prism 1.6 had them. */
+/** Legacy Prism 1.6 classic controls are retired; always render unified Obsidian controls. */
 @Composable
-private fun classic(): Boolean = com.prism.music.ui.theme.LocalUi.current.classicControls
+private fun classic(): Boolean = false
 
 /** The page's glass: a see-through fill and a light top edge (frosted on any background). */
 @Composable
@@ -524,24 +524,9 @@ fun PrismSlider(
     )
 }
 
-/**
- * An icon in [tint] (1.7.7, Icons & shapes → The tab you're on): as drawn ([com.prism.music.data.prefs.TabTint.INK]), or
- * repainted in the accent or the split light across it (its own small layer, only on the one tab).
- */
+/** Monochrome Obsidian tab ink: legacy accent/spectrum tab tinting is safely ignored. */
 @Composable
-fun Modifier.tabTint(tint: com.prism.music.data.prefs.TabTint): Modifier {
-    if (tint == com.prism.music.data.prefs.TabTint.INK) return this
-    val dark = LocalIsDark.current
-    val accent = MaterialTheme.colorScheme.primary
-    return this
-        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            val brush = if (tint == com.prism.music.data.prefs.TabTint.ACCENT) androidx.compose.ui.graphics.SolidColor(accent)
-                else PrismTokens.spectrum(dark, 0f, size.width)
-            drawRect(brush, blendMode = androidx.compose.ui.graphics.BlendMode.SrcIn)
-        }
-}
+fun Modifier.tabTint(tint: com.prism.music.data.prefs.TabTint): Modifier = this
 
 /** A thin ring of split light round [shape]: the mark of what's picked (a chip, a background, a Sing button that's on). */
 fun Modifier.spectrumRing(shape: Shape, width: androidx.compose.ui.unit.Dp = 1.5.dp): Modifier = border(width, PrismTokens.spectrum, shape)
