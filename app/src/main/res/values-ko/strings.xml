@@ -367,7 +367,7 @@
     <string name="restore_from_a_backup">백업에서 복원</string>
     <string name="replaces_what_the_backup_holds_then">백업에 담긴 항목을 바꾸고 다시 시작해요</string>
     <string name="couldn_t_save_it">저장할 수 없어요: %1$s</string>
-    <string name="moving_to_prism">YT Music %1$s(으)로 옮기는 중</string>
+    <string name="moving_to_prism">NOCT %1$s(으)로 옮기는 중</string>
     <string name="save_a_backup_downloads_is_a">백업 저장하기(다운로드 폴더를 추천해요)</string>
     <string name="save_the_new_prism">새 YT Music 저장하기</string>
     <string name="keep_prism_apk_next_to_it">YT Music-%1$s.apk를 같은 곳에 두세요</string>
@@ -802,8 +802,8 @@
     <string name="settings">설정</string>
     <string name="your_rewind_is_ready">Rewind %1$s이(가) 준비됐어요</string>
     <string name="continue_text">%1$s 이어서 듣기</string>
-    <string name="downloading_prism">YT Music %1$s 다운로드 중…</string>
-    <string name="installing_prism">YT Music %1$s 설치 중</string>
+    <string name="downloading_prism">NOCT %1$s 다운로드 중…</string>
+    <string name="installing_prism">NOCT %1$s 설치 중</string>
     <string name="confirm_in_android_s_installer">Android 설치 프로그램에서 확인하세요</string>
     <string name="update_didn_t_finish">업데이트를 완료하지 못했어요</string>
     <string name="tap_to_try_again_2">%1$s. 탭하여 다시 시도</string>
@@ -811,7 +811,7 @@
     <string name="turn_on_allow_from_this_source">\"이 출처 허용\"을 켠 다음 돌아오세요</string>
     <string name="prism_is_available">NOCT %1$s 버전 업데이트가 있어요</string>
     <string name="tap_to_update">탭하여 업데이트</string>
-    <string name="prism_needs_a_reinstall">YT Music %1$s은(는) 다시 설치해야 해요</string>
+    <string name="prism_needs_a_reinstall">NOCT %1$s은(는) 다시 설치해야 해요</string>
     <string name="tap_to_move_over_your_things">탭하여 옮기기. 내 데이터도 함께 옮겨져요</string>
     <string name="your_go_to_music">자주 듣는 음악</string>
     <string name="rewind">Rewind %1$s</string>
@@ -1876,7 +1876,7 @@
     <string name="showing_what_you_play_on_your">프로필에 재생 중인 곡을 표시하는 중</string>
     <string name="show_what_you_re_playing_on">프로필에 재생 중인 곡 표시</string>
     <string name="scrobble_what_you_play_to_your">재생한 곡을 Last.fm에 스크로블</string>
-    <string name="prism_backup_updates_diagnostics">YT Music %1$s · 백업, 업데이트, 진단</string>
+    <string name="prism_backup_updates_diagnostics">NOCT %1$s · 백업, 업데이트, 진단</string>
     <string name="light_from_the_cover">커버에서 가져온 빛</string>
     <string name="accent_from_the_cover">커버에서 가져온 강조 색상</string>
     <string name="accent_from_the_wallpaper">배경화면에서 가져온 강조 색상</string>
@@ -1890,7 +1890,7 @@
     <string name="devices">기기</string>
     <string name="search_settings">설정 검색</string>
     <string name="no_settings_match">\"%1$s\"과(와) 일치하는 설정이 없어요</string>
-    <string name="prism">YT Music %1$s</string>
+    <string name="prism">NOCT %1$s</string>
     <string name="unofficial_not_affiliated_with_google_or">비공식 · Google 또는 YouTube와 관련 없음</string>
     <string name="prism_has_no_server">YT Music에는 서버가 없어요</string>
     <string name="your_history_replay_and_settings_live">기록, Replay, 설정은 이 휴대전화에만 저장돼요.</string>
@@ -1917,7 +1917,7 @@
     <string name="diagnostics_cleared">진단을 지웠어요</string>
     <string name="asking_github">GitHub에 확인하는 중…</string>
     <string name="prism_also_checks_on_its_own">YT Music이 알아서도 확인해요</string>
-    <string name="prism_is_out_tap_below_to">YT Music %1$s 출시 · 아래를 탭해서 설치하세요</string>
+    <string name="prism_is_out_tap_below_to">NOCT %1$s 출시 · 아래를 탭해서 설치하세요</string>
     <string name="you_re_up_to_date">최신 버전이에요</string>
     <string name="couldn_t_reach_github_try_again">GitHub에 연결할 수 없어요 · 잠시 후 다시 시도하세요</string>
     <string name="sign_out_of_youtube_music">YouTube Music에서 로그아웃할까요?</string>
@@ -2459,11 +2459,11 @@
     <string name="stats">통계</string>
     <string name="skip_tour">둘러보기 건너뛰기</string>
     <string name="back">뒤로</string>
-    <string name="what_s_new_in_prism">YT Music %1$s의 새로운 기능</string>
+    <string name="what_s_new_in_prism">NOCT %1$s의 새로운 기능</string>
     <string name="welcome_to_prism">YT Music에 오신 것을 환영해요</string>
     <string name="your_music_refracted_here_s_a">내 음악, YT Music을 통해. 1분 만에 무엇을 할 수 있는지 둘러보세요. 스와이프하거나 시작을 탭하세요.</string>
     <string name="welcome_to_the_new_prism">새로운 YT Music에 오신 것을 환영해요</string>
-    <string name="prism_is_redrawn_from_the_ground">YT Music %1$s은(는) 처음부터 새로 디자인되었고, 그 어느 때보다 많은 걸 할 수 있어요. 1분 만에 둘러보세요. 스와이프하거나 시작을 탭하세요.</string>
+    <string name="prism_is_redrawn_from_the_ground">NOCT %1$s은(는) 처음부터 새로 디자인되었고, 그 어느 때보다 많은 걸 할 수 있어요. 1분 만에 둘러보세요. 스와이프하거나 시작을 탭하세요.</string>
     <string name="you_can_take_it_again_from">설정 → 백업 및 정보에서 다시 볼 수 있어요.</string>
     <string name="notifications_are_on">알림이 켜져 있어요.</string>
     <string name="allow_notifications">알림 허용</string>
@@ -4019,7 +4019,7 @@
     <string name="tv_ambient_screen">앰비언트 화면</string>
     <string name="tv_ambient_after">리모컨 없이 %1$d분 후</string>
     <string name="tv_ambient_info">음악이 재생되고 리모컨을 내려놓으면, TV 화면 보호기 대신 곡과 가사가 천천히 움직이는 어두운 화면이 됩니다.</string>
-    <string name="tv_version">YT Music %1$s</string>
+    <string name="tv_version">NOCT %1$s</string>
     <string name="tv_link_pair_note">스캔한 코드는 네트워크의 %2$s에 있는 %1$s의 코드예요. 눈앞의 TV일 때만 페어링하세요.</string>
     <string name="tv_sign_in_pair_first">먼저 %1$s와 페어링한 다음 로그인하세요</string>
     <!-- 1.8.0 desk mode and the tour -->
@@ -5066,7 +5066,7 @@
     <string name="the_week_before">그 전주</string>
     <string name="root_app">앱</string>
     <string name="root_listening">감상</string>
-    <string name="root_theme_colors">테마 및 색상</string>
+    <string name="root_theme_colors">화면 및 아이콘</string>
     <string name="root_text_icons">텍스트 및 아이콘</string>
     <string name="root_sound_quality">사운드 및 음질</string>
     <string name="root_gestures_buttons">제스처 및 버튼</string>
@@ -5099,7 +5099,7 @@
     <string name="icon_line_square">%1$s, 각진 끝</string>
     <string name="card_and_cover_corners">카드 및 커버 모서리</string>
     <string name="card_and_cover_corners_info">YT Music의 카드, 타일, 시트, 둥근 버튼, 목록과 페이지의 커버가 얼마나 둥근지 정해요. 아이콘은 따로 설정하고(아이콘 굵기), 플레이어 커버는 플레이어 페이지에서 따로 설정해요.</string>
-    <string name="tl_theme_and_motion">테마 및 움직임</string>
+    <string name="tl_theme_and_motion">화면 및 표시</string>
     <string name="tl_theme_info">시스템은 휴대전화의 다크 모드를 따라요. 검은색은 완전한 검정 위의 다크예요. 어떤 배경을 골랐든 그 색상과 패턴이 더 은은하게 검정 위에 남아요. 시스템과 빛은 마지막으로 고른 검은색을 기억해요. 밤에 검은 페이지를 보려면 검은색을 고른 다음 시스템을 고르세요.</string>
     <string name="tl_on">사용</string>
     <string name="tl_colors_intro">미리 보기에 번호로 표시된 세 부분: ① 빛, ② 강조 색상, ③ 배경(페이지 안). 미리 보기는 다크와 라이트 모두에서 내 YT Music을 보여 주고, 고르는 즉시 바뀌어요. 각 그룹의 ⓘ에서 앱에서 바뀌는 모든 것을 확인할 수 있어요.</string>
@@ -5124,7 +5124,7 @@
     <string name="root_looks_short">낮과 밤을 위한 전체 룩</string>
     <string name="root_accounts_short">Last.fm · Spotify</string>
     <string name="root_accounts_discord_on">Discord 켜짐 · Last.fm · Spotify</string>
-    <string name="root_backup_short">YT Music %1$s · 백업, 업데이트</string>
+    <string name="root_backup_short">NOCT %1$s · 백업, 업데이트</string>
     <string name="root_connect_short">스피커와 TV에서 재생</string>
     <string name="root_handoff_on">이어 듣기 켜짐</string>
     <!-- 1.8.4 Tour -->

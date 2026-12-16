@@ -207,12 +207,12 @@ internal fun splitSettingsRootSections(
     for ((group, pages) in groups) {
         if (pages.size <= SettingsEditorialTokens.MaxItemsPerCard) {
             result += SettingsRootSection(group.name, group.title, pages)
-        } else if (group == SettingsRootGroup.MAKE_IT_YOURS && pages.size == 6) {
+        } else if (group == SettingsRootGroup.MAKE_IT_YOURS && pages.size in 5..6) {
             result += SettingsRootSection("${group.name}_STYLE", group.title, pages.subList(0, 3))
             result += SettingsRootSection(
                 "${group.name}_SCREENS",
-                trBi("플레이어 및 화면", "Screens & layout"),
-                pages.subList(3, 6),
+                trBi("화면 및 레이아웃", "Screens & layout"),
+                pages.subList(3, pages.size),
             )
         } else {
             pages.chunked(SettingsEditorialTokens.MaxItemsPerCard).forEachIndexed { idx, chunk ->

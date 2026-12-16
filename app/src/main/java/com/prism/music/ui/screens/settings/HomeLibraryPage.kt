@@ -24,13 +24,17 @@ import com.prism.music.ui.components.listRowLook
 import com.prism.music.data.prefs.AppSettings
 import com.prism.music.data.prefs.FullWidthPictures
 import com.prism.music.data.prefs.HomeHeader
+import com.prism.music.data.prefs.HomeSectionConfig
+import com.prism.music.data.prefs.HomeSections
 import com.prism.music.data.prefs.LibraryColumns
 import com.prism.music.data.prefs.LibraryTile
 import com.prism.music.data.prefs.LibraryView
 import com.prism.music.data.prefs.RecentShows
 import com.prism.music.data.prefs.ReplayGraph
 import com.prism.music.data.prefs.SearchSection
+import com.prism.music.data.prefs.SectionStyle
 import com.prism.music.tr
+import com.prism.music.trBi
 import com.prism.music.ui.LocalNavigator
 import com.prism.music.ui.Routes
 import com.prism.music.ui.screens.ArrangeSearchSheet
@@ -95,6 +99,10 @@ fun HomeLibraryPage(bottomPadding: Dp, find: String? = null, showBack: Boolean =
     val arrangeChanged = reset.add(tr(R.string.arrange_search), s.searchSections to s.searchChips, arrangeDefault, asPrismComes(arrangeDefault)) { (sections, chips) ->
         prefs.setSearchSections(sections); prefs.setSearchChips(chips)
     }
+    val replayOnHome = s.home.layout.any { it.key == HomeSections.REPLAY && it.visible }
+    val replayHomeChanged = reset.add(trBi("홈 화면에 Replay 미리 보기 표시", "Show Replay preview on Home"), replayOnHome, false, onOff) { on ->
+        prefs.setHomeLayout(withReplayOnHome(s.home.layout, on))
+    }
     val graphChanged = reset.add(tr(R.string.replay_card_graph), s.view.replayGraph, d.view.replayGraph, { it.label }) { prefs.setReplayGraph(it) }
     val tilesDefault = d.library.tiles to d.library.playlistsFirst
     val tilesChanged = reset.add(tr(R.string.library_tiles), s.library.tiles to s.library.playlistsFirst, tilesDefault, asPrismComes(tilesDefault)) { (tiles, first) ->
@@ -155,6 +163,12 @@ fun HomeLibraryPage(bottomPadding: Dp, find: String? = null, showBack: Boolean =
             ) { arranging = true }
         }
         group(HlGroups.replayCard) {
+            SwitchRow(
+                trBi("홈 화면에 Replay 미리 보기 표시", "Show Replay preview on Home"),
+                replayOnHome,
+                info = trBi("홈 화면 상단에 올해 감상 시간과 월별 그래프 카드를 표시합니다", "Shows your yearly listening summary card on the Home screen"),
+                changed = replayHomeChanged,
+            ) { on -> prefs.setHomeLayout(withReplayOnHome(s.home.layout, on)) }
             ChoiceRow(
                 tr(R.string.replay_card_graph), ReplayGraph.entries, s.view.replayGraph, { it.label },
                 info = tr(R.string.replay_card_graph_info), changed = graphChanged,
@@ -217,6 +231,16 @@ fun HomeLibraryPage(bottomPadding: Dp, find: String? = null, showBack: Boolean =
     }
     if (arranging) ArrangeSearchSheet { arranging = false }
     if (editingTiles) LibraryTilesSheet { editingTiles = false }
+}
+
+/** Updates or inserts the Home [HomeSections.REPLAY] card visibility inside [layout]. */
+internal fun withReplayOnHome(layout: List<HomeSectionConfig>, on: Boolean): List<HomeSectionConfig> {
+    val idx = layout.indexOfFirst { it.key == HomeSections.REPLAY }
+    return when {
+        idx >= 0 -> layout.toMutableList().apply { this[idx] = this[idx].copy(visible = on) }
+        on -> listOf(HomeSectionConfig(HomeSections.REPLAY, "Replay teaser", visible = true, style = SectionStyle.HERO)) + layout
+        else -> layout
+    }
 }
 
 /**
@@ -386,6 +410,7 @@ val homeLibraryIndex: List<SettingEntry> by lazy {
         SettingEntry(page, g.search, tr(R.string.open_the_keyboard), tr(R.string.search_typing)),
         SettingEntry(page, g.search, tr(R.string.arrange_search), words(R.string.hl_arrange_search_keywords, R.string.search_chips)),
         // Replay card
+        SettingEntry(page, g.replayCard, trBi("홈 화면에 Replay 미리 보기 표시", "Show Replay preview on Home"), tr(R.string.section_replay_teaser) + " replay preview home card"),
         SettingEntry(page, g.replayCard, tr(R.string.replay_card_graph), tr(R.string.replay_card_graph_keywords)),
         // Library
         SettingEntry(page, g.library, tr(R.string.library_tiles), words(R.string.liked_downloads_local_files_replay_podcasts, R.string.where_your_playlists_go, R.string.playlists_first, R.string.tiles_first)),

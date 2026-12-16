@@ -1,7 +1,5 @@
 package com.prism.music.ui.screens.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +33,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -43,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import com.prism.music.R
 import com.prism.music.data.ModelStore
 import com.prism.music.data.prefs.AppSettings
-import com.prism.music.data.prefs.FontChoice
 import com.prism.music.data.prefs.LyricsAhead
 import com.prism.music.data.prefs.LyricsAlign
 import com.prism.music.data.prefs.LyricsBackground
@@ -67,20 +63,16 @@ import com.prism.music.ui.player.rememberLyricsLook
 import com.prism.music.ui.screens.GapSample
 import com.prism.music.ui.screens.InfoMark
 import com.prism.music.ui.screens.InfoText
-import com.prism.music.ui.screens.InstalledFontsSheet
 import com.prism.music.ui.screens.LyricsSample
 import com.prism.music.ui.screens.PositionSample
 import com.prism.music.ui.screens.ShowOption
 import com.prism.music.ui.screens.StripSample
 import com.prism.music.ui.screens.backgroundSample
 import com.prism.music.ui.screens.lookFor
-import com.prism.music.ui.theme.AppFonts
 import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.PrismIcons
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /*
@@ -215,7 +207,6 @@ internal fun LsTextRows(d: AppSettings) {
     val p = s.lyricsLook
     val q = d.lyricsLook
     val prefs = LocalContainer.current.settings
-    LsFontRow(d)
     SliderRow(tr(R.string.lyrics_size), s.lyrics.scale, 0.65f..1.60f, ::lsPercent, info = com.prism.music.trBi("번역문과 독립적으로 원문 가사 글자 크기를 조절합니다", "Adjusts original lyric font size independently from translations"), changed = s.lyrics.scale != d.lyrics.scale) { prefs.setLyricsScale(it) }
     SliderRow(tr(R.string.translation_size), s.lyricsExtraSize, 0.55f..1.80f, ::lsPercent, info = com.prism.music.trBi("원문과 독립적으로 번역 가사 글자 크기를 조절합니다", "Adjusts translated lyric font size independently from original lyrics"), changed = s.lyricsExtraSize != d.lyricsExtraSize) { prefs.setLyricsExtraSize(it) }
     ChoiceRow(tr(R.string.alignment), LyricsAlign.entries, s.lyrics.align, { it.label }, changed = s.lyrics.align != d.lyrics.align) { prefs.setLyricsAlign(it) }
@@ -226,79 +217,6 @@ internal fun LsTextRows(d: AppSettings) {
         tr(R.string.where_the_sung_line_sits), LyricsPosition.entries, p.position, { it.label }, changed = p.position != q.position, columns = 3,
         onPick = { prefs.setLyricsPosition(it) },
     ) { PositionSample(it.fraction, p.ahead.lines) }
-}
-
-/** The values of the font pick that aren't fonts: an installed font, another file, the file removed. */
-private const val FONT_INSTALLED = "\u0000installed"
-private const val FONT_OTHER_FILE = "\u0000file"
-private const val FONT_REMOVE = "\u0000remove"
-
-/**
- * The lyrics' font (from the Text page, plan §2.11): the app's, one of Prism's, or a font of the listener's own, from a
- * file (#12) or from the phone's installed fonts (#318, Android 10 and later). The sheet's last lines pick another
- * file and remove it.
- */
-@Composable
-private fun LsFontRow(d: AppSettings) {
-    val s = LocalAppSettings.current
-    val prefs = LocalContainer.current.settings
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var error by remember { mutableStateOf<String?>(null) }
-    val fontTypes = arrayOf("font/ttf", "font/otf", "font/sfnt", "application/x-font-ttf", "application/x-font-otf", "application/vnd.ms-opentype", "application/octet-stream")
-    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { AppFonts.import(context, uri, AppFonts.FontSlot.LYRICS) } }
-            r.onSuccess { error = null; prefs.setLyricsFontFile(it); prefs.setLyricsFont(FontChoice.CUSTOM.name) }
-                .onFailure { error = it.message ?: tr(R.string.that_font_couldn_t_be_used) }
-        }
-    }
-    val hasFile = remember(s.fontStamp) { AppFonts.customFile(AppFonts.FontSlot.LYRICS) != null }
-    var installed by remember { mutableStateOf(false) }
-    // "App font" keeps each lyric view's own face (the app's); the rest are Prism's fonts, or a file just for lyrics.
-    val fonts = listOf("") + FontChoice.entries.filter { it != FontChoice.CUSTOM && AppFonts.available(it) }.map { it.name } + FontChoice.CUSTOM.name
-    val more = buildList {
-        if (android.os.Build.VERSION.SDK_INT >= 29) add(FONT_INSTALLED)
-        if (hasFile) { add(FONT_OTHER_FILE); add(FONT_REMOVE) }
-    }
-    val label: (String) -> String = { v ->
-        when (v) {
-            FONT_INSTALLED -> tr(R.string.installed_fonts_for_lyrics)
-            FONT_OTHER_FILE -> tr(R.string.ls_pick_a_lyrics_font_file)
-            FONT_REMOVE -> tr(R.string.remove_the_lyrics_font_file)
-            FontChoice.CUSTOM.name -> if (hasFile) s.lyrics.fontName.ifBlank { tr(R.string.your_font_2) } else tr(R.string.from_a_file)
-            else -> lsFontText(v, "")
-        }
-    }
-    val now = s.lyrics.font.takeIf { it in fonts } ?: ""
-    PickListRow(
-        tr(R.string.lyrics_font), fonts + more, now, label,
-        // A file that couldn't be used says so here, until one can.
-        value = error ?: label(now),
-        changed = s.lyrics.font != d.lyrics.font,
-        detail = { v ->
-            when (v) {
-                FONT_INSTALLED -> tr(R.string.installed_fonts_detail)
-                FONT_OTHER_FILE -> tr(R.string.lyrics_font_file_2, s.lyrics.fontName)
-                else -> null
-            }
-        },
-        searchable = false,
-        onPick = { v ->
-            when (v) {
-                FONT_INSTALLED -> installed = true
-                FONT_OTHER_FILE -> pickFile.launch(fontTypes)
-                FONT_REMOVE -> {
-                    AppFonts.remove(AppFonts.FontSlot.LYRICS)
-                    if (s.lyrics.font == FontChoice.CUSTOM.name) prefs.setLyricsFont("")
-                    prefs.setLyricsFontFile("")
-                }
-                FontChoice.CUSTOM.name -> if (hasFile) prefs.setLyricsFont(v) else pickFile.launch(fontTypes)
-                else -> prefs.setLyricsFont(v)
-            }
-        },
-    )
-    if (installed) InstalledFontsSheet(AppFonts.FontSlot.LYRICS, onPicked = { name -> prefs.setLyricsFontFile(name); prefs.setLyricsFont(FontChoice.CUSTOM.name) }) { installed = false }
 }
 
 // ---------------------------------------------------------------------------- Color and effects

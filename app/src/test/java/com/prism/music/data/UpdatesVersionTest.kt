@@ -35,6 +35,20 @@ class UpdatesVersionTest {
     }
 
     @Test
+    fun noctIndependentVersioning_upgradesCleanlyFromLegacyAndFormatsTags() {
+        assertTrue(UpdateChecker.isNewer("2.0.150", "1.8.8.5-b149"))
+        assertTrue(UpdateChecker.isNewer("2.0-b150", "1.8.8.5-b149"))
+        assertFalse(UpdateChecker.isNewer("2.0-b150", "2.0.150"))
+        assertTrue(UpdateChecker.isNewer("2.0-b151", "2.0.150"))
+        assertTrue(UpdateChecker.isNewer("2.0.151", "2.0.150"))
+        assertFalse(UpdateChecker.isNewer("2.0.150", "2.0.150"))
+
+        assertEquals("2.0.150", UpdateChecker.displayVersion("2.0.150"))
+        assertEquals("2.0.151", UpdateChecker.displayVersion("2.0-b151"))
+        assertEquals("2.0.151", UpdateChecker.displayVersion("v2.0-b151"))
+    }
+
+    @Test
     fun repoAndRedirectParsingMatchStarReleaseFormat() {
         assertEquals("star123456789k/NOCT", UpdateChecker.REPO)
         assertEquals("Prism-release.apk", UpdateChecker.RELEASE_APK_NAME)

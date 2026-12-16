@@ -22,12 +22,12 @@ android {
     namespace = "com.prism.music"
     compileSdk = 37
 
-    val baseVersionName = "1.8.8.5"
-    val baseVersionCode = 70
+    val baseVersionName = "2.0"
+    val baseVersionCode = 2000
     val ciRunNumber = (project.findProperty("buildNumber") as String?)?.toIntOrNull()?.takeIf { it > 0 }
         ?: System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.takeIf { it > 0 }
     val resolvedVersionCode = if (ciRunNumber != null) baseVersionCode + ciRunNumber else baseVersionCode
-    val resolvedVersionName = if (ciRunNumber != null) "$baseVersionName-b$ciRunNumber" else baseVersionName
+    val resolvedVersionName = if (ciRunNumber != null) "$baseVersionName.$ciRunNumber" else "$baseVersionName.0"
 
     defaultConfig {
         applicationId = "com.star.prism"

@@ -1567,6 +1567,7 @@ object HomeSections {
     const val KIND_PODCASTS = "PODCASTS"
 
     val defaults = listOf(
+        HomeSectionConfig(REPLAY, "Replay teaser", visible = false, style = SectionStyle.HERO),
         HomeSectionConfig(GREETING, TILES_TITLE, style = SectionStyle.HERO),
         HomeSectionConfig(QUICK_PICKS, "Quick picks", style = SectionStyle.LIST),
         HomeSectionConfig(MADE_FOR_YOU, "Made for you"),

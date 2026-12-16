@@ -327,7 +327,7 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
         HomeSections.inSeason(settings.home.layout, today).filter { it.visible } + extra
     }
     // Last month's recap (1.8.5), part of the Replay section: looked for once while Home is open.
-    val recap = rememberRecapCard(wanted = false)
+    val recap = rememberRecapCard(wanted = layout.any { it.key == HomeSections.REPLAY })
 
     // Worked out here rather than inside their rows: a LazyColumn row forgets its state when scrolled off, so these were
     // fetched again on the way back and the sections popped out and in, pushing everything under them.
@@ -527,7 +527,7 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
                         HomeSections.SEASONAL -> if (online) HolidaySection(cfg)
                         HomeSections.NEW_TO_YOU, HomeSections.DEEP_CUTS -> DiscoverMixSection(cfg, online)
                         HomeSections.ON_THIS_DAY -> OnThisDaySection(cfg, online)
-                        HomeSections.REPLAY -> {}
+                        HomeSections.REPLAY -> ReplaySection(cfg, recap)
                         HomeSections.GENRES -> TopGenresSection(cfg)
                         HomeSections.MOODS -> if (online) {
                             val m = (moods.state as? Load.Ok)?.value?.picks?.take(12)
@@ -851,14 +851,15 @@ internal fun UpdateBanner(inSettings: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     // Glass ringed in split light: news from Prism itself.
     val ink = scheme.onSurface
+    val shownVersion = com.prism.music.data.UpdateChecker.displayVersion(u.version)
     val (title, detail) = when (val p = progress) {
         is com.prism.music.data.UpdateProgress.Downloading ->
-            tr(R.string.downloading_prism, u.version) to (p.fraction?.let { "${(it * 100).toInt()}%" } ?: tr(R.string.starting_2))
-        com.prism.music.data.UpdateProgress.Installing -> tr(R.string.installing_prism, u.version) to tr(R.string.confirm_in_android_s_installer)
+            tr(R.string.downloading_prism, shownVersion) to (p.fraction?.let { "${(it * 100).toInt()}%" } ?: tr(R.string.starting_2))
+        com.prism.music.data.UpdateProgress.Installing -> tr(R.string.installing_prism, shownVersion) to tr(R.string.confirm_in_android_s_installer)
         is com.prism.music.data.UpdateProgress.Failed -> tr(R.string.update_didn_t_finish) to tr(R.string.tap_to_try_again_2, p.message)
         com.prism.music.data.UpdateProgress.NeedsPermission -> tr(R.string.allow_prism_to_install_updates) to tr(R.string.turn_on_allow_from_this_source)
-        com.prism.music.data.UpdateProgress.Idle -> tr(R.string.prism_is_available, u.version) to tr(R.string.tap_to_update)
-        is com.prism.music.data.UpdateProgress.NewSignature -> tr(R.string.prism_needs_a_reinstall, u.version) to tr(R.string.tap_to_move_over_your_things)
+        com.prism.music.data.UpdateProgress.Idle -> tr(R.string.prism_is_available, shownVersion) to tr(R.string.tap_to_update)
+        is com.prism.music.data.UpdateProgress.NewSignature -> tr(R.string.prism_needs_a_reinstall, shownVersion) to tr(R.string.tap_to_move_over_your_things)
     }
     Column(
         Modifier.padding(start = 16.dp, end = 16.dp, top = if (inSettings) 4.dp else ui.gap(14.dp), bottom = if (inSettings) 8.dp else 0.dp)

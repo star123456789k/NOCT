@@ -485,13 +485,50 @@ class ObsidianDesignSystemTest {
 
     @Test
     fun appearanceSettingsPruning_removesObsidianConflictingLookKeysAndNormalizesRuntime() {
-        assertEquals(listOf("contrast_level"), com.prism.music.ui.screens.settings.themeColorsLookKeys)
+        assertEquals(
+            listOf(
+                "contrast_level",
+                "text_scale",
+                "corners",
+                "corner_scale",
+                "cover_shape_songs",
+                "cover_shape_albums",
+                "cover_shape_artists",
+            ),
+            com.prism.music.ui.screens.settings.themeColorsLookKeys,
+        )
 
-        val textKeys = com.prism.music.ui.screens.settings.textIconsLookKeys
-        assertFalse("type_classic" in textKeys)
-        assertFalse("button_shape" in textKeys)
-        assertFalse("play_outlined" in textKeys)
-        assertFalse("controls_classic" in textKeys)
+        val mergedKeys = com.prism.music.ui.screens.settings.themeColorsLookKeys
+        assertFalse("font_choice" in mergedKeys)
+        assertFalse("title_font" in mergedKeys)
+        assertFalse("type_weight" in mergedKeys)
+        assertFalse("type_spacing" in mergedKeys)
+        assertFalse("type_classic" in mergedKeys)
+        assertFalse("button_shape" in mergedKeys)
+        assertFalse("play_outlined" in mergedKeys)
+        assertFalse("controls_classic" in mergedKeys)
+        assertTrue(com.prism.music.ui.screens.settings.SettingsPageId.entries.none { it.key == "text_icons" })
+        assertEquals(
+            com.prism.music.ui.screens.settings.SettingsPageId.THEME_COLORS,
+            com.prism.music.ui.screens.settings.SettingsMap.resolve("text_icons")?.page,
+        )
+        assertEquals(
+            com.prism.music.ui.screens.settings.SettingsPageId.THEME_COLORS,
+            com.prism.music.ui.screens.settings.SettingsMap.resolve("text")?.page,
+        )
+
+        val legacyFontSettings = com.prism.music.data.prefs.AppSettings(
+            fontChoice = com.prism.music.data.prefs.FontChoice.SERIF,
+            type = com.prism.music.data.prefs.TypeLook(
+                titleFont = com.prism.music.data.prefs.FontChoice.MONO,
+                weight = com.prism.music.data.prefs.TypeWeight.BOLD,
+                spacing = com.prism.music.data.prefs.TypeSpacing.WIDE,
+            ),
+        )
+        val lockedType = com.prism.music.ui.theme.appTypography(legacyFontSettings)
+        assertEquals(androidx.compose.ui.text.font.FontFamily.Default, lockedType.bodyLarge.fontFamily)
+        assertEquals(androidx.compose.ui.text.font.FontFamily.Default, lockedType.headlineSmall.fontFamily)
+        assertEquals(0.006.em, lockedType.bodyLarge.letterSpacing)
 
         val tabKeys = com.prism.music.ui.screens.settings.tabsMiniPlayerLookKeys
         assertFalse("nav_bar_fill" in tabKeys)
@@ -1093,6 +1130,53 @@ class ObsidianDesignSystemTest {
         assertTrue(nowPlaying.contains(".obsidianArtworkTopRim(shape = artShape)\n                                        .clip(artShape)"))
         assertTrue(nowPlaying.contains(".obsidianHeroTopPinRim("))
         assertEquals(0.12f, com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA, 0.001f)
+    }
+
+    @Test
+    fun miniLyricsBeatSyncScrollAndHomeReplayToggleWorkEndToEnd() {
+        // 1. Mini lyrics progress calculation & beat-synced horizontal scroll target
+        val line1 = com.prism.music.data.lyrics.LyricLine(
+            timeMs = 1_000L,
+            text = "A very long lyric line that overflows the mini strip viewport",
+            endMs = 5_000L,
+        )
+        val lines = listOf(line1)
+        val startProgress = com.prism.music.ui.player.lyricLineProgress(lines, 0, line1, 1_000L, emptyList())
+        val midProgress = com.prism.music.ui.player.lyricLineProgress(lines, 0, line1, 3_000L, emptyList())
+        val endProgress = com.prism.music.ui.player.lyricLineProgress(lines, 0, line1, 5_000L, emptyList())
+        assertEquals(0f, startProgress, 0.001f)
+        assertTrue(midProgress in 0.45f..0.60f)
+        assertEquals(1f, endProgress, 0.001f)
+
+        // Short line does not scroll horizontally; overflowing line tracks forward monotonically
+        assertEquals(0f, com.prism.music.ui.player.lyricScrollTargetPx(midProgress, contentWidthPx = 280, viewportWidthPx = 320), 0.001f)
+        val scrollStart = com.prism.music.ui.player.lyricScrollTargetPx(0f, contentWidthPx = 640, viewportWidthPx = 300)
+        val scrollMid = com.prism.music.ui.player.lyricScrollTargetPx(0.6f, contentWidthPx = 640, viewportWidthPx = 300)
+        val scrollEnd = com.prism.music.ui.player.lyricScrollTargetPx(1f, contentWidthPx = 640, viewportWidthPx = 300)
+        assertEquals(0f, scrollStart, 0.001f)
+        assertTrue(scrollMid > 0f && scrollMid < 340f)
+        assertEquals(340f, scrollEnd, 0.001f)
+
+        // CurrentLyricStrip uses ProgressScrollingLyricRow for original, reading & translated synced lines
+        val root = java.io.File("app/src/main/java/com/prism/music").let {
+            if (it.exists()) it else java.io.File("src/main/java/com/prism/music")
+        }
+        val playerLyrics = java.io.File(root, "ui/player/PlayerLyrics.kt").readText()
+        assertTrue(playerLyrics.contains("ProgressScrollingLyricRow("))
+
+        // 2. Home Replay preview can be toggled ON/OFF & rendered in HomeScreen
+        assertTrue(com.prism.music.data.prefs.HomeSections.defaults.any { it.key == com.prism.music.data.prefs.HomeSections.REPLAY })
+        val turnedOn = com.prism.music.ui.screens.settings.withReplayOnHome(
+            com.prism.music.data.prefs.HomeSections.initial,
+            on = true,
+        )
+        assertTrue(turnedOn.first { it.key == com.prism.music.data.prefs.HomeSections.REPLAY }.visible)
+        val turnedOff = com.prism.music.ui.screens.settings.withReplayOnHome(turnedOn, on = false)
+        assertFalse(turnedOff.first { it.key == com.prism.music.data.prefs.HomeSections.REPLAY }.visible)
+
+        val homeScreen = java.io.File(root, "ui/screens/HomeScreen.kt").readText()
+        assertTrue(homeScreen.contains("HomeSections.REPLAY -> ReplaySection(cfg, recap)"))
+        assertTrue(homeScreen.contains("rememberRecapCard(wanted = layout.any { it.key == HomeSections.REPLAY })"))
     }
 }
 

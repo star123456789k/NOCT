@@ -8,7 +8,6 @@ import androidx.compose.ui.unit.dp
 import com.prism.music.R
 import com.prism.music.data.prefs.AppSettings
 import com.prism.music.data.prefs.BehaviorPrefs
-import com.prism.music.data.prefs.FontChoice
 import com.prism.music.data.prefs.LyricsAlign
 import com.prism.music.data.prefs.LyricsBackground
 import com.prism.music.data.prefs.LyricsColor
@@ -87,8 +86,6 @@ val lyricsSingLookKeys: List<String> = listOf(
     "lyrics_motion", "lyrics_word_by_word", "lyrics_card", "lyrics_halo", "lyrics_bold_lines",
     // The Lyrics source button is a look setting too (a Look carries it): the page's reset puts it back by its key.
     "lyrics_source_button",
-    // The lyrics font came from Text & icons, which let go of it.
-    "lyrics_font",
 )
 
 /** Old group titles → this page's groups (links and tour steps written before 1.8.4 name the old ones). */
@@ -121,7 +118,6 @@ val lyricsSingIndex: List<SettingEntry> by lazy {
             SettingEntry(page, g.style, tr(R.string.the_line_on_the_player), tr(R.string.current_lyric_strip_center_centered_left) + " " + tr(R.string.up_to_two_lines) + " " + tr(R.string.current_lyric_strip_wrap_two_lines)),
             SettingEntry(page, g.style, tr(R.string.instrumental_breaks), tr(R.string.instrumental_gap_dots_music_note_break)),
             // Text
-            SettingEntry(page, g.text, tr(R.string.lyrics_font), tr(R.string.font_typeface_size)),
             SettingEntry(page, g.text, tr(R.string.lyrics_size), tr(R.string.lyrics_font_size) + " " + tr(R.string.text_size)),
             SettingEntry(page, g.text, tr(R.string.alignment), tr(R.string.left_centre_center_right)),
             SettingEntry(page, g.text, tr(R.string.weight), tr(R.string.lyrics_bold_thin_light_heavy_font)),
@@ -288,13 +284,6 @@ internal fun translateToMerged(on: Boolean, to: String): String =
 internal fun translateLabel(code: String): String =
     if (code == LS_TRANSLATE_OFF) tr(R.string.off) else LS_TRANSLATE_LANGUAGES.first { it.first == code }.second
 
-/** The lyrics font in words: "App font", a built-in font's name, or the file's. */
-internal fun lsFontText(font: String, fileName: String): String = when (font) {
-    "" -> tr(R.string.app_font)
-    FontChoice.CUSTOM.name -> fileName.ifBlank { tr(R.string.your_font_2) }
-    else -> FontChoice.entries.firstOrNull { it.name == font }?.label ?: tr(R.string.app_font)
-}
-
 // ---------------------------------------------------------------------------- Reset this page
 
 /** One line per row of the page that isn't as Prism comes ([d]), as the reset's confirm lists them. */
@@ -317,7 +306,6 @@ internal fun lyricsSingChanges(s: AppSettings, d: AppSettings): List<String> = b
     line(R.string.the_line_on_the_player, stripLineLabel(stripLineToMerged(s.lyrics.stripAlign, s.lyrics.stripTwoLines)), stripLineLabel(stripLineToMerged(d.lyrics.stripAlign, d.lyrics.stripTwoLines)))
     line(R.string.instrumental_breaks, p.gapMark.label, q.gapMark.label)
     // Text
-    line(R.string.lyrics_font, lsFontText(s.lyrics.font, s.lyrics.fontName), lsFontText(d.lyrics.font, d.lyrics.fontName))
     line(R.string.lyrics_size, lsPercent(s.lyrics.scale), lsPercent(d.lyrics.scale))
     line(R.string.alignment, s.lyrics.align.label, d.lyrics.align.label)
     line(R.string.weight, p.weightNow.label, q.weightNow.label)
@@ -355,7 +343,6 @@ internal fun lyricsSingChanges(s: AppSettings, d: AppSettings): List<String> = b
  */
 internal fun resetLyricsSing(prefs: SettingsRepository, d: AppSettings) {
     prefs.resetLookKeys(lyricsSingLookKeys)
-    prefs.setLyricsFont(d.lyrics.font)
     prefs.setLyricsTranslate(d.lyrics.translate)
     prefs.setLyricsTranslateTo(d.lyrics.translateTo)
     prefs.setRomanize(d.romanize)

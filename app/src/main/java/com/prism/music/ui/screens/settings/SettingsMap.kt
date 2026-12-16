@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.Dp
 import com.prism.music.R
 import com.prism.music.data.prefs.AppSettings
 import com.prism.music.tr
+import com.prism.music.trBi
 import com.prism.music.ui.screens.SettingEntry
 import com.prism.music.ui.theme.PrismIcons
 
@@ -22,7 +23,7 @@ enum class SettingsRootGroup(private val titleRes: Int) {
 }
 
 /**
- * The map of Settings (1.8.4, plan §2.3, approved): 17 pages in 5 groups, each one tap from the root. It is fixed: a
+ * The map of Settings (1.8.4, plan §2.3, approved): 16 pages in 5 groups, each one tap from the root. It is fixed: a
  * new setting joins an existing page and group; a new page or root entry needs the owner's word.
  *
  * A page's [title] is its root entry's name. Everything else about a page lives in its own file,
@@ -43,14 +44,9 @@ enum class SettingsPageId(
     private val wordsProvider: () -> String = { "" },
 ) {
     THEME_COLORS(
-        "theme_colors", SettingsRootGroup.MAKE_IT_YOURS, R.string.root_theme_colors, PrismIcons.Palette,
-        { listOf(R.string.customize_prism, R.string.color_2, R.string.glass_backgrounds).joinToString(" ") { tr(it) } },
-        { tr(R.string.color_colors_colour_accent_split_light) + " " + tr(R.string.blur_backgrounds_motion) },
-    ),
-    TEXT_ICONS(
-        "text_icons", SettingsRootGroup.MAKE_IT_YOURS, R.string.root_text_icons, com.prism.music.custom.CustomCommentIcons.TypographyAa,
-        { listOf(R.string.customize_prism, R.string.text, R.string.icons_shapes).joinToString(" ") { tr(it) } },
-        { tr(R.string.font_typeface_size) + " " + tr(R.string.icon_pack_app_icon_corners) },
+        "theme_colors", SettingsRootGroup.MAKE_IT_YOURS, R.string.root_theme_colors, PrismIcons.Category,
+        { listOf(R.string.customize_prism, R.string.text, R.string.icons_shapes, R.string.color_2, R.string.glass_backgrounds).joinToString(" ") { tr(it) } },
+        { tr(R.string.icon_pack_app_icon_corners) + " " + tr(R.string.text_size) + " " + tr(R.string.blur_backgrounds_motion) },
     ),
     PLAYER("player", SettingsRootGroup.MAKE_IT_YOURS, R.string.player, PrismIcons.PlayCircle, { tr(R.string.customize_prism) }, { tr(R.string.now_playing_look_layout_cover) }),
     LYRICS_SING(
@@ -123,8 +119,9 @@ object SettingsMap {
             "looks" to Alias(SettingsPageId.THEME_COLORS),
             "color" to Alias(SettingsPageId.THEME_COLORS, tr(R.string.spectrum)),
             "glass" to Alias(SettingsPageId.THEME_COLORS, tr(R.string.backgrounds)),
-            "text" to Alias(SettingsPageId.TEXT_ICONS),
-            "icons" to Alias(SettingsPageId.TEXT_ICONS, tr(R.string.icons)),
+            "text" to Alias(SettingsPageId.THEME_COLORS),
+            "text_icons" to Alias(SettingsPageId.THEME_COLORS),
+            "icons" to Alias(SettingsPageId.THEME_COLORS, trBi("브랜딩 및 아이콘", "Branding & icons")),
             "interface" to Alias(SettingsPageId.TABS_MINI_PLAYER),
             "home" to Alias(SettingsPageId.HOME_LIBRARY),
             "player" to Alias(SettingsPageId.PLAYER),
@@ -197,7 +194,6 @@ object SettingsMap {
 val SettingsPageId.index: List<SettingEntry>
     get() = when (this) {
         SettingsPageId.THEME_COLORS -> themeColorsIndex
-        SettingsPageId.TEXT_ICONS -> textIconsIndex
         SettingsPageId.PLAYER -> playerIndex
         SettingsPageId.LYRICS_SING -> lyricsSingIndex
         SettingsPageId.HOME_LIBRARY -> homeLibraryIndex
@@ -218,7 +214,6 @@ val SettingsPageId.index: List<SettingEntry>
 val SettingsPageId.lookKeys: List<String>
     get() = when (this) {
         SettingsPageId.THEME_COLORS -> themeColorsLookKeys
-        SettingsPageId.TEXT_ICONS -> textIconsLookKeys
         SettingsPageId.PLAYER -> playerLookKeys
         SettingsPageId.LYRICS_SING -> lyricsSingLookKeys
         SettingsPageId.HOME_LIBRARY -> homeLibraryLookKeys
@@ -242,7 +237,6 @@ val SettingsPageId.lookKeys: List<String>
 val SettingsPageId.oldGroups: Map<String, String>
     get() = when (this) {
         SettingsPageId.THEME_COLORS -> themeColorsOldGroups
-        SettingsPageId.TEXT_ICONS -> textIconsOldGroups
         SettingsPageId.PLAYER -> playerOldGroups
         SettingsPageId.LYRICS_SING -> lyricsSingOldGroups
         SettingsPageId.HOME_LIBRARY -> homeLibraryOldGroups
@@ -262,7 +256,6 @@ val SettingsPageId.oldGroups: Map<String, String>
 /** The page's line on the root: its state in a few words, from the settings ([dark]: Prism is in dark mode now). */
 fun SettingsPageId.value(s: AppSettings, dark: Boolean = true): String = when (this) {
     SettingsPageId.THEME_COLORS -> themeColorsValue(s, dark)
-    SettingsPageId.TEXT_ICONS -> textIconsValue(s, dark)
     SettingsPageId.PLAYER -> playerValue(s, dark)
     SettingsPageId.LYRICS_SING -> lyricsSingValue(s, dark)
     SettingsPageId.HOME_LIBRARY -> homeLibraryValue(s, dark)
@@ -287,7 +280,6 @@ fun SettingsPageId.value(s: AppSettings, dark: Boolean = true): String = when (t
 fun SettingsPageContent(page: SettingsPageId, bottomPadding: Dp, find: String? = null, showBack: Boolean = true, onSearch: (() -> Unit)? = null) {
     when (page) {
         SettingsPageId.THEME_COLORS -> ThemeColorsPage(bottomPadding, find, showBack, onSearch)
-        SettingsPageId.TEXT_ICONS -> TextIconsPage(bottomPadding, find, showBack, onSearch)
         SettingsPageId.PLAYER -> PlayerPage(bottomPadding, find, showBack, onSearch)
         SettingsPageId.LYRICS_SING -> LyricsSingPage(bottomPadding, find, showBack, onSearch)
         SettingsPageId.HOME_LIBRARY -> HomeLibraryPage(bottomPadding, find, showBack, onSearch)

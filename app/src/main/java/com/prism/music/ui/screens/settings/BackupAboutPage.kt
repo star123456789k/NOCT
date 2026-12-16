@@ -132,9 +132,9 @@ internal sealed interface UpdateCheck {
 internal fun updateCheckValue(check: UpdateCheck?, offered: String?): String = when (check) {
     UpdateCheck.Asking -> tr(R.string.asking_github)
     UpdateCheck.Current -> tr(R.string.you_re_up_to_date)
-    is UpdateCheck.Newer -> tr(R.string.prism_is_out_tap_below_to, check.version)
+    is UpdateCheck.Newer -> tr(R.string.prism_is_out_tap_below_to, com.prism.music.data.UpdateChecker.displayVersion(check.version))
     UpdateCheck.Unreachable -> tr(R.string.couldn_t_reach_github_try_again)
-    null -> if (offered != null) tr(R.string.prism_is_available, offered) else tr(R.string.prism, BuildConfig.VERSION_NAME)
+    null -> if (offered != null) tr(R.string.prism_is_available, com.prism.music.data.UpdateChecker.displayVersion(offered)) else tr(R.string.prism, BuildConfig.VERSION_NAME)
 }
 
 /**

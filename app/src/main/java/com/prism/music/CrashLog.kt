@@ -35,7 +35,7 @@ object CrashLog {
         val d = dir(context).apply { mkdirs() }
         val stack = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
         val text = buildString {
-            append("Prism ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.APPLICATION_ID}\n")
+            append("NOCT ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.APPLICATION_ID}\n")
             append("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n")
             append("When: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}\n")
             append("Thread: ${thread.name}\n\n")
@@ -80,7 +80,7 @@ object CrashLog {
                 runCatching { e.traceInputStream?.bufferedReader()?.use { r -> CharArray(MAX_CHARS).let { b -> String(b, 0, r.read(b).coerceAtLeast(0)) } } }.getOrNull()
             else null
             val text = buildString {
-                append("Prism ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.APPLICATION_ID}\n")
+                append("NOCT ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.APPLICATION_ID}\n")
                 append("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n")
                 append("When: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(e.timestamp))}\n")
                 append("Prism ended: $why\n")

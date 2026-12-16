@@ -428,31 +428,42 @@ class UpdateChecker(private val context: Context, private val http: OkHttpClient
 
         private val BUILD_SUFFIX_REGEX = Regex("^(?:b|build\\.?|r)?(\\d+)$", RegexOption.IGNORE_CASE)
 
+        /** Formats raw release tags like "2.0-b150" into NOCT's SemVer string "2.0.150". */
+        fun displayVersion(raw: String): String {
+            val clean = raw.trim().removePrefix("v").removePrefix("V")
+            val base = clean.substringBefore('-')
+            val suffix = clean.substringAfter('-', "").trim()
+            val build = suffix.takeIf { it.isNotEmpty() }
+                ?.let { BUILD_SUFFIX_REGEX.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
+            val parts = base.split('.').filter { it.isNotEmpty() }
+            return if (parts.size == 2 && build != null) "${parts[0]}.${parts[1]}.$build" else clean
+        }
+
         /**
-         * Compares dot-separated base versions ("1.10.0" > "1.9.2") and CI build suffixes
-         * ("1.8.8-b77" > "1.8.8-b76", "1.8.8-b100" > "1.8.8-b99", "1.8.8-b1" > "1.8.8").
+         * Compares dot-separated base versions ("1.10.0" > "1.9.2", "2.0.150" > "1.8.8.5-b149")
+         * and normalizes NOCT CI tags ("2.0-b150" == "2.0.150") alongside legacy CI build suffixes.
          */
         fun isNewer(candidate: String, current: String): Boolean {
             fun normalize(v: String) = v.trim().removePrefix("v").removePrefix("V")
-            fun baseParts(v: String) = v.substringBefore('-').split('.').map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
-            fun buildNumber(v: String): Int? {
+            fun parse(v: String): Pair<List<Int>, Int?> {
+                val base = v.substringBefore('-').split('.').map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
                 val suffix = v.substringAfter('-', "").trim()
-                if (suffix.isEmpty()) return null
-                return BUILD_SUFFIX_REGEX.matchEntire(suffix)?.groupValues?.get(1)?.toIntOrNull()
+                val build = suffix.takeIf { it.isNotEmpty() }
+                    ?.let { BUILD_SUFFIX_REGEX.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
+                return if (base.size == 2 && build != null) listOf(base[0], base[1], build) to null
+                else base to build
             }
 
             val cand = normalize(candidate)
             val curr = normalize(current)
-            val a = baseParts(cand)
-            val b = baseParts(curr)
+            val (a, candBuild) = parse(cand)
+            val (b, currBuild) = parse(curr)
             for (i in 0 until maxOf(a.size, b.size)) {
                 val x = a.getOrElse(i) { 0 }
                 val y = b.getOrElse(i) { 0 }
                 if (x != y) return x > y
             }
 
-            val candBuild = buildNumber(cand)
-            val currBuild = buildNumber(curr)
             return when {
                 candBuild != null && currBuild != null -> candBuild > currBuild
                 candBuild != null && !curr.contains('-') -> candBuild > 0

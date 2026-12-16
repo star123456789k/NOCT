@@ -692,11 +692,8 @@ fun CurrentLyricStrip(
                         val progressProvider: () -> Float = remember(lines, i, line, wordOffsets, clock) {
                             { lyricLineProgress(lines, i, line, clock.value, wordOffsets) }
                         }
-                        val origStripStyle = stripStyle.copy(textAlign = if (centered) TextAlign.Center else TextAlign.Start)
+                        val origScrollStyle = stripStyle.copy(textAlign = TextAlign.Unspecified)
                         val stripAccent = onDark(MaterialTheme.colorScheme.primary)
-                        var origOverflow by remember(i, t) { mutableStateOf(false) }
-                        var readingOverflow by remember(i, reading) { mutableStateOf(false) }
-                        var transOverflow by remember(i, trans) { mutableStateOf(false) }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -739,32 +736,36 @@ fun CurrentLyricStrip(
                                 },
                             horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
                         ) {
-                            if (line != null && !line.isGap && (line.isWordSynced || !look.plainWhenLineTimed)) {
-                                SungLine(
-                                    line = line,
-                                    clock = clock,
-                                    style = origStripStyle.copy(shadow = look.shadow),
-                                    look = look,
-                                    axis = null,
-                                    modifier = Modifier.obsidianLyricsOverflowFade(origOverflow, rtl = rtl),
-                                    maxLines = 1,
-                                    strip = true,
-                                    fillWidth = false,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Clip,
-                                    onTextLayout = { origOverflow = it.hasVisualOverflow },
-                                )
-                            } else {
-                                Text(
-                                    t,
-                                    style = origStripStyle,
-                                    color = if (instrumental) Color.White.copy(alpha = 0.56f) else Color.White,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Clip,
-                                    onTextLayout = { origOverflow = it.hasVisualOverflow },
-                                    modifier = Modifier.obsidianLyricsOverflowFade(origOverflow, rtl = rtl),
-                                )
+                            ProgressScrollingLyricRow(
+                                lineKey = i to t,
+                                progressProvider = progressProvider,
+                                isPlaying = isPlaying,
+                                centered = centered,
+                                rtl = rtl,
+                            ) {
+                                if (line != null && !line.isGap && (line.isWordSynced || !look.plainWhenLineTimed)) {
+                                    SungLine(
+                                        line = line,
+                                        clock = clock,
+                                        style = origScrollStyle.copy(shadow = look.shadow),
+                                        look = look,
+                                        axis = null,
+                                        maxLines = 1,
+                                        strip = true,
+                                        fillWidth = false,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Visible,
+                                    )
+                                } else {
+                                    Text(
+                                        t,
+                                        style = origScrollStyle,
+                                        color = if (instrumental) Color.White.copy(alpha = 0.56f) else Color.White,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Visible,
+                                    )
+                                }
                             }
                             if (reading != null) {
                                 val rawReadingStyle = stripStyle.copy(
@@ -772,42 +773,51 @@ fun CurrentLyricStrip(
                                     lineHeight = readingLineHeight,
                                     fontWeight = FontWeight.Normal,
                                     letterSpacing = 0.2.sp,
-                                    textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+                                    textAlign = TextAlign.Unspecified,
                                     shadow = look.shadow,
                                 )
-                                Text(
-                                    reading,
-                                    style = rawReadingStyle,
-                                    color = Color.White.copy(alpha = 0.68f),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Clip,
-                                    onTextLayout = { readingOverflow = it.hasVisualOverflow },
-                                    modifier = Modifier
-                                        .padding(top = 1.dp)
-                                        .obsidianLyricsOverflowFade(readingOverflow, rtl = false),
-                                )
+                                ProgressScrollingLyricRow(
+                                    lineKey = "r_$i" to reading,
+                                    progressProvider = progressProvider,
+                                    isPlaying = isPlaying,
+                                    centered = centered,
+                                    rtl = false,
+                                    modifier = Modifier.padding(top = 1.dp),
+                                ) {
+                                    Text(
+                                        reading,
+                                        style = rawReadingStyle,
+                                        color = Color.White.copy(alpha = 0.68f),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Visible,
+                                    )
+                                }
                             }
                             if (trans != null) {
-                                val transRtl = isRtl(trans)
                                 val rawTransStyle = stripStyle.copy(
                                     fontSize = transFontSize,
                                     lineHeight = transLineHeight,
-                                    textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+                                    textAlign = TextAlign.Unspecified,
                                     shadow = look.shadow,
                                 )
-                                Text(
-                                    trans,
-                                    style = rawTransStyle,
-                                    color = Color.White.copy(alpha = transBrightness),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Clip,
-                                    onTextLayout = { transOverflow = it.hasVisualOverflow },
-                                    modifier = Modifier
-                                        .padding(top = if (reading != null) 2.dp else 1.dp)
-                                        .obsidianLyricsOverflowFade(transOverflow, rtl = transRtl),
-                                )
+                                ProgressScrollingLyricRow(
+                                    lineKey = i to trans,
+                                    progressProvider = progressProvider,
+                                    isPlaying = isPlaying,
+                                    centered = centered,
+                                    rtl = isRtl(trans),
+                                    modifier = Modifier.padding(top = if (reading != null) 2.dp else 1.dp),
+                                ) {
+                                    Text(
+                                        trans,
+                                        style = rawTransStyle,
+                                        color = Color.White.copy(alpha = transBrightness),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Visible,
+                                    )
+                                }
                             }
                         }
                     }
@@ -863,7 +873,7 @@ fun CurrentLyricStrip(
 }
 
 /** 현재 가사 줄의 가창 진행률(0f..1f)을 단어 싱크 또는 줄 타임스탬프 기준으로 계산합니다. */
-private fun lyricLineProgress(
+internal fun lyricLineProgress(
     lines: List<LyricLine>,
     index: Int,
     line: LyricLine?,
@@ -882,6 +892,14 @@ private fun lyricLineProgress(
     }
     val effectiveSpan = ((lineEndMs - line.timeMs).coerceAtLeast(400L) * 0.92f).coerceAtLeast(350f)
     return ((nowMs - line.timeMs).toFloat() / effectiveSpan).coerceIn(0f, 1f)
+}
+
+/** Computes target horizontal scroll offset in pixels so the sung point tracks smoothly near 36% of the viewport. */
+internal fun lyricScrollTargetPx(progress: Float, contentWidthPx: Int, viewportWidthPx: Int): Float {
+    val overflowPx = (contentWidthPx - viewportWidthPx).coerceAtLeast(0).toFloat()
+    if (overflowPx <= 1f || viewportWidthPx <= 0) return 0f
+    val activeX = progress.coerceIn(0f, 1f) * contentWidthPx.toFloat()
+    return (activeX - viewportWidthPx * 0.36f).coerceIn(0f, overflowPx)
 }
 
 /**
@@ -904,11 +922,7 @@ private fun ProgressScrollingLyricRow(
     val overflowPx = (contentWidthPx - viewportWidthPx).coerceAtLeast(0).toFloat()
     val smoothScrollPx = remember(lineKey) { mutableFloatStateOf(0f) }
 
-    fun targetScrollPx(): Float {
-        if (overflowPx <= 1f || viewportWidthPx <= 0) return 0f
-        val activeX = latestProgress().coerceIn(0f, 1f) * contentWidthPx.toFloat()
-        return (activeX - viewportWidthPx * 0.36f).coerceIn(0f, overflowPx)
-    }
+    fun targetScrollPx(): Float = lyricScrollTargetPx(latestProgress(), contentWidthPx, viewportWidthPx)
 
     LaunchedEffect(lineKey, overflowPx, viewportWidthPx) {
         smoothScrollPx.floatValue = targetScrollPx()

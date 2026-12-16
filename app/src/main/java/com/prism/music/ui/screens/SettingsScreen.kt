@@ -153,7 +153,7 @@ enum class SettingsSection(val key: String, private val titleProvider: () -> Str
             else com.prism.music.ui.theme.SpectrumPresets.label(s.spectrumPreset).let { if (it == com.prism.music.ui.theme.SpectrumPresets.COVER_LABEL) tr(R.string.light_from_the_cover) else tr(R.string.light_2, it) },
             when (s.colorSource) { ColorSource.CUSTOM -> tr(R.string.accent_x, com.prism.music.ui.theme.ColorMath.toHex(s.accent)); ColorSource.ARTWORK -> tr(R.string.accent_from_the_cover); ColorSource.DYNAMIC -> tr(R.string.accent_from_the_wallpaper) },
         ).joinToString(" · ")
-        TEXT -> listOfNotNull(tr(R.string.font_x, s.fontChoice.label), if (s.textScale != 1f) tr(R.string.size_2, (s.textScale * 100).roundToInt()) else null).joinToString(" · ")
+        TEXT -> if (s.textScale != 1f) tr(R.string.size_2, (s.textScale * 100).roundToInt()) else com.prism.music.trBi("NOCT 옵시디언", "NOCT Obsidian")
         ICONS -> tr(R.string.icon_pack_and_weight_app_icon)
         GLASS -> listOfNotNull(when { s.liquidGlass -> tr(R.string.liquid_glass); s.frostedGlass -> tr(R.string.frosted_glass); else -> tr(R.string.solid_bars) }, if (s.backdrops.screensOnly.isEmpty()) null else tr(R.string.backgrounds)).joinToString(" · ")
     }

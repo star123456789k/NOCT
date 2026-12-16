@@ -336,14 +336,9 @@ fun classicTypography(family: FontFamily, titleFamily: FontFamily = family, weig
     )
 }
 
-/** The app's type for [s]: its font, titles in their own font if one's picked, the weight and spacing. */
-fun appTypography(s: AppSettings): Typography {
-    val family = AppFonts.family(s.fontChoice)
-    return prismTypography(
-        family, s.type.titleFont?.let { AppFonts.family(it) } ?: family,
-        weightShift = s.type.weight.shift, tracking = s.type.spacing.em,
-    ).hyphenated()
-}
+/** The app's type for [s]: locked to NOCT's clean default sans-serif alongside TechnicalMono & EditorialSerif. */
+fun appTypography(s: AppSettings): Typography =
+    prismTypography(FontFamily.Default, FontFamily.Default, weightShift = 0, tracking = 0f).hyphenated()
 
 val MonoStyle = TextStyle(
     fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
@@ -481,18 +476,10 @@ fun PrismTheme(
     if (PrismTokens.whiteAccent?.now != whiteAccent?.now || (PrismTokens.whiteAccent == null) != (whiteAccent == null)) PrismTokens.whiteAccent = whiteAccent
 
     val ui = remember(settings.corners, settings.shapes, settings.uiDensity, settings.cardSize, settings.titleSize, settings.reduceMotion) { PrismUi.from(settings) }
-    val typography = remember(settings.fontChoice, settings.fontStamp, settings.type) { appTypography(settings) }
-    val bodyFontFamily = remember(settings.fontChoice, settings.fontStamp) { AppFonts.family(settings.fontChoice) }
-    val titleFontFamily = remember(settings.fontChoice, settings.fontStamp, settings.type.titleFont) {
-        settings.type.titleFont?.let { AppFonts.family(it) } ?: bodyFontFamily
-    }
-    val lyricsFont = remember(settings.lyrics.font, settings.fontStamp) {
-        when (settings.lyrics.font) {
-            "" -> null
-            com.prism.music.data.prefs.FontChoice.CUSTOM.name -> AppFonts.custom(AppFonts.FontSlot.LYRICS)
-            else -> com.prism.music.data.prefs.FontChoice.entries.firstOrNull { it.name == settings.lyrics.font }?.let(AppFonts::family)
-        }
-    }
+    val typography = remember { appTypography(AppSettings()) }
+    val bodyFontFamily = FontFamily.Default
+    val titleFontFamily = FontFamily.Default
+    val lyricsFont: FontFamily? = null
     val density = LocalDensity.current
     val scaled = remember(density, settings.textScale) { Density(density.density, density.fontScale * settings.textScale) }
 
