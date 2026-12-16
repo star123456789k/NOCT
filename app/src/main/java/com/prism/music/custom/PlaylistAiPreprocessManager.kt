@@ -788,9 +788,9 @@ fun PlaylistPreprocessSheet(
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    LinearProgressIndicator(
+                    com.prism.music.ui.theme.obsidian.NoctLinearProgressBar(
                         progress = { fraction },
-                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                        modifier = Modifier.fillMaxWidth().height(3.5.dp),
                     )
                 }
 

@@ -403,11 +403,9 @@ private fun Caption(run: CoachRun, step: CoachStep, i: Int) {
             }
             if (n > 1) {
                 Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(
+                com.prism.music.ui.theme.obsidian.NoctLinearProgressBar(
                     progress = { (i + 1).toFloat() / n.toFloat() },
-                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
-                    color = scheme.primary,
-                    trackColor = scheme.surfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.fillMaxWidth().height(3.dp),
                 )
             }
             Spacer(Modifier.height(10.dp))

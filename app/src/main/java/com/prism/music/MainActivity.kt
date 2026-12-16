@@ -526,8 +526,31 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
         com.prism.music.ui.SmoothScrollingEffect(settings.behavior.smoothScrolling)
         val navController = rememberNavController()
         var playerOpen by rememberSaveable { mutableStateOf(false) }
+        val openPlayer: () -> Unit = {
+            val curSettings = c.settings.current
+            val curFlight = curSettings.view.coverFlight && !curSettings.reduceMotion
+            val currentId = c.player.currentSong.value?.id
+            if (curFlight && currentId != null) {
+                com.prism.music.ui.player.CoverFlight.beginOpenMorph(currentId)
+            }
+            playerOpen = true
+        }
+        val closePlayer: () -> Unit = {
+            val curSettings = c.settings.current
+            val canFlyBack = com.prism.music.ui.player.CoverFlight.returnsWith(
+                curSettings.view.coverFlight,
+                curSettings.view.coverFlightBack,
+                curSettings.reduceMotion,
+            ) && com.prism.music.ui.player.CoverFlight.canReturn()
+            if (canFlyBack) {
+                com.prism.music.ui.player.CoverFlight.beginCloseMorph()
+            } else {
+                com.prism.music.ui.player.CoverFlight.clearMorph()
+            }
+            playerOpen = false
+        }
         val navigator = remember(navController) {
-            Navigator(navController, openPlayer = { playerOpen = true }, playMix = { mix ->
+            Navigator(navController, openPlayer = { openPlayer() }, playMix = { mix ->
                 c.scope.launch(kotlinx.coroutines.Dispatchers.Main) {
                     val r = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { c.radio(mix.seedVideoId, mix.id, mix.params, keepFirst = true) } }.getOrNull()
                     if (r == null || r.songs.isEmpty()) {
@@ -546,7 +569,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
             })
         }
         // Playback that should be watched (a music video picked from a list) brings the player up.
-        LaunchedEffect(Unit) { c.player.showPlayer.collect { playerOpen = true } }
+        LaunchedEffect(Unit) { c.player.showPlayer.collect { openPlayer() } }
         com.prism.music.ui.components.LyricsToFilesHost()
         val haze = rememberHazeState()
         val backStack by navController.currentBackStackEntryAsState()
@@ -942,23 +965,10 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                   }
                 }
 
-                // Continuous Mini Player <-> Full Player morphing flags & synchronous open/close arming (0-frame gap).
+                // Continuous Mini Player <-> Full Player morphing flags (openPlayer / closePlayer hoisted above).
                 val flight = settings.view.coverFlight && !settings.reduceMotion
                 val coverKnown by remember { androidx.compose.runtime.derivedStateOf { com.prism.music.ui.player.CoverFlight.player != null } }
                 val flyBack = com.prism.music.ui.player.CoverFlight.returnsWith(settings.view.coverFlight, settings.view.coverFlightBack, settings.reduceMotion) && coverKnown
-                val openPlayer: () -> Unit = {
-                    val currentId = song?.id
-                    if (flight && currentId != null) {
-                        com.prism.music.ui.player.CoverFlight.beginOpenMorph(currentId)
-                    }
-                    playerOpen = true
-                }
-                val closePlayer: () -> Unit = {
-                    if (flyBack) {
-                        com.prism.music.ui.player.CoverFlight.beginCloseMorph()
-                    }
-                    playerOpen = false
-                }
 
                 // Wide windows: the tabs in a rail down the start edge, the mini player along the bottom beside it.
                 CompositionLocalProvider(com.prism.music.ui.components.LocalHiddenByPlayer provides hiddenByPlayer) {
@@ -1102,7 +1112,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 com.prism.music.ui.components.CustomizingPill(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp))
                 customizing?.let { (target, key) ->
                     // Going to the whole settings page leaves the player (it would cover the page).
-                    com.prism.music.ui.screens.CustomizeSheet(target, key, onLeave = { playerOpen = false }) { customizing = null }
+                    com.prism.music.ui.screens.CustomizeSheet(target, key, onLeave = { closePlayer() }) { customizing = null }
                 }
 
                 // The tour (1.7): the whole of it after setting up a new install or the first time a release with tours
@@ -1115,26 +1125,32 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                         // 1.8.8: a new install's First steps (plan-tour.md §3 B), on the coach, in place of the pager.
                         if (firstSteps.pending) {
                             if (com.prism.music.ui.tour.Coach.run == null) {
-                                playerOpen = false
+                                closePlayer()
                                 firstSteps.start(context) { firstSteps.quickPick?.let { c.player.cue(it) } }
                             }
                         } else tour = com.prism.music.ui.tour.pendingTour(context, c.returningUser == true)
                     }
                 }
                 tour?.let { plan ->
-                    com.prism.music.ui.tour.TourOverlay(plan, onOpen = { r -> playerOpen = false; navigator.go(r) }, onDone = { tour = null })
+                    com.prism.music.ui.tour.TourOverlay(plan, onOpen = { r -> closePlayer(); navigator.go(r) }, onDone = { tour = null })
                 }
                 // The coach (1.8.8): a tour that has the person do things, over everything. Nothing while none runs.
-                val coachActions = remember(navigator) { com.prism.music.ui.tour.CoachActions(go = { r -> navigator.go(r) }, setPlayerOpen = { playerOpen = it }, tab = selectTab) }
+                val coachActions = remember(navigator) {
+                    com.prism.music.ui.tour.CoachActions(
+                        go = { r -> navigator.go(r) },
+                        setPlayerOpen = { open -> if (open) openPlayer() else closePlayer() },
+                        tab = selectTab,
+                    )
+                }
                 // The page showing with its arguments ("settings/looks", not "settings/{section}…"), for the steps' checks.
                 val place = route?.let { r -> com.prism.music.ui.filledRoute(r) { a -> @Suppress("DEPRECATION") backStack?.arguments?.get(a)?.toString() } }
                 com.prism.music.ui.tour.CoachHost(place, playerOpen && song != null, coachActions)
                 // A step that opened the player with no song in it (none came): closed again when the tour ends.
-                com.prism.music.ui.tour.CoachPlayerReset(playerOpen, { c.player.currentSong.value != null }) { playerOpen = false }
+                com.prism.music.ui.tour.CoachPlayerReset(playerOpen, { c.player.currentSong.value != null }) { closePlayer() }
                 // First steps' last step: Settings opens Looks; then its closing card.
                 LaunchedEffect(place) { firstSteps.redirect(place)?.let { navigator.go(it) } }
                 if (firstSteps.closing) com.prism.music.ui.tour.FirstStepsClosing(
-                    onGuide = { firstSteps.closing = false; playerOpen = false; navigator.go(firstSteps.guideRoute) },
+                    onGuide = { firstSteps.closing = false; closePlayer(); navigator.go(firstSteps.guideRoute) },
                     onDone = { firstSteps.closing = false },
                 )
                 // What's new's "Show me" (1.8.8): the chip back to the next card, over the coach. Nothing otherwise.

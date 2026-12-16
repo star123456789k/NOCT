@@ -576,143 +576,149 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = trBi(
-                        "보이는 댓글 일괄 번역 중 (%d/%d · 12건 배치)",
-                        "Batch translating comments (%d/%d · 12/batch)",
-                        batchTranslateDone,
-                        batchTranslateTotal,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium,
-                )
-                TextButton(
-                    onClick = cancelBatchTranslate,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("comments_batch_translate_cancel_button"),
-                ) {
                     Text(
-                        text = trBi("중단", "Stop"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.SemiBold,
+                        text = trBi(
+                            "보이는 댓글 일괄 번역 중 (%d/%d · 12건 배치)",
+                            "Batch translating comments (%d/%d · 12/batch)",
+                            batchTranslateDone,
+                            batchTranslateTotal,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary,
+                        fontWeight = FontWeight.Medium,
                     )
+                    TextButton(
+                        onClick = cancelBatchTranslate,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("comments_batch_translate_cancel_button"),
+                    ) {
+                        Text(
+                            text = trBi("중단", "Stop"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
+                com.prism.music.ui.theme.obsidian.NoctLinearProgressBar(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp),
+                )
             }
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(CircleShape),
+        }
+
+        // AI 댓글 요약 카드
+        AnimatedVisibility(visible = summaryExpanded) {
+            CommentsSummaryCard(
+                summaryText = summaryText,
+                summaryError = summaryError,
+                summaryStatus = summaryStatus,
+                isSummarizing = isSummarizing,
+                analyzedCount = summarizedCount,
+                onRefresh = { runSummary(true) },
+                onDismiss = { summaryExpanded = false }
             )
         }
-    }
 
-    // AI 댓글 요약 카드
-    AnimatedVisibility(visible = summaryExpanded) {
-        CommentsSummaryCard(
-            summaryText = summaryText,
-            summaryError = summaryError,
-            summaryStatus = summaryStatus,
-            isSummarizing = isSummarizing,
-            analyzedCount = summarizedCount,
-            onRefresh = { runSummary(true) },
-            onDismiss = { summaryExpanded = false }
-        )
-    }
-
-    // 본문
-    when (val s = state) {
-        is CommentsState.Loading -> {
-            Box(
-                modifier = if (fillHeight) {
-                    Modifier.fillMaxWidth().weight(1f)
-                } else {
-                    Modifier.fillMaxWidth().height(300.dp)
-                },
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    NoctLoadingRing(
-                        modifier = Modifier.size(36.dp),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = trBi("댓글을 불러오는 중...", "Loading comments..."),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        is CommentsState.Disabled -> {
-            Box(
-                modifier = (if (fillHeight) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().height(260.dp))
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_custom_comment),
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = s.message,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        is CommentsState.Error -> {
-            Box(
-                modifier = (if (fillHeight) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().height(260.dp))
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = s.message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                val ver = ++sessionVersion
-                                state = CommentsState.Loading
-                                comments.clear()
-                                nextToken = null
-                                isLoadingMore = false
-                                loadMoreError = null
-                                val result = YouTubeCommentsRepository.loadInitialComments(innerTube, videoId)
-                                if (sessionVersion != ver) return@launch
-                                state = result
-                                if (result is CommentsState.Success) {
-                                    comments.addAll(result.comments)
-                                    nextToken = result.nextContinuationToken
-                                    totalCountText = result.totalCountText
-                                    sortOptions = result.sortOptions
-                                }
-                            }
-                        }
-                    ) {
-                        Text(trBi("다시 시도", "Retry"))
+        // 본문
+        when (val s = state) {
+            is CommentsState.Loading -> {
+                Box(
+                    modifier = if (fillHeight) {
+                        Modifier.fillMaxWidth().weight(1f)
+                    } else {
+                        Modifier.fillMaxWidth().height(300.dp)
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        NoctLoadingRing(
+                            modifier = Modifier.size(36.dp),
+                            color = com.prism.music.ui.theme.obsidian.NOCT_SILVER_RING_COLOR
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = trBi("댓글을 불러오는 중...", "Loading comments..."),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary
+                        )
                     }
                 }
             }
-        }
+
+            is CommentsState.Disabled -> {
+                Box(
+                    modifier = (if (fillHeight) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().height(260.dp))
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_custom_comment),
+                            contentDescription = null,
+                            modifier = Modifier.size(48.dp),
+                            tint = com.prism.music.ui.theme.obsidian.ObsidianColors.TextTertiary
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = s.message,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary
+                        )
+                    }
+                }
+            }
+
+            is CommentsState.Error -> {
+                Box(
+                    modifier = (if (fillHeight) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().height(260.dp))
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = s.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    val ver = ++sessionVersion
+                                    state = CommentsState.Loading
+                                    comments.clear()
+                                    nextToken = null
+                                    isLoadingMore = false
+                                    loadMoreError = null
+                                    val result = YouTubeCommentsRepository.loadInitialComments(innerTube, videoId)
+                                    if (sessionVersion != ver) return@launch
+                                    state = result
+                                    if (result is CommentsState.Success) {
+                                        comments.addAll(result.comments)
+                                        nextToken = result.nextContinuationToken
+                                        totalCountText = result.totalCountText
+                                        sortOptions = result.sortOptions
+                                    }
+                                }
+                            },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary,
+                                contentColor = com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas,
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("comments_retry_button"),
+                        ) {
+                            Text(trBi("다시 시도", "Retry"), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
 
         is CommentsState.Success -> {
             val listState = rememberLazyListState()

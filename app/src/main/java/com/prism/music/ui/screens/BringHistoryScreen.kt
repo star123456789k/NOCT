@@ -396,6 +396,7 @@ fun BringHistoryScreen(bottomPadding: Dp) {
 @Composable
 private fun YouTubeLiveGroup() {
     val c = LocalContainer.current
+    val nav = LocalNavigator.current
     val live = c.imports.youtubeLive
     val signedIn = com.prism.music.ui.theme.LocalAppSettings.current.isLoggedIn
     val on by live.on.collectAsState()
@@ -403,7 +404,7 @@ private fun YouTubeLiveGroup() {
     val guard by live.guard.state.collectAsState()
     Group(tr(R.string.ytlive_group)) {
         if (!signedIn) {
-            Item(tr(R.string.ytlive_title), tr(R.string.ytlive_sign_in), onClick = {}, icon = PrismIcons.History, info = tr(R.string.ytlive_info))
+            Item(tr(R.string.ytlive_title), tr(R.string.ytlive_sign_in), onClick = { nav.go(Routes.LOGIN) }, icon = PrismIcons.History, info = tr(R.string.ytlive_info))
         } else {
             val detail = when {
                 !on -> tr(R.string.ytlive_sub_off)

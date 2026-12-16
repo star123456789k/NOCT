@@ -393,10 +393,10 @@ internal val playerSettings: List<PlayerSetting<*>> by lazy {
         flag(listOf("canvas_moves_in_saver"), g.cover, R.string.canvas_moves_in_saver, { it.behavior.canvas.movesInSaver }, canvasSheet) { p, v -> p.setCanvasMovesInSaver(v) },
         // On it
         ps(
-            listOf("player_hidden_parts", "player_handle", "show_playing_from", "lyrics_on_player", "show_quality", "best_part_button", "player_shuffle_repeat", "hide_volume_bar", "show_output_device", "player_nav_band", "crossfade_mark", "blend_covers"),
+            listOf("player_hidden_parts", "player_handle", "show_playing_from", "lyrics_on_player", "best_part_button", "player_shuffle_repeat", "hide_volume_bar", "show_output_device", "player_nav_band", "crossfade_mark", "blend_covers"),
             g.onIt, R.string.what_s_on_the_player,
-            { s -> PlayerPart.entries.filter { it != PlayerPart.BEST_PART && !s.shows(it) }.toSet() }, { h -> if (h.isEmpty()) tr(R.string.settings_player_all_shown) else tr(R.string.hidden_s, h.joinToString(", ") { it.label }) },
-        ) { p, v -> PlayerPart.entries.forEach { part -> p.setPartShown(part, part !in v) } },
+            { s -> PlayerPart.entries.filter { it != PlayerPart.BEST_PART && it != PlayerPart.QUALITY && !s.shows(it) }.toSet() }, { h -> if (h.isEmpty()) tr(R.string.settings_player_all_shown) else tr(R.string.hidden_s, h.joinToString(", ") { it.label }) },
+        ) { p, v -> PlayerPart.entries.filter { it != PlayerPart.BEST_PART && it != PlayerPart.QUALITY }.forEach { part -> p.setPartShown(part, part !in v) } },
         ps(listOf("player_deck"), g.onIt, R.string.under_the_title, { it.player.deck }, { d -> d.joinToString(" · ") { it.label } }) { p, v -> p.setPlayerDeck(v) },
         ps(
             listOf("player_buttons", "show_video_switch"), g.onIt, R.string.buttons_in_the_row,

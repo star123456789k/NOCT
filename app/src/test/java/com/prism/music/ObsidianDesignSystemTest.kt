@@ -866,6 +866,76 @@ class ObsidianDesignSystemTest {
         assertEquals(0.86f, com.prism.music.ui.player.pausedCoverScale(playing = false, shrinkWhenPaused = true, ownReduceMotion = false, fullWidth = false), 0.001f)
         assertEquals(1.00f, com.prism.music.ui.player.pausedCoverScale(playing = true, shrinkWhenPaused = true, ownReduceMotion = false, fullWidth = false), 0.001f)
     }
+
+    @Test
+    fun comprehensiveAuditStabilization_enforcesInputFocusUnifiedMorphLegacyPhaseSkipAndCleanSettings() {
+        // 1. CoverFlight.clearMorph() disarms morph flags while preserving resting mini coordinates
+        com.prism.music.ui.player.CoverFlight.resetForTest()
+        val restingMini = androidx.compose.ui.geometry.Rect(16f, 820f, 60f, 864f)
+        val restingBar = androidx.compose.ui.geometry.Rect(12f, 810f, 380f, 874f)
+        com.prism.music.ui.player.CoverFlight.mini = restingMini
+        com.prism.music.ui.player.CoverFlight.miniBar = restingBar
+        assertTrue(com.prism.music.ui.player.CoverFlight.beginOpenMorph("song_audit"))
+        assertTrue(com.prism.music.ui.player.CoverFlight.isMorphing)
+        com.prism.music.ui.player.CoverFlight.clearMorph()
+        assertFalse(com.prism.music.ui.player.CoverFlight.isMorphing)
+        assertEquals(restingMini, com.prism.music.ui.player.CoverFlight.mini)
+        assertEquals(restingBar, com.prism.music.ui.player.CoverFlight.miniBar)
+        com.prism.music.ui.player.CoverFlight.resetForTest()
+
+        val root = java.io.File("src/main/java/com/prism/music")
+
+        // 2. ObsidianTextField BasicTextField fills max width so empty-field taps focus reliably
+        val obsidianComponents = java.io.File(root, "ui/theme/obsidian/ObsidianComponents.kt").readText()
+        assertTrue(
+            "ObsidianTextField BasicTextField must include Modifier.fillMaxWidth()",
+            obsidianComponents.contains("BasicTextField(\n                    value = value,\n                    onValueChange = onValueChange,\n                    modifier = Modifier.fillMaxWidth(),"),
+        )
+
+        // 3. PlayerPart.QUALITY hidden from PlayerParts & PlayerYourWay preview while Nerd Stats remains in options
+        val playerParts = java.io.File(root, "ui/screens/settings/PlayerParts.kt").readText()
+        assertTrue(playerParts.contains("it != PlayerPart.QUALITY"))
+        val playerYourWay = java.io.File(root, "ui/screens/PlayerYourWay.kt").readText()
+        assertFalse(playerYourWay.contains("Spot(PlayerPart.QUALITY)"))
+
+        // 4. API < 33 obsidianBackdropLegacy evaluates paletteProvider strictly in Draw phase (0 recompositions)
+        val backdropRenderer = java.io.File(root, "ui/theme/obsidian/ObsidianBackdropRenderer.kt").readText()
+        assertTrue(backdropRenderer.contains("private fun Modifier.obsidianBackdropLegacy(\n    paletteProvider: () -> ObsidianMoodPalette,"))
+        assertFalse(backdropRenderer.contains("palette = paletteProvider?.invoke()"))
+
+        // 5. MainActivity routes secondary open/close points through unified openPlayer/closePlayer gateway
+        val mainActivity = java.io.File(root, "MainActivity.kt").readText()
+        assertFalse(mainActivity.contains("openPlayer = { playerOpen = true }"))
+        assertFalse(mainActivity.contains("c.player.showPlayer.collect { playerOpen = true }"))
+        assertFalse(mainActivity.contains("onLeave = { playerOpen = false }"))
+        assertTrue(mainActivity.contains("CoverFlight.clearMorph()"))
+
+        // 6. WidePlayer parity (OLED dimmer^3 backlight + commentsOpen + commentsSupported guard)
+        val widePlayer = java.io.File(root, "ui/player/WidePlayer.kt").readText()
+        assertTrue(widePlayer.contains("wideVis() * (d * d * d).coerceIn(0f, 1f)"))
+        assertTrue(widePlayer.contains("commentsOpen = commentsOpen && commentsSupported"))
+
+        // 7. NowPlaying guards YouTube comments on unsupported tracks & clears CoverFlight on panel-open close
+        val nowPlaying = java.io.File(root, "ui/player/NowPlaying.kt").readText()
+        assertTrue(nowPlaying.contains("val commentsSupported = !song.isLocal && !song.isLive && !song.isRss && !song.isEpisode"))
+        assertTrue(nowPlaying.contains("if (!commentsSupported) showComments = false"))
+        assertTrue(nowPlaying.contains("val flightTarget = !coverAway"))
+
+        // 8. Zero remaining active Material LinearProgressIndicator calls across UI
+        val checkedFiles = listOf(
+            "custom/YouTubeCommentsSheet.kt",
+            "custom/AiReplayReportCard.kt",
+            "custom/PlaylistAiPreprocessManager.kt",
+            "custom/PlaylistLyricsRefineManager.kt",
+            "ui/screens/settings/BackupAboutParts.kt",
+            "ui/tour/Coach.kt",
+        )
+        for (rel in checkedFiles) {
+            val txt = java.io.File(root, rel).readText()
+            assertFalse("Expected NoctLinearProgressBar instead of LinearProgressIndicator in $rel", txt.contains("LinearProgressIndicator("))
+            assertTrue("Expected NoctLinearProgressBar in $rel", txt.contains("NoctLinearProgressBar("))
+        }
+    }
 }
 
 

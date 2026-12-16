@@ -124,6 +124,8 @@ internal fun WidePlayerContent(
     onLyricsSource: () -> Unit,
     onCollapse: () -> Unit,
     onComments: () -> Unit = {},
+    commentsOpen: Boolean = false,
+    commentsSupported: Boolean = true,
     onAnalyze: () -> Unit = {},
     onLyricsSize: () -> Unit = {},
     /** The bottom row's buttons that open something over the player. */
@@ -134,6 +136,7 @@ internal fun WidePlayerContent(
     reactiveAlbumTint: Color = reactiveAccent,
     backdropLuminance: Float = 0.5f,
     vocalEnergy: (() -> Float)? = null,
+    driftPhase: () -> Float = { 0f },
 ) {
     val c = LocalContainer.current
     val pc = c.player
@@ -173,7 +176,8 @@ internal fun WidePlayerContent(
                 onVideoMode = { pc.setVideoMode(it) },
                 episode = song.isEpisode,
                 onButton = onButton,
-                onToggleComments = onComments,
+                commentsOpen = commentsOpen && commentsSupported,
+                onToggleComments = if (commentsSupported) onComments else null,
             )
             if (!short && settings.showOutputDevice) {
                 Spacer(Modifier.height(10.dp))
@@ -193,7 +197,7 @@ internal fun WidePlayerContent(
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().height(foldTop).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.fillMaxHeight().then(dismissGesture), contentAlignment = Alignment.Center) {
-                    WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance)
+                    WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance, driftPhase = driftPhase)
                 }
             }
             Spacer(Modifier.height(foldBottom - foldTop))
@@ -222,14 +226,14 @@ internal fun WidePlayerContent(
                     // A phone on its side: a small cover beside the title, so the controls still fit underneath.
                     Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         BoxWithConstraints(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true), contentAlignment = Alignment.Center) {
-                            WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, maxSide = minOf(maxWidth, maxHeight), reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance)
+                            WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, maxSide = minOf(maxWidth, maxHeight), reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance, driftPhase = driftPhase)
                         }
                         Spacer(Modifier.width(16.dp))
                         Box(Modifier.weight(1f)) { PlayerCredits(song, onMore, onCollapse, onComments) }
                     }
                 } else {
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, maxSide = minOf(maxWidth, maxHeight), reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance)
+                        WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, maxSide = minOf(maxWidth, maxHeight), reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance, driftPhase = driftPhase)
                     }
                     Spacer(Modifier.height(16.dp))
                     PlayerCredits(song, onMore, onCollapse, onComments)
@@ -275,6 +279,7 @@ private fun WideCover(
     reactiveAlbumTint: Color = reactiveAccent,
     backdropLuminance: Float = 0.5f,
     vocalEnergy: (() -> Float)? = null,
+    driftPhase: () -> Float = { 0f },
 ) {
     val c = LocalContainer.current
     val pc = c.player
@@ -399,8 +404,11 @@ private fun WideCover(
                         maxOf(st.bassBounce, st.melodyHaloRms).coerceIn(0f, 1f)
                     } else 0f
                 },
-                breathProvider = { 0f },
-                visibilityProvider = { wideVis() * backlightIntensityState.value },
+                breathProvider = driftPhase,
+                visibilityProvider = {
+                    val d = backlightIntensityState.value
+                    wideVis() * (d * d * d).coerceIn(0f, 1f)
+                },
                 modifier = Modifier.matchParentSize(),
             )
             Box(

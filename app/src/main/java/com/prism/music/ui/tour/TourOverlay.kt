@@ -227,14 +227,17 @@ fun TourOverlay(plan: TourPlan, onOpen: (String) -> Unit, onDone: () -> Unit) {
 
     Box(
         Modifier.fillMaxSize().graphicsLayer { alpha = shown }
-            .background(Color(0xF20B0A10))
+            .background(Color(0xF509090B))
             // Taps on the dimmed app behind do nothing while the tour is up.
             .clickable(remember { MutableInteractionSource() }, indication = null) {},
     ) {
-        // The split light, faint, behind the cards.
+        // Subtle NOCT moonlight optical vignette behind the tour cards.
         Box(
             Modifier.fillMaxSize().background(
-                Brush.radialGradient(PrismTokens.spectrumColors.map { (_, c) -> c.copy(alpha = 0.10f) }, radius = 1400f),
+                Brush.radialGradient(
+                    listOf(Color.White.copy(alpha = 0.08f), Color(0xFF181820).copy(alpha = 0.25f), Color.Transparent),
+                    radius = 1200f,
+                ),
             ),
         )
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -324,9 +327,9 @@ private fun StepPage(step: TourStep, current: Boolean, more: Int, onShowMe: () -
                     .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                step.points.forEachIndexed { i, p ->
+                step.points.forEach { p ->
                     Row(verticalAlignment = Alignment.Top) {
-                        Box(Modifier.padding(top = 7.dp).size(7.dp).clip(CircleShape).background(PrismTokens.hue(i % 7)))
+                        Box(Modifier.padding(top = 7.dp).size(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.72f)))
                         Spacer(Modifier.width(12.dp))
                         Text(p, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium)
                     }
@@ -369,13 +372,18 @@ private fun PageColumn(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** An icon on frosted glass ringed with the split light. */
+/** An icon on NOCT smoked obsidian glass ringed with a subtle silver specular arc. */
 @Composable
 private fun Halo(icon: ImageVector, big: Boolean) {
     val size = if (big) 112.dp else 46.dp
+    val silverRim = remember {
+        Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.04f)),
+        )
+    }
     Box(
-        Modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
-            .border(if (big) 2.dp else 1.5.dp, PrismTokens.spectrumRing(), CircleShape),
+        Modifier.size(size).clip(CircleShape).background(Color(0xFF18181F))
+            .border(if (big) 1.25.dp else 1.dp, silverRim, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, null, tint = Color.White, modifier = Modifier.size(if (big) 48.dp else 22.dp))

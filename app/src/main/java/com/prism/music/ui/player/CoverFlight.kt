@@ -285,18 +285,23 @@ object CoverFlight {
         }
     }
 
-    /** Clears any morph state safely (used in unit tests or abrupt resets). */
-    internal fun resetForTest() {
-        mini = null
-        miniBar = null
-        frozenMini = null
-        frozenMiniBar = null
-        frozenPlayer = null
-        player = null
+    /** Safely disarms any active or pending morph without wiping resting [mini] / [miniBar] coordinates. */
+    fun clearMorph() {
         flying = false
         draggingFromMini = false
         returning = false
         pendingStartFraction = null
+        frozenMini = null
+        frozenMiniBar = null
+        frozenPlayer = null
+    }
+
+    /** Clears any morph state safely (used in unit tests or abrupt resets). */
+    internal fun resetForTest() {
+        mini = null
+        miniBar = null
+        clearMorph()
+        player = null
     }
 
     const val FLIGHT_MS = 380

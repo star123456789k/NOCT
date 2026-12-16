@@ -110,7 +110,6 @@ fun PlayerOptionsSheet(
     onSpeedPitch: () -> Unit = {},
     /** The lyrics have lines in a script other than Latin letters: romanizing them is offered. */
     romanizable: Boolean = false,
-    onSing: () -> Unit = {},
     // What the player's hidden parts did (1.8.0).
     onOpenLyrics: () -> Unit = {},
     onOpenQueue: () -> Unit = {},

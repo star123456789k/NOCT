@@ -80,22 +80,24 @@ import kotlin.math.roundToInt
  * the player is (always dark, white type), and the preview pinned at the top of the page shows the whole player as it'll be.
  */
 
-private val PlayerDark = Color(0xFF17171C)
-private val Ink = Color.White.copy(alpha = 0.85f)
-private val Faint = Color.White.copy(alpha = 0.28f)
+private val PlayerDark = Color(0xFF09090B)
+private val Ink = Color.White.copy(alpha = 0.88f)
+private val Faint = Color.White.copy(alpha = 0.22f)
+private val NoctCoverSwatch = Brush.linearGradient(listOf(Color(0xFF2D2E38), Color(0xFF17181E)))
+private val NoctProgressBeam = Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.72f), Color.White))
 
 // ---------------------------------------------------------------------------- Layout
 
 /** A tiny dark phone showing where things sit in [layout]. */
 @Composable
 internal fun LayoutSample(layout: PlayerLayout) {
-    val light = Brush.horizontalGradient(*PrismTokens.spectrumColors(true).toTypedArray())
+    val light = NoctProgressBeam
     SampleScreen(Modifier.fillMaxWidth().height(150.dp)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             when (layout) {
                 PlayerLayout.LYRICS -> {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(18.dp).clip(RoundedCornerShape(3.dp)).background(Brush.linearGradient(listOf(Color(0xFF8A6BFF), Color(0xFFFF7A59)))))
+                        Box(Modifier.size(18.dp).clip(RoundedCornerShape(3.dp)).background(NoctCoverSwatch).border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(3.dp)))
                         Spacer(Modifier.width(5.dp))
                         Column { Bar(0.6f, 4.dp, Ink); Spacer(Modifier.height(2.dp)); Bar(0.4f, 3.dp, Faint) }
                     }
@@ -104,9 +106,9 @@ internal fun LayoutSample(layout: PlayerLayout) {
                 }
                 PlayerLayout.VINYL -> {
                     Box(Modifier.fillMaxWidth(0.52f).aspectRatio(1f)) {
-                        Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFF0B0B0D)).border(0.6.dp, Color.White.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
-                            Box(Modifier.fillMaxSize(0.66f).clip(CircleShape).border(0.5.dp, Color.White.copy(alpha = 0.07f), CircleShape))
-                            Box(Modifier.fillMaxSize(0.42f).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF8A6BFF), Color(0xFFFF7A59)))))
+                        Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFF0B0B0D)).border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxSize(0.66f).clip(CircleShape).border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape))
+                            Box(Modifier.fillMaxSize(0.42f).clip(CircleShape).background(NoctCoverSwatch))
                         }
                         Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp).size(2.dp, 34.dp).rotate(22f).background(Color(0xFFCFCFD6)))
                     }
@@ -118,20 +120,20 @@ internal fun LayoutSample(layout: PlayerLayout) {
                     Box(Modifier.fillMaxWidth(0.8f).aspectRatio(1.56f).clip(RoundedCornerShape(4.dp)).background(Color(0xFF1E1E23))) {
                         Box(
                             Modifier.padding(4.dp).fillMaxWidth().fillMaxHeight(0.62f).clip(RoundedCornerShape(2.dp))
-                                .background(Brush.linearGradient(listOf(Color(0xFF8A6BFF), Color(0xFFFF7A59)))),
+                                .background(NoctCoverSwatch),
                             contentAlignment = Alignment.Center,
                         ) {
                             Row(
                                 Modifier.fillMaxWidth(0.62f).clip(CircleShape).background(Color(0xFF0C0C0E)).padding(horizontal = 6.dp, vertical = 3.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                            ) { repeat(2) { Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF4A372C)).border(2.dp, Color(0xFFE9E9EC), CircleShape)) } }
+                            ) { repeat(2) { Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF282830)).border(2.dp, Color(0xFFE9E9EC), CircleShape)) } }
                         }
                     }
                     Spacer(Modifier.height(8.dp)); Bar(0.6f, 4.dp, Ink); Spacer(Modifier.height(6.dp)); Transport()
                 }
                 else -> {
                     val cover = when (layout) { PlayerLayout.COVER -> 0.7f; PlayerLayout.MINIMAL -> 0.52f; else -> 0.46f }
-                    Box(Modifier.fillMaxWidth(cover).aspectRatio(1f).clip(RoundedCornerShape(4.dp)).background(Brush.linearGradient(listOf(Color(0xFF8A6BFF), Color(0xFFFF7A59)))))
+                    Box(Modifier.fillMaxWidth(cover).aspectRatio(1f).clip(RoundedCornerShape(4.dp)).background(NoctCoverSwatch).border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(4.dp)))
                     Spacer(Modifier.height(6.dp))
                     Bar(0.6f, 4.dp, Ink, Alignment.Start); Spacer(Modifier.height(3.dp)); Bar(0.4f, 3.dp, Faint, Alignment.Start)
                     when (layout) {
@@ -170,7 +172,13 @@ private fun Bar(fraction: Float, height: Dp, color: Color, align: Alignment.Hori
 /** The player's dark, for an example to sit on. */
 @Composable
 internal fun SampleScreen(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF2A2140), PlayerDark))), content = content)
+    Box(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF1A1A20), PlayerDark)))
+            .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp)),
+        content = content,
+    )
 }
 
 // ---------------------------------------------------------------------------- What's on the player (1.8.0)
@@ -237,7 +245,7 @@ internal fun deckPart(d: DeckPart): PlayerPart? = when (d) {
  */
 @Composable
 fun PlayerPartsPreview(s: com.prism.music.data.prefs.AppSettings, modifier: Modifier = Modifier, onToggle: (PlayerPart) -> Unit) {
-    val light = Brush.horizontalGradient(*PrismTokens.spectrumColors(true).toTypedArray())
+    val light = NoctProgressBeam
     @Composable
     fun Spot(part: PlayerPart, m: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
         val shown = s.shows(part)
@@ -263,11 +271,11 @@ fun PlayerPartsPreview(s: com.prism.music.data.prefs.AppSettings, modifier: Modi
                 Spacer(Modifier.height(6.dp))
                 Box(Modifier.fillMaxWidth(0.62f)) {
                     Spot(PlayerPart.COVER, Modifier.fillMaxWidth()) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(listOf(Color(0xFF8A6BFF), Color(0xFFFF7A59)))))
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)).background(NoctCoverSwatch).border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp)))
                     }
                     // With Crossfade on: the cover dissolving into the next song's, drawn as the next cover over a corner.
                     if (s.mix.on) Spot(PlayerPart.BLEND_COVERS, Modifier.align(Alignment.BottomEnd).padding(6.dp)) {
-                        Box(Modifier.size(30.dp).clip(RoundedCornerShape(5.dp)).background(Brush.linearGradient(listOf(Color(0xFF2EC5CE).copy(alpha = 0.9f), Color(0xFF8A6BFF).copy(alpha = 0.2f)))))
+                        Box(Modifier.size(30.dp).clip(RoundedCornerShape(5.dp)).background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color(0xFF1E1E24).copy(alpha = 0.65f)))))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -294,18 +302,16 @@ fun PlayerPartsPreview(s: com.prism.music.data.prefs.AppSettings, modifier: Modi
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Spot(PlayerPart.TIMES) { Text("1:12", color = Color.White.copy(alpha = 0.6f), fontSize = tiny) }
                                 Spacer(Modifier.weight(1f))
-                                Spot(PlayerPart.QUALITY) { Text(tr(R.string.sample_stream_quality), color = Color.White.copy(alpha = 0.6f), fontSize = tiny, maxLines = 1) }
                                 // With Crossfade on: the mark where the next song comes in.
                                 if (s.mix.on) {
-                                    Spacer(Modifier.width(6.dp))
                                     Spot(PlayerPart.CROSSFADE_MARK) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Box(Modifier.size(2.dp, 10.dp).background(Color.White.copy(alpha = 0.85f)))
                                             Text(" " + tr(R.string.crossfade_mark), color = Color.White.copy(alpha = 0.6f), fontSize = tiny, maxLines = 1)
                                         }
                                     }
+                                    Spacer(Modifier.weight(1f))
                                 }
-                                Spacer(Modifier.weight(1f))
                                 Spot(PlayerPart.TIMES) { Text("−2:31", color = Color.White.copy(alpha = 0.6f), fontSize = tiny) }
                             }
                         }
@@ -671,7 +677,7 @@ internal fun TimesSample(times: PlayerTimes) {
     SampleScreen(Modifier.fillMaxWidth().height(44.dp)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 9.dp)) {
             Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Faint)) {
-                Box(Modifier.fillMaxWidth(0.35f).height(3.dp).background(Brush.horizontalGradient(*PrismTokens.spectrumColors(true).toTypedArray())))
+                Box(Modifier.fillMaxWidth(0.35f).height(3.dp).background(NoctProgressBeam))
             }
             Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -685,7 +691,7 @@ internal fun TimesSample(times: PlayerTimes) {
 @Composable
 internal fun ScrubberStyleSample(style: com.prism.music.data.prefs.ScrubberStyle, color: ScrubberColor) {
     val fill = com.prism.music.ui.player.scrubberFill(color, LocalContainer.current.player.currentSong.value?.thumbnail)
-        ?: Brush.horizontalGradient(*PrismTokens.spectrumColors(true).toTypedArray())
+        ?: NoctProgressBeam
     val paths = remember { List(3) { androidx.compose.ui.graphics.Path() } }
     SampleScreen(Modifier.fillMaxWidth().height(44.dp)) {
         androidx.compose.foundation.Canvas(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 12.dp).fillMaxWidth().height(8.dp)) {

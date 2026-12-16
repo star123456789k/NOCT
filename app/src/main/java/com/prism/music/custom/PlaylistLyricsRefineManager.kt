@@ -423,9 +423,9 @@ fun PlaylistLyricsRefineSheet(
                 }
             } else {
                 val progress = if (state.total > 0) (state.processed.toFloat() / state.total.toFloat()).coerceIn(0f, 1f) else 0f
-                LinearProgressIndicator(
+                com.prism.music.ui.theme.obsidian.NoctLinearProgressBar(
                     progress = { progress },
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    modifier = Modifier.fillMaxWidth().height(3.5.dp),
                 )
 
                 Spacer(Modifier.height(10.dp))

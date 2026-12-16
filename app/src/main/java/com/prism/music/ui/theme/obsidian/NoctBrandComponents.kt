@@ -411,3 +411,50 @@ fun NoctMiniEqualizer(
             },
     )
 }
+
+/**
+ * NOCT Signature Hairline Linear Progress Bar, replacing stock Material `LinearProgressIndicator`.
+ *
+ * Reads [progress] strictly inside `drawBehind` (zero recompositions during incremental updates)
+ * and renders a sleek obsidian recessed track with a pure-white luminous beam tip.
+ */
+@Composable
+fun NoctLinearProgressBar(
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+    color: Color = Color.White,
+    trackColor: Color = Color.White.copy(alpha = 0.14f),
+) {
+    Box(
+        modifier = modifier
+            .drawBehind {
+                val p = progress().coerceIn(0f, 1f)
+                val barH = size.height.coerceAtLeast(2.dp.toPx())
+                val radius = CornerRadius(barH * 0.5f, barH * 0.5f)
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, barH),
+                    cornerRadius = radius,
+                )
+                if (p > 0.002f) {
+                    val filledW = (size.width * p).coerceAtLeast(barH)
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset.Zero,
+                        size = Size(filledW, barH),
+                        cornerRadius = radius,
+                    )
+                    // Subtle luminous tip halo along the leading edge
+                    val tipX = filledW.coerceAtMost(size.width)
+                    val haloRadius = (barH * 1.9f).coerceAtLeast(5.dp.toPx())
+                    drawCircle(
+                        color = color.copy(alpha = 0.24f),
+                        radius = haloRadius,
+                        center = Offset(tipX, barH * 0.5f),
+                    )
+                }
+            },
+    )
+}
+

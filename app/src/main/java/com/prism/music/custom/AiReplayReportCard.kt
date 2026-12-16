@@ -567,15 +567,13 @@ fun AiReplayReportCard(
                             lineHeight = 19.sp,
                             color = scheme.onSurfaceVariant,
                         )
-                        LinearProgressIndicator(
+                        com.prism.music.ui.theme.obsidian.NoctLinearProgressBar(
                             progress = { overallProgress },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(CircleShape),
-                            color = accentPrimary,
-                            trackColor = scheme.onSurface.copy(alpha = 0.10f),
-                            strokeCap = StrokeCap.Round,
+                                .height(3.5.dp),
+                            color = Color.White,
+                            trackColor = Color.White.copy(alpha = 0.14f),
                         )
                     }
                 }

@@ -148,15 +148,16 @@ fun ObsidianBackdrop(
     paletteProvider: (() -> ObsidianMoodPalette)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val resolvedPaletteProvider = paletteProvider ?: { palette }
     val drawModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         modifier.obsidianBackdropAgsl(
-            paletteProvider = paletteProvider ?: { palette },
+            paletteProvider = resolvedPaletteProvider,
             driftPhase = driftPhase,
             intensity = intensity,
         )
     } else {
         modifier.obsidianBackdropLegacy(
-            palette = paletteProvider?.invoke() ?: palette,
+            paletteProvider = resolvedPaletteProvider,
             driftPhase = driftPhase,
             intensity = intensity,
         )
@@ -237,14 +238,12 @@ private fun Modifier.obsidianBackdropAgsl(
 }
 
 private fun Modifier.obsidianBackdropLegacy(
-    palette: ObsidianMoodPalette,
+    paletteProvider: () -> ObsidianMoodPalette,
     driftPhase: () -> Float,
     intensity: () -> Float,
 ): Modifier = drawWithCache {
     val w = size.width.coerceAtLeast(1f)
     val h = size.height.coerceAtLeast(1f)
-    val r1 = (palette.orb1RadiusFraction * w).coerceAtLeast(1f)
-    val r2 = (palette.orb2RadiusFraction * w).coerceAtLeast(1f)
     val noiseShader = ImageShader(
         image = ObsidianGrainTexture.bitmap.asImageBitmap(),
         tileModeX = TileMode.Repeated,
@@ -259,28 +258,6 @@ private fun Modifier.obsidianBackdropLegacy(
         shader = noiseShader
         asFrameworkPaint().isDither = true
     }
-
-    val baseC1 = Offset(palette.orb1CenterX * w, palette.orb1CenterY * h)
-    val baseC2 = Offset(palette.orb2CenterX * w, palette.orb2CenterY * h)
-    val coreAlpha = (palette.orb1AlphaCenter * 1.32f).coerceAtMost(0.68f)
-    val orb1Brush = Brush.radialGradient(
-        colorStops = arrayOf(
-            0.00f to palette.orb1Color.copy(alpha = coreAlpha),
-            0.24f to palette.orb1Color.copy(alpha = palette.orb1AlphaCenter),
-            palette.orb1MidStop to palette.orb1Color.copy(alpha = palette.orb1AlphaMid),
-            1.00f to Color.Transparent,
-        ),
-        center = baseC1,
-        radius = r1,
-    )
-    val orb2Brush = Brush.radialGradient(
-        colorStops = arrayOf(
-            0.00f to palette.orb2Color.copy(alpha = palette.orb2AlphaCenter * OBSIDIAN_SECONDARY_AURA_SCALE),
-            1.00f to Color.Transparent,
-        ),
-        center = baseC2,
-        radius = r2,
-    )
     // Cached top status-bar & bottom controller deep pitch-black obsidian vignette (#070709)
     val vignetteBrush = Brush.verticalGradient(
         colorStops = arrayOf(
@@ -294,8 +271,40 @@ private fun Modifier.obsidianBackdropLegacy(
         startY = 0f,
         endY = h,
     )
+    var cachedPalette: ObsidianMoodPalette? = null
+    var orb1Brush: Brush? = null
+    var orb2Brush: Brush? = null
 
     onDrawBehind {
+        val palette = paletteProvider()
+        if (palette != cachedPalette || orb1Brush == null || orb2Brush == null) {
+            cachedPalette = palette
+            val r1 = (palette.orb1RadiusFraction * w).coerceAtLeast(1f)
+            val r2 = (palette.orb2RadiusFraction * w).coerceAtLeast(1f)
+            val baseC1 = Offset(palette.orb1CenterX * w, palette.orb1CenterY * h)
+            val baseC2 = Offset(palette.orb2CenterX * w, palette.orb2CenterY * h)
+            val coreAlpha = (palette.orb1AlphaCenter * 1.32f).coerceAtMost(0.68f)
+            orb1Brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.00f to palette.orb1Color.copy(alpha = coreAlpha),
+                    0.24f to palette.orb1Color.copy(alpha = palette.orb1AlphaCenter),
+                    palette.orb1MidStop to palette.orb1Color.copy(alpha = palette.orb1AlphaMid),
+                    1.00f to Color.Transparent,
+                ),
+                center = baseC1,
+                radius = r1,
+            )
+            orb2Brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.00f to palette.orb2Color.copy(alpha = palette.orb2AlphaCenter * OBSIDIAN_SECONDARY_AURA_SCALE),
+                    1.00f to Color.Transparent,
+                ),
+                center = baseC2,
+                radius = r2,
+            )
+        }
+        val activeOrb1 = orb1Brush ?: return@onDrawBehind
+        val activeOrb2 = orb2Brush ?: return@onDrawBehind
         val phaseRad = driftPhase() * 2f * PI.toFloat()
         val rawDimmer = intensity().coerceIn(0f, 1f)
         val glowIntensity = (rawDimmer * rawDimmer * rawDimmer * 0.85f + rawDimmer * 0.15f).coerceIn(0f, 1f)
@@ -308,18 +317,18 @@ private fun Modifier.obsidianBackdropLegacy(
             ditherPaint.shader = null
             canvas.drawRect(0f, 0f, w, h, ditherPaint)
 
-            // Secondary volumetric depth aura scaled by Play/Pause dimmer (0 Brush allocations)
+            // Secondary volumetric depth aura scaled by Play/Pause dimmer
             val dx2 = -dx * 0.7f
             val dy2 = -dy * 0.7f
             canvas.save()
             canvas.translate(dx2, dy2)
-            drawRect(brush = orb2Brush, topLeft = Offset(-dx2, -dy2), alpha = glowIntensity)
+            drawRect(brush = activeOrb2, topLeft = Offset(-dx2, -dy2), alpha = glowIntensity)
             canvas.restore()
 
             // Primary 80% album-centered volumetric spotlight (translated + dimmed in Draw phase)
             canvas.save()
             canvas.translate(dx, dy)
-            drawRect(brush = orb1Brush, topLeft = Offset(-dx, -dy), alpha = glowIntensity)
+            drawRect(brush = activeOrb1, topLeft = Offset(-dx, -dy), alpha = glowIntensity)
             canvas.restore()
 
             // Deep #070709 top status-bar & bottom controller vignette

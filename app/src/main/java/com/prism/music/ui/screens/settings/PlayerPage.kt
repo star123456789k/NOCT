@@ -250,8 +250,6 @@ internal fun PlayerCoverRows() {
     ) { prefs.setBleedRoomy(it) }
     SwitchRow(
         tr(R.string.shrink_when_paused), s.artShrinkOnPause,
-        // With an edge-to-edge cover the banner covers the cover that shrinks: a state, so it's said on the row.
-        value = if (s.fullBleedArtwork) tr(R.string.not_with_full_bleed_artwork_the_banner_covers_it) else null,
         info = tr(R.string.the_cover_eases_back_while_paused), changed = ch("art_shrink_on_pause"),
     ) { prefs.setArtShrinkOnPause(it) }
     // Owner, 2026-11-13 ("Can you just keep these options separate?"): Animated covers is its own switch on the page,

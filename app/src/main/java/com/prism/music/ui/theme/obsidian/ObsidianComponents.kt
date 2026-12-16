@@ -731,6 +731,7 @@ fun ObsidianTextField(
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = enabled,
                     readOnly = readOnly,
                     singleLine = singleLine,

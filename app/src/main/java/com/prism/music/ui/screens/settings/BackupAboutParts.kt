@@ -124,9 +124,9 @@ internal fun SelfTestSheet(checks: () -> List<SelfTestCheck>, share: (String) ->
                 }
             }
             if (!done && total > 0) {
-                LinearProgressIndicator(
+                com.prism.music.ui.theme.obsidian.NoctLinearProgressBar(
                     progress = { (finished.toFloat() / total.toFloat()).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                    modifier = Modifier.fillMaxWidth().height(3.dp),
                 )
             }
         }

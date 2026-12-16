@@ -407,6 +407,10 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     var showShare by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
     var showComments by remember { mutableStateOf(false) }
+    val commentsSupported = !song.isLocal && !song.isLive && !song.isRss && !song.isEpisode
+    LaunchedEffect(song.id, commentsSupported) {
+        if (!commentsSupported) showComments = false
+    }
     var showAnalysis by remember { mutableStateOf(false) }
     var showLyricsSize by remember { mutableStateOf(false) }
     var fullscreenVideo by rememberSaveable { mutableStateOf(false) }
@@ -976,12 +980,14 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             videoAvailable = videoAvailable,
             onVideoMode = { pc.setVideoMode(it) },
             onButton = { onButton(it) },
-            onOpenComments = {
-                lyricsOpen = false
-                queueOpen = false
-                statsOpen = false
-                showComments = true
-            },
+            onOpenComments = if (commentsSupported) {
+                {
+                    lyricsOpen = false
+                    queueOpen = false
+                    statsOpen = false
+                    showComments = true
+                }
+            } else null,
             onLyricsSource = { showProviders = true },
             onLyricsTiming = { showTiming = true },
             onRedownloadLyrics = { lyricsState.redownload() },
@@ -990,7 +996,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             onSpeedPitch = { showSpeed = true },
             onCollapse = onCollapse,
             romanizable = hasForeignScript(lyricsState),
-            onSing = {},
         ) { showActions = false }
         if (showSleep) SleepTimerDialog { showSleep = false }
         if (showTiming) LyricsTimingSheet { showTiming = false }
@@ -1002,7 +1007,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         if (showPlaylists) com.prism.music.ui.components.PlaylistPicker(song) { showPlaylists = false }
         if (showShare) com.prism.music.ui.components.ShareSheet(song.shareTarget()) { showShare = false }
         if (showSpeed) SpeedPitchSheet(song) { showSpeed = false }
-        if (showComments && wide) com.prism.music.custom.YouTubeCommentsSheet(song.id, song.title) { showComments = false }
+        if (showComments && wide && commentsSupported) com.prism.music.custom.YouTubeCommentsSheet(song.id, song.title) { showComments = false }
         if (showAnalysis) com.prism.music.custom.AiSongAnalysisSheet(song, lyricsState.lines) { showAnalysis = false }
         if (showLyricsSize) com.prism.music.custom.LyricsQuickSizeSheet { showLyricsSize = false }
     }
@@ -1150,7 +1155,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 Modifier
                     .fillMaxWidth()
                     .height(heroHeight)
-                    .then(with(CoverFlight) { Modifier.playerCover(cornerDp = 0.dp) })
+                    .then(if (!(lyricsOpen || queueOpen || statsOpen)) with(CoverFlight) { Modifier.playerCover(cornerDp = 0.dp) } else Modifier)
                     .graphicsLayer {
                         val s = artScaleState.value
                         scaleX = s
@@ -1325,7 +1330,9 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             onLyricsSource = { showProviders = true },
             onCollapse = onCollapse,
             onButton = onButton,
-            onComments = { showComments = true },
+            onComments = { showComments = !showComments },
+            commentsOpen = showComments,
+            commentsSupported = commentsSupported,
             onAnalyze = { showAnalysis = true },
             onLyricsSize = { showLyricsSize = true },
             reactiveState = reactiveState,
@@ -1334,6 +1341,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             reactiveAlbumTint = reactiveAlbumColors.c0,
             backdropLuminance = playerBackdropLuminance,
             vocalEnergy = vocalEnergyReader,
+            driftPhase = { obsidianDriftPhase.floatValue },
         ) else
         Column(
             Modifier
@@ -1611,9 +1619,12 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         }
                         // The cover flying in from the mini player lands here (#199): where it is, and unseen until then.
                         // #562: nor over a canvas that is up (it is what shows there), unless the cover is already on its way.
-                        val flightTarget = !vinyl && !cassette && !heroMode && !videoMode && !(canvasUp && !CoverFlight.flying)
-                        // #223: nothing to fly back from when it isn't this cover that's showing (preserve heroMode's own playerCover target).
-                        LaunchedEffect(flightTarget, heroMode) { if (!flightTarget && !heroMode) CoverFlight.player = null }
+                        // Also exclude coverAway (lyrics/queue/stats open) so closing from a panel fades cleanly without cover-size jumps.
+                        val flightTarget = !coverAway && !vinyl && !cassette && !heroMode && !videoMode && !(canvasUp && !CoverFlight.flying)
+                        // #223: nothing to fly back from when it isn't this cover that's showing (preserve heroMode when cover is visible).
+                        LaunchedEffect(flightTarget, heroMode, coverAway) {
+                            if (coverAway || (!flightTarget && !heroMode)) CoverFlight.player = null
+                        }
                         Box(
                             Modifier
                                 .fillMaxSize()
@@ -2069,17 +2080,19 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                         onVideoMode = { pc.setVideoMode(it) },
                                         episode = song.isEpisode,
                                         onButton = onButton,
-                                        commentsOpen = showComments,
-                                        onToggleComments = {
-                                            if (showComments) {
-                                                showComments = false
-                                            } else {
-                                                lyricsOpen = false
-                                                queueOpen = false
-                                                statsOpen = false
-                                                showComments = true
+                                        commentsOpen = showComments && commentsSupported,
+                                        onToggleComments = if (commentsSupported) {
+                                            {
+                                                if (showComments) {
+                                                    showComments = false
+                                                } else {
+                                                    lyricsOpen = false
+                                                    queueOpen = false
+                                                    statsOpen = false
+                                                    showComments = true
+                                                }
                                             }
-                                        },
+                                        } else null,
                                     )
                                 }
                                 // The gaps the deck always had after each part (none after the last); Small keeps them tight.
@@ -2127,7 +2140,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         val effectiveDockTop = (if (commentsDockTopDp > 0.dp) commentsDockTopDp else (screenHeightDp * 0.44f))
             .coerceIn(statusTop + 100.dp, maxDockTop)
         AnimatedVisibility(
-            visible = showComments && !wide,
+            visible = showComments && !wide && commentsSupported,
             enter = slideInVertically(
                 initialOffsetY = { it },
                 animationSpec = tween(280, easing = FastOutSlowInEasing),
