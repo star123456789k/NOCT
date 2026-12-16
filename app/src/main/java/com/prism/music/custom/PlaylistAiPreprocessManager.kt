@@ -703,7 +703,7 @@ fun PlaylistPreprocessSheet(
                     )
                 }
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

@@ -488,8 +488,8 @@ object FloatingLyricsSettingsUi {
                 if (config.effectOnlyMode) {
                     Text(
                         text = trBi(
-                            "✨ 이펙트 전용 모드\n화면 라운드 가장자리 분위기 링만 표시",
-                            "✨ Effect-only mode\nShowing only the screen-edge mood ring",
+                            "이펙트 전용 모드\n화면 라운드 가장자리 분위기 링만 표시",
+                            "Effect-only mode\nShowing only the screen-edge mood ring",
                         ),
                         color = Color(0xFFD8D0FF).copy(alpha = 0.85f),
                         fontSize = 11.5.sp,

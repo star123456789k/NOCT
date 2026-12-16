@@ -462,7 +462,7 @@ private fun SectionRow(
                     trailingIcon = { if (cfg.tile) Icon(PrismIcons.Check, null) },
                     modifier = Modifier.testTag("oneTile"),
                 )
-                HorizontalDivider()
+                HorizontalDivider(thickness = 0.75.dp, color = Color.White.copy(alpha = 0.06f))
                 DropdownMenuItem({ Text(tr(R.string.rename)) }, { renaming = true; menu = false }, leadingIcon = { Icon(PrismIcons.Edit, null) })
                 if (canUp) DropdownMenuItem({ Text(tr(R.string.move_up)) }, { onMove(-1); menu = false }, leadingIcon = { Icon(PrismIcons.ChevronUp, null) })
                 if (canDown) DropdownMenuItem({ Text(tr(R.string.move_down)) }, { onMove(1); menu = false }, leadingIcon = { Icon(PrismIcons.ChevronDown, null) })

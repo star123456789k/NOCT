@@ -112,7 +112,7 @@ fun rememberBackupFlow(onDone: (Boolean) -> Unit = {}): () -> Unit {
                     }
 
                     Spacer(Modifier.height(6.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    HorizontalDivider(thickness = 0.75.dp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.05f))
                     Spacer(Modifier.height(6.dp))
 
                     // AI API 키 포함 옵션 (기본값 OFF · 보안 안내 문구)

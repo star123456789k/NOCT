@@ -314,7 +314,7 @@ fun CollectionScreen(type: CollectionType, id: String, initialGenre: String?, bo
                             CollectionPage(
                                 id = MOOD_PAGE + theme.name,
                                 kind = CollectionKind.PLAYLIST,
-                                title = com.prism.music.trBi("%s %s 모음", "%s %s Mix", theme.emoji, theme.label),
+                                title = com.prism.music.trBi("%s 모음", "%s Mix", theme.label),
                                 subtitle = "${com.prism.music.trBi("분위기 자동 판별", "Auto mood match")} · ${com.prism.music.data.model.songCount(songs.size)}",
                                 description = com.prism.music.trBi(
                                     "가사 및 AI 분위기 분석을 통해 '%s'(으)로 판별된 곡들이 자동으로 모이는 재생목록입니다.",
@@ -1002,7 +1002,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                                         pickDirection(dir)
                                         sortMenu = false
                                     }
-                                    HorizontalDivider()
+                                    HorizontalDivider(thickness = 0.75.dp, color = Color.White.copy(alpha = 0.06f))
                                     if (showGenres) DropdownMenuItem({ Text(tr(R.string.group_by_genre)) }, { toggleGenreGroups(); sortMenu = false }, trailingIcon = { if (groupByGenre) Icon(PrismIcons.Check, null) })
                                     DropdownMenuItem({ Text(tr(R.string.show_genres)) }, { c.settings.setPlaylistGenres(!showGenres); sortMenu = false }, trailingIcon = { if (showGenres) Icon(PrismIcons.Check, null) })
                                     // #310: the album's name under each download, or just the artist.
@@ -2064,7 +2064,7 @@ const val MOOD_PAGE = "mood:"
 fun moodCollectionItem(theme: com.prism.music.custom.MoodEffectTheme, count: Int, thumbnail: String?) =
     PlaylistItem(
         id = MOOD_PAGE + theme.name,
-        title = com.prism.music.trBi("%s %s 모음", "%s %s Mix", theme.emoji, theme.label),
+        title = com.prism.music.trBi("%s 모음", "%s Mix", theme.label),
         subtitle = "${com.prism.music.trBi("분위기 판별", "Mood mix")} · ${com.prism.music.data.model.songCount(count)}",
         thumbnail = thumbnail,
     )

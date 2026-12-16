@@ -55,6 +55,18 @@ import com.prism.music.custom.CustomLiquidGlass
 import com.prism.music.ui.theme.LocalIsDark
 import com.prism.music.ui.theme.PrismTokens
 import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.VisualTransformation
 
 /*
  * Prism's own controls (1.7 redesign, Aura × Spectrum): Material's buttons are tonal pills in the accent and its switch
@@ -227,8 +239,8 @@ fun PrismTextButton(
 }
 
 /**
- * A text field on soft glass: a quiet hairline that firms up to full ink while typing, the label and cursor in ink
- * (no accent box). Same parameters as Material's OutlinedTextField for plain text.
+ * Custom text field built directly on [BasicTextField] (zero Material 3 `OutlinedTextField` leakage).
+ * Uses OLED-safe Level 2/3 surfaces with cached `0.75.dp` Top-Only Specular stroke.
  */
 @Composable
 fun PrismTextField(
@@ -243,29 +255,116 @@ fun PrismTextField(
     trailingIcon: (@Composable () -> Unit)? = null,
     supportingText: (@Composable () -> Unit)? = null,
     isError: Boolean = false,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
     keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
     singleLine: Boolean = false,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
+    shape: Shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
 ) {
     val scheme = MaterialTheme.colorScheme
-    val ink = scheme.onSurface
-    androidx.compose.material3.OutlinedTextField(
-        value, onValueChange, modifier, enabled = enabled, textStyle = textStyle, label = label, placeholder = placeholder,
-        leadingIcon = leadingIcon, trailingIcon = trailingIcon, supportingText = supportingText, isError = isError,
-        keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, singleLine = singleLine, maxLines = maxLines, minLines = minLines,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = ObsidianColors.SurfaceLevel3,
-            unfocusedContainerColor = ObsidianColors.SurfaceLevel2,
-            disabledContainerColor = ObsidianColors.SurfaceLevel1,
-            focusedBorderColor = ink.copy(alpha = 0.45f),
-            unfocusedBorderColor = ink.copy(alpha = 0.14f),
-            focusedLabelColor = ink,
-            cursorColor = ink,
-            selectionColors = androidx.compose.foundation.text.selection.TextSelectionColors(ink, ink.copy(alpha = 0.25f)),
-        ),
+    val ink = ObsidianColors.TextPrimary
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val containerColor = when {
+        !enabled -> ObsidianColors.SurfaceLevel1
+        focused -> ObsidianColors.SurfaceLevel3
+        else -> ObsidianColors.SurfaceLevel2
+    }
+    val resolvedTextStyle = textStyle.copy(
+        color = if (enabled) ink else ObsidianColors.TextTertiary,
+    )
+    val strokeModifier = if (isError) {
+        Modifier.border(0.75.dp, scheme.error.copy(alpha = 0.78f), shape)
+    } else {
+        Modifier.obsidianSpecularStroke(
+            shape = shape,
+            tier = if (focused) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
+        )
+    }
+
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+        textStyle = resolvedTextStyle,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        singleLine = singleLine,
+        maxLines = maxLines,
+        minLines = minLines,
+        visualTransformation = visualTransformation,
+        interactionSource = interactionSource,
+        cursorBrush = SolidColor(if (isError) scheme.error else ink),
+        decorationBox = { innerTextField ->
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (label != null) {
+                    val labelColor = when {
+                        isError -> scheme.error
+                        focused -> ink
+                        else -> ObsidianColors.TextSecondary
+                    }
+                    CompositionLocalProvider(LocalContentColor provides labelColor) {
+                        ProvideTextStyle(MaterialTheme.typography.labelMedium) {
+                            Box(Modifier.padding(start = 4.dp)) { label() }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp)
+                        .clip(shape)
+                        .background(containerColor)
+                        .then(strokeModifier)
+                        .padding(
+                            start = if (leadingIcon != null) 8.dp else 14.dp,
+                            end = if (trailingIcon != null) 4.dp else 14.dp,
+                            top = 10.dp,
+                            bottom = 10.dp,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (leadingIcon != null) {
+                        CompositionLocalProvider(
+                            LocalContentColor provides if (focused) ink else ObsidianColors.TextSecondary,
+                        ) {
+                            leadingIcon()
+                        }
+                    }
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (value.isEmpty() && placeholder != null) {
+                            CompositionLocalProvider(LocalContentColor provides ObsidianColors.TextTertiary) {
+                                ProvideTextStyle(resolvedTextStyle.copy(color = ObsidianColors.TextTertiary)) {
+                                    placeholder()
+                                }
+                            }
+                        }
+                        innerTextField()
+                    }
+                    if (trailingIcon != null) {
+                        CompositionLocalProvider(LocalContentColor provides ObsidianColors.TextSecondary) {
+                            trailingIcon()
+                        }
+                    }
+                }
+                if (supportingText != null) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides if (isError) scheme.error else ObsidianColors.TextSecondary,
+                    ) {
+                        ProvideTextStyle(MaterialTheme.typography.labelSmall) {
+                            Box(Modifier.padding(start = 4.dp)) { supportingText() }
+                        }
+                    }
+                }
+            }
+        },
     )
 }
 

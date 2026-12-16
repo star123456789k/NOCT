@@ -131,7 +131,7 @@ fun ReplayCard(style: ReplayCardStyle, d: ReplayCardData, art: Painter?, modifie
     when (style) {
         // Plain glass and type; the only color is a hairline of split light along the bottom.
         ReplayCardStyle.QUIET -> Box(
-            base.pane(shape).border(0.7.dp, glassEdge(), shape)
+            base.pane(shape)
                 .drawBehind { drawRect(PrismTokens.spectrum(dark), Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }
                 .clickable(onClick = onClick).padding(22.dp),
         ) {
@@ -144,7 +144,7 @@ fun ReplayCard(style: ReplayCardStyle, d: ReplayCardData, art: Painter?, modifie
             Icon(PrismIcons.ChevronRight, null, Modifier.align(Alignment.TopEnd), tint = scheme.onSurfaceVariant)
         }
         // Three numbers as a small ledger, ruled with hairlines; a dot of split light by the title.
-        ReplayCardStyle.LEDGER -> Column(base.pane(shape).border(0.7.dp, glassEdge(), shape).clickable(onClick = onClick).padding(20.dp)) {
+        ReplayCardStyle.LEDGER -> Column(base.pane(shape).clickable(onClick = onClick).padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(PrismTokens.spectrumRing()))
                 Spacer(Modifier.width(8.dp))
@@ -165,7 +165,7 @@ fun ReplayCard(style: ReplayCardStyle, d: ReplayCardData, art: Painter?, modifie
         }
         // 1.7 so far: a faint wash of split light from a corner, a spectrum dash, and the months as slim bars.
         ReplayCardStyle.WASH -> Box(
-            base.pane(shape).border(0.7.dp, glassEdge(), shape)
+            base.pane(shape)
                 .drawBehind {
                     listOf(0.0f to 0.62f, 0.5f to 0.48f, 1.0f to 0.34f).forEach { (t, r) ->
                         val p = Offset(size.width * (0.98f - t * 0.16f), size.height * (0.04f + t * 0.22f))
@@ -199,7 +199,7 @@ fun ReplayCard(style: ReplayCardStyle, d: ReplayCardData, art: Painter?, modifie
         }
         // The year so far as a ring of split light (how far through the year), the time in its middle.
         ReplayCardStyle.RING -> Row(
-            base.pane(shape).border(0.7.dp, glassEdge(), shape).clickable(onClick = onClick).padding(18.dp),
+            base.pane(shape).clickable(onClick = onClick).padding(18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(116.dp), contentAlignment = Alignment.Center) {
@@ -248,7 +248,7 @@ fun ReplayCard(style: ReplayCardStyle, d: ReplayCardData, art: Painter?, modifie
         }
         // A slanted band of refracted light down the left edge, the card's words beside it.
         ReplayCardStyle.STRIPE -> Box(
-            base.pane(shape).border(0.7.dp, glassEdge(), shape)
+            base.pane(shape)
                 .drawBehind {
                     val band = 64.dp.toPx()
                     val slant = 26.dp.toPx()
@@ -270,7 +270,7 @@ fun ReplayCard(style: ReplayCardStyle, d: ReplayCardData, art: Painter?, modifie
             }
         }
         // The months as big bars along the card, red to violet (the months still to come as faint stubs), under the time.
-        ReplayCardStyle.BARS -> Box(base.pane(shape).border(0.7.dp, glassEdge(), shape).clickable(onClick = onClick)) {
+        ReplayCardStyle.BARS -> Box(base.pane(shape).clickable(onClick = onClick)) {
             val caption = listOfNotNull(d.graphCaption, d.includes).joinToString(" · ").takeIf { it.isNotEmpty() }
             // A caption line under the time: the bars give it the room.
             GraphBars(d, hues, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if (caption != null) 72.dp else 86.dp).padding(horizontal = 18.dp, vertical = 14.dp), slim = false)

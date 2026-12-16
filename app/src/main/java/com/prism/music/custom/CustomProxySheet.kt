@@ -27,8 +27,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import com.prism.music.ui.components.PrismTextField
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -140,11 +143,14 @@ fun CustomProxySheet(
                 }
             }
 
+            val infoShape = RoundedCornerShape(16.dp)
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = cs.surfaceContainerHigh,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth(),
+                shape = infoShape,
+                color = ObsidianColors.SurfaceLevel1,
+                tonalElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .obsidianSpecularStroke(infoShape, ObsidianStrokeTier.Level1),
             ) {
                 Text(
                     text = trBi(
@@ -158,7 +164,7 @@ fun CustomProxySheet(
             }
 
             // URL / WireGuard / wireproxy 빠른 붙여넣기 입력창
-            OutlinedTextField(
+            PrismTextField(
                 value = quickInput,
                 onValueChange = { raw ->
                     quickInput = raw
@@ -308,7 +314,7 @@ fun CustomProxySheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(
+                PrismTextField(
                     value = host,
                     onValueChange = { raw ->
                         val looksStructured = raw.contains("://") ||
@@ -332,7 +338,7 @@ fun CustomProxySheet(
                         .weight(1.65f)
                         .testTag("proxy_host_input"),
                 )
-                OutlinedTextField(
+                PrismTextField(
                     value = portText,
                     onValueChange = { raw ->
                         portText = raw.filter { it.isDigit() }.take(5)
@@ -351,7 +357,7 @@ fun CustomProxySheet(
             }
 
             // 선택 인증 정보 (아이디 / 비밀번호)
-            OutlinedTextField(
+            PrismTextField(
                 value = username,
                 onValueChange = { username = it; testResult = null },
                 label = { Text(trBi("사용자 이름 (선택)", "Username (optional)")) },
@@ -362,7 +368,7 @@ fun CustomProxySheet(
                     .testTag("proxy_username_input"),
             )
 
-            OutlinedTextField(
+            PrismTextField(
                 value = password,
                 onValueChange = { password = it; testResult = null },
                 label = { Text(trBi("비밀번호 (선택)", "Password (optional)")) },

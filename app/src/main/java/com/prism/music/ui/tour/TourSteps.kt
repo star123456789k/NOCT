@@ -1027,15 +1027,15 @@ const val V1_8_8_5 = 70
         ),
         TourStep(
             V1_8_8_5, PrismIcons.Palette,
-            com.prism.music.trBi("리퀴드 글래스 확장 · 앱 이름 및 아이콘", "Liquid Glass Extended, App Name & Icons"),
+            com.prism.music.trBi("시네마틱 옵시디언 · 앱 이름 및 아이콘", "Cinematic Obsidian, App Name & Icons"),
             com.prism.music.trBi(
-                "깊이감 있는 유리 질감 테마와 앱 이름·런처 아이콘·알림 아이콘까지 내 취향대로 맞춤 설정할 수 있습니다.",
-                "Personalize optical glass surfaces, Prism Synth styling, app branding, launcher icons, and notification icons.",
+                "스모크드 옵티컬 글래스 질감과 앱 이름·런처 아이콘·알림 아이콘까지 취향에 맞게 정리할 수 있습니다.",
+                "Personalize Smoked Optical Glass depth, app branding, launcher icons, and notification icons.",
             ),
             listOf(
                 com.prism.music.trBi(
-                    "설정 › 테마 및 색상에서 리퀴드 글래스 확장, 유리 톤, 크리스탈 반사, 커버 광택, 앰비언트 배경을 세부 조절하세요.",
-                    "Fine-tune Liquid Glass Extended, Crystal tone, cover luster, Prism Synth, and ambient backdrops in Settings › Theme & Colors.",
+                    "설정 › 테마 및 색상에서 옵시디언 다크 캔버스, 스모크드 글래스 적용 범위, 커버 광택과 앰비언트 배경을 세부 조절하세요.",
+                    "Fine-tune the Obsidian dark canvas, Smoked Optical Glass coverage, cover luster, and ambient backdrops in Settings › Theme & Colors.",
                 ),
                 com.prism.music.trBi(
                     "앱 이름을 기본 Prism 또는 YT Music으로 선택하면 앱 곳곳의 안내 문구와 아이콘 구성을 맞춰 줍니다.",

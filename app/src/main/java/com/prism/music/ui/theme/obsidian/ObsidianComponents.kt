@@ -186,10 +186,26 @@ fun Modifier.obsidianDropShadow(
         this.color = color.toArgb()
         maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
     }
-    val genericPath = when (outline) {
-        is Outline.Generic -> outline.path
-        is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
-        is Outline.Rectangle -> null
+    val cachedAndroidPath = when (outline) {
+        is Outline.Rounded -> {
+            val rr = outline.roundRect
+            val uniform = rr.topLeftCornerRadius == rr.topRightCornerRadius &&
+                rr.topLeftCornerRadius == rr.bottomLeftCornerRadius &&
+                rr.topLeftCornerRadius == rr.bottomRightCornerRadius
+            if (uniform) null else android.graphics.Path().apply {
+                addRoundRect(
+                    rr.left, rr.top, rr.right, rr.bottom,
+                    floatArrayOf(
+                        rr.topLeftCornerRadius.x, rr.topLeftCornerRadius.y,
+                        rr.topRightCornerRadius.x, rr.topRightCornerRadius.y,
+                        rr.bottomRightCornerRadius.x, rr.bottomRightCornerRadius.y,
+                        rr.bottomLeftCornerRadius.x, rr.bottomLeftCornerRadius.y,
+                    ),
+                    android.graphics.Path.Direction.CW,
+                )
+            }
+        }
+        else -> null
     }
     onDrawBehind {
         drawIntoCanvas { canvas ->
@@ -206,10 +222,7 @@ fun Modifier.obsidianDropShadow(
                 )
                 is Outline.Rounded -> {
                     val rr = outline.roundRect
-                    if (rr.topLeftCornerRadius == rr.topRightCornerRadius &&
-                        rr.topLeftCornerRadius == rr.bottomLeftCornerRadius &&
-                        rr.topLeftCornerRadius == rr.bottomRightCornerRadius
-                    ) {
+                    if (cachedAndroidPath == null) {
                         native.drawRoundRect(
                             rr.left,
                             rr.top,
@@ -219,20 +232,8 @@ fun Modifier.obsidianDropShadow(
                             rr.topLeftCornerRadius.y,
                             paint,
                         )
-                    } else if (genericPath != null) {
-                        val androidPath = android.graphics.Path()
-                        val radii = floatArrayOf(
-                            rr.topLeftCornerRadius.x, rr.topLeftCornerRadius.y,
-                            rr.topRightCornerRadius.x, rr.topRightCornerRadius.y,
-                            rr.bottomRightCornerRadius.x, rr.bottomRightCornerRadius.y,
-                            rr.bottomLeftCornerRadius.x, rr.bottomLeftCornerRadius.y,
-                        )
-                        androidPath.addRoundRect(
-                            rr.left, rr.top, rr.right, rr.bottom,
-                            radii,
-                            android.graphics.Path.Direction.CW,
-                        )
-                        native.drawPath(androidPath, paint)
+                    } else {
+                        native.drawPath(cachedAndroidPath, paint)
                     }
                 }
                 is Outline.Generic -> {

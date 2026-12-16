@@ -104,7 +104,7 @@ data class SongAnalysisResult(
         return emotionArc
     }
     fun toShareableText(songTitle: String, artist: String): String = buildString {
-        appendLine("🎵 $songTitle" + if (artist.isNotBlank()) " - $artist" else "")
+        appendLine(songTitle + if (artist.isNotBlank()) " - $artist" else "")
         appendLine()
         if (!rawFallback.isNullOrBlank()) {
             appendLine(rawFallback.trim())

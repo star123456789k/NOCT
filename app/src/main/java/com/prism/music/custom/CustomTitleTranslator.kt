@@ -22,7 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.prism.music.ui.components.PrismTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -1187,7 +1187,7 @@ fun TranslatedTitleEditSheet(
                 )
             }
 
-            OutlinedTextField(
+            PrismTextField(
                 value = text,
                 onValueChange = { text = it },
                 label = { Text(trBi("번역 제목", "Translated Title")) },

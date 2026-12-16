@@ -36,7 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.prism.music.ui.components.PrismTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -360,7 +360,7 @@ object AiTranslationSettingsUi {
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            HorizontalDivider(thickness = 0.75.dp, color = Color.White.copy(alpha = 0.05f))
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 slots.forEachIndexed { idx, slot ->
@@ -612,10 +612,10 @@ object AiTranslationSettingsUi {
                         .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    HorizontalDivider(thickness = 0.75.dp, color = Color.White.copy(alpha = 0.05f))
 
                     // API Key (마스킹 + 보기/숨김 48dp 터치 타깃)
-                    OutlinedTextField(
+                    PrismTextField(
                         value = draftKey,
                         onValueChange = { draftKey = it },
                         label = { Text(trBi("API 키 (분리 암호화 저장)", "API Key (stored separately)")) },
@@ -651,7 +651,7 @@ object AiTranslationSettingsUi {
 
                     // Endpoint URL
                     val defaultUrl = defaultEndpointForSlot(slot)
-                    OutlinedTextField(
+                    PrismTextField(
                         value = draftEndpoint,
                         onValueChange = { draftEndpoint = it },
                         label = { Text(trBi("엔드포인트 URL", "Endpoint URL")) },
@@ -677,7 +677,7 @@ object AiTranslationSettingsUi {
                     }
 
                     // Tier 1 / Tier 2 모델 입력
-                    OutlinedTextField(
+                    PrismTextField(
                         value = draftTier1,
                         onValueChange = { draftTier1 = it },
                         label = { Text(trBi("Tier 1 모델 (번역 · 요약 · 무드)", "Tier 1 Model (Translate · Summary · Mood)")) },
@@ -689,7 +689,7 @@ object AiTranslationSettingsUi {
                             .testTag("ai_slot_tier1_input_${slot.id}"),
                     )
 
-                    OutlinedTextField(
+                    PrismTextField(
                         value = draftTier2,
                         onValueChange = { draftTier2 = it },
                         label = { Text(trBi("Tier 2 모델 (심층 해석 · 문학 개선)", "Tier 2 Model (Deep Analysis · Refine)")) },
@@ -946,7 +946,7 @@ object AiTranslationSettingsUi {
                         .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
+                    PrismTextField(
                         value = prompt,
                         onValueChange = onPromptChange,
                         label = { Text(trBi("커스텀 프롬프트 ({target_lang} 치환)", "Custom prompt ({target_lang} placeholder)")) },

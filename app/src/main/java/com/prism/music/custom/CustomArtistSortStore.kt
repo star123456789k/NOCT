@@ -20,7 +20,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.prism.music.ui.components.PrismTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -301,7 +301,7 @@ fun SortArtistEditSheet(
                 )
             }
 
-            OutlinedTextField(
+            PrismTextField(
                 value = text,
                 onValueChange = { text = it },
                 label = { Text(trBi("정렬에 적용할 아티스트명", "Sort Artist Name")) },

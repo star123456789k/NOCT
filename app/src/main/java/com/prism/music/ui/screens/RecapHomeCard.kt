@@ -125,7 +125,7 @@ internal fun RecapHomeCard(card: RecapCard, onOpen: () -> Unit, onDismiss: () ->
     val shape = ui.shape(16.dp)
     Row(
         Modifier.padding(start = 16.dp, end = 16.dp, top = ui.gap(14.dp)).fillMaxWidth()
-            .pane(shape).border(0.7.dp, glassEdge(), shape)
+            .pane(shape)
             .clickable(onClickLabel = title, onClick = onOpen)
             .testTag(RecapHomeCardTags.CARD)
             .padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),

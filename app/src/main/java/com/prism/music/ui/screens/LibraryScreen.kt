@@ -7,6 +7,10 @@ import androidx.compose.foundation.border
 import com.prism.music.ui.components.PrismButton
 import com.prism.music.ui.components.PrismTextButton
 import com.prism.music.ui.theme.PrismIcons
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
+import com.prism.music.ui.player.ObsidianMoodSymbols
 import com.prism.music.data.friendlyMessage
 import com.prism.music.data.prefs.LibraryTile
 import androidx.compose.foundation.verticalScroll
@@ -1402,7 +1406,7 @@ private fun LibraryOrderSample(playlistsFirst: Boolean) {
         }
     }
     Column(
-        Modifier.fillMaxWidth().height(96.dp).clip(shape).background(scheme.background).then(Modifier.border(1.dp, scheme.onSurface.copy(alpha = 0.1f), shape)).padding(8.dp),
+        Modifier.fillMaxWidth().height(96.dp).clip(shape).background(ObsidianColors.SurfaceLevel1).obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (playlistsFirst) { playlists(); tiles() } else { tiles(); playlists() }
@@ -1610,30 +1614,17 @@ private fun MoodCollectionsStrip(
                         .widthIn(min = 168.dp, max = 216.dp)
                         .let { m -> if (glassOn) with(CustomLiquidGlass) { m.liquidGlassPress(cardInteraction, scaleDown = 0.965f) } else m }
                         .clip(shape)
+                        .background(ObsidianColors.SurfaceLevel1)
                         .background(
                             Brush.linearGradient(
                                 listOf(
-                                    pCol.copy(alpha = if (glassOn) 0.20f else 0.22f),
-                                    sCol.copy(alpha = if (glassOn) 0.13f else 0.14f),
-                                    scheme.surfaceVariant.copy(alpha = if (glassOn) 0.36f else 0.45f),
+                                    pCol.copy(alpha = 0.14f),
+                                    sCol.copy(alpha = 0.08f),
+                                    Color.Transparent,
                                 ),
                             ),
                         )
-                        .let { m ->
-                            if (glassOn) {
-                                m.background(
-                                    CustomLiquidGlass.topMeniscusBrush(
-                                        dark = com.prism.music.ui.theme.LocalIsDark.current,
-                                        active = false,
-                                        pressed = cardPressed,
-                                        intensity = glassScale * 0.6f,
-                                    ),
-                                )
-                            } else {
-                                m
-                            }
-                        }
-                        .border(if (glassOn) 0.95.dp else 1.dp, glassBorder, shape)
+                        .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
                         .clickable(interactionSource = cardInteraction, indication = androidx.compose.foundation.LocalIndication.current) { onOpenMood(theme) }
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1643,7 +1634,7 @@ private fun MoodCollectionsStrip(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(com.prism.music.ui.theme.AppCorners.SmallShape)
-                            .background(Brush.linearGradient(listOf(pCol.copy(alpha = 0.65f), sCol.copy(alpha = 0.65f)))),
+                            .background(Brush.linearGradient(listOf(pCol.copy(alpha = 0.55f), sCol.copy(alpha = 0.45f)))),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (!art.isNullOrBlank()) {
@@ -1653,13 +1644,23 @@ private fun MoodCollectionsStrip(
                                     .align(Alignment.BottomEnd)
                                     .padding(2.dp)
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(Color.Black.copy(alpha = 0.62f))
-                                    .padding(horizontal = 3.dp, vertical = 1.dp),
+                                    .background(Color(0xFF09090B).copy(alpha = 0.72f))
+                                    .padding(3.dp),
                             ) {
-                                Text(theme.emoji, style = MaterialTheme.typography.labelSmall)
+                                Icon(
+                                    imageVector = ObsidianMoodSymbols.of(theme),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(12.dp),
+                                    tint = Color(0xFFD4D4DC),
+                                )
                             }
                         } else {
-                            Text(theme.emoji, style = MaterialTheme.typography.titleMedium)
+                            Icon(
+                                imageVector = ObsidianMoodSymbols.of(theme),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = Color(0xFFD4D4DC),
+                            )
                         }
                     }
                     Column(modifier = Modifier.weight(1f)) {

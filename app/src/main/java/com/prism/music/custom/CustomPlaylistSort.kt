@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.prism.music.data.model.Song
 import com.prism.music.trBi
 import com.prism.music.ui.theme.PrismIcons
@@ -75,7 +76,7 @@ object CustomPlaylistSort {
         currentDirection: SortDirection,
         onSelectDirection: (SortDirection) -> Unit
     ) {
-        HorizontalDivider()
+        HorizontalDivider(thickness = 0.75.dp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.06f))
         DropdownMenuItem(
             text = { Text(trBi("오름차순", "Ascending")) },
             onClick = { onSelectDirection(SortDirection.ASCENDING) },

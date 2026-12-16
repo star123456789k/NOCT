@@ -290,7 +290,7 @@ private fun AddRuleButton(onAdd: (SmartField) -> Unit) {
                 tr(R.string.your_listening) to listOf(SmartField.PLAYS, SmartField.LAST_PLAYED, SmartField.ADDED, SmartField.NEVER_PLAYED),
             )
             groups.forEachIndexed { gi, (label, fields) ->
-                if (gi > 0) HorizontalDivider()
+                if (gi > 0) HorizontalDivider(thickness = 0.75.dp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.06f))
                 Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                 fields.forEach { f -> DropdownMenuItem({ Text(smartFieldLabel(f)) }, { onAdd(f); open = false }, Modifier.testTag("field:${f.name}")) }
             }
