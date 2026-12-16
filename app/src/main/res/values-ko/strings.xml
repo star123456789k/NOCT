@@ -40,7 +40,7 @@
     <string name="widget_recognize_listen">노래 인식하기</string>
     <string name="widget_recognize_open">인식한 노래</string>
     <string name="widget_recognize_play">인식한 노래 재생</string>
-    <string name="widget_prism_label">PRISM</string>
+    <string name="widget_prism_label">NOCT</string>
     <string name="widget_now_playing">지금 재생 중</string>
     <string name="widget_nothing">재생 중인 곡 없음</string>
     <string name="widget_tap_to_play">재생을 탭하면 듣던 곳부터 이어서 들을 수 있어요</string>

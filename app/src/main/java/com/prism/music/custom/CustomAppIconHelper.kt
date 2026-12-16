@@ -89,6 +89,7 @@ object CustomAppIconHelper {
     private const val PREFS_NAME = "star_app_icon_prefs"
     private const val KEY_SELECTED_ICON = "selected_app_icon"
     private const val KEY_APP_BRAND = "selected_app_brand"
+    internal const val KEY_NOCT_REBRAND_MIGRATED_V1 = "noct_rebrand_migrated_v1"
 
     val ALL_KNOWN_ALIASES = listOf(
         ".MainActivity",
@@ -133,7 +134,26 @@ object CustomAppIconHelper {
         }
     }
 
+    /**
+     * Initializes brand & launcher icon state. On the first launch after upgrading to NOCT,
+     * migrates any legacy saved brand/icon preference or sticky PackageManager activity-alias
+     * (such as `.IconCustomYtm` / `.IconPrismNameYtm` / legacy `AppIcons` aliases) back to
+     * `.MainActivity` (`NOCT` + `NOCT Obsidian`) once, while honoring any subsequent manual picks.
+     */
     fun init(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_NOCT_REBRAND_MIGRATED_V1, false)) {
+            prefs.edit()
+                .putString(KEY_APP_BRAND, AppBrandName.NOCT.key)
+                .putString(KEY_SELECTED_ICON, CustomAppIconPreset.NOCT_OBSIDIAN.key)
+                .putBoolean(KEY_NOCT_REBRAND_MIGRATED_V1, true)
+                .apply()
+            _currentBrandFlow.value = AppBrandName.NOCT
+            _currentPresetFlow.value = CustomAppIconPreset.NOCT_OBSIDIAN
+            Strings.setBrand(AppBrandName.NOCT)
+            applyLauncherAlias(context, CustomAppIconPreset.NOCT_OBSIDIAN, AppBrandName.NOCT)
+            return
+        }
         val brand = getCurrentBrand(context)
         val preset = getCurrentPreset(context)
         _currentBrandFlow.value = brand

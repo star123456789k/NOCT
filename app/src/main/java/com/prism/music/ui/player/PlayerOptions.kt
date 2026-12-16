@@ -118,6 +118,8 @@ fun PlayerOptionsSheet(
     videoAvailable: Boolean = false,
     onVideoMode: (Boolean) -> Unit = {},
     onButton: (PlayerButton) -> Unit = {},
+    /** Direct 1-tap YouTube comments entry from the player options sheet. */
+    onOpenComments: (() -> Unit)? = null,
     /** 1.8.6: the loop from the song's music video the player shows now, if that is what it shows. */
     shownClip: com.prism.music.data.canvas.VideoClip? = null,
     onDismiss: () -> Unit,
@@ -409,6 +411,11 @@ fun PlayerOptionsSheet(
                         onClick = { runAction(quickSaveItem, close) },
                     )
                 }
+                if (onOpenComments != null && !local && !song.isEpisode && !song.isLive && !song.isRss) {
+                    NoctQuickCommentsRow(
+                        onClick = { close(onOpenComments) },
+                    )
+                }
                 QuickActions(
                     layout.tiles
                         .filter { it != MenuAction.ADD_TO_PLAYLIST || quickSaveItem == null }
@@ -540,6 +547,59 @@ private fun NoctQuickSaveRow(
         )
         Text(
             text = "SAVE",
+            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
+            color = ObsidianColors.TechnicalMicroInk,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Direct 1-tap YouTube Comments row pinned right beneath Save in the `...` options sheet. */
+@Composable
+private fun NoctQuickCommentsRow(
+    onClick: () -> Unit,
+) {
+    val haptics = com.prism.music.ui.theme.rememberHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(16.dp)
+    val label = com.prism.music.trBi("유튜브 댓글", "YouTube comments")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .let { m ->
+                with(com.prism.music.custom.CustomLiquidGlass) {
+                    m.liquidGlassPress(interaction, scaleDown = 0.97f)
+                }
+            }
+            .clip(shape)
+            .background(ObsidianColors.SurfaceLevel1, shape)
+            .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
+            .testTag("player_options_quick_comments")
+            .clickable(interactionSource = interaction, indication = null, onClickLabel = label) {
+                haptics.click()
+                onClick()
+            }
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = com.prism.music.custom.CustomCommentIcons.Comment,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(22.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "COMMENTS",
             style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
             color = ObsidianColors.TechnicalMicroInk,
             maxLines = 1,

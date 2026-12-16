@@ -267,10 +267,10 @@ class ObsidianDesignSystemTest {
         val thumb = com.prism.music.ui.player.barHeights(com.prism.music.data.prefs.ScrubberStyle.THUMB, 1f)
         val ribbons = com.prism.music.ui.player.barHeights(com.prism.music.data.prefs.ScrubberStyle.RIBBONS, 1f)
 
-        assertEquals(5.5.dp to 8.5.dp, bold)
-        assertEquals(3.dp to 6.dp, hairline)
-        assertEquals(2.5.dp to 4.dp, thumb)
-        assertEquals(4.dp to 6.dp, ribbons)
+        assertEquals(5.dp to 9.dp, bold)
+        assertEquals(3.dp to 7.dp, hairline)
+        assertEquals(3.dp to 7.dp, thumb)
+        assertEquals(3.5.dp to 7.5.dp, ribbons)
         assertEquals("tnum", ObsidianTypography.create().tabularTime.fontFeatureSettings)
     }
 
@@ -552,9 +552,9 @@ class ObsidianDesignSystemTest {
         assertTrue(com.prism.music.ui.player.NOCT_LYRIC_BREATHING_TOP >= 14.dp)
         assertEquals(22.dp, com.prism.music.ui.player.NOCT_HEADER_ACTION_ICON_SIZE)
 
-        // 3. Hi-Fi Luminous Tip Scrubber defaults to 3dp idle -> 6dp elastic active spring
+        // 3. Hi-Fi Luminous Tip Scrubber defaults to 3dp idle -> 7dp elastic active spring
         assertEquals(3.dp, com.prism.music.ui.player.NOCT_SCRUBBER_IDLE_HEIGHT)
-        assertEquals(6.dp, com.prism.music.ui.player.NOCT_SCRUBBER_ACTIVE_HEIGHT)
+        assertEquals(7.dp, com.prism.music.ui.player.NOCT_SCRUBBER_ACTIVE_HEIGHT)
         assertEquals(com.prism.music.data.prefs.ScrubberStyle.HAIRLINE, com.prism.music.data.prefs.AppSettings().scrubberStyle)
         assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_ALPHA in 0.35f..0.55f)
         assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE > com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_IDLE)
@@ -821,6 +821,50 @@ class ObsidianDesignSystemTest {
             )
             assertTrue("Expected active bar height in 0.24..1.0, got $activeHeight", activeHeight in 0.24f..1.00f)
         }
+    }
+
+    @Test
+    fun realDeviceHotfix_enforcesBrandMigrationSynchronousMorphAndPauseScale() {
+        // 1. One-time upgrade migration resets legacy YT Music prefs to NOCT + NOCT_OBSIDIAN once,
+        //    and preserves explicit manual selections afterwards.
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val prefs = ctx.getSharedPreferences("star_app_icon_prefs", android.content.Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString("selected_app_brand", "yt_music")
+            .putString("selected_app_icon", "ytm")
+            .remove(com.prism.music.custom.CustomAppIconHelper.KEY_NOCT_REBRAND_MIGRATED_V1)
+            .commit()
+
+        com.prism.music.custom.CustomAppIconHelper.init(ctx)
+        assertEquals(com.prism.music.custom.AppBrandName.NOCT, com.prism.music.custom.CustomAppIconHelper.currentBrandFlow.value)
+        assertEquals(com.prism.music.custom.CustomAppIconPreset.NOCT_OBSIDIAN, com.prism.music.custom.CustomAppIconHelper.currentPresetFlow.value)
+        assertTrue(prefs.getBoolean(com.prism.music.custom.CustomAppIconHelper.KEY_NOCT_REBRAND_MIGRATED_V1, false))
+
+        // After migration flag is set, explicit user choice is respected on subsequent launches
+        prefs.edit().putString("selected_app_brand", "yt_music").commit()
+        com.prism.music.custom.CustomAppIconHelper.init(ctx)
+        assertEquals(com.prism.music.custom.AppBrandName.YT_MUSIC, com.prism.music.custom.CustomAppIconHelper.currentBrandFlow.value)
+        // Restore default brand for clean test state
+        prefs.edit().putString("selected_app_brand", "noct").commit()
+        com.prism.music.custom.CustomAppIconHelper.init(ctx)
+
+        // 2. Synchronous CoverFlight open/close morph arming freezes resting mini rect at frame 0
+        com.prism.music.ui.player.CoverFlight.resetForTest()
+        val restingMini = androidx.compose.ui.geometry.Rect(16f, 820f, 60f, 864f)
+        val restingBar = androidx.compose.ui.geometry.Rect(12f, 810f, 380f, 874f)
+        com.prism.music.ui.player.CoverFlight.mini = restingMini
+        com.prism.music.ui.player.CoverFlight.miniBar = restingBar
+        assertTrue(com.prism.music.ui.player.CoverFlight.beginOpenMorph("song_123"))
+        assertTrue(com.prism.music.ui.player.CoverFlight.isMorphing)
+        assertTrue(com.prism.music.ui.player.CoverFlight.flying)
+        assertEquals(0f, com.prism.music.ui.player.CoverFlight.expansionFraction(), 0.001f)
+        assertEquals(restingMini, com.prism.music.ui.player.CoverFlight.frozenMini)
+        assertEquals(restingBar, com.prism.music.ui.player.CoverFlight.frozenMiniBar)
+        com.prism.music.ui.player.CoverFlight.resetForTest()
+
+        // 3. Play/Pause artwork scale returns 0.86f on pause and 1.00f on play
+        assertEquals(0.86f, com.prism.music.ui.player.pausedCoverScale(playing = false, shrinkWhenPaused = true, ownReduceMotion = false, fullWidth = false), 0.001f)
+        assertEquals(1.00f, com.prism.music.ui.player.pausedCoverScale(playing = true, shrinkWhenPaused = true, ownReduceMotion = false, fullWidth = false), 0.001f)
     }
 }
 

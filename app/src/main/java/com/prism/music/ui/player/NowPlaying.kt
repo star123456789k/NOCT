@@ -619,7 +619,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     val ownReduceMotion = c.settings.stored.collectAsState().value.reduceMotion
     // NOCT 4/5 Play/Pause Lighting & Weight Sync (State<Float> without `by` -> 0 recompositions via () -> Float Phase Skipping)
     val artScaleState = animateFloatAsState(
-        targetValue = pausedCoverScale(isPlaying, settings.artShrinkOnPause, ownReduceMotion, fullWidth = settings.coverSize == com.prism.music.data.prefs.CoverSize.FULL),
+        targetValue = pausedCoverScale(isPlaying, settings.artShrinkOnPause, ownReduceMotion, fullWidth = false),
         animationSpec = NoctMotionPhysics.artScaleSpring(isPlaying),
         label = "artScale",
     )
@@ -976,6 +976,12 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             videoAvailable = videoAvailable,
             onVideoMode = { pc.setVideoMode(it) },
             onButton = { onButton(it) },
+            onOpenComments = {
+                lyricsOpen = false
+                queueOpen = false
+                statsOpen = false
+                showComments = true
+            },
             onLyricsSource = { showProviders = true },
             onLyricsTiming = { showTiming = true },
             onRedownloadLyrics = { lyricsState.redownload() },
@@ -1144,8 +1150,12 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 Modifier
                     .fillMaxWidth()
                     .height(heroHeight)
+                    .then(with(CoverFlight) { Modifier.playerCover(cornerDp = 0.dp) })
                     .graphicsLayer {
-                        alpha = heroVisible() * (1f - canvasCover) * coverOverCanvas(canvasBehind, canvasBehindShown, p())
+                        val s = artScaleState.value
+                        scaleX = s
+                        scaleY = s
+                        alpha = if (CoverFlight.flying) 0f else heroVisible() * (1f - canvasCover) * coverOverCanvas(canvasBehind, canvasBehindShown, p())
                         compositingStrategy = CompositingStrategy.Offscreen
                     }
                     .drawWithContent {
@@ -1593,7 +1603,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 },
                                 breathProvider = { obsidianDriftPhase.floatValue },
                                 visibilityProvider = {
-                                    coverReactiveVis() * backlightIntensityState.value
+                                    val dimmer = backlightIntensityState.value.coerceIn(0f, 1f)
+                                    coverReactiveVis() * (dimmer * dimmer * dimmer)
                                 },
                                 modifier = Modifier.matchParentSize(),
                             )
@@ -1601,8 +1612,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         // The cover flying in from the mini player lands here (#199): where it is, and unseen until then.
                         // #562: nor over a canvas that is up (it is what shows there), unless the cover is already on its way.
                         val flightTarget = !vinyl && !cassette && !heroMode && !videoMode && !(canvasUp && !CoverFlight.flying)
-                        // #223: nothing to fly back from when it isn't this cover that's showing.
-                        LaunchedEffect(flightTarget) { if (!flightTarget) CoverFlight.player = null }
+                        // #223: nothing to fly back from when it isn't this cover that's showing (preserve heroMode's own playerCover target).
+                        LaunchedEffect(flightTarget, heroMode) { if (!flightTarget && !heroMode) CoverFlight.player = null }
                         Box(
                             Modifier
                                 .fillMaxSize()
@@ -2035,10 +2046,9 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                         durationMs = pc.shownDuration,
                                         lyricMarks = scrubberLyricMarks,
                                     ) {
-                                        // Settings → Player → "Stream quality" hides it (the full stats stay in the ⋯ menu).
-                                        // In a song's opening seconds the middle offers its best part instead, while it's still ahead.
-                                        // Q0 (1.8.8.5): nothing during a skip-blend; until the hand-over the stream is still the old song's.
-                                        if (!BestPartChip() && settings.showQuality && skippingTo == null) QualityLabel(Modifier.align(Alignment.Center), selected = statsOpen) { toggleStats() }
+                                        // Audio codec/sample-rate badge (kHz · OPUS) intentionally hidden under scrubber;
+                                        // Nerd Stats remains accessible via the `...` options sheet.
+                                        BestPartChip()
                                     }
                                     com.prism.music.data.prefs.DeckPart.TRANSPORT ->
                                         TransportRow(
@@ -2048,11 +2058,28 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                     com.prism.music.data.prefs.DeckPart.VOLUME -> VolumeRow(volume)
                                     com.prism.music.data.prefs.DeckPart.BUTTONS -> PlayerActionRow(
                                         lyricsOpen, queueOpen, videoMode, videoAvailable,
-                                        onToggleLyrics = { if (lyricsOpen) closeLyrics() else openLyrics() },
-                                        onToggleQueue = toggleQueue,
+                                        onToggleLyrics = {
+                                            showComments = false
+                                            if (lyricsOpen) closeLyrics() else openLyrics()
+                                        },
+                                        onToggleQueue = {
+                                            showComments = false
+                                            toggleQueue()
+                                        },
                                         onVideoMode = { pc.setVideoMode(it) },
                                         episode = song.isEpisode,
                                         onButton = onButton,
+                                        commentsOpen = showComments,
+                                        onToggleComments = {
+                                            if (showComments) {
+                                                showComments = false
+                                            } else {
+                                                lyricsOpen = false
+                                                queueOpen = false
+                                                statsOpen = false
+                                                showComments = true
+                                            }
+                                        },
                                     )
                                 }
                                 // The gaps the deck always had after each part (none after the last); Small keeps them tight.

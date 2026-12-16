@@ -145,18 +145,18 @@ fun formatTime(ms: Long): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s % 3600) / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
-/** NOCT 2/5 Luminous Tip Scrubber design tokens (3dp idle -> 6dp elastic spring expansion on touch/drag). */
+/** NOCT Luminous Tip Scrubber design tokens (3dp idle -> 7dp elastic spring expansion on touch/drag). */
 val NOCT_SCRUBBER_IDLE_HEIGHT: Dp = 3.dp
-val NOCT_SCRUBBER_ACTIVE_HEIGHT: Dp = 6.dp
-val NOCT_LUMINOUS_TIP_GLOW_RADIUS_IDLE: Dp = 9.dp
-val NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE: Dp = 13.dp
+val NOCT_SCRUBBER_ACTIVE_HEIGHT: Dp = 7.dp
+val NOCT_LUMINOUS_TIP_GLOW_RADIUS_IDLE: Dp = 8.dp
+val NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE: Dp = 16.dp
 const val NOCT_LUMINOUS_TIP_GLOW_ALPHA: Float = 0.44f
-const val NOCT_LUMINOUS_TIP_GLOW_ALPHA_ACTIVE: Float = 0.62f
+const val NOCT_LUMINOUS_TIP_GLOW_ALPHA_ACTIVE: Float = 0.72f
 
 /** How near the mark (each side) a tap opens it ([ThinSlider]'s markTap). */
 internal val MARK_TAP_HALF = 12.dp
 
-/** A slim Hi-Fi progress capsule with a Luminous Tip leading glow that expands elastically (`3.dp -> 6.dp`) under touch and reads [valueProvider] strictly in Draw phase (0 recompositions). */
+/** A slim Hi-Fi progress capsule with a Luminous Tip leading glow that expands elastically (`3.dp -> 7.dp`) under touch and reads [valueProvider] strictly in Draw phase (0 recompositions). */
 @Composable
 fun ThinSlider(
     value: Float = 0f,
@@ -201,7 +201,10 @@ fun ThinSlider(
     /** Synced lyric timeline boundaries (0f..1f) for restrained NOCT 4/5 Hi-Fi dial haptics. */
     lyricMarks: List<Float> = emptyList(),
 ) {
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
     var dragging by remember { mutableStateOf(false) }
+    val expanded = dragging || isPressed
     val markTapNow by androidx.compose.runtime.rememberUpdatedState(markTap.takeIf { onMarkTap != null })
     val onMarkTapNow by androidx.compose.runtime.rememberUpdatedState(onMarkTap)
     val outline = remember(shape != null) { if (shape != null) BlendBarPath() else null }
@@ -229,39 +232,57 @@ fun ThinSlider(
     val onChange by androidx.compose.runtime.rememberUpdatedState(onValueChange)
     val onFinished by androidx.compose.runtime.rememberUpdatedState(onValueChangeFinished)
     val heightState = animateDpAsState(
-        targetValue = if (dragging) activeHeight else idleHeight,
-        animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (expanded) activeHeight else idleHeight,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = 420f),
         label = "sliderHeight",
     )
     val dragGlowState = animateFloatAsState(
-        targetValue = if (dragging) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 420f),
         label = "luminousTipBloom",
     )
+    val touchContainerHeight = maxOf(activeHeight + 28.dp, 36.dp)
     Box(
         modifier
             .fillMaxWidth()
-            .height(activeHeight + 24.dp)
-            .pointerInput(Unit) {
+            .height(touchContainerHeight)
+            .graphicsLayer { clip = false }
+            .pointerInput(interactionSource) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    // Consume immediately so parent player vertical/horizontal gestures never steal or delay scrubber touch expansion.
+                    down.consume()
+                    val press = androidx.compose.foundation.interaction.PressInteraction.Press(down.position)
+                    interactionSource.tryEmit(press)
                     dragging = true
                     last = -1f
                     // On the mark: a tap there opens it; moved past the touch slop, it's a drag that seeks as ever.
                     val onMark = markTapNow?.let { m -> kotlin.math.abs(down.position.x - m * size.width) <= MARK_TAP_HALF.toPx() } == true
                     var moved = false
+                    var releasedCleanly = false
                     (down.position.x / size.width).coerceIn(0f, 1f).let { crossed(it); onChange(it) }
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val p = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!p.pressed) { p.consume(); break }
-                        if (!moved && (p.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
-                        if (p.positionChanged()) {
-                            (p.position.x / size.width).coerceIn(0f, 1f).let { crossed(it); onChange(it) }
-                            p.consume()
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val p = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!p.pressed) {
+                                p.consume()
+                                releasedCleanly = true
+                                break
+                            }
+                            if (!moved && (p.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                            if (p.positionChanged()) {
+                                (p.position.x / size.width).coerceIn(0f, 1f).let { crossed(it); onChange(it) }
+                                p.consume()
+                            }
                         }
+                    } finally {
+                        dragging = false
+                        interactionSource.tryEmit(
+                            if (releasedCleanly) androidx.compose.foundation.interaction.PressInteraction.Release(press)
+                            else androidx.compose.foundation.interaction.PressInteraction.Cancel(press),
+                        )
                     }
-                    dragging = false
                     val tapped = onMarkTapNow
                     if (onMark && !moved && tapped != null) tapped() else onFinished?.invoke()
                 }
@@ -346,11 +367,12 @@ fun ThinSlider(
         Spacer(
             Modifier
                 .fillMaxSize()
+                .graphicsLayer { clip = false }
                 .drawWithCache {
                     val idleGlowRadius = NOCT_LUMINOUS_TIP_GLOW_RADIUS_IDLE.toPx()
                     val activeGlowRadius = NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE.toPx()
                     val coreExtraIdle = 0.85.dp.toPx()
-                    val coreExtraActive = 1.55.dp.toPx()
+                    val coreExtraActive = 2.40.dp.toPx()
                     val idleGlowBrush = Brush.radialGradient(
                         0.00f to Color.White.copy(alpha = NOCT_LUMINOUS_TIP_GLOW_ALPHA),
                         0.42f to Color.White.copy(alpha = NOCT_LUMINOUS_TIP_GLOW_ALPHA * 0.36f),
@@ -360,7 +382,7 @@ fun ThinSlider(
                     )
                     val activeGlowBrush = Brush.radialGradient(
                         0.00f to Color.White.copy(alpha = NOCT_LUMINOUS_TIP_GLOW_ALPHA_ACTIVE),
-                        0.45f to Color.White.copy(alpha = NOCT_LUMINOUS_TIP_GLOW_ALPHA_ACTIVE * 0.40f),
+                        0.46f to Color.White.copy(alpha = NOCT_LUMINOUS_TIP_GLOW_ALPHA_ACTIVE * 0.42f),
                         1.00f to Color.Transparent,
                         center = Offset.Zero,
                         radius = activeGlowRadius,
@@ -430,7 +452,7 @@ fun ThinSlider(
                         }
                         drawForegroundMarkers(filled, fraction, barTop, barH)
 
-                        // Hi-Fi Luminous Tip: crisp pure-white core + soft radial optical diffusion halo at leading playhead
+                        // Hi-Fi Luminous Tip: crisp pure-white core + smoothly expanding optical diffusion halo (0 allocations)
                         if (wave == null && filled > 0f && !(thumb && thumbShape == com.prism.music.data.prefs.ScrubberThumb.LINE)) {
                             val dragT = dragGlowState.value.coerceIn(0f, 1f)
                             val halfH = barH * 0.5f
@@ -438,11 +460,22 @@ fun ThinSlider(
                             val glowRadius = idleGlowRadius + (activeGlowRadius - idleGlowRadius) * dragT
                             val coreRadius = halfH + coreExtraIdle + (coreExtraActive - coreExtraIdle) * dragT
                             translate(left = tipX, top = centerY) {
-                                drawCircle(
-                                    brush = if (dragT > 0.5f) activeGlowBrush else idleGlowBrush,
-                                    radius = glowRadius,
-                                    center = Offset.Zero,
-                                )
+                                if (dragT < 0.99f) {
+                                    drawCircle(
+                                        brush = idleGlowBrush,
+                                        radius = glowRadius,
+                                        center = Offset.Zero,
+                                        alpha = 1f - dragT,
+                                    )
+                                }
+                                if (dragT > 0.01f) {
+                                    drawCircle(
+                                        brush = activeGlowBrush,
+                                        radius = glowRadius,
+                                        center = Offset.Zero,
+                                        alpha = dragT,
+                                    )
+                                }
                                 drawCircle(
                                     color = Color.White,
                                     radius = coreRadius,
@@ -1281,12 +1314,12 @@ fun rememberPlayerVolume(): PlayerVolume {
 
 val VOLUME_ROW_HEIGHT = 32.dp
 
-/** Slimmed Obsidian progress bar heights (33–40% slimmer than legacy chunky tracks). */
+/** Slimmed Obsidian progress bar heights with unmistakable 3dp -> 7dp elastic touch expansion. */
 fun barHeights(style: ScrubberStyle, thick: Float): Pair<Dp, Dp> = when (style) {
-    ScrubberStyle.HAIRLINE -> 3.dp to 6.dp
-    ScrubberStyle.BOLD, ScrubberStyle.WAVE -> 5.5.dp to 8.5.dp
-    ScrubberStyle.THUMB -> 2.5.dp to 4.dp
-    ScrubberStyle.RIBBONS -> 4.dp to 6.dp
+    ScrubberStyle.HAIRLINE -> NOCT_SCRUBBER_IDLE_HEIGHT to NOCT_SCRUBBER_ACTIVE_HEIGHT
+    ScrubberStyle.BOLD, ScrubberStyle.WAVE -> 5.dp to 9.dp
+    ScrubberStyle.THUMB -> 3.dp to 7.dp
+    ScrubberStyle.RIBBONS -> 3.5.dp to 7.5.dp
 }.let { (idle, held) -> idle * thick to held * thick }
 
 @Composable
@@ -1338,6 +1371,8 @@ fun PlayerActionRow(
     onVideoMode: (Boolean) -> Unit,
     episode: Boolean = false,
     onButton: (PlayerButton) -> Unit = {},
+    commentsOpen: Boolean = false,
+    onToggleComments: (() -> Unit)? = null,
 ) {
     val c = LocalContainer.current
     val pc = c.player
@@ -1347,20 +1382,47 @@ fun PlayerActionRow(
     val repeat by pc.repeatMode.collectAsState()
     val settings by c.settings.flow.collectAsState()
     val videoLoading by pc.videoLoading.collectAsState()
+    val currentSong by pc.currentSong.collectAsState()
+    val showCommentsButton = onToggleComments != null &&
+        currentSong != null &&
+        !currentSong!!.isLocal &&
+        !currentSong!!.isLive &&
+        !currentSong!!.isRss
     // Settings → Player → "Song / Video switch" off: audio only, the Video button goes.
     val chosen = settings.player.buttons.filter { it != PlayerButton.VIDEO || settings.showVideoSwitch }
+    val totalButtons = chosen.size + if (showCommentsButton) 1 else 0
     // Six to a row still fits a small phone: the buttons narrow a little past four.
-    val glyph = when { chosen.size >= 6 -> 46.dp; chosen.size == 5 -> 50.dp; else -> 56.dp }
+    val glyph = when { totalButtons >= 6 -> 46.dp; totalButtons == 5 -> 50.dp; else -> 56.dp }
     // In one glass capsule (1.7), or (1.7.8, #155) as separate buttons spread across the row, as Prism 1.6 had them.
     val pill = settings.view.buttonsPill
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val commentsGlyph: @Composable () -> Unit = {
+            if (showCommentsButton && onToggleComments != null) {
+                BottomGlyph(
+                    icon = com.prism.music.custom.CustomCommentIcons.Comment,
+                    description = if (commentsOpen) com.prism.music.trBi("댓글 닫기", "Close comments") else com.prism.music.trBi("댓글", "Comments"),
+                    highlighted = commentsOpen,
+                    onClick = onToggleComments,
+                    width = glyph,
+                    modifier = Modifier.testTag("player_comments_button"),
+                )
+            }
+        }
         val actionContent: @Composable () -> Unit = {
             Row(
                 if (pill) Modifier else Modifier.fillMaxWidth(),
                 horizontalArrangement = if (pill) Arrangement.spacedBy(4.dp) else Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                for (b in chosen) PlayerButtonGlyph(b, glyph, lyricsOpen, queueOpen, videoMode, videoAvailable, videoLoading, onToggleLyrics, onToggleQueue, onVideoMode, onButton)
+                var commentsPlaced = false
+                for (b in chosen) {
+                    PlayerButtonGlyph(b, glyph, lyricsOpen, queueOpen, videoMode, videoAvailable, videoLoading, onToggleLyrics, onToggleQueue, onVideoMode, onButton)
+                    if (!commentsPlaced && b == PlayerButton.LYRICS) {
+                        commentsGlyph()
+                        commentsPlaced = true
+                    }
+                }
+                if (!commentsPlaced) commentsGlyph()
             }
         }
         if (pill) {

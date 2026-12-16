@@ -61,6 +61,8 @@ half4 main(float2 fragCoord) {
     float driftX = sin(phase) * 0.022;
     float driftY = cos(phase * 0.7) * 0.015;
     float dimmer = clamp(uIntensity, 0.0, 1.5);
+    // Perceptual OLED luminance curve: uIntensity 1.0 -> 1.00 (vivid gallery spotlight), 0.65 -> ~0.39 (calm standby amp dimming)
+    float ampGain = pow(dimmer, 2.2);
 
     // Primary Volumetric Core (80% of light energy concentrated directly behind the album artwork center)
     float2 c1 = float2((uOrb1Geom.x + driftX) * w, (uOrb1Geom.y + driftY) * h);
@@ -76,14 +78,14 @@ half4 main(float2 fragCoord) {
         a1 = mix(uOrb1Curve.y, 0.0, t);
     }
     // Tight volumetric pin-core bloom behind the LP sleeve radiating deeply in all directions
-    float coreBloom = exp(-d1 * d1 * 4.6) * uOrb1Curve.x * 0.42;
-    float volPrimary = clamp((a1 + coreBloom) * dimmer, 0.0, 0.78);
+    float coreBloom = exp(-d1 * d1 * 4.2) * uOrb1Curve.x * 0.58;
+    float volPrimary = clamp((a1 + coreBloom) * ampGain, 0.0, 0.86);
 
     // Secondary Atmospheric Depth Aura (~20% complementary depth hugging the artwork shoulder, never flooding bottom controls)
     float2 c2 = float2((uOrb2Geom.x - driftX * 0.7) * w, (uOrb2Geom.y - driftY * 0.7) * h);
     float r2 = max(uOrb2Geom.z * w, 1.0);
     float d2 = clamp(length(fragCoord - c2) / r2, 0.0, 1.0);
-    float a2 = mix(uOrb2Geom.w * 0.42, 0.0, smoothstep(0.0, 1.0, d2)) * dimmer;
+    float a2 = mix(uOrb2Geom.w * 0.46, 0.0, smoothstep(0.0, 1.0, d2)) * ampGain;
 
     half3 rgb = uBaseColor.rgb;
     rgb = mix(rgb, uOrb2Color.rgb, half(a2));
@@ -295,7 +297,8 @@ private fun Modifier.obsidianBackdropLegacy(
 
     onDrawBehind {
         val phaseRad = driftPhase() * 2f * PI.toFloat()
-        val glowIntensity = intensity().coerceIn(0f, 1f)
+        val rawDimmer = intensity().coerceIn(0f, 1f)
+        val glowIntensity = (rawDimmer * rawDimmer * rawDimmer * 0.85f + rawDimmer * 0.15f).coerceIn(0f, 1f)
         val dx = sin(phaseRad) * 0.022f * w
         val dy = cos(phaseRad * 0.7f) * 0.015f * h
 

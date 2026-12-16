@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -189,14 +190,10 @@ fun YouTubeCommentsDockedPanel(
         Box(
             modifier = modifier
                 .offset { androidx.compose.ui.unit.IntOffset(0, dragOffset.value.toInt()) }
-                .pointerInput(Unit) {
-                    // 패널 내부 터치가 하단 플레이어 제스처로 새지 않도록 소비
-                    awaitPointerEventScope {
-                        while (true) {
-                            awaitPointerEvent()
-                        }
-                    }
-                }
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null,
+                ) { /* Absorb stray taps on empty panel surface without intercepting child buttons or list scroll */ }
                 .obsidianDropShadow(
                     shape = sheetShape,
                     color = Color.Black.copy(alpha = 0.65f),
@@ -218,6 +215,7 @@ fun YouTubeCommentsDockedPanel(
                 modifier = Modifier
                     .fillMaxSize()
                     .navigationBarsPadding()
+                    .imePadding()
                     .padding(bottom = 8.dp),
             ) {
                 Box(

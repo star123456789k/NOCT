@@ -942,6 +942,24 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                   }
                 }
 
+                // Continuous Mini Player <-> Full Player morphing flags & synchronous open/close arming (0-frame gap).
+                val flight = settings.view.coverFlight && !settings.reduceMotion
+                val coverKnown by remember { androidx.compose.runtime.derivedStateOf { com.prism.music.ui.player.CoverFlight.player != null } }
+                val flyBack = com.prism.music.ui.player.CoverFlight.returnsWith(settings.view.coverFlight, settings.view.coverFlightBack, settings.reduceMotion) && coverKnown
+                val openPlayer: () -> Unit = {
+                    val currentId = song?.id
+                    if (flight && currentId != null) {
+                        com.prism.music.ui.player.CoverFlight.beginOpenMorph(currentId)
+                    }
+                    playerOpen = true
+                }
+                val closePlayer: () -> Unit = {
+                    if (flyBack) {
+                        com.prism.music.ui.player.CoverFlight.beginCloseMorph()
+                    }
+                    playerOpen = false
+                }
+
                 // Wide windows: the tabs in a rail down the start edge, the mini player along the bottom beside it.
                 CompositionLocalProvider(com.prism.music.ui.components.LocalHiddenByPlayer provides hiddenByPlayer) {
                 if (useRail) {
@@ -958,7 +976,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                             TogetherPill(together, Modifier.padding(bottom = 8.dp)) { navigator.go(Routes.TOGETHER) }
                         }
                         AnimatedVisibility(showMiniPlayer && !selection.selecting, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-                            MiniPlayer(Modifier.widthIn(max = 720.dp).customizable(com.prism.music.ui.components.CustomizeTarget.MINI_PLAYER)) { playerOpen = true }
+                            MiniPlayer(Modifier.widthIn(max = 720.dp).customizable(com.prism.music.ui.components.CustomizeTarget.MINI_PLAYER), onOpen = openPlayer)
                         }
                     }
                 }
@@ -1005,12 +1023,13 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                             MiniPlayer(
                                 (if (flush) Modifier else Modifier.padding(bottom = if (hideBottomTabBar) 0.dp else 8.dp).then(if (docked && !hideBottomTabBar) Modifier.padding(horizontal = 10.dp) else Modifier))
                                     .customizable(com.prism.music.ui.components.CustomizeTarget.MINI_PLAYER),
-                            ) { playerOpen = true }
+                                onOpen = openPlayer,
+                            )
                         }
                         if (!hideBottomTabBar) {
                             val joinedMini: (@Composable () -> Unit)? = if (!joined) null else ({
                                 AnimatedVisibility(showMiniPlayer, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                                    MiniPlayer(Modifier.customizable(com.prism.music.ui.components.CustomizeTarget.MINI_PLAYER), bare = true) { playerOpen = true }
+                                    MiniPlayer(Modifier.customizable(com.prism.music.ui.components.CustomizeTarget.MINI_PLAYER), bare = true, onOpen = openPlayer)
                                 }
                             })
                             Box(Modifier.customizable(com.prism.music.ui.components.CustomizeTarget.TAB_BAR)) { TabBar(tabs, route, barT, settings, joinedMini, selectTab) }
@@ -1019,12 +1038,6 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 }
                 }
 
-                // "Cover flies into place" (#199): the player fades in while the mini player's cover flies to its spot.
-                val flight = settings.view.coverFlight && !settings.reduceMotion
-                // #223: and back the same way, when it's the player's cover that's showing. Watched through derivedStateOf as
-                // the cover's place changes with every frame of a drag, and this scope mustn't recompose for each one.
-                val coverKnown by remember { androidx.compose.runtime.derivedStateOf { com.prism.music.ui.player.CoverFlight.player != null } }
-                val flyBack = com.prism.music.ui.player.CoverFlight.returnsWith(settings.view.coverFlight, settings.view.coverFlightBack, settings.reduceMotion) && coverKnown
                 LaunchedEffect(playerOpen) {
                     if (!playerOpen) {
                         if (flyBack) com.prism.music.ui.player.CoverFlight.flyBack()
@@ -1050,7 +1063,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 }
                 AnimatedVisibility(
                     playerOpen && song != null,
-                    enter = if (flight) fadeIn(tween(com.prism.music.ui.player.CoverFlight.FLIGHT_MS))
+                    enter = if (flight) androidx.compose.animation.EnterTransition.None
                         else com.prism.music.ui.player.playerSlideIn(settings.reduceMotion),
                     exit = if (flyBack) fadeOut(tween(com.prism.music.ui.player.CoverFlight.FLIGHT_MS))
                         else com.prism.music.ui.player.playerSlideOut(settings.reduceMotion),
@@ -1061,7 +1074,18 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     val leaving = transition.targetState != androidx.compose.animation.EnterExitState.Visible
                     androidx.compose.runtime.SideEffect { playerCover.settled = settled; playerCover.leaving = leaving }
                     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { playerCover.settled = false; playerCover.leaving = false } }
-                    Box(Modifier.customizable(com.prism.music.ui.components.CustomizeTarget.PLAYER)) { NowPlayingScreen { playerOpen = false } }
+                    Box(
+                        Modifier
+                            .graphicsLayer {
+                                if (com.prism.music.ui.player.CoverFlight.isMorphing) {
+                                    val f = com.prism.music.ui.player.CoverFlight.expansionFraction()
+                                    alpha = ((f - 0.16f) / 0.84f).coerceIn(0f, 1f)
+                                } else {
+                                    alpha = 1f
+                                }
+                            }
+                            .customizable(com.prism.music.ui.components.CustomizeTarget.PLAYER),
+                    ) { NowPlayingScreen { closePlayer() } }
                 }
                 com.prism.music.ui.player.CoverFlightLayer(song?.let { com.prism.music.data.PlaylistCovers.artOf(it) })
 

@@ -224,6 +224,7 @@ fun MiniPlayer(
                     val now = container.settings.current
                     val continuousOpen = flightEnabled && raw < 0f && now.gestures.miniSwipeUp == PlayerGesture.OPEN
                     if (continuousOpen) {
+                        if (!morphingUp) CoverFlight.beginMiniDrag()
                         val dragFrac = (-raw / morphTravelPx).coerceIn(0f, 1f)
                         val prevFrac = CoverFlight.expansionFraction()
                         if ((prevFrac < NoctMotionPhysics.MORPH_COMMIT_THRESHOLD) != (dragFrac < NoctMotionPhysics.MORPH_COMMIT_THRESHOLD)) {
@@ -306,7 +307,7 @@ fun MiniPlayer(
                 com.prism.music.data.PlaylistCovers.artOf(s),
                 with(CoverFlight) {
                     Modifier.size(artSize).miniCover(cornerDp = miniArtCornerDp)
-                        .graphicsLayer { alpha = if (returning || draggingFromMini) 0f else 1f }
+                        .graphicsLayer { alpha = if (isMorphing) 0f else 1f }
                         .let { m ->
                             if (glassOn) with(CustomLiquidGlass) { m.extendedGlassRim(artShape, dark = dark, width = 0.75.dp) } else m
                         }

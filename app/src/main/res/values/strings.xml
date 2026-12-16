@@ -41,7 +41,7 @@
     <string name="widget_recognize_listen">Recognize a song</string>
     <string name="widget_recognize_open">Recognized songs</string>
     <string name="widget_recognize_play">Play the song recognized</string>
-    <string name="widget_prism_label">PRISM</string>
+    <string name="widget_prism_label">NOCT</string>
     <string name="widget_now_playing">Now playing</string>
     <string name="widget_nothing">Nothing playing</string>
     <string name="widget_tap_to_play">Tap play to pick up where you left off</string>
