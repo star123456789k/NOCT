@@ -995,7 +995,17 @@ class ObsidianDesignSystemTest {
             )
         }
 
-        // 5. Compatibility invariant: applicationId and package namespace remain preserved
+        // 5. Architectural Folded-Platinum 'N' Monogram icon assets replace legacy concentric circles / Prism triangle
+        val fgIconXml = java.io.File("src/main/res/drawable/ic_launcher_foreground.xml").readText()
+        val monoIconXml = java.io.File("src/main/res/drawable/ic_launcher_monochrome.xml").readText()
+        val notifIconXml = java.io.File("src/main/res/drawable/ic_notification.xml").readText()
+        assertTrue(fgIconXml.contains("Architectural Folded-Platinum 'N' Monogram"))
+        assertFalse(fgIconXml.contains("concentric micro-grooves"))
+        assertTrue(monoIconXml.contains("Architectural 'N' Monogram"))
+        assertTrue(notifIconXml.contains("Architectural 'N' Monogram"))
+        assertFalse(notifIconXml.contains("The Prism mark"))
+
+        // 6. Compatibility invariant: applicationId and package namespace remain preserved
         val buildGradle = java.io.File("build.gradle.kts").readText()
         assertTrue(buildGradle.contains("namespace = \"com.prism.music\""))
         assertTrue(buildGradle.contains("applicationId = \"com.star.prism\""))

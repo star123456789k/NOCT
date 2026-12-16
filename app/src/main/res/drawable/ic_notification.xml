@@ -1,27 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Prism mark (ic_launcher_foreground) at 24 dp for the status bar: the same prism, five bars instead of seven so
-     they don't run together (three read as a warning sign's "!"). Drawn in the launcher's 108-unit grid, scaled to 0.4
-     round the mark's centre. -->
+<!-- NOCT Status-Bar Notification Icon (24dp): 3-piece Architectural 'N' Monogram
+     matching ic_launcher_monochrome.xml, scaled cleanly inside 24x24 viewport. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <group
-        android:scaleX="0.4"
-        android:scaleY="0.4"
-        android:translateX="-9.6"
-        android:translateY="-9.8">
-        <path
-            android:pathData="M49.67,37.5 A5,5 0 0 1 58.33,37.5 L75.07,66.5 A5,5 0 0 1 70.74,74 L37.26,74 A5,5 0 0 1 32.93,66.5 Z"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="4.2"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-        <path
-            android:pathData="M43,58 L43,62 M48.5,55 L48.5,65 M54,52 L54,68 M59.5,55 L59.5,65 M65,58 L65,62"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="3.4"
-            android:strokeLineCap="round" />
-    </group>
+
+    <!-- Left lower pillar -->
+    <path
+        android:pathData="M3.60,6.96 L7.04,10.99 L7.04,19.98 Q7.04,20.82 6.20,20.82 L4.44,20.82 Q3.60,20.82 3.60,19.98 Z"
+        android:fillColor="#FFFFFFFF" />
+
+    <!-- Right upper pillar -->
+    <path
+        android:pathData="M17.80,3.18 L19.56,3.18 Q20.40,3.18 20.40,4.02 L20.40,17.04 L16.96,13.01 L16.96,4.02 Q16.96,3.18 17.80,3.18 Z"
+        android:fillColor="#FFFFFFFF" />
+
+    <!-- Central diagonal ribbon -->
+    <path
+        android:pathData="M4.44,3.18 L6.62,3.18 Q7.00,3.18 7.25,3.47 L20.19,18.59 Q20.40,18.85 20.40,19.22 L20.40,19.98 Q20.40,20.82 19.56,20.82 L17.38,20.82 Q17.00,20.82 16.75,20.53 L3.81,5.41 Q3.60,5.15 3.60,4.78 L3.60,4.02 Q3.60,3.18 4.44,3.18 Z"
+        android:fillColor="#FFFFFFFF" />
 </vector>

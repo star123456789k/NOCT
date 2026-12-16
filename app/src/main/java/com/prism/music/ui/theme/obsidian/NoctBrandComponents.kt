@@ -26,12 +26,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -90,11 +93,12 @@ internal object NoctSplashState {
 }
 
 /**
- * Ultra-lightweight, non-blocking 0.4s NOCT breathing silver ring launch dissolve.
+ * Ultra-lightweight, non-blocking 0.4s NOCT Folded-Platinum 'N' Monogram launch dissolve.
  *
  * - Never intercepts pointer events (touches pass straight through to Home).
  * - Matches Android 12+ `#09090B` system SplashScreen canvas seamlessly with zero flash.
- * - Zero recompositions per frame: all progress states are read strictly inside `drawWithCache` / `onDrawBehind`.
+ * - Zero recompositions per frame: all paths, gradients, and progress states are cached & read
+ *   strictly inside `drawWithCache` / `onDrawBehind`.
  */
 @Composable
 fun NoctSplashOverlay(
@@ -107,12 +111,12 @@ fun NoctSplashOverlay(
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         NoctSplashState.consumed = true
-        // 0.00 -> 0.40 (160ms): silver top-left catchlight breathes alive on #09090B obsidian
+        // 0.00 -> 0.40 (160ms): folded-platinum N monogram breathes alive on #09090B obsidian
         progress.animateTo(
             targetValue = 0.40f,
             animationSpec = tween(durationMillis = NOCT_SPLASH_BLOOM_MS, easing = FastOutSlowInEasing),
         )
-        // 0.40 -> 1.00 (240ms): disc & obsidian veil dissolve smoothly into Home
+        // 0.40 -> 1.00 (240ms): monogram & obsidian veil dissolve smoothly into Home
         progress.animateTo(
             targetValue = 1.00f,
             animationSpec = tween(durationMillis = NOCT_SPLASH_FADEOUT_MS, easing = FastOutSlowInEasing),
@@ -126,41 +130,141 @@ fun NoctSplashOverlay(
             .testTag("noct_splash_overlay")
             .drawWithCache {
                 val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                val baseRadius = 36.dp.toPx()
-                val ringStrokePx = 1.75.dp.toPx()
-                val haloStrokePx = 4.5.dp.toPx()
-                val subtleRimPx = 0.75.dp.toPx()
-                val discFillBrush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.00f to Color(0xFF21212B),
-                        0.58f to Color(0xFF131319),
-                        1.00f to Color(0xFF0B0B0E),
-                    ),
-                    center = Offset(center.x - baseRadius * 0.35f, center.y - baseRadius * 0.35f),
-                    radius = baseRadius * 1.45f,
+                val unitPx = 1.45.dp.toPx()
+                val rPx = 2.0f * unitPx
+                val glintStrokePx = 0.85f * unitPx
+                fun pt(vx: Float, vy: Float): Offset = Offset(
+                    center.x + (vx - 54f) * unitPx,
+                    center.y + (vy - 54f) * unitPx,
                 )
-                val catchlightStart = Offset(center.x - baseRadius * 0.92f, center.y - baseRadius * 0.25f)
-                val catchlightEnd = Offset(center.x - baseRadius * 0.25f, center.y - baseRadius * 0.92f)
-                val silverArcBrush = Brush.linearGradient(
+
+                val haloRadius = 46f * unitPx
+                val haloBrush = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0.00f to Color.Transparent,
-                        0.28f to Color(0xAAE2E4EC),
-                        0.50f to Color.White,
-                        0.72f to Color(0xAAE2E4EC),
+                        0.00f to Color(0x36DDE4FF),
+                        0.52f to Color(0x129AA4C4),
                         1.00f to Color.Transparent,
                     ),
-                    start = catchlightStart,
-                    end = catchlightEnd,
+                    center = center,
+                    radius = haloRadius,
                 )
-                val haloArcBrush = Brush.linearGradient(
+
+                val leftPillarPath = Path().apply {
+                    val tl = pt(34.0f, 33.0f)
+                    val br = pt(42.2f, 75.0f)
+                    addRoundRect(RoundRect(tl.x, tl.y, br.x, br.y, CornerRadius(rPx, rPx)))
+                }
+                val rightPillarPath = Path().apply {
+                    val tl = pt(65.8f, 33.0f)
+                    val br = pt(74.0f, 75.0f)
+                    addRoundRect(RoundRect(tl.x, tl.y, br.x, br.y, CornerRadius(rPx, rPx)))
+                }
+                val ribbonPath = Path().apply {
+                    val p0 = pt(36.0f, 33.0f)
+                    val p1 = pt(41.2f, 33.0f)
+                    val q1c = pt(42.1f, 33.0f)
+                    val q1e = pt(42.7f, 33.7f)
+                    val p2 = pt(73.5f, 69.7f)
+                    val q2c = pt(74.0f, 70.3f)
+                    val q2e = pt(74.0f, 71.2f)
+                    val p3 = pt(74.0f, 73.0f)
+                    val q3c = pt(74.0f, 75.0f)
+                    val q3e = pt(72.0f, 75.0f)
+                    val p4 = pt(66.8f, 75.0f)
+                    val q4c = pt(65.9f, 75.0f)
+                    val q4e = pt(65.3f, 74.3f)
+                    val p5 = pt(34.5f, 38.3f)
+                    val q5c = pt(34.0f, 37.7f)
+                    val q5e = pt(34.0f, 36.8f)
+                    val p6 = pt(34.0f, 35.0f)
+                    val q6c = pt(34.0f, 33.0f)
+                    moveTo(p0.x, p0.y)
+                    lineTo(p1.x, p1.y)
+                    quadraticTo(q1c.x, q1c.y, q1e.x, q1e.y)
+                    lineTo(p2.x, p2.y)
+                    quadraticTo(q2c.x, q2c.y, q2e.x, q2e.y)
+                    lineTo(p3.x, p3.y)
+                    quadraticTo(q3c.x, q3c.y, q3e.x, q3e.y)
+                    lineTo(p4.x, p4.y)
+                    quadraticTo(q4c.x, q4c.y, q4e.x, q4e.y)
+                    lineTo(p5.x, p5.y)
+                    quadraticTo(q5c.x, q5c.y, q5e.x, q5e.y)
+                    lineTo(p6.x, p6.y)
+                    quadraticTo(q6c.x, q6c.y, p0.x, p0.y)
+                    close()
+                }
+                val leftShadowPath = Path().apply {
+                    val a = pt(34.0f, 36.8f)
+                    val b = pt(42.2f, 46.4f)
+                    val c = pt(42.2f, 57.2f)
+                    val d = pt(34.0f, 47.6f)
+                    moveTo(a.x, a.y)
+                    lineTo(b.x, b.y)
+                    lineTo(c.x, c.y)
+                    lineTo(d.x, d.y)
+                    close()
+                }
+                val rightShadowPath = Path().apply {
+                    val a = pt(65.8f, 50.8f)
+                    val b = pt(74.0f, 60.4f)
+                    val c = pt(74.0f, 71.2f)
+                    val d = pt(65.8f, 61.6f)
+                    moveTo(a.x, a.y)
+                    lineTo(b.x, b.y)
+                    lineTo(c.x, c.y)
+                    lineTo(d.x, d.y)
+                    close()
+                }
+
+                val leftPillarBrush = Brush.linearGradient(
                     colorStops = arrayOf(
-                        0.00f to Color.Transparent,
-                        0.50f to Color(0x42F4F5FA),
-                        1.00f to Color.Transparent,
+                        0.00f to Color(0xFF9BA3B8),
+                        0.48f to Color(0xFF5E6476),
+                        1.00f to Color(0xFF3E4352),
                     ),
-                    start = catchlightStart,
-                    end = catchlightEnd,
+                    start = pt(34.0f, 33.0f),
+                    end = pt(42.2f, 75.0f),
                 )
+                val rightPillarBrush = Brush.linearGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color(0xFF4A5060),
+                        0.52f to Color(0xFF7C8499),
+                        1.00f to Color(0xFFCFD5E4),
+                    ),
+                    start = pt(65.8f, 33.0f),
+                    end = pt(74.0f, 75.0f),
+                )
+                val leftShadowBrush = Brush.linearGradient(
+                    0.00f to Color(0xB4040407),
+                    1.00f to Color.Transparent,
+                    start = pt(38.1f, 41.6f),
+                    end = pt(38.1f, 52.4f),
+                )
+                val rightShadowBrush = Brush.linearGradient(
+                    0.00f to Color(0xB4040407),
+                    1.00f to Color.Transparent,
+                    start = pt(69.9f, 66.4f),
+                    end = pt(69.9f, 55.6f),
+                )
+                val ribbonBrush = Brush.linearGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color.White,
+                        0.36f to Color(0xFFF3F5FB),
+                        0.74f to Color(0xFFD1D6E6),
+                        1.00f to Color(0xFFB2B9CD),
+                    ),
+                    start = pt(34.0f, 33.0f),
+                    end = pt(74.0f, 75.0f),
+                )
+                val glintStart = pt(42.2f, 33.7f)
+                val glintEnd = pt(73.4f, 70.1f)
+                val glintBrush = Brush.linearGradient(
+                    0.00f to Color(0xCCFFFFFF),
+                    1.00f to Color(0x1AFFFFFF),
+                    start = glintStart,
+                    end = glintEnd,
+                )
+
                 onDrawBehind {
                     val t = progress.value.coerceIn(0f, 1f)
                     val fadePhase = ((t - 0.40f) / 0.60f).coerceIn(0f, 1f)
@@ -172,61 +276,33 @@ fun NoctSplashOverlay(
                         drawRect(color = ObsidianColors.Canvas.copy(alpha = veilAlpha))
                     }
 
-                    // Breathing scale (0.94 -> 1.00 -> 1.04) and optical silver ring luminance
+                    // Breathing scale (0.94 -> 1.00 -> 1.04) and optical platinum luminance
                     val scale = lerp(0.94f, 1.04f, t)
-                    val ringAlpha = lerp(0.32f, 1.0f, bloomPhase) * (1f - fadePhase)
-                    if (ringAlpha > 0.004f) {
-                        val r = baseRadius * scale
-                        val topLeft = Offset(center.x - r, center.y - r)
-                        val arcSize = Size(r * 2f, r * 2f)
-
-                        // Sculpted dark glass disc body
-                        drawCircle(
-                            brush = discFillBrush,
-                            radius = r,
-                            center = center,
-                            alpha = ringAlpha,
-                        )
-                        // Subtle obsidian rim silhouette
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.14f * ringAlpha),
-                            radius = r,
-                            center = center,
-                            style = Stroke(width = subtleRimPx),
-                        )
-                        // Center optical aperture
-                        drawCircle(
-                            color = Color(0xFF070709).copy(alpha = ringAlpha),
-                            radius = r * 0.28f,
-                            center = center,
-                        )
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.22f * ringAlpha),
-                            radius = r * 0.28f,
-                            center = center,
-                            style = Stroke(width = subtleRimPx),
-                        )
-                        // Top-left 45-degree breathing silver catchlight arc (195°..255°)
-                        drawArc(
-                            brush = haloArcBrush,
-                            startAngle = 196f,
-                            sweepAngle = 58f,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            alpha = ringAlpha,
-                            style = Stroke(width = haloStrokePx, cap = StrokeCap.Round),
-                        )
-                        drawArc(
-                            brush = silverArcBrush,
-                            startAngle = 196f,
-                            sweepAngle = 58f,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            alpha = ringAlpha,
-                            style = Stroke(width = ringStrokePx, cap = StrokeCap.Round),
-                        )
+                    val monoAlpha = lerp(0.32f, 1.0f, bloomPhase) * (1f - fadePhase)
+                    if (monoAlpha > 0.004f) {
+                        withTransform({
+                            scale(scaleX = scale, scaleY = scale, pivot = center)
+                        }) {
+                            drawCircle(
+                                brush = haloBrush,
+                                radius = haloRadius,
+                                center = center,
+                                alpha = monoAlpha,
+                            )
+                            drawPath(leftPillarPath, brush = leftPillarBrush, alpha = monoAlpha)
+                            drawPath(rightPillarPath, brush = rightPillarBrush, alpha = monoAlpha)
+                            drawPath(leftShadowPath, brush = leftShadowBrush, alpha = monoAlpha)
+                            drawPath(rightShadowPath, brush = rightShadowBrush, alpha = monoAlpha)
+                            drawPath(ribbonPath, brush = ribbonBrush, alpha = monoAlpha)
+                            drawLine(
+                                brush = glintBrush,
+                                start = glintStart,
+                                end = glintEnd,
+                                strokeWidth = glintStrokePx,
+                                cap = StrokeCap.Round,
+                                alpha = monoAlpha,
+                            )
+                        }
                     }
                 }
             },

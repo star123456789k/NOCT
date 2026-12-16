@@ -1,32 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 13+ Monochrome Themed Icon for NOCT Obsidian: optical disc ring with accented top-left 45-degree crescent and center aperture. -->
+<!-- Android 13+ Monochrome Themed Icon for NOCT: 3-piece Architectural 'N' Monogram
+     with crisp negative-space diagonal precision cuts separating ribbon and pillars. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Outer optical disc ring -->
+    <!-- Left lower pillar separated by diagonal negative-space slit -->
     <path
-        android:pathData="M54,28.5 A25.5,25.5 0 1,0 54,79.5 A25.5,25.5 0 1,0 54,28.5 Z"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2.4" />
+        android:pathData="M34.0,42.0 L42.2,51.6 L42.2,73.0 Q42.2,75.0 40.2,75.0 L36.0,75.0 Q34.0,75.0 34.0,73.0 Z"
+        android:fillColor="#FFFFFFFF" />
 
-    <!-- Accented top-left 45-degree razor catchlight crescent -->
+    <!-- Right upper pillar separated by diagonal negative-space slit -->
     <path
-        android:pathData="M30.5,46.8 A25.5,25.5 0 0,1 46.8,30.5"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="4.4"
-        android:strokeLineCap="round" />
+        android:pathData="M67.8,33.0 L72.0,33.0 Q74.0,33.0 74.0,35.0 L74.0,66.0 L65.8,56.4 L65.8,35.0 Q65.8,33.0 67.8,33.0 Z"
+        android:fillColor="#FFFFFFFF" />
 
-    <!-- Inner precision groove ring -->
+    <!-- Central architectural diagonal ribbon -->
     <path
-        android:pathData="M54,37.5 A16.5,16.5 0 1,0 54,70.5 A16.5,16.5 0 1,0 54,37.5 Z"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.2" />
-
-    <!-- Center spindle aperture -->
-    <path
-        android:pathData="M54,48.2 A5.8,5.8 0 1,0 54,59.8 A5.8,5.8 0 1,0 54,48.2 Z"
+        android:pathData="M36.0,33.0 L41.2,33.0 Q42.1,33.0 42.7,33.7 L73.5,69.7 Q74.0,70.3 74.0,71.2 L74.0,73.0 Q74.0,75.0 72.0,75.0 L66.8,75.0 Q65.9,75.0 65.3,74.3 L34.5,38.3 Q34.0,37.7 34.0,36.8 L34.0,35.0 Q34.0,33.0 36.0,33.0 Z"
         android:fillColor="#FFFFFFFF" />
 </vector>
