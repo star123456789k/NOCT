@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prism.music.trBi
 import com.prism.music.ui.screens.settings.PickCardsRow
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 
 object CustomAppIconUi {
 
@@ -189,16 +193,37 @@ object CustomAppIconUi {
             Box(
                 modifier = Modifier
                     .clip(com.prism.music.ui.theme.AppCorners.Pill)
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
+                    .background(ObsidianColors.SurfaceLevel2)
+                    .obsidianSpecularStroke(com.prism.music.ui.theme.AppCorners.Pill, ObsidianStrokeTier.Level2)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 Text(
                     text = badge,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = Color(0xFFD4D4DC),
                 )
             }
+        }
+    }
+
+    @Composable
+    private fun ObsidianSelectedCheckBadge(modifier: Modifier = Modifier) {
+        Box(
+            modifier = modifier
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(ObsidianColors.Canvas)
+                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "✓",
+                color = Color.White,
+                fontSize = 10.sp,
+                lineHeight = 10.sp,
+                fontWeight = FontWeight.Bold,
+            )
         }
     }
 
@@ -209,65 +234,55 @@ object CustomAppIconUi {
         modifier: Modifier = Modifier,
         onClick: () -> Unit,
     ) {
-        val borderColor = if (isSelected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-        }
-        val cardBg = if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        }
+        val cardShape = com.prism.music.ui.theme.AppCorners.MediumShape
+        val cardBg = if (isSelected) Color(0xFF1B1B22) else ObsidianColors.SurfaceLevel1
 
-        Column(
+        Box(
             modifier = modifier
-                .clip(com.prism.music.ui.theme.AppCorners.MediumShape)
+                .clip(cardShape)
                 .background(cardBg)
-                .border(if (isSelected) 2.dp else 1.dp, borderColor, com.prism.music.ui.theme.AppCorners.MediumShape)
-                .clickable(onClick = onClick)
-                .padding(vertical = 12.dp, horizontal = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .then(
+                    if (isSelected) {
+                        Modifier.border(1.25.dp, Color.White.copy(alpha = 0.80f), cardShape)
+                    } else {
+                        Modifier.obsidianSpecularStroke(cardShape, ObsidianStrokeTier.Level1)
+                    },
+                )
+                .clickable(onClick = onClick),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 14.dp, horizontal = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
                     text = if (brand == AppBrandName.PRISM) trBi("%s (기본)", "%s (Default)", brand.label) else brand.label,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    color = if (isSelected) Color.White else Color(0xFFE4E4EA),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (isSelected) {
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "✓",
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = if (isSelected) trBi("적용됨", "Active") else trBi("탭하여 변경", "Tap to switch"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isSelected) Color(0xFFD4D4DC) else ObsidianColors.TextSecondary,
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center,
+                )
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = if (isSelected) trBi("적용됨", "Active") else trBi("탭하여 변경", "Tap to switch"),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                fontSize = 10.sp,
-                textAlign = TextAlign.Center,
-            )
+            if (isSelected) {
+                ObsidianSelectedCheckBadge(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 8.dp, end = 8.dp),
+                )
+            }
         }
     }
 
@@ -278,66 +293,58 @@ object CustomAppIconUi {
         modifier: Modifier = Modifier,
         onClick: () -> Unit,
     ) {
-        val borderColor = if (isSelected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-        }
-        val cardBg = if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        }
+        val cardShape = com.prism.music.ui.theme.AppCorners.MediumShape
+        val cardBg = if (isSelected) Color(0xFF1B1B22) else ObsidianColors.SurfaceLevel1
 
-        Column(
+        Box(
             modifier = modifier
-                .clip(com.prism.music.ui.theme.AppCorners.MediumShape)
+                .clip(cardShape)
                 .background(cardBg)
-                .border(if (isSelected) 2.dp else 1.dp, borderColor, com.prism.music.ui.theme.AppCorners.MediumShape)
-                .clickable(onClick = onClick)
-                .padding(vertical = 12.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .then(
+                    if (isSelected) {
+                        Modifier.border(1.25.dp, Color.White.copy(alpha = 0.80f), cardShape)
+                    } else {
+                        Modifier.obsidianSpecularStroke(cardShape, ObsidianStrokeTier.Level1)
+                    },
+                )
+                .clickable(onClick = onClick),
         ) {
-            Box(contentAlignment = Alignment.TopEnd) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 14.dp, horizontal = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 AdaptiveIconPreview(preset = preset, size = 58.dp)
 
-                if (isSelected) {
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "✓",
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = if (preset == CustomAppIconPreset.DEFAULT) trBi("%s (기본)", "%s (Default)", preset.title) else preset.title,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) Color.White else Color(0xFFE4E4EA),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                Text(
+                    text = if (isSelected) trBi("적용됨", "Active") else trBi("탭하여 변경", "Tap to switch"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isSelected) Color(0xFFD4D4DC) else ObsidianColors.TextSecondary,
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center,
+                )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = if (preset == CustomAppIconPreset.DEFAULT) trBi("%s (기본)", "%s (Default)", preset.title) else preset.title,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            Text(
-                text = if (isSelected) trBi("적용됨", "Active") else trBi("탭하여 변경", "Tap to switch"),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                fontSize = 10.sp,
-                textAlign = TextAlign.Center,
-            )
+            if (isSelected) {
+                ObsidianSelectedCheckBadge(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 8.dp, end = 8.dp),
+                )
+            }
         }
     }
 

@@ -66,11 +66,14 @@ object IconStyle {
         private set
 
     fun load(context: android.content.Context) {
-        val (w, r) = saved(context)
-        weight = w; rounded = r
-        pack = savedPack(context)
+        // Cinematic Obsidian signature: lock uniform 1.8dp rounded Prism Outline icons
+        // so Settings (Lyrics, Home & Library) and Player bottom bar never revert to legacy filled/classic icons.
+        weight = IconWeight.REGULAR
+        rounded = true
+        pack = IconPack.PRISM
         likeStar = savedLikeStar(context)
-        fill = savedFill(context)    }
+        fill = IconFill.OUTLINE
+    }
 
     fun savedFill(context: android.content.Context): IconFill =
         context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString("fill", null)

@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -118,8 +119,8 @@ private fun Scroller(list: ScrolledList, modifier: Modifier, minItems: Int, desc
             var dragFraction by remember { mutableStateOf(0f) }
             val at = if (dragging) dragFraction else fraction
             val y = (travel * at).roundToInt()
-            // The thumb: a pill, wider while held.
-            val thumbColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (dragging) 0.85f else if (thumbOnly) 0.6f else 0.45f)
+            // Ultra-slim Obsidian hairline pill (3dp resting / 5dp dragging) — never renders a thick grey bar.
+            val thumbColor = Color.White.copy(alpha = if (dragging) 0.55f else 0.22f)
             if (thumbOnly) Box(
                 // A finger's width, and it travels with the thumb; everything else on the edge is still the list's.
                 Modifier.align(Alignment.TopEnd).offset { IntOffset(0, y) }.size(width = 48.dp, height = thumbHeight)
@@ -141,7 +142,7 @@ private fun Scroller(list: ScrolledList, modifier: Modifier, minItems: Int, desc
                     },
             ) {
                 Box(
-                    Modifier.align(Alignment.TopEnd).padding(end = 4.dp).size(width = if (dragging) 14.dp else 10.dp, height = thumbHeight)
+                    Modifier.align(Alignment.TopEnd).padding(end = 3.dp).size(width = if (dragging) 5.dp else 3.dp, height = thumbHeight)
                         .background(thumbColor, RoundedCornerShape(50)),
                 )
             } else Box(
@@ -161,8 +162,8 @@ private fun Scroller(list: ScrolledList, modifier: Modifier, minItems: Int, desc
                     },
             ) {
                 Box(
-                    Modifier.align(Alignment.TopEnd).offset { IntOffset(0, y) }.padding(end = 4.dp)
-                        .size(width = if (dragging) 8.dp else 5.dp, height = thumbHeight)
+                    Modifier.align(Alignment.TopEnd).offset { IntOffset(0, y) }.padding(end = 3.dp)
+                        .size(width = if (dragging) 5.dp else 3.dp, height = thumbHeight)
                         .background(thumbColor, RoundedCornerShape(50)),
                 )
             }

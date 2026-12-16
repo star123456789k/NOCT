@@ -6,6 +6,7 @@ import com.prism.music.trp
 import com.prism.music.ui.theme.obsidian.ObsidianColors
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
+import androidx.compose.ui.graphics.Color
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -98,12 +99,20 @@ fun ProfilePicture(modifier: Modifier = Modifier, description: String = tr(R.str
                 color = ObsidianColors.TextPrimary,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = (side.value * 0.42f).sp, fontWeight = FontWeight.Medium),
             )
-            s.isLoggedIn && s.accountAvatar.isNotBlank() -> coil3.compose.AsyncImage(s.accountAvatar, description, Modifier.fillMaxSize())
+            s.isLoggedIn && s.accountAvatar.isNotBlank() -> {
+                Icon(
+                    PrismIcons.Person,
+                    null,
+                    Modifier.size(side * 0.52f),
+                    tint = Color(0xFF9E9EAA),
+                )
+                coil3.compose.AsyncImage(s.accountAvatar, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
             else -> Icon(
                 PrismIcons.Person,
                 description,
                 Modifier.size(side * 0.52f),
-                tint = ObsidianColors.TextPrimary,
+                tint = Color(0xFF9E9EAA),
             )
         }
     }

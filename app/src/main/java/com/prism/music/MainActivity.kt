@@ -236,6 +236,8 @@ open class MainActivity : ComponentActivity() {
                 PrismRoot(deepLink)
             }
         }
+        window.decorView.isVerticalScrollBarEnabled = false
+        window.decorView.isHorizontalScrollBarEnabled = false
         quietGraphicsLayers()
     }
 
@@ -976,8 +978,8 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     if (showAnyBottomBar && !playerOpen) {
                         val scrimColor = if (dark) com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas else MaterialTheme.colorScheme.surface
                         val scrimHeight = navInset +
-                            (if (hideBottomTabBar) 112.dp else 176.dp) +
-                            (if (showMiniPlayer) 24.dp else 0.dp)
+                            (if (hideBottomTabBar) 136.dp else 200.dp) +
+                            (if (showMiniPlayer) 48.dp else 0.dp)
                         com.prism.music.ui.theme.obsidian.ObsidianBottomVignetteScrim(
                             height = scrimHeight,
                             color = scrimColor,
@@ -1201,8 +1203,8 @@ private fun NavRail(tabs: List<Tab>, route: String?, settings: AppSettings, onSe
         ) {
             tabs.forEach { tab ->
                 val selected = isSelected(tab, route)
-                val fg = if (selected) scheme.primary else scheme.onSurfaceVariant
-                val indicator by animateColorAsState(if (selected) scheme.primary.copy(alpha = 0.16f) else Color.Transparent, label = "railTab")
+                val fg = if (selected) Color.White else com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary
+                val indicator by animateColorAsState(if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent, label = "railTab")
                 val showLabel = settings.navLabels == NavLabels.ALWAYS || settings.navLabels == NavLabels.WORDS || (settings.navLabels == NavLabels.SELECTED && selected)
                 val railInteraction = remember { MutableInteractionSource() }
                 val railGlassOn = CustomLiquidGlass.isEnabled()
@@ -1220,7 +1222,7 @@ private fun NavRail(tabs: List<Tab>, route: String?, settings: AppSettings, onSe
                                     shape = railShape,
                                     dark = railDark,
                                     active = true,
-                                    accentTint = scheme.primary,
+                                    accentTint = Color.Unspecified,
                                     intensity = railGlassScale * 0.90f,
                                     borderWidth = 0.75.dp,
                                 )
@@ -1321,7 +1323,7 @@ private fun TabBar(
                                             shape = lensShape,
                                             dark = dark,
                                             active = true,
-                                            accentTint = navPrimary,
+                                            accentTint = Color.Unspecified,
                                             intensity = glassScale * 0.95f,
                                             borderWidth = 0.75.dp,
                                         )
@@ -1381,8 +1383,7 @@ private fun TabBar(
             val dark = com.prism.music.ui.theme.LocalIsDark.current
             val minGlassOn = CustomLiquidGlass.isEnabled()
             val minGlassScale = CustomLiquidGlass.intensityScale()
-            val tabTint = com.prism.music.ui.theme.LocalAppSettings.current.shapes.tabTint
-            val accent = tabTint == com.prism.music.data.prefs.TabTint.ACCENT
+            val accent = false
             val selectedIndex = tabs.indexOfFirst { isSelected(it, route) }
             val hasSelected = selectedIndex >= 0
             val minCapsuleState = rememberLiquidCapsuleState(
@@ -1414,14 +1415,14 @@ private fun TabBar(
                                         alphaProvider = { minLensAlpha.value },
                                     )
                                     .clip(CircleShape)
-                                    .background(if (accent) scheme.primary else scheme.onSurface)
+                                    .background(Color.White)
                                     .let { m ->
                                         if (minGlassOn) with(CustomLiquidGlass) {
                                             m.liquidGlassChrome(
                                                 shape = CircleShape,
                                                 dark = !dark,
                                                 active = true,
-                                                accentTint = if (accent) scheme.primary else Color.Unspecified,
+                                                accentTint = Color.Unspecified,
                                                 intensity = minGlassScale * 0.82f,
                                                 borderWidth = 0.75.dp,
                                             )
@@ -1506,7 +1507,7 @@ internal fun TabItem(
 ) {
     val scheme = MaterialTheme.colorScheme
     val fg by animateColorAsState(
-        if (selected) scheme.onSurface else scheme.ink3,
+        if (selected) Color.White else com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary,
         label = "tabInk",
     )
     val lifted = com.prism.music.ui.components.frostFill(2.6f)

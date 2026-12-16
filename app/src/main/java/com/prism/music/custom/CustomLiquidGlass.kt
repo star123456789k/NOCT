@@ -633,14 +633,18 @@ object CustomLiquidGlass {
         enabled: Boolean = true,
         radiusDp: Dp = MODAL_BACKDROP_BLUR_DP.dp,
     ) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val settings = LocalAppSettings.current
         val active = enabled && isEnabled() && !settings.performanceMode && !settings.performancePauses(PerformancePart.GLASS)
         val view = LocalView.current
         val radiusPx = with(LocalDensity.current) { radiusDp.roundToPx().coerceIn(0, 120) }
         SideEffect {
             runCatching {
+                view.isVerticalScrollBarEnabled = false
+                view.isHorizontalScrollBarEnabled = false
                 val window = (view.parent as? DialogWindowProvider)?.window ?: return@runCatching
+                window.decorView.isVerticalScrollBarEnabled = false
+                window.decorView.isHorizontalScrollBarEnabled = false
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@runCatching
                 val canBlur = active && window.windowManager.isCrossWindowBlurEnabled
                 if (canBlur && radiusPx > 0) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
@@ -760,7 +764,7 @@ object CustomLiquidGlass {
                     style = blurStyle,
                     performanceMode = HazePerformanceMode.Default,
                 )
-                .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.FloatingGlass)
+                .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.SheetTopGlow)
         }
 
         val windowBlurActive = allowLiveBlur && supportsModalWindowBlur()
@@ -773,10 +777,10 @@ object CustomLiquidGlass {
             return this
                 .clip(shape)
                 .background(fill, shape)
-                .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.FloatingGlass)
+                .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.SheetTopGlow)
         }
 
-        // API < 31 / 저사양 / non-blur 폴백: 아노다이징 스모크드 옵시디언
+        // API < 31 / 저사양 / non-blur 폴백: 아노다이징 스모크드 옵시디언 (상단 0..12% 곡면 림만 발광)
         return if (denseTextOverlay) {
             val denseGradient = remember {
                 Brush.verticalGradient(
@@ -787,10 +791,15 @@ object CustomLiquidGlass {
             this
                 .clip(shape)
                 .background(denseGradient, shape)
-                .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.FloatingGlass)
+                .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.SheetTopGlow)
         } else {
             this
-                .anodizedSmokedObsidian(shape = shape, withShadow = false, floatingStroke = true)
+                .anodizedSmokedObsidian(
+                    shape = shape,
+                    withShadow = false,
+                    floatingStroke = true,
+                    strokeTier = ObsidianStrokeTier.SheetTopGlow,
+                )
         }
     }
 

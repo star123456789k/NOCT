@@ -485,6 +485,18 @@ class ObsidianDesignSystemTest {
         com.prism.music.custom.CustomSettings.setMoodEffectGlobal(ctx, true)
         assertFalse(com.prism.music.custom.CustomSettings.isMoodEffectGlobal(ctx))
     }
+
+    @Test
+    fun finalPolish_enforcesOutlineLineIconsAndSheetTopGlowTier() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        com.prism.music.ui.theme.IconStyle.load(ctx)
+        assertEquals(com.prism.music.ui.theme.IconFill.OUTLINE, com.prism.music.ui.theme.IconStyle.fill)
+        assertEquals(com.prism.music.ui.theme.IconWeight.REGULAR, com.prism.music.ui.theme.IconStyle.weight)
+        assertEquals(com.prism.music.ui.theme.IconPack.PRISM, com.prism.music.ui.theme.IconStyle.pack)
+        assertTrue(com.prism.music.ui.theme.obsidian.ObsidianStrokeTier.entries.contains(
+            com.prism.music.ui.theme.obsidian.ObsidianStrokeTier.SheetTopGlow,
+        ))
+    }
 }
 
 

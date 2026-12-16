@@ -291,10 +291,11 @@ fun SubPage(
         }
         // Smooth touch-pass-through top gradient scrim so scrolling content melts softly behind the back button & title.
         if (!showPinned && !melts) {
+            val topScrimAlpha = if (bar > 0.02f) 1f else 0f
             com.prism.music.ui.theme.obsidian.ObsidianTopFadeScrim(
-                height = statusTop + 60.dp + 32.dp,
+                height = statusTop + 60.dp + 56.dp,
                 color = if (LocalIsDark.current) ObsidianColors.Canvas else scheme.surface,
-                alphaProvider = { 0.35f + 0.65f * bar },
+                alphaProvider = { topScrimAlpha },
             )
         }
         Box(
@@ -425,20 +426,8 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
                     reduceMotion = reduceMotion,
                 )
                 .clip(CircleShape)
-                .background(ObsidianColors.SurfaceLevel2)
-                .let { m ->
-                    if (extended) with(CustomLiquidGlass) {
-                        m.liquidGlassChrome(
-                            shape = CircleShape,
-                            dark = dark,
-                            active = true,
-                            intensity = scale * 0.90f,
-                            borderWidth = 0.75.dp,
-                        )
-                    } else {
-                        m.obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.LEVEL_2)
-                    }
-                },
+                .background(Color(0xFF26262F))
+                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2),
         )
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             options.forEachIndexed { idx, o ->

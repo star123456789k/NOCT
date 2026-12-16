@@ -1282,21 +1282,12 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 // Settings → Player → Show on the player → Handle at the top (Reddit, 1.7.9.1): off, the strip still
                 // takes the swipe down.
                 if (settings.player.handle) {
-                    val handleGlass = com.prism.music.custom.CustomLiquidGlass.isEnabled()
                     Box(
                         Modifier.align(Alignment.TopCenter).testTag("playerHandle")
                             .offset { IntOffset(0, lerp(10.dp, (DISMISS_STRIP - 5.dp) / 2, p()).roundToPx()) }
-                            .size(width = if (handleGlass) 40.dp else 36.dp, height = 4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .then(
-                                if (handleGlass) {
-                                    Modifier
-                                        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.72f), Color.White.copy(alpha = 0.42f))))
-                                        .border(0.6.dp, Color.White.copy(alpha = 0.48f), RoundedCornerShape(2.dp))
-                                } else {
-                                    Modifier.background(Color.White.copy(alpha = 0.6f))
-                                },
-                            ),
+                            .size(width = 38.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.25f)),
                     )
                 }
             }
@@ -1573,7 +1564,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                             ) else Modifier,
                                         )
                                         .clip(artShape)
-                                        .background(ObsidianColors.SurfaceLevel1),
+                                        .background(ObsidianColors.SurfaceLevel1)
+                                        .border(0.5.dp, Color.White.copy(alpha = 0.08f), artShape),
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -2492,20 +2484,19 @@ private fun FullscreenVideo(
             }
         }
         if (!pip) {
-            // Subtle, edge-less bottom mist behind theatrical subtitles (pointer-transparent, zero border/box)
+            // Subtle 18%-height cinema scrim behind landscape MV subtitles (#000000 @ 0.00f -> 0.35f)
             if (showVideoLyrics && !song.isEpisode && lyricsState.lines.any { it.timeMs >= 0 }) {
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(148.dp)
+                        .fillMaxHeight(0.18f)
                         .drawWithCache {
-                            val mistBrush = Brush.verticalGradient(
+                            val cinemaScrim = Brush.verticalGradient(
                                 0.00f to Color.Transparent,
-                                0.45f to Color.Black.copy(alpha = 0.14f),
-                                1.00f to Color.Black.copy(alpha = 0.46f),
+                                1.00f to Color.Black.copy(alpha = 0.35f),
                             )
-                            onDrawBehind { drawRect(mistBrush) }
+                            onDrawBehind { drawRect(cinemaScrim) }
                         },
                 )
             }

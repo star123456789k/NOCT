@@ -6,6 +6,7 @@ import com.prism.music.ui.theme.obsidian.ObsidianTheme
 import com.prism.music.ui.theme.obsidian.concentricRadius
 import com.prism.music.ui.theme.obsidian.concentricShape
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.text.AnnotatedString
@@ -1465,7 +1466,7 @@ private fun ClockSection(period: Period, held: MutableState<ClockData?>, still: 
                         val a11y = listOfNotNull(title, hourLine, dayLine).joinToString(". ")
                         val action = tr(R.string.clock_top_at, ClockGrid.hourLabel(busiestHour, is24, locale))
                         Canvas(
-                            Modifier.fillMaxWidth().height(rowH * 7).testTag(ReplayTags.CLOCK_GRID)
+                            Modifier.fillMaxWidth().height(rowH * 7).clipToBounds().testTag(ReplayTags.CLOCK_GRID)
                                 // One description for TalkBack, not 168 cells; its action lists the busiest hour's songs.
                                 .semantics {
                                     contentDescription = a11y
@@ -1489,10 +1490,11 @@ private fun ClockSection(period: Period, held: MutableState<ClockData?>, still: 
                                         val ratio = (ms / d.max.toFloat()).coerceIn(0f, 1f)
                                         if (ratio >= 0.80f) {
                                             val center = Offset(cellLeft + cellW / 2f, cellTop + cellH / 2f)
-                                            val glowR = maxOf(cellW, cellH) * 1.45f
+                                            // Tightened to 80% of prior radius (1.45f -> 1.16f) so peak glow stays crisp inside grid
+                                            val glowR = maxOf(cellW, cellH) * 1.16f
                                             drawCircle(
                                                 brush = Brush.radialGradient(
-                                                    colors = listOf(glowAccent.copy(alpha = 0.28f * a), Color.Transparent),
+                                                    colors = listOf(glowAccent.copy(alpha = 0.26f * a), Color.Transparent),
                                                     center = center,
                                                     radius = glowR,
                                                 ),
@@ -1880,14 +1882,14 @@ private fun MonthChart(months: List<MonthTotal>, modifier: Modifier) {
                     val h = (full * (m.ms / max.toFloat()) * anim.value).coerceAtLeast(6.dp.toPx())
                     val barTop = size.height - h
                     val isPeak = m.ms == peakMs
-                    // Borderless vertical luminance bar: crisp white/silver highlight at top melting smoothly into canvas
+                    // Borderless vertical luminance bar anchored at 0.08f..0.10f bottom alpha so short bars stay visibly grounded on X-axis
                     val barBrush = if (isPeak) {
                         Brush.verticalGradient(
                             colorStops = arrayOf(
                                 0.00f to Color(0xFFFFFFFF),
-                                0.24f to Color(0xFFE6EAF2).copy(alpha = 0.64f),
-                                0.68f to Color(0xFFB8C0D0).copy(alpha = 0.16f),
-                                1.00f to Color.Transparent,
+                                0.24f to Color(0xFFE6EAF2).copy(alpha = 0.66f),
+                                0.68f to Color(0xFFB8C0D0).copy(alpha = 0.22f),
+                                1.00f to Color(0xFFB8C0D0).copy(alpha = 0.10f),
                             ),
                             startY = barTop,
                             endY = size.height,
@@ -1896,9 +1898,9 @@ private fun MonthChart(months: List<MonthTotal>, modifier: Modifier) {
                         Brush.verticalGradient(
                             colorStops = arrayOf(
                                 0.00f to Color(0xFFDCE1EC).copy(alpha = 0.72f),
-                                0.34f to Color(0xFFB4BCCB).copy(alpha = 0.28f),
-                                0.74f to Color(0xFF949CAE).copy(alpha = 0.08f),
-                                1.00f to Color.Transparent,
+                                0.34f to Color(0xFFB4BCCB).copy(alpha = 0.32f),
+                                0.74f to Color(0xFF949CAE).copy(alpha = 0.15f),
+                                1.00f to Color(0xFF949CAE).copy(alpha = 0.08f),
                             ),
                             startY = barTop,
                             endY = size.height,

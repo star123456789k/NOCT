@@ -97,6 +97,8 @@ enum class ObsidianStrokeTier {
     SmokedGlass,
     /** Floating glass bar/sheet: Top white@0.22 -> Mid(30%) white@0.05 -> Bottom white@0.02. */
     FloatingGlass,
+    /** Modal bottom sheet top-shoulder glow only: Top 0..12% gleams, vertical sides fade to 0.00f. */
+    SheetTopGlow,
     ;
 
     companion object {
@@ -104,6 +106,7 @@ enum class ObsidianStrokeTier {
         val LEVEL_2: ObsidianStrokeTier = Level2
         val SMOKED_GLASS: ObsidianStrokeTier = SmokedGlass
         val FLOATING_GLASS: ObsidianStrokeTier = FloatingGlass
+        val SHEET_TOP_GLOW: ObsidianStrokeTier = SheetTopGlow
     }
 }
 
@@ -150,6 +153,14 @@ fun Modifier.obsidianSpecularStroke(
                 0.00f to Color.White.copy(alpha = 0.22f),
                 0.30f to Color.White.copy(alpha = 0.05f),
                 1.00f to Color.White.copy(alpha = 0.02f),
+                startY = 0f,
+                endY = size.height,
+            )
+            ObsidianStrokeTier.SheetTopGlow -> Brush.verticalGradient(
+                0.00f to Color.White.copy(alpha = 0.24f),
+                0.06f to Color.White.copy(alpha = 0.09f),
+                0.12f to Color.Transparent,
+                1.00f to Color.Transparent,
                 startY = 0f,
                 endY = size.height,
             )
@@ -255,6 +266,7 @@ fun Modifier.anodizedSmokedObsidian(
     shape: Shape,
     withShadow: Boolean = true,
     floatingStroke: Boolean = false,
+    strokeTier: ObsidianStrokeTier? = null,
 ): Modifier {
     val shadowMod = if (withShadow) {
         Modifier.obsidianDropShadow(
@@ -282,7 +294,7 @@ fun Modifier.anodizedSmokedObsidian(
         }
         .obsidianSpecularStroke(
             shape = shape,
-            tier = if (floatingStroke) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.SmokedGlass,
+            tier = strokeTier ?: if (floatingStroke) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.SmokedGlass,
         )
 }
 
@@ -568,9 +580,9 @@ fun ObsidianTopFadeScrim(
             .graphicsLayer { alpha = alphaProvider().coerceIn(0f, 1f) }
             .drawWithCache {
                 val brush = Brush.verticalGradient(
-                    0.00f to color.copy(alpha = 0.98f),
-                    0.48f to color.copy(alpha = 0.80f),
-                    0.78f to color.copy(alpha = 0.28f),
+                    0.00f to color.copy(alpha = 1.00f),
+                    0.55f to color.copy(alpha = 1.00f),
+                    0.80f to color.copy(alpha = 0.40f),
                     1.00f to Color.Transparent,
                     startY = 0f,
                     endY = size.height,
@@ -600,10 +612,10 @@ fun ObsidianBottomVignetteScrim(
             .drawWithCache {
                 val brush = Brush.verticalGradient(
                     0.00f to Color.Transparent,
-                    0.26f to color.copy(alpha = 0.44f),
-                    0.58f to color.copy(alpha = 0.90f),
-                    0.82f to color.copy(alpha = 0.98f),
-                    1.00f to color,
+                    0.20f to color.copy(alpha = 0.56f),
+                    0.42f to color.copy(alpha = 0.92f),
+                    0.72f to color.copy(alpha = 0.98f),
+                    1.00f to color.copy(alpha = 1.00f),
                     startY = 0f,
                     endY = size.height,
                 )

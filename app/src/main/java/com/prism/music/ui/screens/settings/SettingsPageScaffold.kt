@@ -341,10 +341,18 @@ fun SettingsPageScaffold(
         val barColor = if (com.prism.music.ui.theme.LocalIsDark.current) com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas else scheme.surface
         if (!pinned && hasBackdrop) TopScrollEdge({ bar }, BAR)
         if (!pinned && !hasBackdrop) {
+            val anyScrolled by remember(listState) {
+                derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 4 }
+            }
+            val topScrimAlpha by animateFloatAsState(
+                if (anyScrolled) 1f else 0f,
+                if (ui.reduceMotion) snap() else tween(120),
+                label = "settingsTopScrim",
+            )
             com.prism.music.ui.theme.obsidian.ObsidianTopFadeScrim(
-                height = statusTop + BAR + 34.dp,
+                height = statusTop + BAR + 64.dp,
                 color = barColor,
-                alphaProvider = { 0.30f + 0.70f * bar },
+                alphaProvider = { topScrimAlpha },
             )
         }
         Box(
