@@ -37,7 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import com.prism.music.ui.components.PrismTextField
-import androidx.compose.material3.Switch
+import com.prism.music.ui.components.PrismSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -584,7 +584,7 @@ object AiTranslationSettingsUi {
                     )
                 }
 
-                Switch(
+                PrismSwitch(
                     checked = slot.enabled,
                     onCheckedChange = onToggleEnabled,
                     modifier = Modifier

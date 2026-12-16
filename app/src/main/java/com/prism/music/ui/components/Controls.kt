@@ -392,9 +392,15 @@ fun PrismSwitch(
     val lit by animateFloatAsState(if (checked) 1f else 0f, tween(PrismTokens.Motion.STANDARD), label = "lit")
     val white = PrismTokens.white
     val accent = PrismTokens.whiteAccent != null
-    val track = if (accent) s.primary else s.onSurface
+    val track = if (dark && white && !accent) ObsidianColors.AnchorFill else if (accent) s.primary else s.onSurface
     val knob by animateColorAsState(
-        if (checked) (if (white) (if (accent) s.onPrimary else s.surface) else Color.White) else s.onSurface.copy(alpha = 0.6f),
+        if (checked) {
+            if (dark && white && !accent) ObsidianColors.Canvas
+            else if (white) (if (accent) s.onPrimary else s.surface)
+            else Color.White
+        } else {
+            if (dark) ObsidianColors.TextSecondary else s.onSurface.copy(alpha = 0.6f)
+        },
         tween(PrismTokens.Motion.QUICK), label = "knob",
     )
     val knobWidth by animateDpAsState(

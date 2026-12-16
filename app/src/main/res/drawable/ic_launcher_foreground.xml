@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NOCT Signature Adaptive Icon Foreground: Architectural Folded-Platinum 'N' Monogram.
-     Left & right matte brushed-titanium pillars joined by a luminous liquid-platinum diagonal ribbon
-     with obsidian fold shadows and hairline specular bevels. Strictly inside 66dp safe zone. -->
+<!-- NOCT Signature Adaptive Icon Foreground: Sculpted Obsidian Optical Glass Disc
+     with a single razor-sharp tapering silver crescent catchlight strictly at top-left 45°.
+     Minimalist, achromatic dark glass lens/vinyl silhouette inside the safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -9,163 +9,82 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Ambient cool silver backlight halo behind the monogram -->
-    <path android:pathData="M54,18 A34,34 0 1,0 54,86 A34,34 0 1,0 54,18 Z">
+    <!-- Grounded obsidian contact shadow beneath the optical glass disc -->
+    <path android:pathData="M55.4,28.2 A28,28 0 1,0 55.4,84.2 A28,28 0 1,0 55.4,28.2 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="radial"
-                android:centerX="54"
-                android:centerY="52"
-                android:gradientRadius="34"
-                android:startColor="#2ADDE4FF"
-                android:centerColor="#0D9AA4C4"
+                android:centerX="55.4"
+                android:centerY="56.2"
+                android:gradientRadius="28"
+                android:startColor="#9A000000"
+                android:centerColor="#4D000000"
                 android:endColor="#00000000" />
         </aapt:attr>
     </path>
 
-    <!-- Soft obsidian elevation shadow beneath the N silhouette (offset +2.2y) -->
-    <group android:translateY="2.2">
-        <path
-            android:pathData="M36.0,33.0 L40.2,33.0 Q42.2,33.0 42.2,35.0 L42.2,73.0 Q42.2,75.0 40.2,75.0 L36.0,75.0 Q34.0,75.0 34.0,73.0 L34.0,35.0 Q34.0,33.0 36.0,33.0 Z"
-            android:fillColor="#68000000" />
-        <path
-            android:pathData="M67.8,33.0 L72.0,33.0 Q74.0,33.0 74.0,35.0 L74.0,73.0 Q74.0,75.0 72.0,75.0 L67.8,75.0 Q65.8,75.0 65.8,73.0 L65.8,35.0 Q65.8,33.0 67.8,33.0 Z"
-            android:fillColor="#68000000" />
-        <path
-            android:pathData="M36.0,33.0 L41.2,33.0 Q42.1,33.0 42.7,33.7 L73.5,69.7 Q74.0,70.3 74.0,71.2 L74.0,73.0 Q74.0,75.0 72.0,75.0 L66.8,75.0 Q65.9,75.0 65.3,74.3 L34.5,38.3 Q34.0,37.7 34.0,36.8 L34.0,35.0 Q34.0,33.0 36.0,33.0 Z"
-            android:fillColor="#68000000" />
-    </group>
-
-    <!-- Left Pillar: Matte Anodized Dark Titanium -->
-    <path android:pathData="M36.0,33.0 L40.2,33.0 Q42.2,33.0 42.2,35.0 L42.2,73.0 Q42.2,75.0 40.2,75.0 L36.0,75.0 Q34.0,75.0 34.0,73.0 L34.0,35.0 Q34.0,33.0 36.0,33.0 Z">
+    <!-- Outer sculpted dark-glass chamfered disc (r = 25.5) -->
+    <path android:pathData="M54,28.5 A25.5,25.5 0 1,0 54,79.5 A25.5,25.5 0 1,0 54,28.5 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="34.0"
-                android:startY="33.0"
-                android:endX="42.2"
-                android:endY="75.0">
-                <item android:offset="0.0" android:color="#FF9BA3B8" />
-                <item android:offset="0.48" android:color="#FF5E6476" />
-                <item android:offset="1.0" android:color="#FF3E4352" />
+                android:startX="36"
+                android:startY="36"
+                android:endX="72"
+                android:endY="72">
+                <item android:offset="0.0" android:color="#FF24252F" />
+                <item android:offset="0.45" android:color="#FF141419" />
+                <item android:offset="1.0" android:color="#FF0B0B0E" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Left Pillar outer edge hairline specular highlight -->
+    <!-- Recessed solid smoked optical lens face (r = 23.6, zero concentric bullseye lines) -->
+    <path android:pathData="M54,30.4 A23.6,23.6 0 1,0 54,77.6 A23.6,23.6 0 1,0 54,30.4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="42"
+                android:centerY="42"
+                android:gradientRadius="32"
+                android:startColor="#FF1B1C24"
+                android:centerColor="#FF111116"
+                android:endColor="#FF0B0B0F" />
+        </aapt:attr>
+    </path>
+
+    <!-- Whisper-quiet 360° dark-glass rim silhouette -->
     <path
-        android:pathData="M34.35,35.0 L34.35,73.0"
-        android:strokeWidth="0.7"
-        android:strokeLineCap="round">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:type="linear"
-                android:startX="34.35"
-                android:startY="35.0"
-                android:endX="34.35"
-                android:endY="73.0">
-                <item android:offset="0.0" android:color="#48FFFFFF" />
-                <item android:offset="1.0" android:color="#05FFFFFF" />
-            </gradient>
-        </aapt:attr>
-    </path>
+        android:pathData="M54,28.75 A25.25,25.25 0 1,0 54,79.25 A25.25,25.25 0 1,0 54,28.75 Z"
+        android:strokeWidth="0.45"
+        android:strokeColor="#16FFFFFF"
+        android:fillColor="#00000000" />
 
-    <!-- Right Pillar: Mirrored Brushed Titanium -->
-    <path android:pathData="M67.8,33.0 L72.0,33.0 Q74.0,33.0 74.0,35.0 L74.0,73.0 Q74.0,75.0 72.0,75.0 L67.8,75.0 Q65.8,75.0 65.8,73.0 L65.8,35.0 Q65.8,33.0 67.8,33.0 Z">
+    <!-- Soft optical pin-light bloom localized strictly at the top-left 45° glass rim -->
+    <path android:pathData="M35.97,24.47 A11.5,11.5 0 1,0 35.97,47.47 A11.5,11.5 0 1,0 35.97,24.47 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:type="linear"
-                android:startX="65.8"
-                android:startY="33.0"
-                android:endX="74.0"
-                android:endY="75.0">
-                <item android:offset="0.0" android:color="#FF4A5060" />
-                <item android:offset="0.52" android:color="#FF7C8499" />
-                <item android:offset="1.0" android:color="#FFCFD5E4" />
-            </gradient>
+                android:type="radial"
+                android:centerX="35.97"
+                android:centerY="35.97"
+                android:gradientRadius="11.5"
+                android:startColor="#24ECF0FF"
+                android:centerColor="#08C8D0E8"
+                android:endColor="#00000000" />
         </aapt:attr>
     </path>
 
-    <!-- Right Pillar outer edge hairline specular highlight -->
-    <path
-        android:pathData="M73.65,35.0 L73.65,73.0"
-        android:strokeWidth="0.7"
-        android:strokeLineCap="round">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:type="linear"
-                android:startX="73.65"
-                android:startY="35.0"
-                android:endX="73.65"
-                android:endY="73.0">
-                <item android:offset="0.0" android:color="#12FFFFFF" />
-                <item android:offset="1.0" android:color="#44FFFFFF" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Fold contact shadow cast by diagonal ribbon onto left pillar -->
-    <path android:pathData="M34.0,36.8 L42.2,46.4 L42.2,57.2 L34.0,47.6 Z">
+    <!-- Single razor-sharp tapering silver crescent catchlight along 45° top-left rim (172°..278°) -->
+    <path android:pathData="M28.70,57.56 A25.55,25.55 0 0,1 57.56,28.70 A28.77,28.77 0 0,0 28.70,57.56 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:type="linear"
-                android:startX="38.1"
-                android:startY="41.6"
-                android:endX="38.1"
-                android:endY="52.4">
-                <item android:offset="0.0" android:color="#B4040407" />
-                <item android:offset="1.0" android:color="#00040407" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Fold contact shadow cast by diagonal ribbon onto right pillar -->
-    <path android:pathData="M65.8,50.8 L74.0,60.4 L74.0,71.2 L65.8,61.6 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="69.9"
-                android:startY="66.4"
-                android:endX="69.9"
-                android:endY="55.6">
-                <item android:offset="0.0" android:color="#B4040407" />
-                <item android:offset="1.0" android:color="#00040407" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Hero Diagonal Ribbon: High-Luminance Liquid Platinum -->
-    <path android:pathData="M36.0,33.0 L41.2,33.0 Q42.1,33.0 42.7,33.7 L73.5,69.7 Q74.0,70.3 74.0,71.2 L74.0,73.0 Q74.0,75.0 72.0,75.0 L66.8,75.0 Q65.9,75.0 65.3,74.3 L34.5,38.3 Q34.0,37.7 34.0,36.8 L34.0,35.0 Q34.0,33.0 36.0,33.0 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="34.0"
-                android:startY="33.0"
-                android:endX="74.0"
-                android:endY="75.0">
-                <item android:offset="0.0" android:color="#FFFFFFFF" />
-                <item android:offset="0.36" android:color="#FFF3F5FB" />
-                <item android:offset="0.74" android:color="#FFD1D6E6" />
-                <item android:offset="1.0" android:color="#FFB2B9CD" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Razor-sharp upper shoulder specular glint along diagonal platinum edge -->
-    <path
-        android:pathData="M42.2,33.7 L73.4,70.1"
-        android:strokeWidth="0.85"
-        android:strokeLineCap="round">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:type="linear"
-                android:startX="42.2"
-                android:startY="33.7"
-                android:endX="73.4"
-                android:endY="70.1">
-                <item android:offset="0.0" android:color="#CCFFFFFF" />
-                <item android:offset="1.0" android:color="#1AFFFFFF" />
-            </gradient>
+                android:type="radial"
+                android:centerX="35.97"
+                android:centerY="35.97"
+                android:gradientRadius="22.5"
+                android:startColor="#FFFFFFFF"
+                android:centerColor="#D8E8EDF8"
+                android:endColor="#1AFFFFFF" />
         </aapt:attr>
     </path>
 </vector>

@@ -243,8 +243,8 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
     }
     val (typeReady, genre) = typeInfo
     val signatures by c.artistPrefs.signatures.collectAsState()
-    val type = remember(page.id, genre, signatures[page.id]) {
-        ArtistTypography.forArtist(page.id, genre, ArtistTypography.parseAudience(page.subscribers), signatures[page.id])
+    val type = remember(page.id, page.name, genre, signatures[page.id]) {
+        ArtistTypography.forArtist(page.id, genre, ArtistTypography.parseAudience(page.subscribers), signatures[page.id], page.name)
     }
 
     // Favourite: starred here, or already subscribed on YouTube Music.
@@ -767,7 +767,7 @@ private fun Spotlight(item: AlbumItem, offline: Boolean, onOpen: () -> Unit) {
             Artwork(item.thumbnail, Modifier.size(112.dp), LocalUi.current.albumArt, size = 544)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Eyebrow(if (year == thisYear) tr(R.string.new_release) else tr(R.string.latest_release), color = MaterialTheme.colorScheme.primary)
+                Eyebrow(if (year == thisYear) tr(R.string.new_release) else tr(R.string.latest_release), color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk)
                 Spacer(Modifier.height(4.dp))
                 Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
@@ -778,7 +778,9 @@ private fun Spotlight(item: AlbumItem, offline: Boolean, onOpen: () -> Unit) {
             }
             Spacer(Modifier.width(8.dp))
             Box(
-                Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface).border(1.5.dp, com.prism.music.ui.theme.PrismTokens.spectrumRing(), CircleShape)
+                Modifier.size(44.dp).clip(CircleShape)
+                    .background(com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorFill)
+                    .border(0.75.dp, Color.White.copy(alpha = 0.28f), CircleShape)
                     .clickable(onClickLabel = tr(R.string.play, item.title)) {
                         scope.launch {
                             val songs = release ?: if (offline) emptyList() else runCatching { c.ytm.album(item.id).songs }.getOrNull().orEmpty()
@@ -786,7 +788,7 @@ private fun Spotlight(item: AlbumItem, offline: Boolean, onOpen: () -> Unit) {
                         }
                     },
                 contentAlignment = Alignment.Center,
-            ) { Icon(PrismIcons.Play, tr(R.string.widget_play), tint = MaterialTheme.colorScheme.surface) }
+            ) { Icon(PrismIcons.Play, tr(R.string.widget_play), tint = com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorInk) }
         }
     }
 }
@@ -1071,7 +1073,7 @@ private fun SignatureSheet(page: ArtistPage, genre: String?, onDismiss: () -> Un
     val c = LocalContainer.current
     val signatures by c.artistPrefs.signatures.collectAsState()
     val chosen = signatures[page.id]
-    val auto = remember(page.id, genre) { ArtistTypography.forArtist(page.id, genre, ArtistTypography.parseAudience(page.subscribers)) }
+    val auto = remember(page.id, page.name, genre) { ArtistTypography.forArtist(page.id, genre, ArtistTypography.parseAudience(page.subscribers), name = page.name) }
     PrismSheet(onDismiss = onDismiss) {
         Column(Modifier.padding(horizontal = 22.dp)) {
             Text(tr(R.string.signature), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)

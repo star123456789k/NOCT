@@ -56,6 +56,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.toBitmap
 import com.prism.music.ui.components.PrismButton
 import com.prism.music.ui.components.PrismOutlinedButton
 import com.prism.music.ui.components.PrismTextButton
@@ -65,6 +68,117 @@ import com.prism.music.ui.theme.PrismIcons
 import com.prism.music.ui.theme.PrismTokens
 import com.prism.music.ui.theme.drawPrismAvatar
 import kotlinx.coroutines.launch
+
+/**
+ * Returns `true` when [url] is empty or matches known Google/YouTube default brown/silhouette avatar URLs
+ * so NOCT renders its clean obsidian-silver circle + person icon instead.
+ */
+internal fun isGoogleDefaultAvatarUrl(url: String?): Boolean {
+    if (url.isNullOrBlank()) return true
+    val lower = url.lowercase()
+    return lower.contains("/default-user") ||
+        lower.contains("aaaaaaaaaai/aaaaaaaaaaa") ||
+        lower.contains("default_avatar") ||
+        lower.contains("default-avatar") ||
+        lower.contains("silhouette")
+}
+
+/**
+ * Detects Google/YouTube's flat muddy-brown / tan default silhouette circle bitmap (outer ring pixels
+ * nearly uniform warm muted brown/tan with a flat single-hue fill), while preserving real photos.
+ */
+internal fun isFlatDefaultBrownAvatar(bitmap: android.graphics.Bitmap): Boolean {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w < 8 || h < 8) return false
+    val ringCoords = arrayOf(
+        w / 2 to 2, (w * 3) / 4 to h / 8, w - 3 to h / 2, (w * 3) / 4 to (h * 7) / 8,
+        w / 2 to h - 3, w / 4 to (h * 7) / 8, 2 to h / 2, w / 4 to h / 8,
+    )
+    var totalR = 0L
+    var totalG = 0L
+    var totalB = 0L
+    var count = 0
+    val samples = IntArray(ringCoords.size)
+    for ((idx, pair) in ringCoords.withIndex()) {
+        val px = bitmap.getPixel(pair.first.coerceIn(0, w - 1), pair.second.coerceIn(0, h - 1))
+        samples[idx] = px
+        totalR += android.graphics.Color.red(px)
+        totalG += android.graphics.Color.green(px)
+        totalB += android.graphics.Color.blue(px)
+        count++
+    }
+    if (count == 0) return false
+    val avgR = (totalR / count).toInt()
+    val avgG = (totalG / count).toInt()
+    val avgB = (totalB / count).toInt()
+    // Outer ring of Google's flat default avatar is completely uniform
+    val uniformRing = samples.all { px ->
+        kotlin.math.abs(android.graphics.Color.red(px) - avgR) <= 10 &&
+            kotlin.math.abs(android.graphics.Color.green(px) - avgG) <= 10 &&
+            kotlin.math.abs(android.graphics.Color.blue(px) - avgB) <= 10
+    }
+    if (!uniformRing) return false
+    val hsl = FloatArray(3)
+    androidx.core.graphics.ColorUtils.RGBToHSL(avgR, avgG, avgB, hsl)
+    // Muddy brown / warm tan / flat muted earth tones (or muddy purple/olive default circles)
+    val isMuddyWarm = hsl[0] in 8f..58f && hsl[1] in 0.14f..0.72f && hsl[2] in 0.16f..0.62f
+    if (!isMuddyWarm) return false
+    // Verify interior only uses 1-2 flat palette colors (silhouette + background), not photographic detail
+    var matchBgOrLight = 0
+    var totalInner = 0
+    for (gy in 1..3) {
+        for (gx in 1..3) {
+            val ipx = bitmap.getPixel((w * gx / 4).coerceIn(0, w - 1), (h * gy / 4).coerceIn(0, h - 1))
+            val ir = android.graphics.Color.red(ipx)
+            val ig = android.graphics.Color.green(ipx)
+            val ib = android.graphics.Color.blue(ipx)
+            val iHsl = FloatArray(3)
+            androidx.core.graphics.ColorUtils.RGBToHSL(ir, ig, ib, iHsl)
+            if (kotlin.math.abs(iHsl[0] - hsl[0]) <= 18f || iHsl[1] < 0.25f) matchBgOrLight++
+            totalInner++
+        }
+    }
+    return matchBgOrLight >= totalInner - 1
+}
+
+/**
+ * Renders the account avatar inside an Obsidian circle, automatically falling back to NOCT's
+ * `#1E1E24` circle + `#9E9EAA` silver person silhouette when no photo is set or when Google/YouTube
+ * returns a default muddy-brown silhouette image.
+ */
+@Composable
+internal fun ObsidianAccountAvatarImage(
+    url: String?,
+    description: String?,
+    iconSize: Dp,
+) {
+    var detectedDefaultBrown by remember(url) { mutableStateOf(false) }
+    val showRemote = !isGoogleDefaultAvatarUrl(url) && !detectedDefaultBrown
+    Icon(
+        PrismIcons.Person,
+        if (showRemote) null else description,
+        Modifier.size(iconSize),
+        tint = Color(0xFF9E9EAA),
+    )
+    if (showRemote && url != null) {
+        AsyncImage(
+            model = url,
+            contentDescription = description,
+            contentScale = ContentScale.Crop,
+            onState = { state ->
+                if (state is AsyncImagePainter.State.Success) {
+                    val isDefault = runCatching {
+                        val bmp = state.result.image.toBitmap(24, 24)
+                        isFlatDefaultBrownAvatar(bmp)
+                    }.getOrDefault(false)
+                    if (isDefault) detectedDefaultBrown = true
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
 
 /**
  * The listener's picture, wherever Prism shows who they are: their Prism Account's picture, else (signed in) their
@@ -99,15 +213,11 @@ fun ProfilePicture(modifier: Modifier = Modifier, description: String = tr(R.str
                 color = ObsidianColors.TextPrimary,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = (side.value * 0.42f).sp, fontWeight = FontWeight.Medium),
             )
-            s.isLoggedIn && s.accountAvatar.isNotBlank() -> {
-                Icon(
-                    PrismIcons.Person,
-                    null,
-                    Modifier.size(side * 0.52f),
-                    tint = Color(0xFF9E9EAA),
-                )
-                coil3.compose.AsyncImage(s.accountAvatar, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            }
+            s.isLoggedIn -> ObsidianAccountAvatarImage(
+                url = s.accountAvatar,
+                description = description,
+                iconSize = side * 0.52f,
+            )
             else -> Icon(
                 PrismIcons.Person,
                 description,

@@ -170,10 +170,12 @@ fun NerdStatsPanel(modifier: Modifier = Modifier) {
             .verticalScroll(scrollState)
             .padding(top = 6.dp, bottom = 28.dp),
     ) {
+        val titleText = tr(R.string.stats_for_nerds)
+        val pureTitle = com.prism.music.ui.theme.obsidian.ObsidianTypography.isPureTechnicalMonoText(titleText)
         Text(
-            tr(R.string.stats_for_nerds).uppercase(),
+            if (pureTitle) titleText.uppercase() else titleText,
             color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk,
-            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
+            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.microStyleFor(titleText),
         )
         Spacer(Modifier.height(10.dp))
         // A saved copy playing in its own format, or Premium's best held back by the mobile data quality (1.8.7, #373).
@@ -244,14 +246,21 @@ fun NerdStatsPanel(modifier: Modifier = Modifier) {
             tr(R.string.session) to tr(R.string.underruns, stats.audioSessionId, stats.underruns),
         ) + if (stats.videoResolution.isNotBlank()) listOf(tr(R.string.video) to tr(R.string.dropped, stats.videoResolution, stats.videoCodec, stats.droppedFrames)) else emptyList()
         rows.forEach { (k, v) ->
+            val pureKey = com.prism.music.ui.theme.obsidian.ObsidianTypography.isPureTechnicalMonoText(k)
+            val valText = v.ifBlank { "—" }
+            val pureVal = com.prism.music.ui.theme.obsidian.ObsidianTypography.isPureTechnicalMonoText(valText)
             Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    k.uppercase(),
-                    style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
+                    if (pureKey) k.uppercase() else k,
+                    style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.microStyleFor(k),
                     color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk,
                     modifier = Modifier.width(96.dp),
                 )
-                Text(v.ifBlank { "—" }, style = MonoStyle, color = Color.White.copy(alpha = 0.9f))
+                Text(
+                    valText,
+                    style = if (pureVal) MonoStyle else MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.9f),
+                )
             }
         }
     }
@@ -417,11 +426,12 @@ fun BestPartSheet(onDismiss: () -> Unit) {
 
 @Composable
 private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
+    val pureLabel = com.prism.music.ui.theme.obsidian.ObsidianTypography.isPureTechnicalMonoText(label)
     Column(modifier.clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 12.dp, vertical = 10.dp)) {
         Text(
-            label.uppercase(),
+            if (pureLabel) label.uppercase() else label,
             color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk,
-            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
+            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.microStyleFor(label),
             maxLines = 1,
         )
         Spacer(Modifier.height(3.dp))

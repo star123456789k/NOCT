@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -125,6 +126,7 @@ const val OBSIDIAN_SHEET_TOP_GLOW_HEIGHT_RATIO: Float = 0.12f
 
 val OBSIDIAN_GALLERY_RIM_STROKE_WIDTH: Dp = 0.5.dp
 const val OBSIDIAN_GALLERY_RIM_TOP_ALPHA: Float = 0.16f
+const val OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA: Float = 0.12f
 const val OBSIDIAN_GALLERY_RIM_SILHOUETTE_ALPHA: Float = 0.04f
 const val OBSIDIAN_GALLERY_SHADOW_ALPHA: Float = 0.65f
 val OBSIDIAN_GALLERY_SHADOW_BLUR: Dp = 36.dp
@@ -309,8 +311,8 @@ fun Modifier.obsidianSpecularStroke(
 
 /**
  * NOCT 3/5 Gallery Pin-Spotlight Top Rim (`0.5.dp`) cached inside [Modifier.drawWithCache]:
- * - Catches an ultra-fine overhead pin-light reflection (`white @ 0.16f -> 0.00f`) strictly along the top rim
- *   of the LP artwork sleeve.
+ * - Catches an ultra-fine overhead pin-light reflection (`white @ 0.12f -> 0.00f`, horizontally
+ *   centered across top edge) + crisp `0.5.dp` rim stroke strictly along the top rim of the LP artwork sleeve.
  * - Preserves a whisper-quiet protective silhouette (`<= 0.05f`, default `0.04f`) around left, right, and bottom
  *   edges so completely pitch-black album covers never vanish into the obsidian ground.
  */
@@ -339,15 +341,93 @@ fun Modifier.obsidianArtworkTopRim(
             1.00f to Color.White.copy(alpha = safeSilhouette),
         ),
     )
+    val pinHeightPx = 2.5.dp.toPx()
+    val pinBrush = ellipticalCatchlightBrush(
+        width = size.width,
+        height = size.height,
+        rxFraction = 0.44f,
+        ryPx = pinHeightPx,
+        colorStops = arrayOf(
+            0.00f to Color.White.copy(alpha = OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA),
+            0.55f to Color.White.copy(alpha = OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA * 0.35f),
+            1.00f to Color.Transparent,
+        ),
+    )
+    val outerOutline = shape.createOutline(size, layoutDirection, this)
+    val outerClipPath = Path().apply {
+        when (outerOutline) {
+            is Outline.Rounded -> addRoundRect(outerOutline.roundRect)
+            is Outline.Rectangle -> addRect(outerOutline.rect)
+            is Outline.Generic -> addPath(outerOutline.path)
+        }
+    }
     val outline = shape.createOutline(insetSize, layoutDirection, this)
     val stroke = Stroke(width = widthPx)
     onDrawWithContent {
         drawContent()
         if (insetSize.width > 0f && insetSize.height > 0f) {
+            clipPath(outerClipPath) {
+                drawRect(
+                    brush = pinBrush,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, pinHeightPx),
+                )
+            }
             drawContext.canvas.save()
             drawContext.canvas.translate(halfStroke, halfStroke)
             drawOutline(outline = outline, brush = rimBrush, style = stroke)
             drawContext.canvas.restore()
+        }
+    }
+}
+
+/**
+ * Full-bleed `heroMode` top-edge `0.5.dp` Gallery Pin-Spotlight Rim (`white @ 0.12f -> 0.00f`,
+ * horizontally centered) rendered strictly in Draw phase with zero clip attenuation.
+ */
+fun Modifier.obsidianHeroTopPinRim(
+    strokeWidth: Dp = OBSIDIAN_GALLERY_RIM_STROKE_WIDTH,
+    alphaProvider: () -> Float = { 1f },
+): Modifier = drawWithCache {
+    val widthPx = strokeWidth.toPx()
+    val pinHeightPx = 2.5.dp.toPx()
+    val pinWashBrush = ellipticalCatchlightBrush(
+        width = size.width,
+        height = size.height,
+        rxFraction = 0.44f,
+        ryPx = pinHeightPx,
+        colorStops = arrayOf(
+            0.00f to Color.White.copy(alpha = OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA),
+            0.55f to Color.White.copy(alpha = OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA * 0.35f),
+            1.00f to Color.Transparent,
+        ),
+    )
+    val topLineBrush = Brush.horizontalGradient(
+        0.00f to Color.Transparent,
+        0.20f to Color.White.copy(alpha = 0.04f),
+        0.50f to Color.White.copy(alpha = OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA),
+        0.80f to Color.White.copy(alpha = 0.04f),
+        1.00f to Color.Transparent,
+        startX = 0f,
+        endX = size.width,
+    )
+    onDrawWithContent {
+        drawContent()
+        val a = alphaProvider().coerceIn(0f, 1f)
+        if (a > 0.005f && size.width > 1f) {
+            drawRect(
+                brush = pinWashBrush,
+                topLeft = Offset.Zero,
+                size = Size(size.width, pinHeightPx),
+                alpha = a,
+            )
+            drawLine(
+                brush = topLineBrush,
+                start = Offset(0f, widthPx * 0.5f),
+                end = Offset(size.width, widthPx * 0.5f),
+                strokeWidth = widthPx,
+                alpha = a,
+            )
         }
     }
 }
@@ -898,9 +978,10 @@ fun ObsidianTechnicalLabel(
     color: Color = ObsidianColors.TechnicalMicroInk,
     maxLines: Int = 1,
 ) {
+    val pureMono = ObsidianTypography.isPureTechnicalMonoText(text)
     BasicText(
-        text = text.uppercase(),
-        style = ObsidianTheme.typography.technicalMicro.copy(color = color),
+        text = if (pureMono) text.uppercase() else text,
+        style = ObsidianTheme.typography.microStyleFor(text).copy(color = color),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,

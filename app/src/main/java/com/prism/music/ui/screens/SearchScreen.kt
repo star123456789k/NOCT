@@ -283,7 +283,7 @@ fun SearchScreen(bottomPadding: Dp) {
     Column(Modifier.fillMaxSize()) {
         // The title steps aside while you type, leaving the results more room.
         androidx.compose.animation.AnimatedVisibility(!focused && query.isBlank()) {
-            com.prism.music.ui.components.ScreenHeader(tr(R.string.search), Modifier.padding(bottom = 2.dp))
+            com.prism.music.ui.components.ScreenHeader(tr(R.string.search), Modifier.padding(bottom = 2.dp), eyebrow = "SEARCH")
         }
         if (focused || query.isNotBlank()) Spacer(Modifier.statusBarsPadding())
         GlassSurface(Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(54.dp), shape = ui.shape(27.dp), elevation = 6.dp, inPage = true) {

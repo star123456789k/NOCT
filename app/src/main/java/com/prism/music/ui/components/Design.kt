@@ -108,6 +108,7 @@ fun ScreenHeader(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    eyebrow: String? = null,
     titleStyle: TextStyle = pageTitleStyle(),
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -118,6 +119,10 @@ fun ScreenHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
+            if (!eyebrow.isNullOrBlank()) {
+                ObsidianTabEyebrow(eyebrow)
+                Spacer(Modifier.height(3.dp))
+            }
             Text(
                 title,
                 style = titleStyle,
@@ -230,6 +235,7 @@ fun SubPage(
     bottomPadding: Dp,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    eyebrow: String? = null,
     state: LazyListState = rememberLazyListState(),
     horizontalPadding: Dp = 0.dp,
     spacing: Dp = 0.dp,
@@ -272,6 +278,10 @@ fun SubPage(
         ) {
             item(key = "subpage:title") {
                 Column(Modifier.padding(start = 20.dp - horizontalPadding.coerceAtMost(20.dp), end = 20.dp, bottom = 10.dp)) {
+                    if (!eyebrow.isNullOrBlank()) {
+                        ObsidianTabEyebrow(eyebrow)
+                        Spacer(Modifier.height(3.dp))
+                    }
                     Text(title, style = pageTitleStyle(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                 }
@@ -476,17 +486,42 @@ fun <T> ChoiceFlow(options: List<T>, selected: (T) -> Boolean, label: (T) -> Str
     }
 }
 
-/** A small uppercase label over a group: Technical Mono (`10.5.sp`, `+0.10.em`, `white @ 0.42f`, `tnum`). */
+/** Main-tab English Technical Mono eyebrow (`10.sp`, `+0.14.em`, `white @ 0.35f`) anchored above display titles. */
+@Composable
+fun ObsidianTabEyebrow(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = if (LocalIsDark.current) Color.White.copy(alpha = 0.35f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+) {
+    Text(
+        text = text.uppercase(),
+        modifier = modifier,
+        style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro.copy(
+            fontSize = 10.sp,
+            lineHeight = 13.sp,
+            letterSpacing = 0.14.em,
+        ),
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/**
+ * A small eyebrow label over a group: Technical Mono (`10.5.sp`, `+0.10.em`, `white @ 0.42f`, `tnum`)
+ * for pure Latin/ASCII strings, and clean sans-serif for Korean/CJK strings.
+ */
 @Composable
 fun Eyebrow(
     text: String,
     modifier: Modifier = Modifier,
     color: Color = if (LocalIsDark.current) ObsidianColors.TechnicalMicroInk else MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
+    val pureMono = com.prism.music.ui.theme.obsidian.ObsidianTypography.isPureTechnicalMonoText(text)
     Text(
-        text.uppercase(),
+        if (pureMono) text.uppercase() else text,
         modifier,
-        style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
+        style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.microStyleFor(text),
         color = color,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

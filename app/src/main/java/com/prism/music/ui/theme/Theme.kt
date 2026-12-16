@@ -463,7 +463,7 @@ fun PrismTheme(
 ) {
     val dark = isAppDark(settings)
     val context = LocalContext.current
-    val white = settings.lightStyle == com.prism.music.data.prefs.LightStyle.WHITE
+    val white = true
     if (PrismTokens.white != white) PrismTokens.white = white
     val coverStops = if (settings.spectrumPreset == SpectrumPresets.COVER) SpectrumPresets.coverStops else null
     val light = remember(settings.spectrumPreset, settings.spectrumStops, settings.spectrumBands, coverStops) {

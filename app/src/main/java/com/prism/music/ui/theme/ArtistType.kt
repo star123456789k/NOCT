@@ -168,12 +168,37 @@ object ArtistTypography {
         )
     }
 
+    /** Editorial Serif (`Instrument Serif`) matching NOCT Replay & Brand Magazine aesthetic for Latin artist names. */
+    val editorial by lazy {
+        ArtistType(
+            "editorial", "Editorial Serif",
+            com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif,
+            FontWeight.Normal, tracking = -0.01f, size = 48f, lineHeight = 0.98f,
+        )
+    }
+
     /** Every style, as the signature picker lists them. */
     val all: List<ArtistType> by lazy {
-        listOf(standard, autograph, serif, gradient, elegant, italicSerif, rounded, neon, slab, smallCaps, typewriter, condensed, shoulders, extended, outline)
+        listOf(standard, editorial, autograph, serif, gradient, elegant, italicSerif, rounded, neon, slab, smallCaps, typewriter, condensed, shoulders, extended, outline)
     }
 
     fun byKey(key: String?): ArtistType? = key?.let { k -> all.firstOrNull { it.key == k } }
+
+    /**
+     * Uses Instrument Serif (`editorial`) for Latin/English artist names (e.g. "King Gnu", "YOASOBI"),
+     * while preserving clean sans-serif (`standard`) for pure Hangul or Japanese names.
+     */
+    internal fun usesEditorialSerifForArtist(name: String): Boolean {
+        val hasLatin = name.any { it in 'A'..'Z' || it in 'a'..'z' }
+        val hasCjkOrHangul = name.any { ch ->
+            ch in '\uAC00'..'\uD7A3' ||
+                ch in '\u1100'..'\u11FF' ||
+                ch in '\u3130'..'\u318F' ||
+                ch in '\u3040'..'\u30FF' ||
+                ch in '\u4E00'..'\u9FFF'
+        }
+        return hasLatin && !hasCjkOrHangul
+    }
 
     private fun byGenre(genre: String?): List<ArtistType> = when (genre) {
         "Hip-hop" -> listOf(condensed, shoulders, extended, outline)
@@ -192,12 +217,13 @@ object ArtistTypography {
     /** Artists this big get a signature typeface. */
     private const val HEADLINER = 2_000_000L
 
-    /** The listener's pick for this artist ([chosen]) wins; otherwise headliners get one that suits their genre. */
-    fun forArtist(id: String, genre: String?, audience: Long, chosen: String? = null): ArtistType {
+    /**
+     * The listener's pick for this artist ([chosen]) wins; otherwise Latin artist names unify to
+     * `Instrument Serif` ([editorial]) while Korean/Japanese names remain crisp sans-serif ([standard]).
+     */
+    fun forArtist(id: String, genre: String?, audience: Long, chosen: String? = null, name: String = ""): ArtistType {
         byKey(chosen)?.let { return it }
-        if (audience < HEADLINER) return standard
-        val options = byGenre(genre)
-        return options[Math.floorMod(id.hashCode(), options.size)]
+        return if (name.isBlank() || usesEditorialSerifForArtist(name)) editorial else standard
     }
 
     /** "444M monthly audience", "63.5M subscribers", "1.2K" -> a number. */

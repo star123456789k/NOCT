@@ -310,12 +310,16 @@ internal fun AccountCard() {
                 .then(if (dark) Modifier.obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
-            if (s.isLoggedIn && s.accountAvatar.isNotBlank()) AsyncImage(s.accountAvatar, null, Modifier.fillMaxSize())
+            if (s.isLoggedIn) ObsidianAccountAvatarImage(
+                url = s.accountAvatar,
+                description = null,
+                iconSize = 18.dp,
+            )
             else Icon(
                 PrismIcons.Login,
                 null,
                 Modifier.size(18.dp),
-                tint = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.BareIconTint else if (frosted) scheme.primary else ink,
+                tint = if (dark) Color(0xFF9E9EAA) else if (frosted) scheme.primary else ink,
             )
         }
         Spacer(Modifier.width(14.dp))

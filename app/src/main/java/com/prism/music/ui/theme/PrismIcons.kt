@@ -497,25 +497,14 @@ object PrismIcons {
             solid { circle(7.6f, 12f, 1.35f); circle(12f, 12f, 1.35f); circle(16.4f, 12f, 1.35f) }
         }
 
-        private val bubble: PathBuilder.() -> Unit = {
-            moveTo(12f, 3.6f)
-            curveTo(17.2f, 3.6f, 21f, 6.9f, 21f, 11f)
-            curveTo(21f, 15.1f, 17.2f, 18.4f, 12f, 18.4f)
-            curveTo(11f, 18.4f, 10.1f, 18.3f, 9.2f, 18f)
-            lineTo(5.6f, 20.2f); quadTo(4.8f, 20.6f, 5f, 19.7f)
-            lineTo(5.6f, 16.6f)
-            curveTo(3.9f, 15.2f, 3f, 13.2f, 3f, 11f)
-            curveTo(3f, 6.9f, 6.8f, 3.6f, 12f, 3.6f); close()
+        /** Three staggered editorial lyric lines (no speech bubble, distinct from Comments). */
+        private val lyricLines: PathBuilder.() -> Unit = {
+            moveTo(4.5f, 7f); lineTo(19.5f, 7f)
+            moveTo(4.5f, 12f); lineTo(16f, 12f)
+            moveTo(4.5f, 17f); lineTo(12f, 17f)
         }
-        /** Two quotation marks: a dot with a tail. */
-        private fun PathBuilder.quotes() {
-            for (x in listOf(9.1f, 14.3f)) {
-                circle(x, 10f, 1.5f)
-                moveTo(x + 1.5f, 10f); quadTo(x + 1.6f, 12.6f, x - 0.6f, 13.6f); lineTo(x - 0.9f, 13f); quadTo(x + 0.5f, 12.2f, x, 11.4f); close()
-            }
-        }
-        val Lyrics = icon("CupertinoLyrics") { line(d = bubble); solid { quotes() } }
-        val LyricsFilled = icon("CupertinoLyricsFilled") { solid(evenOdd = true) { bubble(); quotes() } }
+        val Lyrics = icon("CupertinoLyrics") { line(d = lyricLines) }
+        val LyricsFilled = icon("CupertinoLyricsFilled") { line(2.2f, d = lyricLines) }
 
         /** Rows, the first led by a small play triangle: what plays next. */
         val Queue = icon("CupertinoQueue") {

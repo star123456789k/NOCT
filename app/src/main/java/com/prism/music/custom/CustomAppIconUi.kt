@@ -257,7 +257,7 @@ object CustomAppIconUi {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = if (brand == AppBrandName.NOCT) "${brand.label} (${if (com.prism.music.isKoreanLocale()) "시그니처" else "Signature"})" else brand.label,
+                    text = brand.label,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) Color.White else Color(0xFFE4E4EA),
@@ -268,11 +268,17 @@ object CustomAppIconUi {
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = if (isSelected) trBi("적용됨", "Active") else trBi("탭하여 변경", "Tap to switch"),
+                    text = if (brand == AppBrandName.NOCT) {
+                        if (isSelected) trBi("시그니처 · 적용됨", "Signature · Active") else trBi("시그니처 · 탭하여 변경", "Signature · Tap to switch")
+                    } else {
+                        if (isSelected) trBi("적용됨", "Active") else trBi("탭하여 변경", "Tap to switch")
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isSelected) Color(0xFFD4D4DC) else ObsidianColors.TextSecondary,
                     fontSize = 10.sp,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -320,7 +326,7 @@ object CustomAppIconUi {
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = if (preset == CustomAppIconPreset.NOCT_OBSIDIAN) "${preset.title} (${if (com.prism.music.isKoreanLocale()) "기본" else "Default"})" else preset.title,
+                    text = preset.title,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) Color.White else Color(0xFFE4E4EA),
@@ -330,11 +336,17 @@ object CustomAppIconUi {
                 )
 
                 Text(
-                    text = if (isSelected) trBi("적용됨", "Active") else trBi("탭하여 변경", "Tap to switch"),
+                    text = if (preset == CustomAppIconPreset.NOCT_OBSIDIAN) {
+                        if (isSelected) trBi("기본 · 적용됨", "Default · Active") else trBi("기본 · 탭하여 변경", "Default · Tap to switch")
+                    } else {
+                        if (isSelected) trBi("적용됨", "Active") else trBi("탭하여 변경", "Tap to switch")
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isSelected) Color(0xFFD4D4DC) else ObsidianColors.TextSecondary,
                     fontSize = 10.sp,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 

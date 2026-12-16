@@ -55,6 +55,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -102,32 +105,50 @@ import java.util.Locale
 
 // ---------------------------------------------------------------------------- Mixes
 
-/** A mix's picture: up to four of its covers in a square, washed in its color, with its name. */
+/** A mix's picture: up to four of its covers in a square, washed in its color, flush to bottom scrim with zero 2px peek. */
 @Composable
 fun MixCover(mix: Mix, modifier: Modifier = Modifier, showTitle: Boolean = true) {
     val ui = LocalUi.current
     val tint = Color(mix.color)
     val covers = mix.covers
-    Box(modifier.clip(ui.art).background(tint)) {
+    val obsidianCanvas = com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas
+    Box(modifier.clip(ui.art).background(obsidianCanvas)) {
         if (covers.size >= 4) Column(Modifier.fillMaxSize()) {
             for (row in 0 until 2) Row(Modifier.weight(1f)) {
                 for (col in 0 until 2) AsyncImage(hiRes(covers[row * 2 + col], 226), null, Modifier.weight(1f).fillMaxSize(), contentScale = ContentScale.Crop)
             }
         } else if (covers.isNotEmpty()) AsyncImage(hiRes(covers[0], 544), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to tint.copy(alpha = 0.42f))))
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0.60f to Color.Transparent,
-                    1.00f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas.copy(alpha = 0.85f),
-                ),
-            ),
+            Modifier.fillMaxSize().drawBehind {
+                val h = size.height + 2f
+                val w = size.width
+                drawRect(
+                    Brush.verticalGradient(
+                        0.32f to Color.Transparent,
+                        1.00f to tint.copy(alpha = 0.36f),
+                        startY = 0f,
+                        endY = h,
+                    ),
+                    topLeft = Offset.Zero,
+                    size = Size(w, h),
+                )
+                drawRect(
+                    Brush.verticalGradient(
+                        0.48f to Color.Transparent,
+                        0.80f to obsidianCanvas.copy(alpha = 0.78f),
+                        0.96f to obsidianCanvas.copy(alpha = 0.96f),
+                        1.00f to obsidianCanvas,
+                        startY = 0f,
+                        endY = h,
+                    ),
+                    topLeft = Offset.Zero,
+                    size = Size(w, h),
+                )
+            },
         )
-        // Made by Prism: the split light along the bottom edge (Aura × Spectrum), as Prism signs its own covers.
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(com.prism.music.ui.theme.PrismTokens.spectrum))
         if (showTitle) Text(
             mix.title, color = Color.White, style = MaterialTheme.typography.titleMedium,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 14.dp),
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
         )
     }
 }

@@ -27,6 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -184,12 +187,19 @@ private fun EntryHero(e: HomeEntry) {
     ) {
         EntryArt(e, Modifier.fillMaxSize(), androidx.compose.foundation.shape.RoundedCornerShape(0.dp), 72.dp)
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0.60f to Color.Transparent,
-                    1.00f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas.copy(alpha = 0.85f),
-                ),
-            ),
+            Modifier.fillMaxSize().drawBehind {
+                drawRect(
+                    Brush.verticalGradient(
+                        0.55f to Color.Transparent,
+                        0.88f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas.copy(alpha = 0.80f),
+                        1.00f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas.copy(alpha = 0.94f),
+                        startY = 0f,
+                        endY = size.height + 2f,
+                    ),
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, size.height + 2f),
+                )
+            },
         )
         Row(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

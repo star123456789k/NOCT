@@ -737,9 +737,10 @@ private fun djBadge(key: com.prism.music.playback.MusicKey?, bpmValue: Double?):
 
 @Composable
 private fun Heading(title: String, modifier: Modifier = Modifier) {
+    val pureMono = com.prism.music.ui.theme.obsidian.ObsidianTypography.isPureTechnicalMonoText(title)
     Text(
-        title.uppercase(),
-        style = ObsidianTheme.typography.technicalMicro,
+        if (pureMono) title.uppercase() else title,
+        style = ObsidianTheme.typography.microStyleFor(title),
         color = ObsidianColors.TechnicalMicroInk,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

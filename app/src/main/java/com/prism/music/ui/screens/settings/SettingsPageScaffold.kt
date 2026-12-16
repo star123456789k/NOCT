@@ -232,6 +232,7 @@ fun SettingsPageScaffold(
     reset: PageReset? = null,
     menu: List<PageMenuItem> = emptyList(),
     find: String? = null,
+    eyebrow: String? = null,
     preview: (@Composable (strip: Boolean) -> Unit)? = null,
     previewHeight: Dp = PreviewMaxHeight,
     listState: LazyListState = rememberSettingsListState(),
@@ -304,12 +305,18 @@ fun SettingsPageScaffold(
             contentPadding = PaddingValues(start = side, end = side, top = statusTop + BAR, bottom = bottomPadding + 28.dp),
         ) {
             item(key = TITLE_KEY) {
-                Text(
-                    title,
-                    Modifier.padding(start = 4.dp, end = 4.dp, bottom = 14.dp).testTag(SettingsTags.PAGE_TITLE).semantics { heading() },
-                    style = pageTitleStyle(),
-                    color = if (com.prism.music.ui.theme.LocalIsDark.current) com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary else scheme.onSurface,
-                )
+                Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 14.dp)) {
+                    if (!eyebrow.isNullOrBlank()) {
+                        com.prism.music.ui.components.ObsidianTabEyebrow(eyebrow)
+                        Spacer(Modifier.height(3.dp))
+                    }
+                    Text(
+                        title,
+                        Modifier.testTag(SettingsTags.PAGE_TITLE).semantics { heading() },
+                        style = pageTitleStyle(),
+                        color = if (com.prism.music.ui.theme.LocalIsDark.current) com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary else scheme.onSurface,
+                    )
+                }
             }
             if (hasPreview) item(key = PREVIEW_KEY) { Spacer(Modifier.height(full + 12.dp)) }
             if (showJump) item(key = JUMP_KEY) {

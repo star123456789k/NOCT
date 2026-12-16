@@ -756,6 +756,8 @@ private fun HomeTopRow(greeting: String, today: String, showGreeting: Boolean) {
                 )
                 com.prism.music.ui.components.Eyebrow("· $today")
             }
+            Spacer(Modifier.height(4.dp))
+            com.prism.music.ui.components.ObsidianTabEyebrow("HOME")
             Spacer(Modifier.height(2.dp))
             Text(
                 greeting,
@@ -948,10 +950,13 @@ private fun GreetingSection(cfg: HomeSectionConfig, recent: List<Song>) {
     if (cfg.style != SectionStyle.HERO) {
         Spacer(Modifier.height(ui.gap(12.dp)))
         val glass = androidx.compose.ui.graphics.SolidColor(com.prism.music.ui.components.glassFill(2f))
+        val obsidianLiked = remember {
+            Brush.linearGradient(listOf(Color(0xFF2D2E38), Color(0xFF1B1C23), Color(0xFF121217)))
+        }
         StyledEntries(cfg.style, tiles.mapIndexed { i, t ->
             HomeEntry(
                 "tile:$i:${t.title}", t.title, image = t.image, icon = t.icon,
-                fill = if (t.playable == Playable.Liked) com.prism.music.ui.theme.PrismTokens.spectrumRing() else glass,
+                fill = if (t.playable == Playable.Liked) obsidianLiked else glass,
                 onFill = t.playable == Playable.Liked,
                 onLongClick = t.playable?.let { p -> { menu(p) } }, onClick = t.onClick,
             )
@@ -968,11 +973,11 @@ private fun GreetingSection(cfg: HomeSectionConfig, recent: List<Song>) {
                             .combinedClickable(onClick = t.onClick, onLongClick = t.playable?.let { p -> { menu(p) } }),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Liked songs wears the prism's colors; the other pages a tile of stronger glass.
+                        // Liked songs wears NOCT deep obsidian-silver gradient; other tiles wear smoked glass.
                         if (t.icon != null) Box(
                             Modifier.size(58.dp).background(
-                                if (t.playable == Playable.Liked) com.prism.music.ui.theme.PrismTokens.spectrumRing()
-                                else androidx.compose.ui.graphics.SolidColor(com.prism.music.ui.components.glassFill(2f)),
+                                if (t.playable == Playable.Liked) Brush.linearGradient(listOf(Color(0xFF2D2E38), Color(0xFF1B1C23), Color(0xFF121217)))
+                                else androidx.compose.ui.graphics.SolidColor(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2),
                             ),
                             contentAlignment = Alignment.Center,
                         ) { Icon(t.icon, null, Modifier.size(22.dp), tint = if (t.playable == Playable.Liked) Color.White else scheme.onSurface) }
@@ -1225,12 +1230,18 @@ private fun SpeedDialTile(item: BrowseItem, modifier: Modifier, shape: androidx.
             placeholderIcon = PrismIcons.Person,
         ) else Artwork(LocalContainer.current.covers.art(item), Modifier.fillMaxSize(), RoundedCornerShape(0.dp), size = 400)
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0.60f to Color.Transparent,
-                    1.00f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas.copy(alpha = 0.85f),
-                ),
-            ),
+            Modifier.fillMaxSize().drawBehind {
+                drawRect(
+                    Brush.verticalGradient(
+                        0.55f to Color.Transparent,
+                        0.88f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas.copy(alpha = 0.80f),
+                        1.00f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas.copy(alpha = 0.94f),
+                        startY = 0f,
+                        endY = size.height + 2f,
+                    ),
+                    size = androidx.compose.ui.geometry.Size(size.width, size.height + 2f),
+                )
+            },
         )
         Text(
             item.title, Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 7.dp),
@@ -1264,12 +1275,18 @@ internal fun HeroRow(items: List<BrowseItem>, open: (BrowseItem) -> Unit) {
             ) {
                 Artwork(LocalContainer.current.covers.art(item), Modifier.fillMaxSize(), RoundedCornerShape(0.dp), size = 900)
                 Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            0.60f to Color.Transparent,
-                            1.00f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas.copy(alpha = 0.85f),
-                        ),
-                    ),
+                    Modifier.fillMaxSize().drawBehind {
+                        drawRect(
+                            Brush.verticalGradient(
+                                0.55f to Color.Transparent,
+                                0.88f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas.copy(alpha = 0.80f),
+                                1.00f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas.copy(alpha = 0.94f),
+                                startY = 0f,
+                                endY = size.height + 2f,
+                            ),
+                            size = androidx.compose.ui.geometry.Size(size.width, size.height + 2f),
+                        )
+                    },
                 )
                 Row(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

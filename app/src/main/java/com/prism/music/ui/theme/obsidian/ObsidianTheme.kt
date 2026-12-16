@@ -200,8 +200,33 @@ data class ObsidianTypography(
     val tabularTime: TextStyle get() = timeDisplay
     val tabularStat: TextStyle get() = statNumber
 
+    /**
+     * Selects [technicalMicro] (`Geist Mono`) strictly for pure Latin/ASCII/numeric strings, and
+     * clean sans-serif ([labelSmall]) whenever Hangul, Kana, CJK, or other non-Latin scripts appear
+     * so word spaces never stretch like double-spaces.
+     */
+    fun microStyleFor(text: String): TextStyle =
+        if (isPureTechnicalMonoText(text)) technicalMicro
+        else labelSmall.copy(
+            fontSize = 11.5.sp,
+            lineHeight = 15.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.03.em,
+        )
+
     companion object {
         private val NoFontPadding = PlatformTextStyle(includeFontPadding = false)
+
+        /**
+         * Returns `true` only when [text] consists strictly of Latin/ASCII/number/punctuation glyphs
+         * so `Geist Mono` is never applied to Hangul, Japanese, or CJK strings.
+         */
+        fun isPureTechnicalMonoText(text: String): Boolean {
+            if (text.isBlank()) return false
+            return text.none { ch ->
+                ch.code > 0x024F && ch !in '\u2000'..'\u206F'
+            }
+        }
 
         fun create(
             bodyFamily: FontFamily = FontFamily.Default,

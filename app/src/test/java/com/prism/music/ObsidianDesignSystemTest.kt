@@ -376,19 +376,22 @@ class ObsidianDesignSystemTest {
             rawText = "61시간 11분",
             numberSize = 50.sp,
         )
-        assertEquals("61시간 11분", annotated.text)
-        assertEquals(4, annotated.spanStyles.size)
+        assertEquals("61 시간 11 분", annotated.text)
+        assertEquals(6, annotated.spanStyles.size)
 
         val firstNum = annotated.spanStyles[0].item
-        val firstUnit = annotated.spanStyles[1].item
-        val secondNum = annotated.spanStyles[2].item
-        val secondUnit = annotated.spanStyles[3].item
+        val firstGap = annotated.spanStyles[1].item
+        val firstUnit = annotated.spanStyles[2].item
+        val secondNum = annotated.spanStyles[3].item
+        val secondGap = annotated.spanStyles[4].item
+        val secondUnit = annotated.spanStyles[5].item
 
         assertEquals(50.sp, firstNum.fontSize)
         assertEquals(com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif, firstNum.fontFamily)
         assertEquals(FontWeight.Normal, firstNum.fontWeight)
         assertEquals(ObsidianColors.TextPrimary, firstNum.color)
         assertEquals("tnum", firstNum.fontFeatureSettings)
+        assertTrue(firstGap.fontSize.value in 7f..9f)
 
         assertEquals((50f * 0.60f).sp, firstUnit.fontSize)
         assertEquals(androidx.compose.ui.text.font.FontFamily.Default, firstUnit.fontFamily)
@@ -398,6 +401,7 @@ class ObsidianDesignSystemTest {
         assertEquals(com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif, secondNum.fontFamily)
         assertEquals(FontWeight.Normal, secondNum.fontWeight)
         assertEquals("tnum", secondNum.fontFeatureSettings)
+        assertTrue(secondGap.fontSize.value in 7f..9f)
 
         assertEquals((50f * 0.60f).sp, secondUnit.fontSize)
         assertEquals(androidx.compose.ui.text.font.FontFamily.Default, secondUnit.fontFamily)
@@ -995,14 +999,16 @@ class ObsidianDesignSystemTest {
             )
         }
 
-        // 5. Architectural Folded-Platinum 'N' Monogram icon assets replace legacy concentric circles / Prism triangle
+        // 5. Sculpted Obsidian Optical Glass Disc + 45° Silver Crescent icon assets replace Folded-Platinum N & bullseye rings
         val fgIconXml = java.io.File("src/main/res/drawable/ic_launcher_foreground.xml").readText()
         val monoIconXml = java.io.File("src/main/res/drawable/ic_launcher_monochrome.xml").readText()
         val notifIconXml = java.io.File("src/main/res/drawable/ic_notification.xml").readText()
-        assertTrue(fgIconXml.contains("Architectural Folded-Platinum 'N' Monogram"))
+        assertTrue(fgIconXml.contains("Sculpted Obsidian Optical Glass Disc"))
+        assertFalse(fgIconXml.contains("Folded-Platinum 'N' Monogram"))
         assertFalse(fgIconXml.contains("concentric micro-grooves"))
-        assertTrue(monoIconXml.contains("Architectural 'N' Monogram"))
-        assertTrue(notifIconXml.contains("Architectural 'N' Monogram"))
+        assertTrue(monoIconXml.contains("NOCT Optical Disc"))
+        assertFalse(monoIconXml.contains("Architectural 'N' Monogram"))
+        assertTrue(notifIconXml.contains("Optical Crescent Emblem"))
         assertFalse(notifIconXml.contains("The Prism mark"))
 
         // 6. Compatibility invariant: applicationId and package namespace remain preserved
@@ -1010,6 +1016,82 @@ class ObsidianDesignSystemTest {
         assertTrue(buildGradle.contains("namespace = \"com.prism.music\""))
         assertTrue(buildGradle.contains("applicationId = \"com.star.prism\""))
         assertTrue(root.isDirectory)
+    }
+
+    @Test
+    fun noctFinalGraduationPass_enforcesPlaylistHeroTypographyIconsMonochromeAndTopRim() {
+        val root = java.io.File("src/main/java/com/prism/music")
+
+        // 1. Playlist VL prefix normalization & legacy baked-cover hero synthesis (no title overlap + seamless melt)
+        assertEquals(
+            listOf("VLPL123", "PL123"),
+            com.prism.music.data.PlaylistCovers.candidateKeys("VLPL123"),
+        )
+        assertEquals(
+            listOf("PL123", "VLPL123"),
+            com.prism.music.data.PlaylistCovers.candidateKeys("PL123"),
+        )
+        assertEquals(listOf("liked"), com.prism.music.data.PlaylistCovers.candidateKeys("liked"))
+
+        val legacySynth = com.prism.music.ui.screens.synthesizedHeroSpecForLegacyCover("VL_JPOP_M", palette = null)
+        assertEquals("", legacySynth.title)
+        assertEquals("", legacySynth.subtitle)
+        assertEquals(com.prism.music.custom.CoverTitlePlacement.NONE.name, legacySynth.placementName)
+
+        val collectionScreen = java.io.File(root, "ui/screens/CollectionScreen.kt").readText()
+        assertTrue(collectionScreen.contains("ObsidianCollectionBackdrop("))
+        assertFalse(collectionScreen.contains("bleed = true)\n                },\n            ) { scrollEdgeBackdrop"))
+
+        val backupKt = java.io.File(root, "data/Backup.kt").readText()
+        assertTrue(backupKt.contains("\"playlist_cover_specs\""))
+        assertTrue(backupKt.contains("\"playlist_cover_hero_bg\""))
+
+        // 2. NOCT brand card cleanly separates title "NOCT" from "시그니처 · 적용됨"
+        val customIconUi = java.io.File(root, "custom/CustomAppIconUi.kt").readText()
+        assertFalse(customIconUi.contains("\"\${brand.label} ("))
+        assertTrue(customIconUi.contains("시그니처 · 적용됨"))
+
+        // 3. Global typography guards: Geist Mono strictly isolated to Latin/ASCII; Instrument Serif on Latin artists
+        val typo = ObsidianTypography.create()
+        assertTrue(ObsidianTypography.isPureTechnicalMonoText("REWIND 2026"))
+        assertTrue(ObsidianTypography.isPureTechnicalMonoText("00:00"))
+        assertFalse(ObsidianTypography.isPureTechnicalMonoText("나의 1위 곡"))
+        assertFalse(ObsidianTypography.isPureTechnicalMonoText("지금 재생 중"))
+        assertEquals(com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono, typo.microStyleFor("SAVE").fontFamily)
+        assertNotEquals(com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono, typo.microStyleFor("나의 1위 곡").fontFamily)
+
+        assertEquals("editorial", com.prism.music.ui.theme.ArtistTypography.forArtist("ar1", "Rock", 5_000_000L, name = "King Gnu").key)
+        assertEquals("standard", com.prism.music.ui.theme.ArtistTypography.forArtist("ar2", "Pop", 5_000_000L, name = "아이유").key)
+        assertEquals("standard", com.prism.music.ui.theme.ArtistTypography.forArtist("ar3", "Pop", 5_000_000L, name = "米津玄師").key)
+
+        // 4. Lyrics icon separated from Comment speech bubble
+        val lyricsSvg = java.io.File("../design/icons/Lyrics.svg").let {
+            if (it.exists()) it else java.io.File("design/icons/Lyrics.svg")
+        }
+        if (lyricsSvg.exists()) {
+            val svgText = lyricsSvg.readText()
+            assertFalse("Lyrics.svg must not draw a speech bubble path", svgText.contains("3.25V17"))
+            assertTrue(svgText.contains("M4.5 7h15"))
+        }
+
+        // 5. Account default brown-avatar guard & achromatic UI enforcement + flush MixCover scrim
+        assertTrue(com.prism.music.ui.screens.isGoogleDefaultAvatarUrl(null))
+        assertTrue(com.prism.music.ui.screens.isGoogleDefaultAvatarUrl("https://lh3.googleusercontent.com/a/default-user=s96-c"))
+        assertFalse(com.prism.music.ui.screens.isGoogleDefaultAvatarUrl("https://lh3.googleusercontent.com/a/ACg8ocRealPhotoToken123=s96-c"))
+
+        assertTrue(com.prism.music.ui.theme.PrismTokens.white)
+        val themeKt = java.io.File(root, "ui/theme/Theme.kt").readText()
+        assertTrue(themeKt.contains("val white = true"))
+        val aiTransUi = java.io.File(root, "custom/AiTranslationSettingsUi.kt").readText()
+        assertFalse(aiTransUi.contains("androidx.compose.material3.Switch"))
+        val forYouScreens = java.io.File(root, "ui/screens/ForYouScreens.kt").readText()
+        assertFalse(forYouScreens.contains("PrismTokens.spectrum))"))
+
+        // 6. Pitch-black album cover 0.5dp top pin-light rim placed outside/before clip & enabled in heroMode
+        val nowPlaying = java.io.File(root, "ui/player/NowPlaying.kt").readText()
+        assertTrue(nowPlaying.contains(".obsidianArtworkTopRim(shape = artShape)\n                                        .clip(artShape)"))
+        assertTrue(nowPlaying.contains(".obsidianHeroTopPinRim("))
+        assertEquals(0.12f, com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA, 0.001f)
     }
 }
 

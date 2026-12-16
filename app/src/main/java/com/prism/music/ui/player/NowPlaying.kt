@@ -9,6 +9,7 @@ import com.prism.music.ui.theme.obsidian.ObsidianColors
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
 import com.prism.music.ui.theme.obsidian.obsidianArtworkTopRim
 import com.prism.music.ui.theme.obsidian.obsidianDropShadow
+import com.prism.music.ui.theme.obsidian.obsidianHeroTopPinRim
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import com.prism.music.ui.theme.obsidian.rememberAnimatedObsidianMoodPalette
 import com.prism.music.ui.theme.obsidian.rememberObsidianMoodPalette
@@ -1169,7 +1170,13 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height * (1f - heroFade), endY = size.height),
                             blendMode = BlendMode.DstIn,
                         )
-                    },
+                    }
+                    .obsidianHeroTopPinRim(
+                        alphaProvider = {
+                            if (CoverFlight.flying) 0f
+                            else heroVisible() * (1f - canvasCover) * coverOverCanvas(canvasBehind, canvasBehindShown, p())
+                        },
+                    ),
             ) {
                 // Prism's own software frost of the cover, so it's soft below Android 12 too.
                 val frost = if (fit) com.prism.music.ui.components.rememberFrost(artUrl) else null
@@ -1665,9 +1672,9 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                                 intensityProvider = { shadowIntensityState.value },
                                             ) else Modifier,
                                         )
+                                        .obsidianArtworkTopRim(shape = artShape)
                                         .clip(artShape)
-                                        .background(ObsidianColors.SurfaceLevel1)
-                                        .obsidianArtworkTopRim(shape = artShape),
+                                        .background(ObsidianColors.SurfaceLevel1),
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {

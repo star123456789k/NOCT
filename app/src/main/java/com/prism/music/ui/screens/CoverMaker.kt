@@ -92,7 +92,7 @@ private val coverFont = FontFamily(
 )
 
 /** The cover, at whatever size the scope is: the preview on screen and the saved picture are the same drawing. */
-private fun DrawScope.drawCover(d: CoverDesign, text: TextMeasurer) {
+private fun DrawScope.drawCover(d: CoverDesign, text: TextMeasurer?, drawTitle: Boolean = true) {
     val w = size.width
     drawRect(Brush.verticalGradient(listOf(Color(d.top), Color(d.bottom))))
     d.pattern?.let { kind ->
@@ -103,15 +103,17 @@ private fun DrawScope.drawCover(d: CoverDesign, text: TextMeasurer) {
         drawPattern(kind, Color.Transparent, Color.White, Color.White, dark = true, t = 0f, density = w / 360f, glow = 0f)
         if (layer < 1f) drawIntoCanvas { it.restore() }
     }
-    // A little shade under the white name, so a pale top color or pattern doesn't wash it out.
-    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.3f)), startY = size.height * 0.5f, endY = size.height), topLeft = Offset(0f, size.height * 0.5f), size = Size(w, size.height * 0.5f))
-    // The name, bottom left, as large as it fits in three lines.
-    val name = d.title.trim().ifEmpty { tr(R.string.playlist) }
-    val pad = w * 0.075f
-    val px = when { name.length <= 10 -> 0.13f; name.length <= 22 -> 0.10f; else -> 0.08f } * w
-    val style = TextStyle(color = Color.White, fontFamily = coverFont, fontWeight = FontWeight.Medium, fontSize = (px / density).sp, lineHeight = (px * 1.05f / density).sp)
-    val layout = text.measure(name, style, overflow = TextOverflow.Ellipsis, maxLines = 3, constraints = Constraints(maxWidth = (w - pad * 2).toInt()))
-    drawText(layout, topLeft = Offset(pad, size.height - pad - layout.size.height))
+    if (drawTitle && text != null) {
+        // A little shade under the white name, so a pale top color or pattern doesn't wash it out.
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.3f)), startY = size.height * 0.5f, endY = size.height), topLeft = Offset(0f, size.height * 0.5f), size = Size(w, size.height * 0.5f))
+        // The name, bottom left, as large as it fits in three lines.
+        val name = d.title.trim().ifEmpty { tr(R.string.playlist) }
+        val pad = w * 0.075f
+        val px = when { name.length <= 10 -> 0.13f; name.length <= 22 -> 0.10f; else -> 0.08f } * w
+        val style = TextStyle(color = Color.White, fontFamily = coverFont, fontWeight = FontWeight.Medium, fontSize = (px / density).sp, lineHeight = (px * 1.05f / density).sp)
+        val layout = text.measure(name, style, overflow = TextOverflow.Ellipsis, maxLines = 3, constraints = Constraints(maxWidth = (w - pad * 2).toInt()))
+        drawText(layout, topLeft = Offset(pad, size.height - pad - layout.size.height))
+    }
     if (d.edge) {
         val stroke = w * 0.018f
         drawRect(
@@ -122,11 +124,11 @@ private fun DrawScope.drawCover(d: CoverDesign, text: TextMeasurer) {
 }
 
 /** The cover as a picture [px] wide, for saving. */
-fun renderCover(context: Context, d: CoverDesign, px: Int = 1200): android.graphics.Bitmap {
+fun renderCover(context: Context, d: CoverDesign, px: Int = 1200, drawTitle: Boolean = true): android.graphics.Bitmap {
     val image = ImageBitmap(px, px)
-    val measurer = TextMeasurer(createFontFamilyResolver(context), Density(1f), LayoutDirection.Ltr)
+    val measurer = if (drawTitle) TextMeasurer(createFontFamilyResolver(context), Density(1f), LayoutDirection.Ltr) else null
     CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(image), Size(px.toFloat(), px.toFloat())) {
-        drawCover(d, measurer)
+        drawCover(d, measurer, drawTitle = drawTitle)
     }
     return image.asAndroidBitmap()
 }
@@ -172,8 +174,10 @@ fun CoverMakerSheet(key: String, title: String, onDismiss: () -> Unit) {
                 PrismTextButton(onClick = {
                     val made = design
                     scope.launch {
-                        val bmp = withContext(Dispatchers.Default) { renderCover(context, made) }
-                        c.covers.useBitmap(key, bmp)
+                        val (titledBmp, bgOnlyBmp) = withContext(Dispatchers.Default) {
+                            renderCover(context, made, drawTitle = true) to renderCover(context, made, drawTitle = false)
+                        }
+                        c.covers.useBitmapPair(key, titledBmp, bgOnlyBmp)
                         onDismiss()
                     }
                 }) { Text(tr(R.string.use_this_cover)) }

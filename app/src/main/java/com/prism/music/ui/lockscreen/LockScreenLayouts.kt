@@ -594,9 +594,11 @@ private fun RepeatGlyph(c: LockScreenContent, size: Dp) {
 private fun UpNext(c: LockScreenContent, most: Int, modifier: Modifier = Modifier) {
     if (c.upNext.isEmpty()) return
     Column(modifier.fillMaxWidth().testTag(LockTags.UP_NEXT), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        val label = tr(R.string.up_next)
+        val pureLabel = com.prism.music.ui.theme.obsidian.ObsidianTypography.isPureTechnicalMonoText(label)
         Text(
-            tr(R.string.up_next).uppercase(),
-            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
+            if (pureLabel) label.uppercase() else label,
+            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.microStyleFor(label),
             color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk,
             maxLines = 1,
         )

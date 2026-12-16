@@ -774,6 +774,13 @@ internal fun buildEditorialListenTimeAnnotatedString(
         fontWeight = FontWeight.Medium,
         color = unitColor,
     )
+    // Micro kerning gap (~2.5dp at 50sp) separating large serif digits from compact sans units
+    val microGapStyle = SpanStyle(
+        fontFamily = unitFontFamily,
+        fontSize = (numberSize.value * 0.16f).sp,
+        fontWeight = FontWeight.Normal,
+        color = unitColor,
+    )
     var i = 0
     while (i < rawText.length) {
         val isNum = rawText[i].isDigit() || rawText[i] == ',' || rawText[i] == '.' || rawText[i] == '<'
@@ -787,6 +794,9 @@ internal fun buildEditorialListenTimeAnnotatedString(
         val segment = rawText.substring(start, i)
         if (isNum) {
             withStyle(numberStyle) { append(segment) }
+            if (i < rawText.length && !rawText[i].isWhitespace()) {
+                withStyle(microGapStyle) { append(" ") }
+            }
         } else {
             withStyle(unitStyle) { append(segment) }
         }
@@ -854,10 +864,12 @@ private fun HeroCard(d: ReplayData, period: Period, notYet: Boolean, loading: Bo
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
+                val periodLabel = if (period.isYear) tr(R.string.rewind_x, period.year) else tr(R.string.replay_x, period.label)
+                val purePeriod = com.prism.music.ui.theme.obsidian.ObsidianTypography.isPureTechnicalMonoText(periodLabel)
                 Text(
-                    (if (period.isYear) tr(R.string.rewind_x, period.year) else tr(R.string.replay_x, period.label)).uppercase(),
+                    if (purePeriod) periodLabel.uppercase() else periodLabel,
                     color = ObsidianColors.TechnicalMicroInk,
-                    style = ObsidianTheme.typography.technicalMicro,
+                    style = ObsidianTheme.typography.microStyleFor(periodLabel),
                     modifier = Modifier.testTag(ReplayTags.HERO_LABEL),
                 )
                 if (!notYet) {
@@ -957,10 +969,12 @@ private fun HeroCard(d: ReplayData, period: Period, notYet: Boolean, loading: Bo
                     Spacer(Modifier.width(12.dp))
                     val topTranslated = com.prism.music.custom.CustomTitleTranslator.rememberListTranslatedTitle(top.toSong())
                     Column(Modifier.weight(1f)) {
+                        val topSongEyebrow = tr(R.string.your_1_song)
+                        val pureTopEyebrow = com.prism.music.ui.theme.obsidian.ObsidianTypography.isPureTechnicalMonoText(topSongEyebrow)
                         Text(
-                            tr(R.string.your_1_song).uppercase(),
+                            if (pureTopEyebrow) topSongEyebrow.uppercase() else topSongEyebrow,
                             color = ObsidianColors.TechnicalMicroInk,
-                            style = ObsidianTheme.typography.technicalMicro,
+                            style = ObsidianTheme.typography.microStyleFor(topSongEyebrow),
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
@@ -1066,10 +1080,10 @@ private fun Color.compositeDark(amount: Float = 0.7f): Color = Color(red * (1 - 
 
 @Composable
 private fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
-    val valueStyle = ObsidianTheme.typography.statNumber.copy(
-        fontSize = 21.sp,
-        lineHeight = 25.sp,
-        fontWeight = FontWeight.Bold,
+    val valueStyle = ObsidianTheme.typography.editorialHeroNumber.copy(
+        fontSize = 28.sp,
+        lineHeight = 32.sp,
+        fontWeight = FontWeight.Normal,
         fontFeatureSettings = "tnum",
     )
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1536,7 +1550,7 @@ private fun ClockSection(period: Period, held: MutableState<ClockData?>, still: 
                         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                             listOf(0, 6, 12, 18).forEach {
                                 Text(
-                                    ClockGrid.hourLabel(it, is24, locale),
+                                    "%02d:00".format(Locale.US, it),
                                     Modifier.weight(1f),
                                     style = ObsidianTheme.typography.timeCompact,
                                     color = ObsidianColors.TextTertiary,

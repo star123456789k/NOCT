@@ -552,7 +552,7 @@ fun LibraryScreen(bottomPadding: Dp) {
         LibraryViews.mayRearrange(myPlaylists.size, onlyHidden, onlyFolders, onlyDownloadedLists) && !onlyMoods
 
     Column(Modifier.fillMaxSize()) {
-        com.prism.music.ui.components.ScreenHeader(tr(R.string.library)) {
+        com.prism.music.ui.components.ScreenHeader(tr(R.string.library), eyebrow = "LIBRARY") {
             if (settings.isLoggedIn) {
                 if (sync == SyncState.SYNCING) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { com.prism.music.ui.components.PrismSpinner(Modifier.size(22.dp), stroke = 2.dp) }
                 else com.prism.music.ui.components.RoundAction(PrismIcons.Sync, tr(R.string.sync_with_youtube_music), bare = true) { scope.launch { c.library.sync() } }
@@ -1295,18 +1295,24 @@ private fun shortcutHue(icon: ImageVector): Int = when (icon) {
 private fun ShortcutTile(title: String, subtitle: String, icon: ImageVector, asList: Boolean, art: String? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val ui = com.prism.music.ui.theme.LocalUi.current
+    val likedBg = remember {
+        Brush.linearGradient(listOf(Color(0xFF2D2E38), Color(0xFF1B1C23), Color(0xFF121217)))
+    }
     @Composable
     fun Cover(modifier: Modifier, shape: androidx.compose.ui.graphics.Shape, iconSize: Dp) {
         // A picture the listener chose (Liked songs can have one too).
         if (art != null) com.prism.music.ui.components.Artwork(art, modifier, shape, size = 544)
-        // Liked songs wears the whole prism; the other pages take one of its hues each, in the spectrum's order.
+        // NOCT signature achromatic tiles: Liked songs wears deep obsidian-silver gradient; other tiles wear #1E1E24 obsidian + pure white glyph.
         else Box(
-            modifier.clip(shape).background(
-                if (icon == PrismIcons.HeartFilled) com.prism.music.ui.theme.PrismTokens.spectrumRing()
-                else androidx.compose.ui.graphics.SolidColor(com.prism.music.ui.theme.PrismTokens.hue(shortcutHue(icon))),
-            ),
+            modifier
+                .clip(shape)
+                .then(
+                    if (icon == PrismIcons.HeartFilled) Modifier.background(likedBg)
+                    else Modifier.background(ObsidianColors.SurfaceLevel2),
+                )
+                .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level2),
             contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, Modifier.size(iconSize), tint = androidx.compose.ui.graphics.Color.White) }
+        ) { Icon(icon, null, Modifier.size(iconSize), tint = Color.White) }
     }
     if (asList) {
         Row(

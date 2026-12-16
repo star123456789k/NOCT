@@ -1,24 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NOCT Status-Bar Notification Icon (24dp): 3-piece Architectural 'N' Monogram
-     matching ic_launcher_monochrome.xml, scaled cleanly inside 24x24 viewport. -->
+<!-- NOCT Status-Bar Notification Icon (24dp): Optical Crescent Emblem
+     matching ic_launcher_monochrome.xml cleanly inside 24x24 viewport. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
 
-    <!-- Left lower pillar -->
+    <!-- Clean optical disc silhouette ring (outer radius 9.22 tangent to crescent) -->
     <path
-        android:pathData="M3.60,6.96 L7.04,10.99 L7.04,19.98 Q7.04,20.82 6.20,20.82 L4.44,20.82 Q3.60,20.82 3.60,19.98 Z"
-        android:fillColor="#FFFFFFFF" />
+        android:pathData="M12,3.4 A8.60,8.60 0 1,0 12,20.6 A8.60,8.60 0 1,0 12,3.4 Z"
+        android:strokeWidth="1.24"
+        android:strokeColor="#FFFFFFFF"
+        android:fillColor="#00000000" />
 
-    <!-- Right upper pillar -->
+    <!-- Razor-sharp 45° top-left crescent catchlight -->
     <path
-        android:pathData="M17.80,3.18 L19.56,3.18 Q20.40,3.18 20.40,4.02 L20.40,17.04 L16.96,13.01 L16.96,4.02 Q16.96,3.18 17.80,3.18 Z"
-        android:fillColor="#FFFFFFFF" />
-
-    <!-- Central diagonal ribbon -->
-    <path
-        android:pathData="M4.44,3.18 L6.62,3.18 Q7.00,3.18 7.25,3.47 L20.19,18.59 Q20.40,18.85 20.40,19.22 L20.40,19.98 Q20.40,20.82 19.56,20.82 L17.38,20.82 Q17.00,20.82 16.75,20.53 L3.81,5.41 Q3.60,5.15 3.60,4.78 L3.60,4.02 Q3.60,3.18 4.44,3.18 Z"
+        android:pathData="M2.87,13.28 A9.22,9.22 0 0,1 13.28,2.87 A10.90,10.90 0 0,0 2.87,13.28 Z"
         android:fillColor="#FFFFFFFF" />
 </vector>

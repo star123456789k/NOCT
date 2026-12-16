@@ -31,7 +31,7 @@ object PrismTokens {
      * would be the spectrum (lines, rings, the hue tiles) is then neutral grey and ink instead, and the accent goes
      * neutral too ([PrismTheme]). Set by [PrismTheme] from the settings; snapshot state, so what reads it redraws.
      */
-    var white by mutableStateOf(false)
+    var white by mutableStateOf(true)
 
     /**
      * White light with an accent color (as in Prism's earlier look): where the spectrum would be, the accent instead,

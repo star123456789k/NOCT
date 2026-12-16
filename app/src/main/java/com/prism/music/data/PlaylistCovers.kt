@@ -45,16 +45,30 @@ class PlaylistCovers(private val context: Context) {
     }
     val dir: File get() = File(context.filesDir, "covers")
 
-    fun custom(id: String): String? = covers[id]
+    fun custom(id: String): String? = candidateKeys(id).firstNotNullOfOrNull { covers[it] }
 
     /** Structured Cover Studio specification for playlist [id], if created via Aesthetic Cover Studio. */
-    fun coverSpec(id: String): CoverSpec? = specs[id]
+    fun coverSpec(id: String): CoverSpec? = candidateKeys(id).firstNotNullOfOrNull { specs[it] }
 
     /** The picture to show for playlist [id] in Library thumbnails (`showTitle = true`): the listener's own if picked, else [fallback]. */
-    fun art(id: String, fallback: String?): String? = covers[id] ?: fallback
+    fun art(id: String, fallback: String?): String? = custom(id) ?: fallback
 
     /** The titleless background picture to show for playlist [id] in full-bleed detail heroes (`showTitle = false`). */
-    fun heroArt(id: String, fallback: String?): String? = heroBgs[id] ?: covers[id] ?: fallback
+    fun heroArt(id: String, fallback: String?): String? =
+        candidateKeys(id).firstNotNullOfOrNull { heroBgs[it] } ?: custom(id) ?: fallback
+
+    /** Whether [id] has a dedicated titleless hero background URI (Cover Studio `bgOnly` or Gallery photo). */
+    fun hasDedicatedHeroBg(id: String): Boolean = candidateKeys(id).any { heroBgs[it] != null }
+
+    /**
+     * True when [id] points to a pre-CoverSpec locally rendered cover file (Cover Studio or Cover Maker JPEG
+     * saved before paired `bgOnly` hero assets were introduced) whose typography is baked into the image.
+     */
+    fun isLegacyBakedCustomCover(id: String): Boolean {
+        if (coverSpec(id) != null || hasDedicatedHeroBg(id)) return false
+        val uri = custom(id) ?: return false
+        return uri.startsWith("file:") && !uri.contains("-photo-")
+    }
 
     /**
      * Any item's picture, with a playlist's custom cover (or an artist's own photo, 1.7.6, or a song's or an album's,
@@ -100,6 +114,14 @@ class PlaylistCovers(private val context: Context) {
 
         /** [art] for [song], or its own picture before the covers have been read. */
         fun artOf(song: com.prism.music.data.model.Song): String? = shared?.art(song) ?: song.thumbnail
+
+        /** Normalizes YouTube `VL` playlist ID variants while preserving scoped keys (`artist:`, `song:`, `album:`). */
+        internal fun candidateKeys(id: String): List<String> {
+            if (id.isBlank() || ':' in id || id == "liked" || id == "downloads") return listOf(id)
+            val bare = id.removePrefix("VL")
+            return if (bare.isBlank() || bare == id) listOf(id, "VL$id").distinct()
+            else listOf(id, bare, "VL$bare").distinct()
+        }
     }
 
     private fun put(id: String, value: String, clearStudioMeta: Boolean = true) {
@@ -111,11 +133,17 @@ class PlaylistCovers(private val context: Context) {
     }
 
     private fun clearStudioMetadata(id: String) {
-        specs.remove(id)
-        specPrefs.edit().remove(id).apply()
-        val oldHero = heroBgs.remove(id)
-        heroPrefs.edit().remove(id).apply()
-        oldHero?.let(::deleteIfOurs)
+        val specEditor = specPrefs.edit()
+        val heroEditor = heroPrefs.edit()
+        candidateKeys(id).forEach { key ->
+            specs.remove(key)
+            specEditor.remove(key)
+            val oldHero = heroBgs.remove(key)
+            heroEditor.remove(key)
+            oldHero?.let(::deleteIfOurs)
+        }
+        specEditor.apply()
+        heroEditor.apply()
     }
 
     /** One of the playlist's own songs' covers (a web address). */
@@ -130,9 +158,14 @@ class PlaylistCovers(private val context: Context) {
         dir.mkdirs()
         // A fresh name each time, so the new picture isn't served from the image cache.
         val safe = id.replace(Regex("[^A-Za-z0-9_-]"), "_")
-        val file = File(dir, "$safe-${System.currentTimeMillis()}.jpg")
+        val file = File(dir, "$safe-photo-${System.currentTimeMillis()}.jpg")
         runCatching { file.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 90, it) } }.getOrElse { return@withContext false }
-        withContext(Dispatchers.Main) { put(id, Uri.fromFile(file).toString()) }
+        val photoUri = Uri.fromFile(file).toString()
+        withContext(Dispatchers.Main) {
+            put(id, photoUri)
+            heroBgs[id] = photoUri
+            heroPrefs.edit().putString(id, photoUri).commit()
+        }
         true
     }
 
@@ -143,6 +176,30 @@ class PlaylistCovers(private val context: Context) {
         val file = File(dir, "$safe-${System.currentTimeMillis()}.jpg")
         runCatching { file.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) } }.getOrElse { return@withContext false }
         withContext(Dispatchers.Main) { put(id, Uri.fromFile(file).toString()) }
+        true
+    }
+
+    /** Saves paired titled thumbnail (`showTitle = true`) and titleless hero (`showTitle = false`) bitmaps from Cover Maker. */
+    suspend fun useBitmapPair(id: String, titledBmp: Bitmap, bgOnlyBmp: Bitmap): Boolean = withContext(Dispatchers.IO) {
+        dir.mkdirs()
+        val safe = id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val ts = System.currentTimeMillis()
+        val titledFile = File(dir, "$safe-$ts.jpg")
+        val bgFile = File(dir, "$safe-bg-$ts.jpg")
+        val okTitled = runCatching { titledFile.outputStream().use { titledBmp.compress(Bitmap.CompressFormat.JPEG, 92, it) } }.getOrDefault(false)
+        val okBg = runCatching { bgFile.outputStream().use { bgOnlyBmp.compress(Bitmap.CompressFormat.JPEG, 92, it) } }.getOrDefault(false)
+        if (!okTitled || !okBg) {
+            titledFile.delete()
+            bgFile.delete()
+            return@withContext false
+        }
+        val titledUri = Uri.fromFile(titledFile).toString()
+        val bgUri = Uri.fromFile(bgFile).toString()
+        withContext(Dispatchers.Main) {
+            put(id, titledUri)
+            heroBgs[id] = bgUri
+            heroPrefs.edit().putString(id, bgUri).commit()
+        }
         true
     }
 
@@ -188,11 +245,15 @@ class PlaylistCovers(private val context: Context) {
     fun artistKey(id: String) = "artist:$id"
 
     fun reset(id: String) {
-        val old = covers.remove(id)
-        if (old != null) {
-            prefs.edit().remove(id).apply()
-            deleteIfOurs(old)
+        val prefsEditor = prefs.edit()
+        candidateKeys(id).forEach { key ->
+            val old = covers.remove(key)
+            if (old != null) {
+                prefsEditor.remove(key)
+                deleteIfOurs(old)
+            }
         }
+        prefsEditor.apply()
         clearStudioMetadata(id)
     }
 

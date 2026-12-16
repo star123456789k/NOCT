@@ -1146,7 +1146,8 @@ private fun DrawScope.drawCoverTypography(config: AestheticCoverConfig, textMeas
         }
     }
     val subPx = w * 0.036f
-    val useMonoSub = config.fontPreset != CoverFontPreset.GROTESK
+    val useMonoSub = config.fontPreset != CoverFontPreset.GROTESK &&
+        com.prism.music.ui.theme.obsidian.ObsidianTypography.isPureTechnicalMonoText(sub)
     val subStyle = TextStyle(
         color = ink.copy(alpha = 0.78f),
         fontFamily = if (useMonoSub) com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono else aestheticHeadlineFont,

@@ -158,7 +158,7 @@ fun ExploreScreen(bottomPadding: Dp) {
         }
     }
 
-    SubPage(tr(R.string.explore), bottomPadding, Modifier.testTag("explore")) {
+    SubPage(tr(R.string.explore), bottomPadding, Modifier.testTag("explore"), eyebrow = "EXPLORE") {
         item("platformTabs") {
             Segmented(
                 options = ChartPlatform.entries,

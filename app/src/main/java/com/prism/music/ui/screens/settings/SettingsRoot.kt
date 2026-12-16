@@ -153,7 +153,7 @@ internal fun SettingsRootContent(
     val performanceKey = tr(R.string.performance)
     val sections = remember { splitSettingsRootSections(SettingsMap.groups) }
 
-    SettingsPageScaffold(tr(R.string.settings), bottomPadding, showBack = showBack, onBack = onBack, find = foundHere) {
+    SettingsPageScaffold(tr(R.string.settings), bottomPadding, showBack = showBack, onBack = onBack, find = foundHere, eyebrow = "SETTINGS") {
         item("find") {
             SearchField(
                 query, tr(R.string.search_settings), { query = it; foundHere = null },
