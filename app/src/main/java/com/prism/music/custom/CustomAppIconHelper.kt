@@ -91,26 +91,13 @@ object CustomAppIconHelper {
     private const val KEY_APP_BRAND = "selected_app_brand"
     internal const val KEY_NOCT_REBRAND_MIGRATED_V1 = "noct_rebrand_migrated_v1"
 
+    private const val DEFAULT_ENABLED_ALIAS = ".MainActivity"
+
     val ALL_KNOWN_ALIASES = listOf(
         ".MainActivity",
         ".IconPrismNameYtm",
         ".IconYtmNamePrism",
         ".IconCustomYtm",
-        ".IconSpectrum",
-        ".IconSolid",
-        ".IconLight",
-        ".IconWave",
-        ".IconMidnight",
-        ".IconDusk",
-        ".IconPaper",
-        ".IconNeon",
-        ".IconPastel",
-        ".IconLine",
-        ".IconGold",
-        ".IconCustomDark",
-        ".IconCustomMinimal",
-        ".IconCustomMono",
-        ".IconCustomColorful",
     )
 
     private val _currentPresetFlow = MutableStateFlow(CustomAppIconPreset.NOCT_OBSIDIAN)
@@ -137,10 +124,13 @@ object CustomAppIconHelper {
     /**
      * Initializes brand & launcher icon state. On the first launch after upgrading to NOCT,
      * migrates any legacy saved brand/icon preference or sticky PackageManager activity-alias
-     * (such as `.IconCustomYtm` / `.IconPrismNameYtm` / legacy `AppIcons` aliases) back to
-     * `.MainActivity` (`NOCT` + `NOCT Obsidian`) once, while honoring any subsequent manual picks.
+     * (such as `.IconCustomYtm` / `.IconPrismNameYtm`) back to `.MainActivity` (`NOCT` + `NOCT Obsidian`)
+     * once, while honoring any subsequent manual picks.
+     *
+     * When [asyncAliasSync] is true (used in `PrismApp.onCreate()`), PackageManager IPC runs on a
+     * background thread so cold-start never blocks the main thread.
      */
-    fun init(context: Context) {
+    fun init(context: Context, asyncAliasSync: Boolean = false) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_NOCT_REBRAND_MIGRATED_V1, false)) {
             prefs.edit()
@@ -151,7 +141,15 @@ object CustomAppIconHelper {
             _currentBrandFlow.value = AppBrandName.NOCT
             _currentPresetFlow.value = CustomAppIconPreset.NOCT_OBSIDIAN
             Strings.setBrand(AppBrandName.NOCT)
-            applyLauncherAlias(context, CustomAppIconPreset.NOCT_OBSIDIAN, AppBrandName.NOCT)
+            if (asyncAliasSync) {
+                val appCtx = context.applicationContext
+                Thread(
+                    { runCatching { applyLauncherAlias(appCtx, CustomAppIconPreset.NOCT_OBSIDIAN, AppBrandName.NOCT) } },
+                    "NoctIconSync",
+                ).start()
+            } else {
+                applyLauncherAlias(context, CustomAppIconPreset.NOCT_OBSIDIAN, AppBrandName.NOCT)
+            }
             return
         }
         val brand = getCurrentBrand(context)
@@ -245,26 +243,45 @@ object CustomAppIconHelper {
         ).show()
     }
 
+    internal fun needsComponentStateChange(
+        currentState: Int,
+        wantEnabled: Boolean,
+        defaultEnabledInManifest: Boolean,
+    ): Boolean = if (wantEnabled) {
+        currentState != PackageManager.COMPONENT_ENABLED_STATE_ENABLED &&
+            !(defaultEnabledInManifest && currentState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+    } else {
+        currentState != PackageManager.COMPONENT_ENABLED_STATE_DISABLED &&
+            !(!defaultEnabledInManifest && currentState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+    }
+
     private fun applyLauncherAlias(context: Context, preset: CustomAppIconPreset, brand: AppBrandName) {
         val pm = context.packageManager
         val targetAlias = aliasFor(preset, brand)
         val targetComponent = component(context, targetAlias)
 
         runCatching {
-            pm.setComponentEnabledSetting(
-                targetComponent,
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                PackageManager.DONT_KILL_APP,
-            )
+            val cur = pm.getComponentEnabledSetting(targetComponent)
+            if (needsComponentStateChange(cur, wantEnabled = true, defaultEnabledInManifest = targetAlias == DEFAULT_ENABLED_ALIAS)) {
+                pm.setComponentEnabledSetting(
+                    targetComponent,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP,
+                )
+            }
         }
 
         ALL_KNOWN_ALIASES.filter { it != targetAlias }.forEach { otherAlias ->
             runCatching {
-                pm.setComponentEnabledSetting(
-                    component(context, otherAlias),
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                    PackageManager.DONT_KILL_APP,
-                )
+                val otherComponent = component(context, otherAlias)
+                val cur = pm.getComponentEnabledSetting(otherComponent)
+                if (needsComponentStateChange(cur, wantEnabled = false, defaultEnabledInManifest = otherAlias == DEFAULT_ENABLED_ALIAS)) {
+                    pm.setComponentEnabledSetting(
+                        otherComponent,
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP,
+                    )
+                }
             }
         }
     }

@@ -10,11 +10,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
 import java.security.SecureRandom
+import java.util.Arrays
 import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
 
 enum class TranslationEngine {
     GOOGLE,
@@ -53,8 +57,8 @@ enum class AiProviderType {
     val label: String
         get() = when (this) {
             GEMINI -> "Google Gemini"
-            GROQ -> "Groq (OpenAI 호환)"
-            OPENROUTER -> "OpenRouter / 커스텀"
+            GROQ -> trBi("Groq (OpenAI 호환)", "Groq (OpenAI-Compatible)")
+            OPENROUTER -> trBi("OpenRouter / 커스텀", "OpenRouter / Custom")
             OPENAI_COMPATIBLE -> trBi("OpenAI 호환", "OpenAI-Compatible")
         }
 }
@@ -174,6 +178,13 @@ internal object AiSecretCipher {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val GCM_TAG_BITS = 128
     private const val PREFIX = "enc_v1:"
+    private const val PORTABLE_PREFIX = "pbkdf2_v1:"
+    private const val PORTABLE_KDF_ALGORITHM = "PBKDF2WithHmacSHA256"
+    private const val PORTABLE_SALT_BYTES = 16
+    private const val PORTABLE_IV_BYTES = 12
+    private const val PORTABLE_ITERATIONS = 120_000
+    private const val PORTABLE_KEY_BITS = 256
+    internal const val MIN_PASSPHRASE_LENGTH = 6
 
     private fun getOrCreateKey(): SecretKey? = runCatching {
         val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
@@ -238,6 +249,76 @@ internal object AiSecretCipher {
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
         val plainBytes = cipher.doFinal(cipherBytes)
         return String(plainBytes, Charsets.UTF_8)
+    }
+
+    /**
+     * 기기 독립적(이식 가능) 백업용 비밀번호 기반 AES-256-GCM 암호화.
+     * AndroidKeyStore에 종속되지 않으므로 다른 기기나 재설치 후에도 동일 비밀번호로 복호화할 수 있습니다.
+     */
+    fun encryptPortable(plainText: String, passphrase: String): String {
+        require(passphrase.length >= MIN_PASSPHRASE_LENGTH) {
+            "Passphrase must be at least $MIN_PASSPHRASE_LENGTH characters"
+        }
+        val random = SecureRandom()
+        val salt = ByteArray(PORTABLE_SALT_BYTES).also { random.nextBytes(it) }
+        val iv = ByteArray(PORTABLE_IV_BYTES).also { random.nextBytes(it) }
+        val rawKey = derivePortableKey(passphrase, salt)
+        return try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(rawKey, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
+            val cipherBytes = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+            val payload = ByteArray(2 + salt.size + iv.size + cipherBytes.size)
+            payload[0] = salt.size.toByte()
+            System.arraycopy(salt, 0, payload, 1, salt.size)
+            val ivOffset = 1 + salt.size
+            payload[ivOffset] = iv.size.toByte()
+            System.arraycopy(iv, 0, payload, ivOffset + 1, iv.size)
+            System.arraycopy(cipherBytes, 0, payload, ivOffset + 1 + iv.size, cipherBytes.size)
+            PORTABLE_PREFIX + Base64.getEncoder().encodeToString(payload)
+        } finally {
+            Arrays.fill(rawKey, 0.toByte())
+        }
+    }
+
+    /**
+     * [encryptPortable]로 암호화된 백업 문자열을 비밀번호로 복호화합니다.
+     * 비밀번호가 다르거나 데이터가 손상된 경우 `null`을 반환합니다.
+     */
+    fun decryptPortable(stored: String, passphrase: String): String? {
+        if (!stored.startsWith(PORTABLE_PREFIX) || passphrase.isEmpty()) return null
+        val payload = runCatching { Base64.getDecoder().decode(stored.removePrefix(PORTABLE_PREFIX)) }.getOrNull()
+            ?: return null
+        if (payload.size < 4) return null
+        val saltLen = payload[0].toInt() and 0xFF
+        if (saltLen < 8 || payload.size <= 2 + saltLen) return null
+        val salt = payload.copyOfRange(1, 1 + saltLen)
+        val ivOffset = 1 + saltLen
+        val ivLen = payload[ivOffset].toInt() and 0xFF
+        if (ivLen < 8 || payload.size <= ivOffset + 1 + ivLen) return null
+        val iv = payload.copyOfRange(ivOffset + 1, ivOffset + 1 + ivLen)
+        val cipherBytes = payload.copyOfRange(ivOffset + 1 + ivLen, payload.size)
+        val rawKey = runCatching { derivePortableKey(passphrase, salt) }.getOrNull() ?: return null
+        return try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(rawKey, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
+            val plainBytes = cipher.doFinal(cipherBytes)
+            String(plainBytes, Charsets.UTF_8)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            Arrays.fill(rawKey, 0.toByte())
+        }
+    }
+
+    private fun derivePortableKey(passphrase: String, salt: ByteArray): ByteArray {
+        val chars = passphrase.toCharArray()
+        val spec = PBEKeySpec(chars, salt, PORTABLE_ITERATIONS, PORTABLE_KEY_BITS)
+        return try {
+            SecretKeyFactory.getInstance(PORTABLE_KDF_ALGORITHM).generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+            Arrays.fill(chars, '\u0000')
+        }
     }
 
     /** 테스트용 임의 256-bit AES 키 생성기 */

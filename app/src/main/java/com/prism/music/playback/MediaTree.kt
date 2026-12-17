@@ -502,14 +502,6 @@ private const val AUTO_PLAYLIST = "ic_auto_playlist"
  * browse lists. Downloads the (Google-hosted) image once and caches it.
  */
 class ArtworkProvider : ContentProvider() {
-    private val allowedHosts = listOf("googleusercontent.com", "ggpht.com", "ytimg.com", "gstatic.com")
-    /**
-     * YouTube Music's own mixes in the library (My Supermix, Discover mix, Replay mix…) have their covers drawn by
-     * music.youtube.com itself (`/image/mixart?…`): only that path is taken from there.
-     */
-    private fun youTubeImage(host: String, path: String?) =
-        (host == "music.youtube.com" || host == "www.youtube.com") && path?.startsWith("/image/") == true
-
     override fun onCreate(): Boolean {
         // The old cache kept YouTube's PNGs under a JPEG name and type; this one only holds JPEGs.
         context?.let { ctx -> Thread { File(ctx.cacheDir, "auto_art").deleteRecursively() }.start() }
@@ -547,9 +539,7 @@ class ArtworkProvider : ContentProvider() {
             val id = url.removePrefix(LOCAL_ALBUM_ART).toLongOrNull() ?: return null
             return runCatching { ctx.contentResolver.openFileDescriptor(Uri.parse(LOCAL_ALBUM_ART + id), "r") }.getOrNull()
         }
-        val parsed = Uri.parse(url)
-        val host = parsed.host ?: return null
-        if (!url.startsWith("https://") || (allowedHosts.none { host.endsWith(it) } && !youTubeImage(host, parsed.path))) return null
+        if (!isAllowedArtworkUrl(url)) return null
         val container = runCatching { (ctx.applicationContext as? com.prism.music.PrismApp)?.container }.getOrNull()
         return cached(ctx, url) {
             // A cover already kept on the phone (what the app itself shows, offline too), else from the network.
@@ -598,6 +588,35 @@ class ArtworkProvider : ContentProvider() {
         const val OR = "or"
         const val LOCAL_ALBUM_ART = "content://media/external/audio/albumart/"
         private const val TILE_PX = 288
+
+        private val ALLOWED_HOSTS = listOf("googleusercontent.com", "ggpht.com", "ytimg.com", "gstatic.com")
+
+        /**
+         * YouTube Music's own mixes in the library (My Supermix, Discover mix, Replay mix…) have their covers drawn by
+         * music.youtube.com itself (`/image/mixart?…`): only that path is taken from there.
+         */
+        private fun isYouTubeMixImage(host: String, rawPath: String?): Boolean =
+            (host == "music.youtube.com" || host == "www.youtube.com") &&
+                rawPath != null &&
+                rawPath.startsWith("/image/") &&
+                !rawPath.contains("..")
+
+        /**
+         * Strict allowlist validation for remote artwork URLs:
+         * - HTTPS only, no embedded credentials (`user@host`)
+         * - Exact host or dot-bounded subdomain match against trusted Google/YouTube artwork domains
+         *   (blocks lookalike suffixes such as `evil-ytimg.com`)
+         */
+        internal fun isAllowedArtworkUrl(url: String): Boolean {
+            if (!url.startsWith("https://", ignoreCase = true)) return false
+            val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+            if (!uri.scheme.equals("https", ignoreCase = true)) return false
+            if (uri.rawUserInfo != null) return false
+            val host = uri.host?.lowercase(java.util.Locale.ROOT)?.trimEnd('.') ?: return false
+            if (host.isEmpty()) return false
+            if (ALLOWED_HOSTS.any { domain -> host == domain || host.endsWith(".$domain") }) return true
+            return isYouTubeMixImage(host, uri.rawPath)
+        }
 
         /** [url] served through this provider (a car can't open the app's own files, nor every web address). */
         fun contentUri(url: String): Uri {

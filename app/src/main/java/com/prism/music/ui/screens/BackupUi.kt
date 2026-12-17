@@ -42,12 +42,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.prism.music.custom.AiSecretCipher
 import com.prism.music.ui.theme.LocalContainer
+import com.prism.music.ui.theme.obsidian.ObsidianTextField
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -73,11 +79,16 @@ fun rememberBackupFlow(onDone: (Boolean) -> Unit = {}): () -> Unit {
     // without your listening or your sign-in).
     var parts by remember { mutableStateOf(com.prism.music.data.BackupPart.entries.toSet() - com.prism.music.data.BackupPart.DOWNLOADS) }
     var includeAiApiKeys by remember { mutableStateOf(false) }
+    var aiKeysPassphrase by remember { mutableStateOf("") }
+    var showBackupPassphrase by remember { mutableStateOf(false) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val passphraseToUse = aiKeysPassphrase.takeIf { includeAiApiKeys && it.length >= AiSecretCipher.MIN_PASSPHRASE_LENGTH }
+        aiKeysPassphrase = ""
+        showBackupPassphrase = false
         if (uri == null) { onDone(false); return@rememberLauncherForActivityResult }
         busy = true
         scope.launch {
-            val r = runCatching { c.backup.export(uri, parts, includeAiApiKeys = includeAiApiKeys) }
+            val r = runCatching { c.backup.export(uri, parts, includeAiApiKeys = includeAiApiKeys, aiKeysPassphrase = passphraseToUse) }
             busy = false
             Toast.makeText(context, r.exceptionOrNull()?.let { tr(R.string.backup_failed, it.message) } ?: tr(R.string.backed_up), Toast.LENGTH_SHORT).show()
             onDone(r.isSuccess)
@@ -89,7 +100,7 @@ fun rememberBackupFlow(onDone: (Boolean) -> Unit = {}): () -> Unit {
             size = c.backup.estimate(parts, includeAiApiKeys = includeAiApiKeys)
         }
         AlertDialog(
-            onDismissRequest = { asking = false },
+            onDismissRequest = { asking = false; aiKeysPassphrase = ""; showBackupPassphrase = false },
             title = { Text(tr(R.string.back_up_prism)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -137,8 +148,8 @@ fun rememberBackupFlow(onDone: (Boolean) -> Unit = {}): () -> Unit {
                             Text(
                                 text = if (includeAiApiKeys) {
                                     com.prism.music.trBi(
-                                        "주의: API 키 저장소(star_ai_secrets_prefs)가 백업 ZIP에 포함됩니다. 타인과 공유하지 말고 안전한 곳에만 보관하세요.",
-                                        "Warning: AI API key storage (star_ai_secrets_prefs) will be included in the ZIP. Never share this file.",
+                                        "다른 기기나 재설치 후에도 복원할 수 있도록 아래 비밀번호로 API 키를 암호화해 백업에 포함합니다.",
+                                        "Encrypts your API keys with the passphrase below so they can be restored on another device or after reinstall.",
                                     )
                                 } else {
                                     com.prism.music.trBi(
@@ -147,7 +158,47 @@ fun rememberBackupFlow(onDone: (Boolean) -> Unit = {}): () -> Unit {
                                     )
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (includeAiApiKeys) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    if (includeAiApiKeys) {
+                        Spacer(Modifier.height(6.dp))
+                        ObsidianTextField(
+                            value = aiKeysPassphrase,
+                            onValueChange = { aiKeysPassphrase = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("backup_ai_keys_passphrase_input"),
+                            placeholder = com.prism.music.trBi(
+                                "백업 암호화 비밀번호 (최소 ${AiSecretCipher.MIN_PASSPHRASE_LENGTH}자)",
+                                "Backup encryption passphrase (min ${AiSecretCipher.MIN_PASSPHRASE_LENGTH} chars)",
+                            ),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            visualTransformation = if (showBackupPassphrase) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailing = {
+                                Text(
+                                    text = if (showBackupPassphrase) com.prism.music.trBi("숨기기", "Hide") else com.prism.music.trBi("보기", "Show"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { showBackupPassphrase = !showBackupPassphrase }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                )
+                            },
+                        )
+                        if (aiKeysPassphrase.isNotEmpty() && aiKeysPassphrase.length < AiSecretCipher.MIN_PASSPHRASE_LENGTH) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = com.prism.music.trBi(
+                                    "비밀번호는 최소 ${AiSecretCipher.MIN_PASSPHRASE_LENGTH}자 이상 입력해 주세요.",
+                                    "Enter at least ${AiSecretCipher.MIN_PASSPHRASE_LENGTH} characters.",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
                             )
                         }
                     }
@@ -156,13 +207,19 @@ fun rememberBackupFlow(onDone: (Boolean) -> Unit = {}): () -> Unit {
                     Text(
                         tr(R.string.about_2, sizeText(size)) +
                             (if (com.prism.music.data.BackupPart.ACCOUNTS in parts) tr(R.string.keep_it_private_it_can_sign) else "") +
-                            (if (includeAiApiKeys) com.prism.music.trBi(" AI API 키가 포함되어 있으므로 백업 파일을 안전하게 보관하세요.", " Your AI API keys are included, so keep this backup file safe.") else ""),
+                            (if (includeAiApiKeys) com.prism.music.trBi(" AI API 키는 설정한 비밀번호로 암호화되며, 복원 시 이 비밀번호가 필요합니다.", " Your AI API keys are encrypted with this passphrase; you'll need it when restoring.") else ""),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             },
-            confirmButton = { PrismTextButton(onClick = { asking = false; save.launch(backupName()) }, enabled = parts.isNotEmpty() || includeAiApiKeys) { Text(tr(R.string.choose_where)) } },
-            dismissButton = { PrismTextButton(onClick = { asking = false }) { Text(tr(R.string.cancel)) } },
+            confirmButton = {
+                val passphraseValid = !includeAiApiKeys || aiKeysPassphrase.length >= AiSecretCipher.MIN_PASSPHRASE_LENGTH
+                PrismTextButton(
+                    onClick = { asking = false; save.launch(backupName()) },
+                    enabled = (parts.isNotEmpty() || includeAiApiKeys) && passphraseValid,
+                ) { Text(tr(R.string.choose_where)) }
+            },
+            dismissButton = { PrismTextButton(onClick = { asking = false; aiKeysPassphrase = ""; showBackupPassphrase = false }) { Text(tr(R.string.cancel)) } },
         )
     }
     if (busy) WorkingDialog(tr(R.string.backing_up))
@@ -181,31 +238,71 @@ fun rememberRestoreFlow(): () -> Unit {
     picked?.let { uri ->
         // What the file holds: only those parts are replaced (#149); the rest stays as it is here.
         val parts by androidx.compose.runtime.produceState<Set<com.prism.music.data.BackupPart>?>(null, uri) { value = c.backup.partsOf(uri) }
+        val hasPortableSecrets by androidx.compose.runtime.produceState(false, uri) { value = c.backup.hasPortableAiSecrets(uri) }
+        var restorePassphrase by remember(uri) { mutableStateOf("") }
+        var showRestorePassphrase by remember(uri) { mutableStateOf(false) }
         AlertDialog(
-            onDismissRequest = { picked = null },
+            onDismissRequest = { picked = null; restorePassphrase = "" },
             title = { Text(tr(R.string.restore_this_backup)) },
             text = {
-                Text(
-                    parts?.let { p ->
-                        tr(R.string.it_holds_parts, com.prism.music.data.looks.LookLabels.listed(com.prism.music.data.BackupPart.entries.filter { it in p }.map { it.label }))
-
-                    } ?: tr(R.string.prism_s_library_history_and_settings),
-                )
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        parts?.let { p ->
+                            tr(R.string.it_holds_parts, com.prism.music.data.looks.LookLabels.listed(com.prism.music.data.BackupPart.entries.filter { it in p }.map { it.label }))
+                        } ?: tr(R.string.prism_s_library_history_and_settings),
+                    )
+                    if (hasPortableSecrets) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = com.prism.music.trBi(
+                                "암호화된 AI API 키가 포함되어 있습니다. 백업 시 설정한 비밀번호를 입력하거나, 비워 두면 API 키를 제외하고 복원합니다.",
+                                "Includes encrypted AI API keys. Enter the backup passphrase to restore them, or leave blank to skip API keys.",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        ObsidianTextField(
+                            value = restorePassphrase,
+                            onValueChange = { restorePassphrase = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("restore_ai_keys_passphrase_input"),
+                            placeholder = com.prism.music.trBi("백업 비밀번호 (선택)", "Backup passphrase (optional)"),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            visualTransformation = if (showRestorePassphrase) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailing = {
+                                Text(
+                                    text = if (showRestorePassphrase) com.prism.music.trBi("숨기기", "Hide") else com.prism.music.trBi("보기", "Show"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { showRestorePassphrase = !showRestorePassphrase }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                )
+                            },
+                        )
+                    }
+                }
             },
             confirmButton = {
                 PrismTextButton(onClick = {
+                    val passphraseToUse = restorePassphrase.takeIf { hasPortableSecrets && it.isNotEmpty() }
+                    restorePassphrase = ""
                     picked = null
                     busy = true
                     scope.launch {
                         // Only comes back if it failed; on success Prism restarts.
-                        runCatching { c.backup.restore(uri) }.onFailure {
+                        runCatching { c.backup.restore(uri, aiKeysPassphrase = passphraseToUse) }.onFailure {
                             busy = false
                             Toast.makeText(context, tr(R.string.couldn_t_restore, it.message), Toast.LENGTH_LONG).show()
                         }
                     }
                 }) { Text(tr(R.string.restore)) }
             },
-            dismissButton = { PrismTextButton(onClick = { picked = null }) { Text(tr(R.string.cancel)) } },
+            dismissButton = { PrismTextButton(onClick = { picked = null; restorePassphrase = "" }) { Text(tr(R.string.cancel)) } },
         )
     }
     if (busy) WorkingDialog(tr(R.string.restoring))

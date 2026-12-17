@@ -1,10 +1,8 @@
 package com.prism.music.ui.screens.settings
 
 import android.content.Context
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -29,12 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prism.music.R
 import com.prism.music.data.prefs.ButtonShape
@@ -42,8 +37,6 @@ import com.prism.music.data.prefs.CoverShape
 import com.prism.music.tr
 import com.prism.music.ui.components.PrismSlider
 import com.prism.music.ui.components.PrismSwitch
-import com.prism.music.ui.theme.AppIcon
-import com.prism.music.ui.theme.AppIcons
 import com.prism.music.ui.theme.CoverShapes
 import com.prism.music.ui.theme.IconFill
 import com.prism.music.ui.theme.IconPack
@@ -73,8 +66,6 @@ internal class IconChoices(private val context: Context) {
         private set
     var fill by mutableStateOf(IconStyle.savedFill(context))
         private set
-    var appIcon by mutableStateOf(AppIcons.current(context))
-        private set
 
     val restart: Boolean
         get() = line != (IconStyle.weight to IconStyle.rounded) || pack != IconStyle.pack || likeStar != IconStyle.likeStar || fill != IconStyle.fill
@@ -83,9 +74,8 @@ internal class IconChoices(private val context: Context) {
     fun savePack(v: IconPack) { pack = v; IconStyle.savePack(context, v) }
     fun saveLikeStar(v: Boolean) { likeStar = v; IconStyle.saveLikeStar(context, v) }
     fun saveFill(v: IconFill) { fill = v; IconStyle.saveFill(context, v) }
-    fun saveAppIcon(v: AppIcon) { if (v != appIcon) { AppIcons.set(context, v); appIcon = v } }
 
-    /** Back to how Prism comes (the launcher icon is left alone, as the old page's reset left it). */
+    /** Back to how Prism comes. */
     fun reset() {
         saveLine(IconWeight.REGULAR to true)
         savePack(IconPack.PRISM)
@@ -113,16 +103,6 @@ internal fun IconsSample(fill: IconFill, pack: IconPack, fills: Boolean = false)
     val icons = rememberIconSamples(fill, pack, fills)
     Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
         icons.forEach { Icon(it, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface) }
-    }
-}
-
-/** A launcher icon as its own two layers in a rounded square, [size] across. */
-@Composable
-internal fun AppIconPicture(icon: AppIcon, size: Dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size / 4))) {
-        // An adaptive icon's layers are 108 units with the visible 72 in the middle: draw them 1.5× and crop.
-        Image(painterResource(icon.background), null, Modifier.fillMaxSize().scale(1.5f))
-        Image(painterResource(icon.foreground), null, Modifier.fillMaxSize().scale(1.5f))
     }
 }
 

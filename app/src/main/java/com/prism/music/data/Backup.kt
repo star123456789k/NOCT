@@ -78,19 +78,29 @@ class Backup(private val c: AppContainer) {
      */
     private fun fromPrism(m: BackupManifest) = m.app.isNotBlank()
 
-    /** Writes a backup of [parts] to [uri]. By default [includeAiApiKeys] is false so `star_ai_secrets_prefs` is excluded. */
+    /**
+     * Writes a backup of [parts] to [uri].
+     * When [includeAiApiKeys] is true and [aiKeysPassphrase] is provided, secrets are exported in a
+     * portable passphrase-encrypted ZIP entry ([PORTABLE_AI_SECRETS_ENTRY]) so they restore across devices.
+     */
     suspend fun export(
         uri: Uri,
         parts: Set<BackupPart>,
         includeAiApiKeys: Boolean = false,
+        aiKeysPassphrase: String? = null,
     ) = withContext(Dispatchers.IO) {
         // Fold Room's write-ahead log into the main file so the copy is complete.
         runCatching { c.db.query(androidx.sqlite.db.SimpleSQLiteQuery("PRAGMA wal_checkpoint(FULL)")).close() }
         if (BackupPart.CUSTOM in parts) {
             runCatching { com.prism.music.custom.CustomBackupHelper.flushBeforeBackup(ctx) }
         }
-        if (includeAiApiKeys) {
+        val portablePassphrase = aiKeysPassphrase?.takeIf { includeAiApiKeys && it.isNotEmpty() }
+        if (includeAiApiKeys && portablePassphrase == null) {
             runCatching { com.prism.music.custom.CustomBackupHelper.flushAiSecretsBeforeBackup(ctx) }
+        }
+        val portableSecretsBlob = portablePassphrase?.let { pass ->
+            val secrets = com.prism.music.custom.AiSecretStore.exportAllSecrets(ctx)
+            com.prism.music.custom.AiSecretStore.serializePortableSecrets(secrets, pass)
         }
         val withDownloads = BackupPart.DOWNLOADS in parts
         val manifest = BackupManifest(
@@ -111,6 +121,11 @@ class Backup(private val c: AppContainer) {
                 zip.write(InnerTube.json.encodeToString(SETTINGS_MAP, settings).toByteArray())
                 zip.closeEntry()
             }
+            if (portableSecretsBlob != null) {
+                zip.putNextEntry(ZipEntry(PORTABLE_AI_SECRETS_ENTRY))
+                zip.write(portableSecretsBlob.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
             // Tags (1.8.3) live in the database (History) but belong to the library: they go as a file of their own.
             if (BackupPart.LIBRARY in parts) {
                 zip.putNextEntry(ZipEntry(TAGS_ENTRY))
@@ -121,7 +136,8 @@ class Backup(private val c: AppContainer) {
                 zip.write(TransitionStore.exportJson(c.transitions.export()).toByteArray())
                 zip.closeEntry()
             }
-            filesToBackUp(parts, includeAiApiKeys = includeAiApiKeys).forEach { f ->
+            // When portable passphrase-encrypted secrets are written, omit the device-bound Keystore XML file.
+            filesToBackUp(parts, includeAiApiKeys = includeAiApiKeys && portableSecretsBlob == null).forEach { f ->
                 zip.putNextEntry(ZipEntry(f.relativeTo(data).invariantSeparatorsPath))
                 f.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
@@ -164,15 +180,30 @@ class Backup(private val c: AppContainer) {
         }.getOrNull()
     }
 
+    /** Returns true when the backup at [uri] contains passphrase-encrypted portable AI API keys. */
+    suspend fun hasPortableAiSecrets(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            ZipInputStream((ctx.contentResolver.openInputStream(uri) ?: return@runCatching false).buffered()).use { zip ->
+                while (true) {
+                    val e = zip.nextEntry ?: break
+                    if (e.name == PORTABLE_AI_SECRETS_ENTRY) return@runCatching true
+                }
+                false
+            }
+        }.getOrDefault(false)
+    }
+
     /**
      * Checks the backup at [uri] and unpacks it to be put in place at the next launch, then
-     * restarts Prism. Throws with a readable message if it isn't a Prism backup.
+     * restarts Prism. Throws with a readable message if it isn't a Prism backup or the passphrase is wrong.
      */
-    suspend fun restore(uri: Uri) = withContext(Dispatchers.IO) {
+    suspend fun restore(uri: Uri, aiKeysPassphrase: String? = null) = withContext(Dispatchers.IO) {
         val staging = File(ctx.filesDir, STAGING)
         staging.deleteRecursively()
         staging.mkdirs()
         var manifest: BackupManifest? = null
+        var portableSecretsBlob: String? = null
+        val legacyAiSecretsPath = "shared_prefs/${com.prism.music.custom.AiSecretStore.SECRETS_PREFS_NAME}.xml"
         try {
             val input = ctx.contentResolver.openInputStream(uri) ?: error(tr(R.string.couldn_t_open_that_file))
             ZipInputStream(input.buffered()).use { zip ->
@@ -182,6 +213,10 @@ class Backup(private val c: AppContainer) {
                     val name = e.name
                     if (name == MANIFEST) {
                         manifest = runCatching { InnerTube.json.decodeFromString(BackupManifest.serializer(), zip.readBytes().decodeToString()) }.getOrNull()
+                        continue
+                    }
+                    if (name == PORTABLE_AI_SECRETS_ENTRY) {
+                        portableSecretsBlob = zip.readBytes().decodeToString()
                         continue
                     }
                     // Only Prism's own folders, and nothing that climbs out of them.
@@ -194,7 +229,22 @@ class Backup(private val c: AppContainer) {
             val m = manifest ?: error(tr(R.string.that_file_isn_t_a_prism_2))
             if (!fromPrism(m) || m.bring) error(tr(R.string.that_file_isn_t_a_prism_2))
             if (m.format > FORMAT) error(tr(R.string.that_backup_is_from_a_newer))
+            val restoredSecrets = if (portableSecretsBlob != null && !aiKeysPassphrase.isNullOrEmpty()) {
+                com.prism.music.custom.AiSecretStore.deserializePortableSecrets(portableSecretsBlob!!, aiKeysPassphrase)
+                    ?: error(trBi("AI API 키 백업 비밀번호가 올바르지 않습니다.", "Incorrect AI API key backup passphrase."))
+            } else {
+                null
+            }
+            if (portableSecretsBlob != null) {
+                // Ensure any legacy device-bound XML never overwrites freshly re-sealed secrets on restart.
+                File(staging, legacyAiSecretsPath).delete()
+            }
             File(staging, MANIFEST).writeText(InnerTube.json.encodeToString(BackupManifest.serializer(), m))
+            // Re-seal decrypted portable secrets into this device's AndroidKeyStore right before restart
+            // (applyPending preserves star_ai_secrets_prefs.xml so plaintext never touches disk).
+            if (restoredSecrets != null) {
+                com.prism.music.custom.AiSecretStore.importAllSecrets(ctx, restoredSecrets, commitSync = true)
+            }
         } catch (e: Throwable) {
             staging.deleteRecursively()
             throw e
@@ -272,6 +322,7 @@ class Backup(private val c: AppContainer) {
         private const val FORMAT = 2
         private const val MANIFEST = "prism-backup.json"
         private const val SETTINGS_ENTRY = "settings.json"
+        internal const val PORTABLE_AI_SECRETS_ENTRY = "ai_secrets_portable.enc"
         private const val STAGING = "restore_pending"
         private const val REDOWNLOAD = "restore_downloads.json"
         /** A restored backup's settings, waiting for the settings store to open after the restart. */

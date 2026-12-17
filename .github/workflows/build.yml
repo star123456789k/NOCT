@@ -139,7 +139,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.prepare.outputs.release_tag }}
-          name: "YT Music ${{ steps.prepare.outputs.release_tag }}"
+          name: "NOCT ${{ steps.prepare.outputs.release_tag }}"
           body: |
             Automated signed release build.
             - **Version**: `${{ steps.prepare.outputs.version_name }}` (`versionCode`: `${{ steps.prepare.outputs.version_code }}`)

@@ -3,6 +3,9 @@ package com.prism.music.custom
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -78,6 +81,72 @@ object AiSecretStore {
 
     fun clearMemoryCache() {
         memoryCache.clear()
+    }
+
+    private val PORTABLE_SECRETS_MAP = MapSerializer(String.serializer(), String.serializer())
+
+    /**
+     * 현재 기기에 저장된 모든 AI API 키 및 프록시 비밀값을 복호화해 맵(`slotId -> plainSecret`)으로 추출합니다.
+     * 반드시 사용자 비밀번호로 재암호화([serializePortableSecrets])하는 백업 경로에서만 사용합니다.
+     */
+    fun exportAllSecrets(context: Context): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        runCatching {
+            val prefs = context.applicationContext.getSharedPreferences(SECRETS_PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.all.forEach { (k, v) ->
+                if (k.startsWith(KEY_SLOT_PREFIX) && v is String && v.isNotBlank()) {
+                    val slotId = k.removePrefix(KEY_SLOT_PREFIX)
+                    val plain = runCatching { AiSecretCipher.decrypt(v) }.getOrDefault("").trim()
+                    if (slotId.isNotBlank() && plain.isNotBlank()) {
+                        out[slotId] = plain
+                    }
+                }
+            }
+        }
+        memoryCache.forEach { (slotId, value) ->
+            if (slotId.isNotBlank() && value.isNotBlank() && slotId !in out) {
+                out[slotId] = value
+            }
+        }
+        return out
+    }
+
+    /**
+     * 이식 가능한 백업에서 복호화된 비밀값 맵을 현재 기기의 AndroidKeyStore 키로 재암호화해 저장합니다.
+     * [commitSync]가 true이면 재시작 직전 유실되지 않도록 디스크에 즉시 동기 기록(`commit()`)합니다.
+     */
+    fun importAllSecrets(
+        context: Context,
+        secrets: Map<String, String>,
+        commitSync: Boolean = false,
+    ) {
+        if (secrets.isEmpty()) return
+        val prefs = runCatching {
+            context.applicationContext.getSharedPreferences(SECRETS_PREFS_NAME, Context.MODE_PRIVATE)
+        }.getOrNull()
+        val editor = prefs?.edit()
+        secrets.forEach { (slotId, rawValue) ->
+            val cleanSlot = slotId.trim()
+            val cleanVal = rawValue.trim()
+            if (cleanSlot.isNotBlank() && cleanVal.isNotBlank()) {
+                memoryCache[cleanSlot] = cleanVal
+                val encrypted = runCatching { AiSecretCipher.encrypt(cleanVal) }.getOrDefault(cleanVal)
+                editor?.putString(KEY_SLOT_PREFIX + cleanSlot, encrypted)
+            }
+        }
+        if (editor != null) {
+            if (commitSync) editor.commit() else editor.apply()
+        }
+    }
+
+    internal fun serializePortableSecrets(secrets: Map<String, String>, passphrase: String): String {
+        val json = Json.encodeToString(PORTABLE_SECRETS_MAP, secrets)
+        return AiSecretCipher.encryptPortable(json, passphrase)
+    }
+
+    internal fun deserializePortableSecrets(encryptedBlob: String, passphrase: String): Map<String, String>? {
+        val plainJson = AiSecretCipher.decryptPortable(encryptedBlob, passphrase) ?: return null
+        return runCatching { Json.decodeFromString(PORTABLE_SECRETS_MAP, plainJson) }.getOrNull()
     }
 
     /**

@@ -2,6 +2,7 @@ package com.prism.music.custom
 
 import android.content.Context
 import android.util.Log
+import com.prism.music.trBi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -477,13 +478,18 @@ object AiGateway {
     ): AiGatewayResponse {
         val orderedSlots = orderSlots(slots, apiKeysBySlotId, policy, request)
         if (orderedSlots.isEmpty()) {
-            throw IOException("사용 가능한 AI API 키가 설정되지 않았습니다.")
+            throw IOException(trBi("사용 가능한 AI API 키가 설정되지 않았습니다.", "No active AI API key is configured."))
         }
 
         val nowMs = clockMs()
         val candidates = selectActiveCandidates(orderedSlots, nowMs)
         if (candidates.isEmpty()) {
-            throw IOException("활성화된 AI 슬롯이 모두 인증 오류(KEY_ERROR) 상태입니다. API 키를 확인해 주세요.")
+            throw IOException(
+                trBi(
+                    "활성화된 AI 슬롯이 모두 인증 오류(KEY_ERROR) 상태입니다. API 키를 확인해 주세요.",
+                    "All enabled AI slots have authentication errors (KEY_ERROR). Please check your API keys.",
+                ),
+            )
         }
 
         val readTimeoutSec = if (request.effectiveTier == AiTier.TIER_2) {
@@ -577,7 +583,7 @@ object AiGateway {
                                 it.copy(
                                     status = AiSlotStatus.KEY_ERROR,
                                     cooldownUntilMs = 0L,
-                                    lastError = "HTTP ${e.code} 인증 오류",
+                                    lastError = trBi("HTTP ${e.code} 인증 오류", "HTTP ${e.code} auth error"),
                                     updatedAtMs = now,
                                 )
                             }
@@ -620,7 +626,7 @@ object AiGateway {
             }
         }
 
-        throw lastError ?: IOException("모든 AI 프로바이더 호출에 실패했습니다.")
+        throw lastError ?: IOException(trBi("모든 AI 프로바이더 호출에 실패했습니다.", "All AI provider requests failed."))
     }
 
     private fun recordTransientFailure(slotId: String, reason: String, nowMs: Long) {
@@ -762,7 +768,7 @@ object AiGateway {
             return AiConnectionProbeResult(
                 success = false,
                 latencyMs = 0L,
-                message = "API 키가 입력되지 않았습니다.",
+                message = trBi("API 키가 입력되지 않았습니다.", "API key is empty."),
             )
         }
 
@@ -888,9 +894,12 @@ object AiGateway {
                         usedFallbackPost = usedFallbackPost,
                         cooldownPreserved = hasActiveCooldown,
                         message = if (hasActiveCooldown) {
-                            "연결 확인됨 (${latencyMs}ms · 기존 쿨다운 유지)"
+                            trBi(
+                                "연결 확인됨 (${latencyMs}ms · 기존 쿨다운 유지)",
+                                "Connection verified (${latencyMs}ms · cooldown preserved)",
+                            )
                         } else {
-                            "연결 정상 (${latencyMs}ms)"
+                            trBi("연결 정상 (${latencyMs}ms)", "Connected (${latencyMs}ms)")
                         },
                     )
                 }
@@ -900,7 +909,7 @@ object AiGateway {
                         current.copy(
                             status = AiSlotStatus.KEY_ERROR,
                             cooldownUntilMs = 0L,
-                            lastError = "HTTP ${response.code} 인증 오류",
+                            lastError = trBi("HTTP ${response.code} 인증 오류", "HTTP ${response.code} auth error"),
                             updatedAtMs = endMs,
                         )
                     }
@@ -909,7 +918,7 @@ object AiGateway {
                         latencyMs = latencyMs,
                         httpCode = response.code,
                         usedFallbackPost = usedFallbackPost,
-                        message = "API 키 인증 실패 (HTTP ${response.code})",
+                        message = trBi("API 키 인증 실패 (HTTP ${response.code})", "API key authentication failed (HTTP ${response.code})"),
                     )
                 }
 
@@ -928,7 +937,10 @@ object AiGateway {
                         latencyMs = latencyMs,
                         httpCode = response.code,
                         usedFallbackPost = usedFallbackPost,
-                        message = "요청 한도 초과 (HTTP 429 · ${cooldownMs / 1000}초 쿨다운)",
+                        message = trBi(
+                            "요청 한도 초과 (HTTP 429 · ${cooldownMs / 1000}초 쿨다운)",
+                            "Rate limit exceeded (HTTP 429 · ${cooldownMs / 1000}s cooldown)",
+                        ),
                     )
                 }
 
@@ -938,7 +950,7 @@ object AiGateway {
                         latencyMs = latencyMs,
                         httpCode = response.code,
                         usedFallbackPost = usedFallbackPost,
-                        message = "연결 오류 (HTTP ${response.code})",
+                        message = trBi("연결 오류 (HTTP ${response.code})", "Connection error (HTTP ${response.code})"),
                     )
                 }
             }
@@ -950,7 +962,7 @@ object AiGateway {
             AiConnectionProbeResult(
                 success = false,
                 latencyMs = latencyMs,
-                message = e.message?.take(120) ?: "네트워크 오류",
+                message = e.message?.take(120) ?: trBi("네트워크 오류", "Network error"),
             )
         }
     }
@@ -1198,16 +1210,16 @@ object AiGateway {
     private fun extractGeminiText(responseBody: String): String {
         val root = runCatching {
             AiJsonAdapter.lenientJson.parseToJsonElement(responseBody) as? kotlinx.serialization.json.JsonObject
-        }.getOrNull() ?: throw IOException("Gemini 응답이 올바른 JSON이 아닙니다.")
+        }.getOrNull() ?: throw IOException(trBi("Gemini 응답이 올바른 JSON이 아닙니다.", "Gemini response is not valid JSON."))
         val candidates = root["candidates"] as? kotlinx.serialization.json.JsonArray
-            ?: throw IOException("Gemini 응답에 candidates가 없습니다.")
-        if (candidates.isEmpty()) throw IOException("Gemini 응답 candidates가 비어 있습니다.")
+            ?: throw IOException(trBi("Gemini 응답에 candidates가 없습니다.", "Gemini response is missing candidates."))
+        if (candidates.isEmpty()) throw IOException(trBi("Gemini 응답 candidates가 비어 있습니다.", "Gemini response candidates are empty."))
         val parts = (candidates[0] as? kotlinx.serialization.json.JsonObject)
             ?.get("content")
             ?.let { it as? kotlinx.serialization.json.JsonObject }
             ?.get("parts")
             ?.let { it as? kotlinx.serialization.json.JsonArray }
-            ?: throw IOException("Gemini 응답에 parts가 없습니다.")
+            ?: throw IOException(trBi("Gemini 응답에 parts가 없습니다.", "Gemini response is missing parts."))
         val sb = StringBuilder()
         for (elem in parts) {
             val part = elem as? kotlinx.serialization.json.JsonObject ?: continue
@@ -1217,17 +1229,17 @@ object AiGateway {
             sb.append(text)
         }
         val text = sb.toString().trim()
-        if (text.isEmpty()) throw IOException("Gemini 응답 텍스트가 비어 있습니다.")
+        if (text.isEmpty()) throw IOException(trBi("Gemini 응답 텍스트가 비어 있습니다.", "Gemini response text is empty."))
         return text
     }
 
     private fun extractOpenAiText(responseBody: String): String {
         val root = runCatching {
             AiJsonAdapter.lenientJson.parseToJsonElement(responseBody) as? kotlinx.serialization.json.JsonObject
-        }.getOrNull() ?: throw IOException("AI 응답이 올바른 JSON이 아닙니다.")
+        }.getOrNull() ?: throw IOException(trBi("AI 응답이 올바른 JSON이 아닙니다.", "AI response is not valid JSON."))
         val choices = root["choices"] as? kotlinx.serialization.json.JsonArray
-            ?: throw IOException("AI 응답에 choices가 없습니다.")
-        if (choices.isEmpty()) throw IOException("AI 응답 choices가 비어 있습니다.")
+            ?: throw IOException(trBi("AI 응답에 choices가 없습니다.", "AI response is missing choices."))
+        if (choices.isEmpty()) throw IOException(trBi("AI 응답 choices가 비어 있습니다.", "AI response choices are empty."))
         val content = (choices[0] as? kotlinx.serialization.json.JsonObject)
             ?.get("message")
             ?.let { it as? kotlinx.serialization.json.JsonObject }
@@ -1236,7 +1248,7 @@ object AiGateway {
             ?.content
             ?.trim()
             .orEmpty()
-        if (content.isEmpty()) throw IOException("AI 응답 텍스트가 비어 있습니다.")
+        if (content.isEmpty()) throw IOException(trBi("AI 응답 텍스트가 비어 있습니다.", "AI response text is empty."))
         return content
     }
 

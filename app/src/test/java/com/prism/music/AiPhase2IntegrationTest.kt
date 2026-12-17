@@ -267,4 +267,72 @@ class AiPhase2IntegrationTest {
         val refreshedResult = downgradedResult.copy(downgraded = false)
         assertFalse(refreshedResult.downgraded)
     }
+
+    @Test
+    fun portableAiSecrets_roundTripWithPassphraseAndRejectsWrongPassphrase() {
+        val secrets = mapOf(
+            AiProviderSlot.SLOT_ID_GEMINI to "AIza-cross-device-123",
+            AiProviderSlot.SLOT_ID_GROQ to "gsk_cross_device_456",
+            "__proxy_password__" to "s3cr3t-proxy",
+        )
+        val blob1 = AiSecretStore.serializePortableSecrets(secrets, "StrongPass!23")
+        val blob2 = AiSecretStore.serializePortableSecrets(secrets, "StrongPass!23")
+        assertTrue(blob1.startsWith("pbkdf2_v1:"))
+        assertFalse("Each export must use a fresh random salt & IV", blob1 == blob2)
+        assertFalse("Plaintext secrets must not appear in encrypted blob", blob1.contains("AIza-cross-device-123"))
+
+        val restored = AiSecretStore.deserializePortableSecrets(blob1, "StrongPass!23")
+        assertEquals(secrets, restored)
+
+        assertNull("Wrong passphrase must fail authentication cleanly", AiSecretStore.deserializePortableSecrets(blob1, "WrongPass!23"))
+        assertNull("Empty passphrase must fail cleanly", AiSecretStore.deserializePortableSecrets(blob1, ""))
+    }
+
+    @Test
+    fun artworkProvider_strictHostAllowlistBlocksLookalikeDomainsAndUserInfo() {
+        assertTrue(com.prism.music.playback.ArtworkProvider.isAllowedArtworkUrl("https://lh3.googleusercontent.com/abc=w544-h544"))
+        assertTrue(com.prism.music.playback.ArtworkProvider.isAllowedArtworkUrl("https://yt3.ggpht.com/avatar"))
+        assertTrue(com.prism.music.playback.ArtworkProvider.isAllowedArtworkUrl("https://i.ytimg.com/vi/abc/hqdefault.jpg"))
+        assertTrue(com.prism.music.playback.ArtworkProvider.isAllowedArtworkUrl("https://music.youtube.com/image/mixart?r=1"))
+
+        assertFalse(
+            "Lookalike suffix domain must be rejected",
+            com.prism.music.playback.ArtworkProvider.isAllowedArtworkUrl("https://evil-ytimg.com/steal.jpg"),
+        )
+        assertFalse(
+            "Lookalike googleusercontent suffix must be rejected",
+            com.prism.music.playback.ArtworkProvider.isAllowedArtworkUrl("https://attacker-googleusercontent.com/a.jpg"),
+        )
+        assertFalse(
+            "Embedded userInfo bypass must be rejected",
+            com.prism.music.playback.ArtworkProvider.isAllowedArtworkUrl("https://i.ytimg.com@evil.com/steal.jpg"),
+        )
+        assertFalse(
+            "Non-HTTPS artwork URL must be rejected",
+            com.prism.music.playback.ArtworkProvider.isAllowedArtworkUrl("http://i.ytimg.com/vi/abc/hqdefault.jpg"),
+        )
+        assertFalse(
+            "Non-image YouTube path or traversal must be rejected",
+            com.prism.music.playback.ArtworkProvider.isAllowedArtworkUrl("https://music.youtube.com/image/../secret"),
+        )
+    }
+
+    @Test
+    fun customAppIconHelper_skipsNoOpComponentStateChanges() {
+        val defaultState = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+        val enabledState = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        val disabledState = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+
+        // Clean install defaults: .MainActivity (defaultEnabled=true) and other aliases (defaultEnabled=false) require 0 IPC calls
+        assertFalse(com.prism.music.custom.CustomAppIconHelper.needsComponentStateChange(defaultState, wantEnabled = true, defaultEnabledInManifest = true))
+        assertFalse(com.prism.music.custom.CustomAppIconHelper.needsComponentStateChange(defaultState, wantEnabled = false, defaultEnabledInManifest = false))
+        assertFalse(com.prism.music.custom.CustomAppIconHelper.needsComponentStateChange(enabledState, wantEnabled = true, defaultEnabledInManifest = false))
+        assertFalse(com.prism.music.custom.CustomAppIconHelper.needsComponentStateChange(disabledState, wantEnabled = false, defaultEnabledInManifest = true))
+
+        // Actual transitions still execute
+        assertTrue(com.prism.music.custom.CustomAppIconHelper.needsComponentStateChange(defaultState, wantEnabled = false, defaultEnabledInManifest = true))
+        assertTrue(com.prism.music.custom.CustomAppIconHelper.needsComponentStateChange(defaultState, wantEnabled = true, defaultEnabledInManifest = false))
+        assertTrue(com.prism.music.custom.CustomAppIconHelper.needsComponentStateChange(disabledState, wantEnabled = true, defaultEnabledInManifest = true))
+        assertTrue(com.prism.music.custom.CustomAppIconHelper.needsComponentStateChange(enabledState, wantEnabled = false, defaultEnabledInManifest = false))
+    }
 }

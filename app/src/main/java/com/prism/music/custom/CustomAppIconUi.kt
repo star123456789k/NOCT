@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prism.music.trBi
-import com.prism.music.ui.screens.settings.PickCardsRow
 import com.prism.music.ui.theme.obsidian.ObsidianColors
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
@@ -356,42 +355,6 @@ object CustomAppIconUi {
                         .align(Alignment.TopEnd)
                         .padding(top = 8.dp, end = 8.dp),
                 )
-            }
-        }
-    }
-
-    /**
-     * PickCardsRow 호환 버전 (모달 바텀시트 형태)
-     */
-    @Composable
-    fun CustomAppIconPickCardsRow() {
-        val context = LocalContext.current
-        val currentPreset by CustomAppIconHelper.currentPresetFlow.collectAsState()
-
-        LaunchedEffect(Unit) {
-            CustomAppIconHelper.init(context)
-        }
-
-        PickCardsRow(
-            title = trBi("앱 아이콘 변경", "Change app icon"),
-            options = CustomAppIconPreset.entries,
-            selected = currentPreset,
-            label = { it.title },
-            info = trBi(
-                "런처 홈 화면에 표시되는 앱 아이콘을 변경합니다. 런처에 따라 변경 반영에 수 초가 걸릴 수 있습니다.",
-                "Changes the launcher icon shown on your home screen. Depending on your launcher, this may take a few seconds to update.",
-            ),
-            columns = 2,
-            thumbnail = { AdaptiveIconPreview(it, 30.dp) },
-            onPick = { CustomAppIconHelper.setAppIcon(context, it) },
-        ) { preset ->
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                AdaptiveIconPreview(preset, 60.dp)
             }
         }
     }
