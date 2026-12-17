@@ -301,8 +301,8 @@ data class AnalogTextureLayerConfig(
 @Immutable
 data class MoodVfxRecipe(
     val id: String,
-    val peakAlpha: Float = 0.42f,
-    val spatialMaskStrength: Float = 1.0f,
+    val peakAlpha: Float = 0.46f,
+    val spatialMaskStrength: Float = 0.45f,
     val paletteTintBlend: Float = 0.0f,
     val streak: StreakLayerConfig? = null,
     val secondaryStreak: StreakLayerConfig? = null,
@@ -314,4 +314,17 @@ data class MoodVfxRecipe(
     val flare: FlareHaloLayerConfig? = null,
     val secondaryFlare: FlareHaloLayerConfig? = null,
     val analog: AnalogTextureLayerConfig? = null,
-)
+) {
+    /** Total number of active optical engine layers composed by this recipe (all 60 moods >= 2). */
+    val activeLayerCount: Int
+        get() = (if (streak != null) 1 else 0) +
+            (if (secondaryStreak != null) 1 else 0) +
+            (if (bokeh != null) 1 else 0) +
+            (if (secondaryBokeh != null) 1 else 0) +
+            (if (veil != null) 1 else 0) +
+            (if (secondaryVeil != null) 1 else 0) +
+            (if (tumble != null) 1 else 0) +
+            (if (flare != null) 1 else 0) +
+            (if (secondaryFlare != null) 1 else 0) +
+            (if (analog != null) 1 else 0)
+}

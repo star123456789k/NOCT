@@ -52,14 +52,20 @@ object CustomAppIconUi {
         size: Dp = 56.dp,
         modifier: Modifier = Modifier,
     ) {
+        val squircle = RoundedCornerShape(size / 3.8f)
+        val borderColor = if (preset == CustomAppIconPreset.NOCT_OBSIDIAN) {
+            Color.White.copy(alpha = 0.22f)
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+        }
         Box(
             modifier = modifier
                 .size(size)
-                .clip(RoundedCornerShape(size / 3.8f))
+                .clip(squircle)
                 .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(size / 3.8f),
+                    width = 0.85.dp,
+                    color = borderColor,
+                    shape = squircle,
                 ),
             contentAlignment = Alignment.Center,
         ) {

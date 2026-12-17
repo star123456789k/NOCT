@@ -662,9 +662,9 @@ class ObsidianDesignSystemTest {
         assertEquals(0.00f, sheetVerticalWall, 0.001f)
         assertEquals(0.00f, sheetLowerWall, 0.001f)
 
-        // 2. Gallery Pin-Spotlight Top Rim (0.5dp, white@0.16f top, <=0.05f silhouette) + Deep Ambient Shadow (#000000@0.65f, blur 36dp, offsetY 16dp)
+        // 2. Gallery Pin-Spotlight Top Rim (0.5dp, white@0.10..0.12f top, <=0.05f silhouette) + Deep Ambient Shadow (#000000@0.65f, blur 36dp, offsetY 16dp)
         assertEquals(0.5.dp, com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_RIM_STROKE_WIDTH)
-        assertEquals(0.16f, com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_RIM_TOP_ALPHA, 0.001f)
+        assertTrue(com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_RIM_TOP_ALPHA in 0.10f..0.12f)
         assertTrue(com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_RIM_SILHOUETTE_ALPHA <= 0.05f)
         assertEquals(0.65f, com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_ALPHA, 0.001f)
         assertEquals(36.dp, com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_BLUR)
@@ -1178,8 +1178,125 @@ class ObsidianDesignSystemTest {
         assertTrue(homeScreen.contains("HomeSections.REPLAY -> ReplaySection(cfg, recap)"))
         assertTrue(homeScreen.contains("rememberRecapCard(wanted = layout.any { it.key == HomeSections.REPLAY })"))
     }
+
+    @Test
+    fun noctFinalThreePolish_highContrastIconSequentialLyricsMarqueeFadeAndFlatAvatarGuard() {
+        val resRoot = java.io.File("src/main/res").let {
+            if (it.exists()) it else java.io.File("app/src/main/res")
+        }
+        val srcRoot = java.io.File("src/main/java/com/prism/music").let {
+            if (it.exists()) it else java.io.File("app/src/main/java/com/prism/music")
+        }
+
+        // 1. High-contrast NOCT launcher icon (360° silver-white ring 0.88..1.0 + 45° crescent + center pin-light)
+        val fgXml = java.io.File(resRoot, "drawable/ic_launcher_foreground.xml").readText()
+        assertTrue(fgXml.contains("Sculpted Obsidian Optical Glass Disc"))
+        assertTrue(fgXml.contains("android:strokeWidth=\"1.25\""))
+        assertTrue(fgXml.contains("#E0E6ECF5"))
+        assertTrue(fgXml.contains("Central razor-sharp micro pin-light dot"))
+        val densities = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
+        for (d in densities) {
+            assertTrue("Missing mipmap-$d/ic_launcher.png", java.io.File(resRoot, "mipmap-$d/ic_launcher.png").length() > 500)
+            assertTrue("Missing mipmap-$d/ic_launcher_round.png", java.io.File(resRoot, "mipmap-$d/ic_launcher_round.png").length() > 500)
+        }
+        val brandComp = java.io.File(srcRoot, "ui/theme/obsidian/NoctBrandComponents.kt").readText()
+        assertTrue(brandComp.contains("rimRingBrush"))
+        assertTrue(brandComp.contains("centerDotBrush"))
+
+        // 2. Sequential lyrics swap (100ms fast exit -> 60ms delay + 220ms NoctSilkEasing enter) & 16dp marquee fade
+        assertEquals(100, com.prism.music.ui.player.NOCT_LYRIC_SWAP_EXIT_MS)
+        assertEquals(220, com.prism.music.ui.player.NOCT_LYRIC_SWAP_ENTER_MS)
+        assertEquals(60, com.prism.music.ui.player.NOCT_LYRIC_SWAP_ENTER_DELAY_MS)
+        val playerLyrics = java.io.File(srcRoot, "ui/player/PlayerLyrics.kt").readText()
+        assertTrue(playerLyrics.contains("noctSequentialLyricTransition(clipSize = true)"))
+
+        assertEquals(16.dp, com.prism.music.ui.theme.obsidian.OBSIDIAN_MARQUEE_EDGE_FADE_WIDTH)
+        assertEquals(0f to 0f, com.prism.music.ui.theme.obsidian.computeMarqueeEdgeFades(overflowing = false, marqueeEnabled = true, scrollFadeProgress = 1f))
+        assertEquals(0f to 0f, com.prism.music.ui.theme.obsidian.computeMarqueeEdgeFades(overflowing = true, marqueeEnabled = false, scrollFadeProgress = 1f))
+        assertEquals(0f to 1f, com.prism.music.ui.theme.obsidian.computeMarqueeEdgeFades(overflowing = true, marqueeEnabled = true, scrollFadeProgress = 0f, rtl = false))
+        assertEquals(1f to 1f, com.prism.music.ui.theme.obsidian.computeMarqueeEdgeFades(overflowing = true, marqueeEnabled = true, scrollFadeProgress = 1f, rtl = false))
+        assertEquals(1f to 0f, com.prism.music.ui.theme.obsidian.computeMarqueeEdgeFades(overflowing = true, marqueeEnabled = true, scrollFadeProgress = 0f, rtl = true))
+
+        val playerControls = java.io.File(srcRoot, "ui/player/PlayerControls.kt").readText()
+        val components = java.io.File(srcRoot, "ui/components/Components.kt").readText()
+        assertTrue(playerControls.contains(".obsidianMarqueeEdgeFade("))
+        assertTrue(components.contains(".obsidianMarqueeEdgeFade("))
+
+        // 3. Flat 2-3 color Google/YouTube default avatar detection (shoulders touching bottom edge + any Material hue)
+        val sz = 48
+        fun argb(r: Int, g: Int, b: Int, a: Int = 255): Int =
+            ((a and 0xFF) shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
+
+        // (a) Classic muddy-brown Google default person silhouette whose shoulders touch the bottom edge
+        val brownSilhouette = IntArray(sz * sz) { idx ->
+            val x = idx % sz
+            val y = idx / sz
+            val headDist = kotlin.math.hypot((x - 24).toDouble(), (y - 17).toDouble())
+            val shoulderDist = kotlin.math.hypot((x - 24).toDouble() / 1.45, (y - 45).toDouble())
+            when {
+                headDist <= 7.5 || shoulderDist <= 14.0 -> argb(215, 204, 200) // light tan silhouette touching bottom
+                else -> argb(121, 85, 72) // #795548 flat brown background
+            }
+        }
+        assertTrue(
+            "Brown default silhouette with bottom shoulders must be detected",
+            com.prism.music.ui.screens.isFlatDefaultAvatarPixels(brownSilhouette, sz, sz),
+        )
+
+        // (b) Non-brown Material flat initial-letter avatar (teal #00695C + white 'K')
+        val tealInitial = IntArray(sz * sz) { idx ->
+            val x = idx % sz
+            val y = idx / sz
+            val isLetter = (x in 18..21 && y in 14..34) || (x in 22..30 && kotlin.math.abs((y - 24) - (x - 22)) <= 2)
+            if (isLetter) argb(255, 255, 255) else argb(0, 105, 92)
+        }
+        assertTrue(
+            "Flat Material initial-letter avatar must be detected",
+            com.prism.music.ui.screens.isFlatDefaultAvatarPixels(tealInitial, sz, sz),
+        )
+
+        // (c) Real colorful outdoor photo must NOT be filtered
+        val realPhoto = IntArray(sz * sz) { idx ->
+            val x = idx % sz
+            val y = idx / sz
+            when {
+                y < 18 -> argb(90 + x * 2, 150 + y * 3, 230) // sky gradient
+                y < 30 -> argb(210 - (x % 9) * 6, 165 - (y % 5) * 8, 130 + (x % 7) * 5) // textured subject
+                else -> argb(40 + x * 3, 120 + (y % 6) * 10, 55 + (x % 8) * 7) // foliage
+            }
+        }
+        assertFalse(
+            "Real photographic avatar must be preserved",
+            com.prism.music.ui.screens.isFlatDefaultAvatarPixels(realPhoto, sz, sz),
+        )
+
+        // (d) B&W continuous-tone studio portrait against solid dark background must NOT be filtered
+        val bwStudioPortrait = IntArray(sz * sz) { idx ->
+            val x = idx % sz
+            val y = idx / sz
+            val d = kotlin.math.hypot((x - 24).toDouble(), (y - 25).toDouble())
+            if (d <= 15.0) {
+                val shade = (40 + ((15.0 - d) / 15.0 * 175.0) + ((x - 24) * 3)).toInt().coerceIn(30, 235)
+                argb(shade, shade, shade)
+            } else {
+                argb(18, 18, 20)
+            }
+        }
+        assertFalse(
+            "Continuous-tone B&W studio portrait must be preserved",
+            com.prism.music.ui.screens.isFlatDefaultAvatarPixels(bwStudioPortrait, sz, sz),
+        )
+
+        // All account avatar sites route through ObsidianAccountAvatarImage + ObsidianDefaultAvatarTransformation
+        val accountScreens = java.io.File(srcRoot, "ui/screens/AccountScreens.kt").readText()
+        val settingsScreen = java.io.File(srcRoot, "ui/screens/SettingsScreen.kt").readText()
+        assertTrue(accountScreens.contains("ObsidianDefaultAvatarTransformation"))
+        assertTrue(accountScreens.contains(".allowHardware(false)"))
+        assertTrue(settingsScreen.contains("ObsidianAccountAvatarImage("))
+        assertFalse(settingsScreen.contains("if (a.avatar != null) AsyncImage(a.avatar"))
+
+        // WidePlayer places obsidianArtworkTopRim outside clip matching NowPlaying
+        val widePlayer = java.io.File(srcRoot, "ui/player/WidePlayer.kt").readText()
+        assertTrue(widePlayer.contains(".obsidianArtworkTopRim(shape = shape)\n                    .clip(shape)"))
+    }
 }
-
-
-
-

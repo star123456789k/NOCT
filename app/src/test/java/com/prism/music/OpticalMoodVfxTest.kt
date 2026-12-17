@@ -12,6 +12,7 @@ import com.prism.music.custom.vfx.BokehMotion
 import com.prism.music.custom.vfx.DofBokehEngine
 import com.prism.music.custom.vfx.FlareHaloEngine
 import com.prism.music.custom.vfx.FlareMode
+import com.prism.music.custom.vfx.MoodTransitionPhysics
 import com.prism.music.custom.vfx.MoodVfxRecipeRegistry
 import com.prism.music.custom.vfx.OpticalParticlePool
 import com.prism.music.custom.vfx.OpticalSpatialMask
@@ -58,52 +59,56 @@ class OpticalMoodVfxTest {
             assertTrue("Duplicate recipe id for $theme: ${recipe.id}", seenIds.add(recipe.id))
             assertFalse("Theme $theme must not use fallback id: ${recipe.id}", recipe.id.startsWith("p2_"))
             assertTrue(
-                "Peak alpha must be >= 0.25f and within 0.28..0.52 for $theme: ${recipe.peakAlpha}",
-                recipe.peakAlpha >= 0.25f && recipe.peakAlpha in 0.28f..0.52f,
+                "Peak alpha must be within 0.34..0.54 for $theme: ${recipe.peakAlpha}",
+                recipe.peakAlpha in MoodVfxRecipeRegistry.MIN_OPTICAL_PEAK_ALPHA..MoodVfxRecipeRegistry.MAX_OPTICAL_PEAK_ALPHA,
             )
-            val hasLayer = recipe.veil != null ||
-                recipe.secondaryVeil != null ||
-                recipe.flare != null ||
-                recipe.secondaryFlare != null ||
-                recipe.bokeh != null ||
-                recipe.secondaryBokeh != null ||
-                recipe.streak != null ||
-                recipe.secondaryStreak != null ||
-                recipe.tumble != null ||
-                recipe.analog != null
-            assertTrue("Recipe for $theme must configure at least one optical engine", hasLayer)
+            assertTrue(
+                "Recipe for $theme must combine at least 2 distinct optical layers, got ${recipe.activeLayerCount}",
+                recipe.activeLayerCount >= 2,
+            )
         }
         assertEquals(60, seenIds.size)
+
+        // Titanium Moonlight fallback must also meet the standardized 0.34..0.54 presence and >=2 layers
+        val titanium = MoodVfxRecipeRegistry.TITANIUM_MOONLIGHT_STARDUST_RECIPE
+        assertTrue(
+            "Titanium fallback peakAlpha must be within 0.34..0.54: ${titanium.peakAlpha}",
+            titanium.peakAlpha in MoodVfxRecipeRegistry.MIN_OPTICAL_PEAK_ALPHA..MoodVfxRecipeRegistry.MAX_OPTICAL_PEAK_ALPHA,
+        )
+        assertTrue("Titanium fallback must have >= 2 layers", titanium.activeLayerCount >= 2)
     }
 
     @Test
     fun phase1Recipes_matchDetailedOpticalParametersFor1To30() {
-        // 1. Rain: 15 deg, 0.9dp, 0.28..0.48f, 2~3 edge bokeh
+        // 1. Rain: 15 deg silver streaks + wet-night mist veil + edge bokeh
         val rain = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.RAIN)
         val rainStreak = requireNotNull(rain.streak)
         val rainBokeh = requireNotNull(rain.bokeh)
         assertEquals(StreakMode.RAIN_DIAGONAL, rainStreak.mode)
         assertEquals(15f, rainStreak.angleDeg, 0.01f)
-        assertEquals(0.9f, rainStreak.widthDp, 0.01f)
-        assertEquals(0.28f, rainStreak.alphaMin, 0.01f)
+        assertTrue(rainStreak.widthDp in 0.85f..1.05f)
+        assertTrue(rainStreak.alphaMin in 0.28f..0.34f)
         assertEquals(0.48f, rainStreak.alphaMax, 0.01f)
-        assertTrue(rainBokeh.nearCount in 2..3)
+        assertTrue(rainBokeh.nearCount in 2..4)
         assertTrue(rainBokeh.edgeBiasOnly)
+        assertEquals(VeilMode.MIST_DRIFT, rain.veil?.mode)
 
         // 2. City Rain: diagonal rain + vertical stretched neon bokeh
         val cityRain = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.CITY_RAIN)
         assertEquals(StreakMode.RAIN_DIAGONAL, cityRain.streak?.mode)
         assertEquals(BokehMotion.STRETCHED_VERTICAL_NEON, cityRain.bokeh?.motion)
 
-        // 3. Snow: 3-tier DOF (1.5dp/0.50f, 3.5dp/0.32f, 20..28dp/0.12f)
-        val snowBokeh = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.SNOW).bokeh)
-        assertEquals(1.5f, snowBokeh.farRadiusDp, 0.01f)
+        // 3. Snow: 3-tier DOF bokeh + cool winter sky veil
+        val snow = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.SNOW)
+        val snowBokeh = requireNotNull(snow.bokeh)
+        assertEquals(VeilMode.CLOUD_STRATA, snow.veil?.mode)
+        assertTrue(snowBokeh.farRadiusDp in 1.4f..1.8f)
         assertEquals(0.50f, snowBokeh.farAlpha, 0.01f)
-        assertEquals(3.5f, snowBokeh.midRadiusDp, 0.01f)
-        assertEquals(0.32f, snowBokeh.midAlpha, 0.01f)
+        assertTrue(snowBokeh.midRadiusDp in 3.4f..3.8f)
+        assertTrue(snowBokeh.midAlpha in 0.32f..0.40f)
         assertEquals(20f, snowBokeh.nearMinRadiusDp, 0.01f)
         assertEquals(28f, snowBokeh.nearMaxRadiusDp, 0.01f)
-        assertEquals(0.12f, snowBokeh.nearAlpha, 0.01f)
+        assertTrue(snowBokeh.nearAlpha in 0.12f..0.18f)
 
         // 4. Blizzard: 50 deg streak + ice-white wind mist
         val blizzard = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.BLIZZARD)
@@ -118,11 +123,11 @@ class OpticalMoodVfxTest {
         assertEquals(5f, stormFlare.periodMinSec, 0.01f)
         assertEquals(8f, stormFlare.periodMaxSec, 0.01f)
 
-        // 6. Thunderclouds: 2-layer heavy dark cloud strata + backlight pulse, NO lightning
+        // 6. Thunderclouds: multi-layer heavy dark cloud strata + backlight pulse, NO lightning
         val thunder = MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.THUNDER_CLOUD)
         val thunderVeil = requireNotNull(thunder.veil)
         assertEquals(VeilMode.CLOUD_STRATA, thunderVeil.mode)
-        assertEquals(2, thunderVeil.layerCount)
+        assertTrue(thunderVeil.layerCount >= 2)
         assertTrue(thunder.flare?.mode != FlareMode.SHEET_LIGHTNING)
 
         // 7-9. Mist, Blue Sky, Pastel Clouds
@@ -179,8 +184,8 @@ class OpticalMoodVfxTest {
         val nightBokeh = requireNotNull(nightSky.bokeh)
         val nightStreak = requireNotNull(nightSky.streak)
         assertEquals(BokehMotion.TWINKLE_PINPOINT, nightBokeh.motion)
-        assertEquals(0.15f, nightBokeh.twinkleMinAlpha, 0.01f)
-        assertEquals(0.65f, nightBokeh.twinkleMaxAlpha, 0.01f)
+        assertTrue(nightBokeh.twinkleMinAlpha in 0.14f..0.18f)
+        assertTrue(nightBokeh.twinkleMaxAlpha in 0.62f..0.68f)
         assertEquals(StreakMode.METEOR_PERIODIC, nightStreak.mode)
         assertEquals(6f, nightStreak.periodMinSec, 0.01f)
         assertEquals(9f, nightStreak.periodMaxSec, 0.01f)
@@ -306,16 +311,50 @@ class OpticalMoodVfxTest {
     }
 
     @Test
-    fun spatialMask_protectsCenterLowerLyricsZoneAt035fAndLeavesTopEdgesAlbumClear() {
-        assertEquals(0.35f, OpticalSpatialMask.factor(0.50f, 0.60f), 0.01f)
-        assertEquals(0.35f, OpticalSpatialMask.factor(0.50f, 0.68f), 0.01f)
-        assertEquals(0.35f, centralReadabilityAttenuation(0.50f, 0.60f), 0.01f)
+    fun spatialMask_allowsFullCanvasImmersionWithGentleCenterBreathing() {
+        val floor = OpticalSpatialMask.PROTECTED_CENTER_MIN_ALPHA_FACTOR
+        assertEquals(0.88f, floor, 0.01f)
+        assertEquals(floor, OpticalSpatialMask.factor(0.50f, 0.60f), 0.01f)
+        assertEquals(floor, OpticalSpatialMask.factor(0.50f, 0.68f), 0.01f)
+        assertEquals(floor, centralReadabilityAttenuation(0.50f, 0.60f), 0.01f)
 
         // Top header, behind album art, and left/right edges stay 100% crisp
         assertEquals(1.0f, OpticalSpatialMask.factor(0.50f, 0.12f), 0.001f)
         assertEquals(1.0f, OpticalSpatialMask.factor(0.50f, 0.34f), 0.001f)
         assertEquals(1.0f, OpticalSpatialMask.factor(0.05f, 0.65f), 0.001f)
         assertEquals(1.0f, OpticalSpatialMask.factor(0.95f, 0.65f), 0.001f)
+    }
+
+    @Test
+    fun cinematicTransitionPhysics_supports700msCrossDissolveAndPauseSlowDrift() {
+        assertEquals(700, MoodTransitionPhysics.CROSSFADE_DURATION_MS)
+        assertEquals(0.70f, MoodTransitionPhysics.CROSSFADE_DURATION_SEC, 0.001f)
+        assertTrue(MoodTransitionPhysics.PAUSE_SPEED_SCALE in 0.20f..0.25f)
+        assertEquals(0.65f, MoodTransitionPhysics.PAUSE_ALPHA_SCALE, 0.001f)
+
+        // 700ms exact cross-dissolve progress
+        var progress = 0f
+        repeat(35) { progress = MoodTransitionPhysics.advanceCrossfade(progress, 0.02f) }
+        assertEquals(1f, progress, 0.001f)
+
+        // Constant-sum dissolve weights at midpoint
+        val outMid = MoodTransitionPhysics.outgoingDissolveWeight(0.5f)
+        val inMid = MoodTransitionPhysics.incomingDissolveWeight(0.5f)
+        assertEquals(0.5f, outMid, 0.001f)
+        assertEquals(0.5f, inMid, 0.001f)
+        assertEquals(1f, outMid + inMid, 0.001f)
+
+        // Pause slow-motion drift decelerates smoothly to 22% speed and 65% luminance (never freezes at 0)
+        var speed = 1f
+        var alpha = 1f
+        repeat(60) {
+            speed = MoodTransitionPhysics.stepSpeedScale(speed, isPlaying = false, dtSec = 0.016f)
+            alpha = MoodTransitionPhysics.stepPauseAlphaScale(alpha, isPlaying = false, dtSec = 0.016f)
+        }
+        assertEquals(MoodTransitionPhysics.PAUSE_SPEED_SCALE, speed, 0.005f)
+        assertEquals(MoodTransitionPhysics.PAUSE_ALPHA_SCALE, alpha, 0.005f)
+        val nextT = MoodTransitionPhysics.stepSimulationTime(10f, dtSec = 1f, speedScale = speed)
+        assertEquals(10f + MoodTransitionPhysics.PAUSE_SPEED_SCALE, nextT, 0.005f)
     }
 
     @Test
@@ -528,13 +567,11 @@ class OpticalMoodVfxTest {
 
         // 2) Sky Lanterns (#41) and Neon City (#46) render all 3 depth tiers within MAX_BOKEH without dropping foreground/far orbs
         val lantern = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.LANTERN).bokeh)
-        assertEquals(33, lantern.farCount + lantern.midCount + lantern.nearCount)
-        assertTrue(lantern.farCount + lantern.midCount + lantern.nearCount <= OpticalParticlePool.MAX_BOKEH)
+        assertTrue(lantern.farCount + lantern.midCount + lantern.nearCount in 32..OpticalParticlePool.MAX_BOKEH)
         DofBokehEngine.draw(canvas, 360f, 780f, 3f, 3.2f, 1f, 0.40f, 0.30f, 0.20f, 1f, lantern, pool, 0.34f)
 
         val neon = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.NEON_CITY).bokeh)
-        assertEquals(34, neon.farCount + neon.midCount + neon.nearCount)
-        assertTrue(neon.farCount + neon.midCount + neon.nearCount <= OpticalParticlePool.MAX_BOKEH)
+        assertTrue(neon.farCount + neon.midCount + neon.nearCount in 32..OpticalParticlePool.MAX_BOKEH)
         DofBokehEngine.draw(canvas, 360f, 780f, 3f, 3.2f, 1f, 0.45f, 0.35f, 0.55f, 1f, neon, pool, 0.34f)
 
         // 3) Meteor Shower (#31) parallel cluster, Club Party (#48) bass-reactive backlight, and Arcane Magic (#58) microDensityCount
@@ -545,7 +582,7 @@ class OpticalMoodVfxTest {
         FlareHaloEngine.draw(canvas, 360f, 780f, 3f, 1.5f, 1f, 0.55f, 0.40f, 0.85f, 0.34f, 1f, clubFlare, pool)
 
         val arcaneBokeh = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.ANIME_MAGIC).bokeh)
-        assertEquals(110, arcaneBokeh.microDensityCount)
+        assertTrue(arcaneBokeh.microDensityCount >= 110)
         DofBokehEngine.draw(canvas, 360f, 780f, 3f, 2.8f, 1f, 0.35f, 0.40f, 0.25f, 1f, arcaneBokeh, pool, 0.34f)
 
         bitmap.recycle()

@@ -71,24 +71,24 @@ internal object FlareHaloEngine {
         pool: OpticalParticlePool,
     ) {
         // Slow-swaying diagonal volumetric sunlight shafts (Forest komorebi, Sunflowers, Spring, Golden Hour)
-        val fillP = pool.addFillPaint
         val rays = cfg.rayCount.coerceIn(2, 7)
         val anchorX = w * cfg.anchorXNorm
         val anchorY = h * cfg.anchorYNorm
         val rayLen = h * cfg.radiusFraction.coerceIn(0.62f, 0.98f)
         val audioLift = 1f + rms * 0.16f
 
-        // Soft volumetric source crown visible above the album cover corner
+        val screenP = pool.screenFillPaint
+        // Soft volumetric source crown visible above the album cover corner (Screen blend preserves lyrics)
         pool.drawRadialUnit(
             nc = nc,
             cx = anchorX,
             cy = anchorY,
-            radiusX = w * 0.48f,
-            radiusY = h * 0.24f,
+            radiusX = w * 0.52f,
+            radiusY = h * 0.26f,
             rgb = cfg.primaryRgb,
-            alpha = (cfg.peakAlpha * 0.64f * vis).coerceIn(0f, 0.44f),
-            shader = pool.unitSoftBokehShader,
-            paint = fillP,
+            alpha = (cfg.peakAlpha * 0.66f * vis).coerceIn(0f, 0.44f),
+            shader = pool.unitSoftCoronaShader,
+            paint = screenP,
         )
 
         for (i in 0 until rays) {
@@ -116,7 +116,7 @@ internal object FlareHaloEngine {
                 angleDeg = spreadAngle,
                 rgb = rgb,
                 alpha = alpha,
-                paint = fillP,
+                paint = screenP,
             )
         }
     }
@@ -335,25 +335,43 @@ internal object FlareHaloEngine {
         nc.translate(cx, cy)
         nc.rotate(tiltDeg)
 
-        // Primary hairline geometric orbital ring protruding cleanly beyond the cover corners
-        strokeP.shader = null
-        strokeP.colorFilter = null
-        strokeP.strokeWidth = 1.05f * d
-        strokeP.color = argb(cfg.primaryRgb, alpha * 0.62f)
-        nc.drawOval(-rx, -ry, rx, ry, strokeP)
+        // Primary Leica dual-layer orbital ring (soft outer optical corona + refined core)
+        pool.drawOpticalOval(
+            nc = nc,
+            left = -rx,
+            top = -ry,
+            right = rx,
+            bottom = ry,
+            rgb = cfg.primaryRgb,
+            alpha = alpha * 0.64f,
+            strokeWidthPx = 1.05f * d,
+            coronaWidthMul = 4.2f,
+            coronaAlphaScale = 0.34f,
+            corePaint = strokeP,
+        )
 
         // Secondary counter-tilted orbital arc for deep cosmological parallax
         nc.save()
         nc.rotate(-tiltDeg * 1.85f)
-        strokeP.strokeWidth = 0.80f * d
-        strokeP.color = argb(cfg.secondaryRgb, alpha * 0.42f)
-        nc.drawOval(-rx * 1.12f, -ry * 0.94f, rx * 1.12f, ry * 0.94f, strokeP)
-        pool.drawRadialUnit(nc, node2X, node2Y, 8.5f * d, 8.5f * d, cfg.primaryRgb, alpha * 0.62f, pool.unitSoftBokehShader, fillP)
+        pool.drawOpticalOval(
+            nc = nc,
+            left = -rx * 1.12f,
+            top = -ry * 0.94f,
+            right = rx * 1.12f,
+            bottom = ry * 0.94f,
+            rgb = cfg.secondaryRgb,
+            alpha = alpha * 0.44f,
+            strokeWidthPx = 0.80f * d,
+            coronaWidthMul = 4.0f,
+            coronaAlphaScale = 0.32f,
+            corePaint = strokeP,
+        )
+        pool.drawRadialUnit(nc, node2X, node2Y, 11.5f * d, 11.5f * d, cfg.primaryRgb, alpha * 0.54f, pool.unitSoftCoronaShader, pool.screenFillPaint)
         pool.drawRadialUnit(nc, node2X, node2Y, 2.4f * d, 2.4f * d, 0xFFFFFF, alpha * 0.95f, pool.unitPinpointShader, fillP)
         nc.restore()
 
-        // Luminous orbiting optical satellite node
-        pool.drawRadialUnit(nc, nodeXLocal, nodeYLocal, 12f * d, 12f * d, cfg.secondaryRgb, alpha * 0.76f, pool.unitSoftBokehShader, fillP)
+        // Luminous orbiting optical satellite node with soft corona halation
+        pool.drawRadialUnit(nc, nodeXLocal, nodeYLocal, 16f * d, 16f * d, cfg.secondaryRgb, alpha * 0.64f, pool.unitSoftCoronaShader, pool.screenFillPaint)
         pool.drawRadialUnit(nc, nodeXLocal, nodeYLocal, 3.2f * d, 3.2f * d, 0xFFFFFF, alpha * 1.12f, pool.unitPinpointShader, fillP)
 
         nc.restore()
@@ -373,21 +391,21 @@ internal object FlareHaloEngine {
         cfg: FlareHaloLayerConfig,
         pool: OpticalParticlePool,
     ) {
-        val fillP = pool.addFillPaint
+        val fillP = pool.screenFillPaint
         val lockedAlbumCenter = cfg.anchorYNorm < 0f
         val cx = w * cfg.anchorXNorm
         val cy = if (lockedAlbumCenter) h * coverCenterYFraction else h * cfg.anchorYNorm
         val breathe = 0.86f + 0.14f * sin(t * cfg.speed) + rms * 0.14f + bassBounce * 0.16f
         val mask = OpticalSpatialMask.factor(cfg.anchorXNorm, (cy / h).coerceIn(0f, 1f), maskStrength * 0.65f)
-        val alpha = (cfg.peakAlpha * 0.80f * breathe * vis * mask).coerceIn(0f, 0.50f)
+        val alpha = (cfg.peakAlpha * 0.82f * breathe * vis * mask).coerceIn(0f, 0.50f)
         if (alpha <= 0.008f) return
 
-        // Album-centered backlights MUST expand cleanly beyond the 0.42*w half-width square cover so the rim aura visibly glows around all 4 borders
+        // Album-centered backlights expand cleanly beyond the square cover so rim aura glows cinematically
         val minRadFrac = if (lockedAlbumCenter) 0.68f else 0.34f
         val beatRadiusScale = 1f + bassBounce * 0.055f
         val rad = min(w, h) * maxOf(cfg.radiusFraction, minRadFrac).coerceIn(0.34f, 0.94f) * beatRadiusScale
-        pool.drawRadialUnit(nc, cx, cy, rad, rad * 0.92f, cfg.primaryRgb, alpha, pool.unitSoftBokehShader, fillP)
-        pool.drawRadialUnit(nc, cx, cy, rad * 0.62f, rad * 0.56f, cfg.secondaryRgb, alpha * 0.60f, pool.unitSoftBokehShader, fillP)
+        pool.drawRadialUnit(nc, cx, cy, rad, rad * 0.92f, cfg.primaryRgb, alpha, pool.unitSoftCoronaShader, fillP)
+        pool.drawRadialUnit(nc, cx, cy, rad * 0.62f, rad * 0.56f, cfg.secondaryRgb, alpha * 0.62f, pool.unitSoftBokehShader, fillP)
     }
 
     private fun drawAnamorphicFlare(
@@ -470,7 +488,8 @@ internal object FlareHaloEngine {
         if (alpha <= 0.01f) return
 
         // Wide atmospheric lunar / crimson eclipse corona bloom spilling around all 4 sides of the album cover
-        pool.drawRadialUnit(nc, cx, cy, rad * 1.48f, rad * 1.48f, cfg.secondaryRgb, alpha * (if (isEclipse) 0.64f else 0.54f), pool.unitSoftBokehShader, fillP)
+        val screenP = pool.screenFillPaint
+        pool.drawRadialUnit(nc, cx, cy, rad * 1.54f, rad * 1.54f, cfg.secondaryRgb, alpha * (if (isEclipse) 0.66f else 0.56f), pool.unitSoftCoronaShader, screenP)
 
         if (isEclipse) {
             // Pitch-black total eclipse umbra shadow inside the burning crimson ring
@@ -480,43 +499,30 @@ internal object FlareHaloEngine {
             darkP.color = argb(0x050507, (0.86f * vis).coerceIn(0f, 0.92f))
             nc.drawCircle(cx, cy, rad * 0.92f, darkP)
 
-            // Soft Gaussian crimson eclipse corona ring + crisp inner photosphere rim
-            pool.drawRadialUnit(nc, cx, cy, rad * 1.18f, rad * 1.18f, cfg.secondaryRgb, alpha * 0.84f, pool.unitOpticalRingShader, fillP)
-            strokeP.shader = null
-            strokeP.colorFilter = null
-            strokeP.strokeWidth = 5.4f * d
-            strokeP.color = argb(cfg.secondaryRgb, alpha * 0.68f)
-            nc.drawCircle(cx, cy, rad, strokeP)
-            strokeP.strokeWidth = 2.0f * d
-            strokeP.color = argb(cfg.primaryRgb, alpha * 0.98f)
-            nc.drawCircle(cx, cy, rad, strokeP)
+            // Soft Gaussian crimson eclipse corona ring + Leica dual-layer photosphere rim
+            pool.drawRadialUnit(nc, cx, cy, rad * 1.20f, rad * 1.20f, cfg.secondaryRgb, alpha * 0.86f, pool.unitOpticalRingShader, screenP)
+            pool.drawOpticalRing(nc, cx, cy, rad, cfg.primaryRgb, alpha * 0.96f, 2.0f * d, coronaWidthMul = 4.2f, coronaAlphaScale = 0.42f, corePaint = strokeP)
 
             // Blazing asymmetric eclipse diamond-ring flare peeking visibly above-right of the album cover
             val flareAngle = -0.82f + sin(t * 0.35f) * 0.16f
             val fx = cx + cos(flareAngle) * rad
             val fy = cy + sin(flareAngle) * rad
-            pool.drawRadialUnit(nc, fx, fy, 32f * d, 20f * d, cfg.primaryRgb, alpha * 0.86f, pool.unitSoftBokehShader, fillP)
+            pool.drawRadialUnit(nc, fx, fy, 36f * d, 24f * d, cfg.primaryRgb, alpha * 0.84f, pool.unitSoftCoronaShader, screenP)
             pool.drawAnamorphicGlint(nc, fx, fy, 20f * d, 12f * d, 0xFEE2E2, alpha * 0.92f, 1.15f * d, strokeP, fillP)
             // Lower-edge crimson corona bleed below the cover
             val lowerY = h * (OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction) + 0.02f)
-            pool.drawRadialUnit(nc, cx, lowerY, rad * 0.88f, 26f * d, cfg.primaryRgb, alpha * 0.42f, pool.unitSoftBokehShader, fillP)
+            pool.drawRadialUnit(nc, cx, lowerY, rad * 0.88f, 28f * d, cfg.primaryRgb, alpha * 0.44f, pool.unitSoftCoronaShader, screenP)
         } else {
             // Cool silver-white circular Lunar Halo crowning above the cover & spilling around all 4 sides
             val topCrownY = h * (OpticalCoverFrame.topNorm(w, h, coverCenterYFraction) - 0.02f).coerceAtLeast(0.04f)
-            pool.drawRadialUnit(nc, cx, topCrownY, rad * 1.15f, rad * 0.56f, cfg.primaryRgb, alpha * 0.62f, pool.unitSoftBokehShader, fillP)
-            // Atmospheric 22° ice-crystal lunar optical halo ring
-            pool.drawRadialUnit(nc, cx, cy, rad * 1.16f, rad * 1.16f, cfg.primaryRgb, alpha * 0.72f, pool.unitOpticalRingShader, fillP)
-            strokeP.shader = null
-            strokeP.colorFilter = null
-            strokeP.strokeWidth = 3.0f * d
-            strokeP.color = argb(cfg.primaryRgb, alpha * 0.66f)
-            nc.drawCircle(cx, cy, rad, strokeP)
-            strokeP.strokeWidth = 1.25f * d
-            strokeP.color = argb(0xFFFFFF, alpha * 0.88f)
-            nc.drawCircle(cx, cy, rad * 1.02f, strokeP)
+            pool.drawRadialUnit(nc, cx, topCrownY, rad * 1.18f, rad * 0.58f, cfg.primaryRgb, alpha * 0.64f, pool.unitSoftCoronaShader, screenP)
+            // Atmospheric 22° ice-crystal lunar optical halo ring + Leica dual-layer luminous rim
+            pool.drawRadialUnit(nc, cx, cy, rad * 1.18f, rad * 1.18f, cfg.primaryRgb, alpha * 0.76f, pool.unitOpticalRingShader, screenP)
+            pool.drawOpticalRing(nc, cx, cy, rad, cfg.primaryRgb, alpha * 0.70f, 1.6f * d, coronaWidthMul = 4.4f, coronaAlphaScale = 0.36f, corePaint = strokeP)
+            pool.drawOpticalRing(nc, cx, cy, rad * 1.02f, 0xFFFFFF, alpha * 0.82f, 1.05f * d, coronaWidthMul = 3.2f, coronaAlphaScale = 0.28f, corePaint = strokeP)
             // Soft lunar mist reflection halo right below the album cover
             val lowerY = h * (OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction) + 0.02f)
-            pool.drawRadialUnit(nc, cx, lowerY, rad * 0.92f, 28f * d, cfg.primaryRgb, alpha * 0.36f, pool.unitSoftBokehShader, fillP)
+            pool.drawRadialUnit(nc, cx, lowerY, rad * 0.94f, 30f * d, cfg.primaryRgb, alpha * 0.38f, pool.unitSoftCoronaShader, screenP)
         }
     }
 
@@ -542,17 +548,27 @@ internal object FlareHaloEngine {
         val alpha = (cfg.peakAlpha * vis * mask).coerceIn(0f, 0.52f)
         if (alpha <= 0.01f) return
 
-        // Ultra-fine concentric LP micro-grooves concentrated in the visible protruding perimeter ring outside the cover
-        strokeP.shader = null
-        strokeP.colorFilter = null
-        strokeP.strokeWidth = 0.85f * d
+        // Soft optical ring-bed sheen behind the protruding LP groove band
+        pool.drawRadialUnit(nc, cx, cy, maxR * 1.12f, maxR * 1.12f, cfg.secondaryRgb, alpha * 0.36f, pool.unitOpticalRingShader, pool.screenFillPaint)
+
+        // Ultra-fine concentric LP micro-grooves with soft Leica halation backing
         val grooves = 12
         for (r in 0 until grooves) {
             val frac = r.toFloat() / (grooves - 1)
             val rad = maxR * (0.70f + frac * 0.36f)
             val shimmer = 0.30f + 0.22f * sin(t * 1.4f + r * 0.9f)
-            strokeP.color = argb(cfg.secondaryRgb, alpha * shimmer)
-            nc.drawCircle(cx, cy, rad, strokeP)
+            pool.drawOpticalRing(
+                nc = nc,
+                cx = cx,
+                cy = cy,
+                radiusPx = rad,
+                rgb = cfg.secondaryRgb,
+                alpha = alpha * shimmer,
+                strokeWidthPx = 0.80f * d,
+                coronaWidthMul = 2.8f,
+                coronaAlphaScale = 0.22f,
+                corePaint = strokeP,
+            )
         }
 
         // Slow-rotating micro specular glints riding visibly along the outer protruding vinyl grooves
@@ -561,7 +577,8 @@ internal object FlareHaloEngine {
             val rad = maxR * (0.82f + (k % 3) * 0.09f)
             val gx = cx + cos(a) * rad
             val gy = cy + sin(a) * rad
-            pool.drawRadialUnit(nc, gx, gy, 3.8f * d, 3.8f * d, cfg.primaryRgb, alpha * 0.68f, pool.unitPinpointShader, fillP)
+            pool.drawRadialUnit(nc, gx, gy, 7.2f * d, 7.2f * d, cfg.primaryRgb, alpha * 0.34f, pool.unitSoftCoronaShader, pool.screenFillPaint)
+            pool.drawRadialUnit(nc, gx, gy, 3.8f * d, 3.8f * d, cfg.primaryRgb, alpha * 0.70f, pool.unitPinpointShader, fillP)
         }
 
         // Iconic paired 45° / 225° anisotropic vinyl bow-tie specular sheen extending cleanly past upper-right & lower-left cover corners
@@ -591,7 +608,8 @@ internal object FlareHaloEngine {
         pool: OpticalParticlePool,
     ) {
         // Candlelight: single warm candle light (#FFAA55) anchored at bottom-center with subtle irregular organic flicker
-        val fillP = pool.addFillPaint
+        val screenP = pool.screenFillPaint
+        val addP = pool.addFillPaint
         // Multi-harmonic non-repeating organic candle flame flicker
         val flicker = 0.80f +
             0.09f * sin(t * 3.7f) +
@@ -603,18 +621,19 @@ internal object FlareHaloEngine {
 
         val cx = w * cfg.anchorXNorm + swayX
         val cy = h * cfg.anchorYNorm + swayY
-        // Keep gentle warmth visible at bottom-center while respecting readability
+        // Keep gentle warmth visible at bottom-center with BlendMode.Screen protecting white lyrics
         val mask = OpticalSpatialMask.factor(cfg.anchorXNorm, cfg.anchorYNorm, maskStrength * 0.45f)
         val alpha = (cfg.peakAlpha * flicker * vis * mask).coerceIn(0f, 0.52f)
         if (alpha <= 0.01f) return
 
-        val outerR = min(w, h) * cfg.radiusFraction.coerceIn(0.40f, 0.86f) * (0.94f + flicker * 0.08f)
-        // Outer warm ambient hearth bloom
-        pool.drawRadialUnit(nc, cx, cy, outerR, outerR * 0.78f, cfg.secondaryRgb, alpha * 0.48f, pool.unitSoftBokehShader, fillP)
+        val outerR = min(w, h) * cfg.radiusFraction.coerceIn(0.42f, 0.88f) * (0.94f + flicker * 0.08f)
+        // Outer warm ambient hearth bloom (Screen blend)
+        pool.drawRadialUnit(nc, cx, cy, outerR, outerR * 0.80f, cfg.secondaryRgb, alpha * 0.52f, pool.unitSoftCoronaShader, screenP)
         // Core candle warmth (#FFAA55)
-        pool.drawRadialUnit(nc, cx, cy - 8f * d, outerR * 0.48f, outerR * 0.42f, cfg.primaryRgb, alpha * 0.78f, pool.unitSoftBokehShader, fillP)
-        // Delicate incandescent flame point near lower anchor
-        pool.drawRadialUnit(nc, cx, cy - 12f * d, 14f * d * flicker, 20f * d * flicker, 0xFDE68A, alpha * 0.72f, pool.unitPinpointShader, fillP)
+        pool.drawRadialUnit(nc, cx, cy - 8f * d, outerR * 0.52f, outerR * 0.44f, cfg.primaryRgb, alpha * 0.80f, pool.unitSoftBokehShader, screenP)
+        // Delicate incandescent flame point + soft golden corona near lower anchor
+        pool.drawRadialUnit(nc, cx, cy - 12f * d, 26f * d * flicker, 34f * d * flicker, cfg.primaryRgb, alpha * 0.42f, pool.unitSoftCoronaShader, screenP)
+        pool.drawRadialUnit(nc, cx, cy - 12f * d, 14f * d * flicker, 20f * d * flicker, 0xFDE68A, alpha * 0.72f, pool.unitPinpointShader, addP)
     }
 
     private fun drawDiamondGlints(

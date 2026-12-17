@@ -167,12 +167,15 @@ internal object TumbleSilhouetteEngine {
 
             if (isFg) {
                 // Out-of-focus foreground optical bokeh halo (aligned to petal rotation) + ultra-soft translucent silhouette
-                pool.drawRadialUnit(nc, cx, cy, sizeDp * d * 0.78f, sizeDp * d * 0.54f, baseRgb, alpha * 0.78f, pool.unitSoftBokehShader, fillP, rotDeg)
+                pool.drawRadialUnit(nc, cx, cy, sizeDp * d * 0.82f, sizeDp * d * 0.56f, baseRgb, alpha * 0.78f, pool.unitSoftCoronaShader, pool.screenFillPaint, rotDeg)
+            } else {
+                // Subtle Leica optical depth-bleed corona behind each tumbling silhouette so edges never look like pasted paper cutouts
+                pool.drawRadialUnit(nc, cx, cy, sizeDp * d * 0.74f, sizeDp * d * 0.58f, rgb, alpha * (0.24f + 0.16f * specularFlash), pool.unitSoftCoronaShader, pool.screenFillPaint, rotDeg)
             }
 
             fillP.shader = null
             fillP.colorFilter = null
-            fillP.color = argb(rgb, if (isFg) alpha * 0.52f else alpha)
+            fillP.color = argb(rgb, if (isFg) alpha * 0.50f else alpha)
             nc.save()
             nc.translate(cx, cy)
             nc.rotate(rotDeg)
@@ -279,26 +282,34 @@ internal object TumbleSilhouetteEngine {
             val wingScale = ((cfg.minSizeDp + (cfg.maxSizeDp - cfg.minSizeDp) * (0.4f + 0.3f * i)) * d) / UNIT
             val headingDeg = (if (fromLeft) -14f else 194f) + cos(u * PI.toFloat() * 2.5f + i * 1.7f) * 18f
 
-            // Ethereal luminous glow around wing spine + flap-crest iridescent sheen
+            // Ethereal Leica dual-layer optical corona around wing spine + flap-crest iridescent sheen
             val crestSheen = (0.72f + 0.28f * flap)
-            pool.drawRadialUnit(nc, cx, cy, 15f * d, 10.5f * d, rgb, alpha * 0.38f * crestSheen, pool.unitSoftBokehShader, fillP)
+            pool.drawRadialUnit(nc, cx, cy, 22f * d, 15f * d, rgb, alpha * 0.42f * crestSheen, pool.unitSoftCoronaShader, pool.screenFillPaint)
+            pool.drawRadialUnit(nc, cx, cy, 11f * d, 7.5f * d, 0xFFFFFF, alpha * 0.34f * crestSheen, pool.unitSoftBokehShader, fillP)
 
             nc.save()
             nc.translate(cx, cy)
             nc.rotate(headingDeg)
+
+            val screenStrokeP = pool.screenStrokePaint
+            screenStrokeP.shader = null
+            screenStrokeP.colorFilter = null
+            screenStrokeP.strokeWidth = 16.0f
+            screenStrokeP.color = argb(rgb, alpha * 0.36f)
 
             fillP.shader = null
             fillP.colorFilter = null
             fillP.color = argb(lerpRgb(rgb, 0xFFFFFF, (1f - flap) * 0.24f), alpha * 0.74f)
             strokeP.shader = null
             strokeP.colorFilter = null
-            strokeP.strokeWidth = 6.0f
+            strokeP.strokeWidth = 5.5f
             strokeP.color = argb(0xFFFFFF, alpha * (0.54f + 0.26f * (1f - flap)))
 
-            // Upper arched luminous wing
+            // Upper arched luminous wing (soft corona edge + translucent light fill + crisp rim)
             nc.save()
             nc.scale(wingScale, wingScale * flap)
             nc.translate(0f, -UNIT * 0.16f)
+            nc.drawPath(lightWingPath, screenStrokeP)
             nc.drawPath(lightWingPath, fillP)
             nc.drawPath(lightWingPath, strokeP)
             nc.restore()
@@ -307,6 +318,7 @@ internal object TumbleSilhouetteEngine {
             nc.save()
             nc.scale(wingScale * 0.88f, -wingScale * flap * 0.86f)
             nc.translate(0f, -UNIT * 0.14f)
+            nc.drawPath(lightWingPath, screenStrokeP)
             nc.drawPath(lightWingPath, fillP)
             nc.drawPath(lightWingPath, strokeP)
             nc.restore()

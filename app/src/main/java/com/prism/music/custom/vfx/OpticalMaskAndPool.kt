@@ -19,16 +19,16 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Spatial readability mask for NOCT Leica Cinema Optical VFX.
+ * Full-canvas natural immersion readability feathering for NOCT Leica Cinema Optical VFX.
  *
- * - Attenuates only the central-to-lower 40% lyrics & transport controller zone down to `0.35f`
- *   (`alpha * 0.35f`) using a smooth C1 Hermite curve so text legibility is never compromised.
- * - Preserves `1.0f` (100% optical clarity) across the upper sky, left/right edges, and directly
- *   behind the album artwork (`yNorm <= 0.42f`).
- * - Pure float arithmetic with zero allocations per call.
+ * VFX renders on the bottom-most background layer beneath album art, pure-white lyrics, and
+ * controls. Rather than carving an artificial dark hole out of the center, effects fill the
+ * entire canvas at their natural physical scale while applying only an ultra-gentle soft center
+ * breathing feather (`>= 0.88f` at full strength) paired with `BlendMode.Screen` on wide ambient
+ * washes so white lyrics stay razor-sharp without dimming the surrounding cinema atmosphere.
  */
 object OpticalSpatialMask {
-    const val PROTECTED_CENTER_MIN_ALPHA_FACTOR: Float = 0.35f
+    const val PROTECTED_CENTER_MIN_ALPHA_FACTOR: Float = 0.88f
     private const val CENTER_X = 0.50f
     private const val CENTER_Y = 0.65f
     private const val SEMI_AXIS_X = 0.38f
@@ -37,7 +37,9 @@ object OpticalSpatialMask {
     private const val OUTER_CLEAR_D2 = 1.15f
 
     /**
-     * Returns an alpha multiplier in `[0.35f, 1.0f]` for normalized screen coordinates `(xNorm, yNorm)`.
+     * Returns a gentle full-canvas alpha multiplier in `[0.88f, 1.0f]` for normalized screen
+     * coordinates `(xNorm, yNorm)`. With default recipe `spatialMaskStrength = 0.45f`, center
+     * stays ~`0.95f` for uninterrupted full-canvas presence.
      */
     fun factor(xNorm: Float, yNorm: Float, strength: Float = 1.0f): Float {
         if (strength <= 0.001f) return 1.0f
@@ -222,6 +224,17 @@ internal class OpticalParticlePool {
         }
     }
     val addStrokePaint: AndroidPaint = createBlendPaint(AndroidPaint.Style.STROKE, additive = true)
+    /** Soft Screen-blended stroke paint for wide Leica outer corona halation passes (zero white blowout). */
+    val screenStrokePaint: AndroidPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        style = AndroidPaint.Style.STROKE
+        strokeCap = AndroidPaint.Cap.ROUND
+        strokeJoin = AndroidPaint.Join.ROUND
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            blendMode = AndroidBlendMode.SCREEN
+        } else {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+        }
+    }
     val srcFillPaint: AndroidPaint = createBlendPaint(AndroidPaint.Style.FILL, additive = false)
     val srcStrokePaint: AndroidPaint = createBlendPaint(AndroidPaint.Style.STROKE, additive = false)
 
@@ -285,18 +298,32 @@ internal class OpticalParticlePool {
         Shader.TileMode.CLAMP,
     )
 
-    /** Soft Gaussian optical halo ring peaking at r=0.86 for lunar coronas, total eclipse rings, and water ripples. */
+    /** Soft Gaussian optical halo ring peaking at r=0.84 for lunar coronas, total eclipse rings, and water ripples. */
     val unitOpticalRingShader: RadialGradient = RadialGradient(
         0f, 0f, 1f,
         intArrayOf(
             0x00FFFFFF,
             0x00FFFFFF,
-            0x58FFFFFF.toInt(),
-            0xFFFFFFFF.toInt(),
-            0x58FFFFFF.toInt(),
+            0x62FFFFFF.toInt(),
+            0xF5FFFFFF.toInt(),
+            0x56FFFFFF.toInt(),
             0x00FFFFFF,
         ),
-        floatArrayOf(0f, 0.64f, 0.77f, 0.86f, 0.94f, 1f),
+        floatArrayOf(0f, 0.58f, 0.74f, 0.84f, 0.94f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+
+    /** Wide ultra-smooth Gaussian corona shader for Leica halation bloom behind cores, rings, and glints. */
+    val unitSoftCoronaShader: RadialGradient = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(
+            0xE6FFFFFF.toInt(),
+            0x96FFFFFF.toInt(),
+            0x44FFFFFF.toInt(),
+            0x14FFFFFF.toInt(),
+            0x00FFFFFF,
+        ),
+        floatArrayOf(0f, 0.22f, 0.50f, 0.78f, 1f),
         Shader.TileMode.CLAMP,
     )
 
@@ -336,20 +363,24 @@ internal class OpticalParticlePool {
                 addFillPaint.blendMode = AndroidBlendMode.SRC_OVER
                 addStrokePaint.blendMode = AndroidBlendMode.SRC_OVER
                 screenFillPaint.blendMode = AndroidBlendMode.SRC_OVER
+                screenStrokePaint.blendMode = AndroidBlendMode.SRC_OVER
             } else {
                 addFillPaint.xfermode = null
                 addStrokePaint.xfermode = null
                 screenFillPaint.xfermode = null
+                screenStrokePaint.xfermode = null
             }
         } else {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 addFillPaint.blendMode = AndroidBlendMode.PLUS
                 addStrokePaint.blendMode = AndroidBlendMode.PLUS
                 screenFillPaint.blendMode = AndroidBlendMode.SCREEN
+                screenStrokePaint.blendMode = AndroidBlendMode.SCREEN
             } else {
                 addFillPaint.xfermode = addXfermode
                 addStrokePaint.xfermode = addXfermode
                 screenFillPaint.xfermode = screenXfermode
+                screenStrokePaint.xfermode = screenXfermode
             }
         }
     }
@@ -470,8 +501,111 @@ internal class OpticalParticlePool {
     }
 
     /**
-     * Draws a zero-allocation smoothly tapered 4-stage linear light streak from `(x0, y0)` (tail)
-     * to `(x1, y1)` (luminous head).
+     * Draws a zero-allocation Leica dual-layer optical line: wide soft Screen-blended corona halo
+     * + crisp inner light core, completely eliminating raw digital vector line edges.
+     */
+    fun drawOpticalLine(
+        nc: AndroidCanvas,
+        x0: Float,
+        y0: Float,
+        x1: Float,
+        y1: Float,
+        rgb: Int,
+        alpha: Float,
+        strokeWidthPx: Float,
+        coronaWidthMul: Float = 3.6f,
+        coronaAlphaScale: Float = 0.30f,
+        corePaint: AndroidPaint = addStrokePaint,
+    ) {
+        val a = alpha.coerceIn(0f, 1f)
+        if (a <= 0.005f || strokeWidthPx <= 0.2f) return
+        // Pass 1: Wide soft optical corona halo
+        screenStrokePaint.shader = null
+        screenStrokePaint.colorFilter = null
+        val ca = (a * coronaAlphaScale).coerceIn(0f, 1f)
+        if (ca > 0.004f) {
+            screenStrokePaint.color = argb(rgb, ca)
+            screenStrokePaint.strokeWidth = strokeWidthPx * coronaWidthMul
+            nc.drawLine(x0, y0, x1, y1, screenStrokePaint)
+        }
+        // Pass 2: Crisp luminous core
+        corePaint.shader = null
+        corePaint.colorFilter = null
+        corePaint.color = argb(rgb, a)
+        corePaint.strokeWidth = strokeWidthPx
+        nc.drawLine(x0, y0, x1, y1, corePaint)
+    }
+
+    /**
+     * Draws a zero-allocation Leica dual-layer optical circle ring: wide soft Screen corona halo
+     * + refined inner ring core, eliminating sharp vector strokes on halos, seeds, and bubbles.
+     */
+    fun drawOpticalRing(
+        nc: AndroidCanvas,
+        cx: Float,
+        cy: Float,
+        radiusPx: Float,
+        rgb: Int,
+        alpha: Float,
+        strokeWidthPx: Float,
+        coronaWidthMul: Float = 3.8f,
+        coronaAlphaScale: Float = 0.32f,
+        corePaint: AndroidPaint = addStrokePaint,
+    ) {
+        val a = alpha.coerceIn(0f, 1f)
+        if (a <= 0.005f || radiusPx <= 0.5f || strokeWidthPx <= 0.2f) return
+        screenStrokePaint.shader = null
+        screenStrokePaint.colorFilter = null
+        val ca = (a * coronaAlphaScale).coerceIn(0f, 1f)
+        if (ca > 0.004f) {
+            screenStrokePaint.color = argb(rgb, ca)
+            screenStrokePaint.strokeWidth = strokeWidthPx * coronaWidthMul
+            nc.drawCircle(cx, cy, radiusPx, screenStrokePaint)
+        }
+        corePaint.shader = null
+        corePaint.colorFilter = null
+        corePaint.color = argb(rgb, a)
+        corePaint.strokeWidth = strokeWidthPx
+        nc.drawCircle(cx, cy, radiusPx, corePaint)
+    }
+
+    /**
+     * Draws a zero-allocation Leica dual-layer optical oval ring: wide soft Screen corona halo
+     * + refined inner oval core, eliminating sharp digital vector lines on ripples and orbital arcs.
+     */
+    fun drawOpticalOval(
+        nc: AndroidCanvas,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        rgb: Int,
+        alpha: Float,
+        strokeWidthPx: Float,
+        coronaWidthMul: Float = 3.8f,
+        coronaAlphaScale: Float = 0.32f,
+        corePaint: AndroidPaint = addStrokePaint,
+    ) {
+        val a = alpha.coerceIn(0f, 1f)
+        if (a <= 0.005f || strokeWidthPx <= 0.2f) return
+        screenStrokePaint.shader = null
+        screenStrokePaint.colorFilter = null
+        val ca = (a * coronaAlphaScale).coerceIn(0f, 1f)
+        if (ca > 0.004f) {
+            screenStrokePaint.color = argb(rgb, ca)
+            screenStrokePaint.strokeWidth = strokeWidthPx * coronaWidthMul
+            nc.drawOval(left, top, right, bottom, screenStrokePaint)
+        }
+        corePaint.shader = null
+        corePaint.colorFilter = null
+        corePaint.color = argb(rgb, a)
+        corePaint.strokeWidth = strokeWidthPx
+        nc.drawOval(left, top, right, bottom, corePaint)
+    }
+
+    /**
+     * Draws a zero-allocation Leica dual-layer tapered cinema light streak from `(x0, y0)` (tail)
+     * to `(x1, y1)` (luminous head): wide soft Screen corona pass + 4-stage crisp core filament.
      */
     fun drawTaperedStreak(
         nc: AndroidCanvas,
@@ -494,18 +628,36 @@ internal class OpticalParticlePool {
         val p2y = y0 + dy * 0.62f
         val p3x = x0 + dx * 0.84f
         val p3y = y0 + dy * 0.84f
+
+        // Pass 1: Soft Leica outer corona halation (Screen blend keeps lyrics clean)
+        screenStrokePaint.shader = null
+        screenStrokePaint.colorFilter = null
+        val bodyCoronaA = a * 0.22f
+        if (bodyCoronaA > 0.004f) {
+            screenStrokePaint.color = argb(rgb, bodyCoronaA)
+            screenStrokePaint.strokeWidth = strokeWidthPx * 3.1f
+            nc.drawLine(p1x, p1y, x1, y1, screenStrokePaint)
+        }
+        val headCoronaA = a * 0.30f
+        if (headCoronaA > 0.004f) {
+            screenStrokePaint.color = argb(rgb, headCoronaA)
+            screenStrokePaint.strokeWidth = strokeWidthPx * 4.2f
+            nc.drawLine(p2x, p2y, x1, y1, screenStrokePaint)
+        }
+
+        // Pass 2: 4-stage tapered crisp optical core
         paint.shader = null
         paint.colorFilter = null
         // Gossamer tail
-        paint.color = argb(rgb, a * 0.16f)
+        paint.color = argb(rgb, a * 0.18f)
         paint.strokeWidth = strokeWidthPx * 0.46f
         nc.drawLine(x0, y0, p1x, p1y, paint)
         // Lower-mid taper
-        paint.color = argb(rgb, a * 0.44f)
+        paint.color = argb(rgb, a * 0.46f)
         paint.strokeWidth = strokeWidthPx * 0.72f
         nc.drawLine(p1x, p1y, p2x, p2y, paint)
         // Upper-mid luminous body
-        paint.color = argb(rgb, a * 0.78f)
+        paint.color = argb(rgb, a * 0.80f)
         paint.strokeWidth = strokeWidthPx * 0.92f
         nc.drawLine(p2x, p2y, p3x, p3y, paint)
         // Razor-crisp head
@@ -515,8 +667,8 @@ internal class OpticalParticlePool {
     }
 
     /**
-     * Draws a zero-allocation Leica cinema 4-point specular diffraction glint (symmetric tapered
-     * horizontal + vertical arms plus brilliant Airy-disk pinpoint core).
+     * Draws a zero-allocation Leica cinema 4-point specular diffraction glint (soft corona bloom
+     * + symmetric tapered horizontal/vertical arms + Airy-disk pinpoint core).
      */
     fun drawAnamorphicGlint(
         nc: AndroidCanvas,
@@ -532,6 +684,9 @@ internal class OpticalParticlePool {
     ) {
         val a = alpha.coerceIn(0f, 1f)
         if (a <= 0.01f || armH <= 1f) return
+        // Soft Gaussian corona backing so glints bloom like cinema star filters, never digital crosses
+        val coronaR = (armH * 0.72f).coerceAtLeast(strokeWidthPx * 3.8f)
+        drawRadialUnit(nc, cx, cy, coronaR, coronaR * 0.72f, rgb, a * 0.34f, unitSoftCoronaShader, screenFillPaint)
         // Symmetric horizontal diffraction spikes tapering outward from center
         drawTaperedStreak(nc, cx - armH, cy, cx, cy, rgb, a, strokeWidthPx, strokePaint)
         drawTaperedStreak(nc, cx + armH, cy, cx, cy, rgb, a, strokeWidthPx, strokePaint)

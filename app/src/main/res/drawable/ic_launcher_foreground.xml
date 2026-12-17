@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- NOCT Signature Adaptive Icon Foreground: Sculpted Obsidian Optical Glass Disc
-     with a single razor-sharp tapering silver crescent catchlight strictly at top-left 45°.
-     Minimalist, achromatic dark glass lens/vinyl silhouette inside the safe zone. -->
+     with high-contrast 360° fine silver-white optical ring (0.88..1.0), razor-sharp tapering
+     45° top-left silver crescent catchlight, and central micro pin-light for dark folder legibility. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -32,14 +32,14 @@
                 android:startY="36"
                 android:endX="72"
                 android:endY="72">
-                <item android:offset="0.0" android:color="#FF24252F" />
-                <item android:offset="0.45" android:color="#FF141419" />
-                <item android:offset="1.0" android:color="#FF0B0B0E" />
+                <item android:offset="0.0" android:color="#FF262733" />
+                <item android:offset="0.45" android:color="#FF15161D" />
+                <item android:offset="1.0" android:color="#FF0B0B0F" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Recessed solid smoked optical lens face (r = 23.6, zero concentric bullseye lines) -->
+    <!-- Recessed solid smoked optical lens face (r = 23.6) -->
     <path android:pathData="M54,30.4 A23.6,23.6 0 1,0 54,77.6 A23.6,23.6 0 1,0 54,30.4 Z">
         <aapt:attr name="android:fillColor">
             <gradient
@@ -47,34 +47,46 @@
                 android:centerX="42"
                 android:centerY="42"
                 android:gradientRadius="32"
-                android:startColor="#FF1B1C24"
-                android:centerColor="#FF111116"
+                android:startColor="#FF1F202A"
+                android:centerColor="#FF121218"
                 android:endColor="#FF0B0B0F" />
         </aapt:attr>
     </path>
 
-    <!-- Whisper-quiet 360° dark-glass rim silhouette -->
+    <!-- High-contrast ultra-fine 360° silver-white optical ring (white @ 0.88..1.00, unified with status-bar ○) -->
     <path
         android:pathData="M54,28.75 A25.25,25.25 0 1,0 54,79.25 A25.25,25.25 0 1,0 54,28.75 Z"
-        android:strokeWidth="0.45"
-        android:strokeColor="#16FFFFFF"
-        android:fillColor="#00000000" />
+        android:strokeWidth="1.25"
+        android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="34"
+                android:startY="34"
+                android:endX="74"
+                android:endY="74">
+                <item android:offset="0.0" android:color="#FFFFFFFF" />
+                <item android:offset="0.48" android:color="#F0F3F6FC" />
+                <item android:offset="1.0" android:color="#E0E6ECF5" />
+            </gradient>
+        </aapt:attr>
+    </path>
 
-    <!-- Soft optical pin-light bloom localized strictly at the top-left 45° glass rim -->
-    <path android:pathData="M35.97,24.47 A11.5,11.5 0 1,0 35.97,47.47 A11.5,11.5 0 1,0 35.97,24.47 Z">
+    <!-- Crisp optical pin-light bloom localized strictly at the top-left 45° glass rim -->
+    <path android:pathData="M35.97,23.47 A12.5,12.5 0 1,0 35.97,48.47 A12.5,12.5 0 1,0 35.97,23.47 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="radial"
                 android:centerX="35.97"
                 android:centerY="35.97"
-                android:gradientRadius="11.5"
-                android:startColor="#24ECF0FF"
-                android:centerColor="#08C8D0E8"
+                android:gradientRadius="12.5"
+                android:startColor="#44F4F7FF"
+                android:centerColor="#16D2DCF2"
                 android:endColor="#00000000" />
         </aapt:attr>
     </path>
 
-    <!-- Single razor-sharp tapering silver crescent catchlight along 45° top-left rim (172°..278°) -->
+    <!-- Single razor-sharp tapering silver crescent catchlight along 45° top-left rim (172°..278°, white @ 0.88..1.00) -->
     <path android:pathData="M28.70,57.56 A25.55,25.55 0 0,1 57.56,28.70 A28.77,28.77 0 0,0 28.70,57.56 Z">
         <aapt:attr name="android:fillColor">
             <gradient
@@ -83,8 +95,36 @@
                 android:centerY="35.97"
                 android:gradientRadius="22.5"
                 android:startColor="#FFFFFFFF"
-                android:centerColor="#D8E8EDF8"
-                android:endColor="#1AFFFFFF" />
+                android:centerColor="#F5F8FCFF"
+                android:endColor="#E0FFFFFF" />
+        </aapt:attr>
+    </path>
+
+    <!-- Central micro optical pin-light aura at lens center (54, 54) -->
+    <path android:pathData="M54,48.6 A5.4,5.4 0 1,0 54,59.4 A5.4,5.4 0 1,0 54,48.6 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="54"
+                android:gradientRadius="5.4"
+                android:startColor="#3DFFFFFF"
+                android:centerColor="#12E8EEFF"
+                android:endColor="#00000000" />
+        </aapt:attr>
+    </path>
+
+    <!-- Central razor-sharp micro pin-light dot (white @ 0.88..1.00) -->
+    <path android:pathData="M54,52.35 A1.65,1.65 0 1,0 54,55.65 A1.65,1.65 0 1,0 54,52.35 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="53.6"
+                android:centerY="53.6"
+                android:gradientRadius="1.95"
+                android:startColor="#FFFFFFFF"
+                android:centerColor="#F2F6FAFF"
+                android:endColor="#E0FFFFFF" />
         </aapt:attr>
     </path>
 </vector>

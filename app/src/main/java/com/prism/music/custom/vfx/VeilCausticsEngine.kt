@@ -207,19 +207,23 @@ internal object VeilCausticsEngine {
             val rgb = pickColor3(layer, cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
             val fillA = (cfg.peakAlpha * (0.40f + 0.22f * frac) * breathe * vis * mask).coerceIn(0f, 0.34f)
 
-            fillP.shader = null
-            fillP.colorFilter = null
-            fillP.color = argb(rgb, fillA)
-            nc.drawPath(path, fillP)
+            val screenFillP = pool.screenFillPaint
+            screenFillP.shader = null
+            screenFillP.colorFilter = null
+            screenFillP.color = argb(rgb, fillA)
+            nc.drawPath(path, screenFillP)
 
-            // Multi-pass silk sheen: wide soft luminous under-crest glow + razor-fine silver-cyan crest highlight
-            val crestA = (cfg.peakAlpha * 0.74f * breathe * vis * mask).coerceIn(0f, 0.46f)
+            // Multi-pass Leica silk sheen: wide soft Screen under-crest corona + refined silver-cyan crest core
+            val crestA = (cfg.peakAlpha * 0.76f * breathe * vis * mask).coerceIn(0f, 0.48f)
             val crestRgb = lerpRgb(rgb, 0xE0F2FE, 0.46f)
+            val screenStrokeP = pool.screenStrokePaint
+            screenStrokeP.shader = null
+            screenStrokeP.colorFilter = null
+            screenStrokeP.strokeWidth = (6.2f + 2.0f * frac) * d
+            screenStrokeP.color = argb(rgb, crestA * 0.34f)
+            nc.drawPath(crestPath, screenStrokeP)
             strokeP.shader = null
             strokeP.colorFilter = null
-            strokeP.strokeWidth = (5.4f + 1.8f * frac) * d
-            strokeP.color = argb(rgb, crestA * 0.32f)
-            nc.drawPath(crestPath, strokeP)
             strokeP.strokeWidth = (1.15f + 0.40f * frac) * d
             strokeP.color = argb(crestRgb, crestA)
             nc.drawPath(crestPath, strokeP)
@@ -251,7 +255,7 @@ internal object VeilCausticsEngine {
         cfg: VeilCausticsLayerConfig,
         pool: OpticalParticlePool,
     ) {
-        val fillP = pool.addFillPaint
+        val fillP = pool.screenFillPaint
         // Optional faint platinum dawn glow at top (Morning Mist)
         if (cfg.topDawnGlowRgb != 0 && cfg.topDawnGlowAlpha > 0.005f) {
             val dawnA = (cfg.topDawnGlowAlpha * (0.88f + 0.12f * sin(t * 0.45f)) * vis).coerceIn(0f, 0.42f)
@@ -306,7 +310,7 @@ internal object VeilCausticsEngine {
         pool: OpticalParticlePool,
         coverCenterYFraction: Float,
     ) {
-        val fillP = pool.addFillPaint
+        val fillP = pool.screenFillPaint
         val coverTop = OpticalCoverFrame.topNorm(w, h, coverCenterYFraction)
         val coverBot = OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction)
         // Optional clear cobalt/indigo top illumination (Blue Sky / Cosmos)
@@ -481,7 +485,7 @@ internal object VeilCausticsEngine {
                 pool.drawRadialUnit(nc, cx, cy, 4.5f * d, 2.2f * d, 0xFFFFFF, dropA, pool.unitPinpointShader, fillP)
             }
 
-            // 3 nested concentric rings per ripple drop (soft optical ring halo + razor-fine silver ellipse)
+            // 3 nested concentric rings per ripple drop (Leica soft optical ring corona + delicate silver core)
             for (ring in 0 until 3) {
                 val ru = u - ring * 0.14f
                 if (ru <= 0.01f || ru >= 1f) continue
@@ -493,13 +497,24 @@ internal object VeilCausticsEngine {
                 val rx = (10f + ru * 76f) * d
                 val ry = rx * 0.34f // Perspective-foreshortened dark water surface
                 val rgb = if (ring == 0) cfg.primaryRgb else cfg.secondaryRgb
-                if (ring == 0) {
-                    // Subtle moonlit specular ring halo around leading crest
-                    pool.drawRadialUnit(nc, cx, cy, rx * 1.16f, ry * 1.16f, rgb, alpha * 0.36f, pool.unitOpticalRingShader, fillP)
+                if (ring <= 1) {
+                    // Soft moonlit optical ring corona around leading & secondary crests
+                    pool.drawRadialUnit(nc, cx, cy, rx * 1.18f, ry * 1.18f, rgb, alpha * (if (ring == 0) 0.42f else 0.24f), pool.unitOpticalRingShader, pool.screenFillPaint)
                 }
-                strokeP.strokeWidth = (1.30f - ring * 0.22f).coerceAtLeast(0.65f) * d
-                strokeP.color = argb(rgb, alpha)
-                nc.drawOval(cx - rx, cy - ry, cx + rx, cy + ry, strokeP)
+                val coreW = (1.20f - ring * 0.20f).coerceAtLeast(0.65f) * d
+                pool.drawOpticalOval(
+                    nc = nc,
+                    left = cx - rx,
+                    top = cy - ry,
+                    right = cx + rx,
+                    bottom = cy + ry,
+                    rgb = rgb,
+                    alpha = alpha,
+                    strokeWidthPx = coreW,
+                    coronaWidthMul = 4.0f,
+                    coronaAlphaScale = 0.34f,
+                    corePaint = strokeP,
+                )
             }
         }
     }
@@ -601,12 +616,15 @@ internal object VeilCausticsEngine {
                 x += step
             }
             val rgb = if (b % 2 == 0) cfg.primaryRgb else cfg.secondaryRgb
-            // Soft wide optical heat-haze aura + crisp refractive wave core
-            strokeP.strokeWidth = (8.0f + (b % 2) * 3.0f) * d
-            strokeP.color = argb(rgb, alpha * 0.34f)
-            nc.drawPath(path, strokeP)
-            strokeP.strokeWidth = (2.2f + (b % 2) * 1.1f) * d
-            strokeP.color = argb(lerpRgb(rgb, 0xFFFFFF, 0.20f), alpha * 0.85f)
+            // Soft wide Screen optical heat-haze corona + refined refractive wave core
+            val screenStrokeP = pool.screenStrokePaint
+            screenStrokeP.shader = null
+            screenStrokeP.colorFilter = null
+            screenStrokeP.strokeWidth = (9.2f + (b % 2) * 3.2f) * d
+            screenStrokeP.color = argb(rgb, alpha * 0.36f)
+            nc.drawPath(path, screenStrokeP)
+            strokeP.strokeWidth = (2.0f + (b % 2) * 1.0f) * d
+            strokeP.color = argb(lerpRgb(rgb, 0xFFFFFF, 0.20f), alpha * 0.84f)
             nc.drawPath(path, strokeP)
         }
     }
@@ -665,8 +683,8 @@ internal object VeilCausticsEngine {
         pool: OpticalParticlePool,
         coverCenterYFraction: Float,
     ) {
-        // Dawn & Sunset: upper sky crown visibly glowing above the cover + glowing horizon line cleanly emerging below the album cover!
-        val fillP = pool.addFillPaint
+        // Dawn & Sunset: full-canvas BlendMode.Screen atmospheric gradient (keeps white lyrics razor-sharp)
+        val fillP = pool.screenFillPaint
         val breathe = 0.82f + 0.18f * sin(t * cfg.speed) + rms * 0.08f
         val coverBot = OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction)
         val yTop = h * 0.04f
@@ -776,8 +794,8 @@ internal object VeilCausticsEngine {
         pool: OpticalParticlePool,
         coverCenterYFraction: Float,
     ) {
-        // Rainbow Prism (ZERO primary rainbow stripes!): ultra-transparent pastel spectral optical light leak sweeping diagonally across top crown, sides & lower open stage
-        val fillP = pool.addFillPaint
+        // Rainbow Prism (ZERO primary rainbow stripes!): ultra-transparent pastel spectral optical light leak via BlendMode.Screen
+        val fillP = pool.screenFillPaint
         val drift = sin(t * cfg.speed * 0.55f) * 0.10f
         val bands = 5
         val baseAngle = -34f + sin(t * cfg.speed * 0.35f) * 5f
@@ -872,11 +890,14 @@ internal object VeilCausticsEngine {
                     val vertFade = sin(frac * PI.toFloat()).coerceIn(0f, 1f) * (1f - frac * 0.35f)
                     val segA = alpha * vertFade
                     if (segA > 0.006f) {
-                        strokeP.strokeWidth = (5.5f + frac * 4.5f) * d
-                        strokeP.color = argb(rgb, segA * 0.34f)
-                        nc.drawLine(prevX, prevY, x, y, strokeP)
-                        strokeP.strokeWidth = (1.8f + (1f - frac) * 0.9f) * d
-                        strokeP.color = argb(coreRgb, segA * 0.68f)
+                        val screenStrokeP = pool.screenStrokePaint
+                        screenStrokeP.shader = null
+                        screenStrokeP.colorFilter = null
+                        screenStrokeP.strokeWidth = (6.8f + frac * 5.2f) * d
+                        screenStrokeP.color = argb(rgb, segA * 0.36f)
+                        nc.drawLine(prevX, prevY, x, y, screenStrokeP)
+                        strokeP.strokeWidth = (1.6f + (1f - frac) * 0.9f) * d
+                        strokeP.color = argb(coreRgb, segA * 0.66f)
                         nc.drawLine(prevX, prevY, x, y, strokeP)
                     }
                 }

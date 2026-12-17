@@ -28,9 +28,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.layout.onSizeChanged
+import com.prism.music.ui.theme.obsidian.obsidianMarqueeEdgeFade
+import com.prism.music.ui.theme.obsidian.rememberMarqueeLeadingFadeAlpha
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -81,6 +85,7 @@ import com.prism.music.ui.components.framesWhileShown
 import com.prism.music.ui.components.tickWhileShown
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.remember
@@ -2270,15 +2275,49 @@ fun artistLinkText(
 /** [PlayerMarquee] for words that carry links (#289: each artist's name opens their page). */
 @Composable
 fun PlayerMarquee(text: androidx.compose.ui.text.AnnotatedString, style: TextStyle, color: Color, enabled: Boolean, modifier: Modifier = Modifier, delayMs: Int = 2500) {
+    var viewportWidthPx by remember { mutableIntStateOf(0) }
+    var textWidthPx by remember(text.text) { mutableIntStateOf(0) }
+    var layoutOverflow by remember(text.text) { mutableStateOf(false) }
+    val isOverflowing = layoutOverflow || (viewportWidthPx > 0 && textWidthPx > viewportWidthPx)
+    val velocity = 26.dp
+    val repeatDelayMs = 5000
+    val leadingFadeProvider = rememberMarqueeLeadingFadeAlpha(
+        contentKey = text.text,
+        enabled = enabled,
+        overflowing = isOverflowing,
+        viewportWidthPx = viewportWidthPx,
+        contentWidthPx = textWidthPx,
+        initialDelayMillis = delayMs,
+        repeatDelayMillis = repeatDelayMs,
+        velocity = velocity,
+    )
     Text(
         text,
         style = style,
         color = color,
         maxLines = 1,
-        modifier = modifier.then(
-            if (enabled) Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = delayMs, repeatDelayMillis = 5000, velocity = 26.dp)
-            else Modifier
-        ),
+        onTextLayout = {
+            textWidthPx = it.size.width
+            layoutOverflow = it.hasVisualOverflow
+        },
+        modifier = modifier
+            .onSizeChanged { viewportWidthPx = it.width }
+            .obsidianMarqueeEdgeFade(
+                overflowing = isOverflowing,
+                marqueeEnabled = enabled,
+                leadingFadeProvider = leadingFadeProvider,
+            )
+            .then(
+                if (enabled) {
+                    Modifier.basicMarquee(
+                        iterations = Int.MAX_VALUE,
+                        initialDelayMillis = delayMs,
+                        repeatDelayMillis = repeatDelayMs,
+                        spacing = MarqueeSpacing.fractionOfContainer(1f / 3f),
+                        velocity = velocity,
+                    )
+                } else Modifier,
+            ),
         overflow = if (enabled) TextOverflow.Clip else TextOverflow.Ellipsis,
     )
 }

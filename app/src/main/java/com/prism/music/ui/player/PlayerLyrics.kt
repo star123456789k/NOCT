@@ -8,9 +8,11 @@ import androidx.compose.ui.unit.em
 import com.prism.music.ui.theme.PrismIcons
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -208,6 +210,49 @@ private const val UNSUNG_ALPHA = 0.38f
 /** What the lyric line on the player has beside its words: the arrow after them (gap + icon), the note before. */
 internal val OBSIDIAN_LYRIC_STRIP_ARROW_GAP = 12.dp
 internal val OBSIDIAN_LYRIC_OVERFLOW_FADE_WIDTH = 36.dp
+internal const val NOCT_LYRIC_SWAP_EXIT_MS: Int = 100
+internal const val NOCT_LYRIC_SWAP_ENTER_MS: Int = 220
+internal const val NOCT_LYRIC_SWAP_ENTER_DELAY_MS: Int = 60
+
+/**
+ * Sequential lyric-line swap transition: quickly clears the outgoing line (`100ms`,
+ * [FastOutLinearInEasing]) before sliding/fading in the incoming line (`220ms`, `60ms` delay,
+ * [com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing]), eliminating same-position
+ * ghost overlap between "Intro" and the first vocal line.
+ */
+internal fun noctSequentialLyricTransition(clipSize: Boolean = true): ContentTransform {
+    val silk = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing
+    val enter = fadeIn(
+        tween(
+            durationMillis = NOCT_LYRIC_SWAP_ENTER_MS,
+            delayMillis = NOCT_LYRIC_SWAP_ENTER_DELAY_MS,
+            easing = silk,
+        ),
+    ) + slideInVertically(
+        tween(
+            durationMillis = NOCT_LYRIC_SWAP_ENTER_MS,
+            delayMillis = NOCT_LYRIC_SWAP_ENTER_DELAY_MS,
+            easing = silk,
+        ),
+    ) { (it * 0.22f).toInt() }
+    val exit = fadeOut(
+        tween(
+            durationMillis = NOCT_LYRIC_SWAP_EXIT_MS,
+            easing = FastOutLinearInEasing,
+        ),
+    ) + slideOutVertically(
+        tween(
+            durationMillis = NOCT_LYRIC_SWAP_EXIT_MS,
+            easing = FastOutLinearInEasing,
+        ),
+    ) { -(it * 0.14f).toInt() }
+    return ContentTransform(
+        targetContentEnter = enter,
+        initialContentExit = exit,
+        sizeTransform = SizeTransform(clip = clipSize),
+    )
+}
+
 private val STRIP_ARROW = 14.dp + OBSIDIAN_LYRIC_STRIP_ARROW_GAP
 private val STRIP_NOTE = 22.dp
 
@@ -667,11 +712,7 @@ fun CurrentLyricStrip(
                 StripRow(onClick, note = instrumental, rtl = rtl, centered = centered) {
                     AnimatedContent(
                         index to text,
-                        transitionSpec = {
-                            (fadeIn(tween(340, easing = FastOutSlowInEasing)) + slideInVertically(tween(340, easing = FastOutSlowInEasing)) { (it * 0.35f).toInt() }) togetherWith
-                                (fadeOut(tween(340, easing = FastOutSlowInEasing)) + slideOutVertically(tween(340, easing = FastOutSlowInEasing)) { -(it * 0.35f).toInt() }) using
-                                SizeTransform(clip = true)
-                        },
+                        transitionSpec = { noctSequentialLyricTransition(clipSize = true) },
                         label = "strip",
                     ) { (i, t) ->
                         val line = lines.getOrNull(i)
@@ -1126,11 +1167,7 @@ fun CanvasLyricLine(state: LyricsState, isPlaying: Boolean, modifier: Modifier =
     Box(modifier, contentAlignment = Alignment.BottomStart) {
         AnimatedContent(
             index,
-            transitionSpec = {
-                (fadeIn(tween(340, easing = FastOutSlowInEasing)) + slideInVertically(tween(340, easing = FastOutSlowInEasing)) { (it * 0.25f).toInt() }) togetherWith
-                    (fadeOut(tween(340, easing = FastOutSlowInEasing)) + slideOutVertically(tween(340, easing = FastOutSlowInEasing)) { -(it * 0.25f).toInt() }) using
-                    SizeTransform(clip = false)
-            },
+            transitionSpec = { noctSequentialLyricTransition(clipSize = false) },
             contentAlignment = Alignment.BottomStart,
             label = "canvasLyric",
         ) { i ->
@@ -1227,13 +1264,7 @@ fun FullscreenVideoLyricsOverlay(
     Box(modifier = modifier.wrapContentSize(Alignment.BottomCenter), contentAlignment = Alignment.BottomCenter) {
         AnimatedContent(
             targetState = index to rawText,
-            transitionSpec = {
-                (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                    slideInVertically(tween(220, easing = FastOutSlowInEasing)) { (it * 0.22f).toInt() }) togetherWith
-                    (fadeOut(tween(180, easing = FastOutSlowInEasing)) +
-                        slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { -(it * 0.22f).toInt() }) using
-                    SizeTransform(clip = false) { _, _ -> tween(180, easing = FastOutSlowInEasing) }
-            },
+            transitionSpec = { noctSequentialLyricTransition(clipSize = false) },
             contentAlignment = Alignment.BottomCenter,
             label = "fullscreenVideoLyric",
         ) { (i, text) ->

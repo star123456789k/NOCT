@@ -22,9 +22,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.ui.layout.onSizeChanged
+import com.prism.music.ui.theme.obsidian.obsidianMarqueeEdgeFade
+import com.prism.music.ui.theme.obsidian.rememberMarqueeLeadingFadeAlpha
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -771,7 +775,47 @@ fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifie
 
 @Composable
 fun MarqueeText(text: String, modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle, color: Color = Color.Unspecified) {
-    Text(text, modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500), style = style, color = color, maxLines = 1)
+    var viewportWidthPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var textWidthPx by remember(text) { androidx.compose.runtime.mutableIntStateOf(0) }
+    var layoutOverflow by remember(text) { mutableStateOf(false) }
+    val isOverflowing = layoutOverflow || (viewportWidthPx > 0 && textWidthPx > viewportWidthPx)
+    val initialDelayMs = 2500
+    val repeatDelayMs = 2500
+    val velocity = 30.dp
+    val leadingFadeProvider = rememberMarqueeLeadingFadeAlpha(
+        contentKey = text,
+        enabled = true,
+        overflowing = isOverflowing,
+        viewportWidthPx = viewportWidthPx,
+        contentWidthPx = textWidthPx,
+        initialDelayMillis = initialDelayMs,
+        repeatDelayMillis = repeatDelayMs,
+        velocity = velocity,
+    )
+    Text(
+        text,
+        modifier
+            .onSizeChanged { viewportWidthPx = it.width }
+            .obsidianMarqueeEdgeFade(
+                overflowing = isOverflowing,
+                marqueeEnabled = true,
+                leadingFadeProvider = leadingFadeProvider,
+            )
+            .basicMarquee(
+                iterations = Int.MAX_VALUE,
+                initialDelayMillis = initialDelayMs,
+                repeatDelayMillis = repeatDelayMs,
+                spacing = MarqueeSpacing.fractionOfContainer(1f / 3f),
+                velocity = velocity,
+            ),
+        style = style,
+        color = color,
+        maxLines = 1,
+        onTextLayout = {
+            textWidthPx = it.size.width
+            layoutOverflow = it.hasVisualOverflow
+        },
+    )
 }
 
 /** A search pill for filtering a list in place ("Search in playlist"), as you type. [container] defaults to the theme's. */

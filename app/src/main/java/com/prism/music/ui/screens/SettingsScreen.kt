@@ -416,8 +416,19 @@ private fun AccountSwitcher(onDismiss: () -> Unit) {
                         }.padding(horizontal = 24.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(40.dp).clip(CircleShape).background(com.prism.music.ui.components.glassFill(2f)), contentAlignment = Alignment.Center) {
-                            if (a.avatar != null) AsyncImage(a.avatar, null, Modifier.fillMaxSize()) else Icon(PrismIcons.Person, null)
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(ObsidianColors.SurfaceLevel2)
+                                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ObsidianAccountAvatarImage(
+                                url = a.avatar,
+                                description = null,
+                                iconSize = 20.dp,
+                            )
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {

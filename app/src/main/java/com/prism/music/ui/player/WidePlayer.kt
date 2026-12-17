@@ -426,9 +426,9 @@ private fun WideCover(
                         offsetY = com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_OFFSET_Y,
                         intensityProvider = { shadowIntensityState.value },
                     )
+                    .obsidianArtworkTopRim(shape = shape)
                     .clip(shape)
-                    .background(ObsidianColors.SurfaceLevel1)
-                    .obsidianArtworkTopRim(shape = shape),
+                    .background(ObsidianColors.SurfaceLevel1),
                 contentAlignment = Alignment.Center,
             ) {
                 if (song.isLocal) com.prism.music.ui.components.LocalCoverFill(song)

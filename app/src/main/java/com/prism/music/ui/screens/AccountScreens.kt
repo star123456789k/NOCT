@@ -58,7 +58,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
-import coil3.toBitmap
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.transformations
+import coil3.size.Size
+import coil3.transform.Transformation
 import com.prism.music.ui.components.PrismButton
 import com.prism.music.ui.components.PrismOutlinedButton
 import com.prism.music.ui.components.PrismTextButton
@@ -70,8 +74,8 @@ import com.prism.music.ui.theme.drawPrismAvatar
 import kotlinx.coroutines.launch
 
 /**
- * Returns `true` when [url] is empty or matches known Google/YouTube default brown/silhouette avatar URLs
- * so NOCT renders its clean obsidian-silver circle + person icon instead.
+ * Returns `true` when [url] is empty or matches known Google/YouTube default silhouette avatar URLs
+ * so NOCT renders its clean `#1E1E24` obsidian circle + `#9E9EAA` silver person icon immediately.
  */
 internal fun isGoogleDefaultAvatarUrl(url: String?): Boolean {
     if (url.isNullOrBlank()) return true
@@ -83,69 +87,309 @@ internal fun isGoogleDefaultAvatarUrl(url: String?): Boolean {
         lower.contains("silhouette")
 }
 
+private fun rgbDistSq(r1: Int, g1: Int, b1: Int, r2: Int, g2: Int, b2: Int): Float {
+    val dr = (r1 - r2).toFloat()
+    val dg = (g1 - g2).toFloat()
+    val db = (b1 - b2).toFloat()
+    return dr * dr + dg * dg + db * db
+}
+
+/** Squared Euclidean distance from RGB point `(r,g,b)` to line segment `[(ar,ag,ab), (br,bg,bb)]`. */
+private fun distSqToRgbSegment(
+    r: Int, g: Int, b: Int,
+    ar: Float, ag: Float, ab: Float,
+    br: Float, bg: Float, bb: Float,
+): Float {
+    val vx = br - ar
+    val vy = bg - ag
+    val vz = bb - ab
+    val lenSq = vx * vx + vy * vy + vz * vz
+    if (lenSq <= 1e-4f) {
+        val dx = r - ar; val dy = g - ag; val dz = b - ab
+        return dx * dx + dy * dy + dz * dz
+    }
+    val t = (((r - ar) * vx + (g - ag) * vy + (b - ab) * vz) / lenSq).coerceIn(0f, 1f)
+    val px = ar + t * vx
+    val py = ag + t * vy
+    val pz = ab + t * vz
+    val dx = r - px; val dy = g - py; val dz = b - pz
+    return dx * dx + dy * dy + dz * dz
+}
+
 /**
- * Detects Google/YouTube's flat muddy-brown / tan default silhouette circle bitmap (outer ring pixels
- * nearly uniform warm muted brown/tan with a flat single-hue fill), while preserving real photos.
+ * Pure pixel-level detector for Google/YouTube's 2~3 color flat default silhouette or initial-letter
+ * vector avatars (including muddy-brown, tan, purple, teal, green, red, blue, or grey Material circles
+ * served from random hashed `lh3.googleusercontent.com/a/...` URLs), while preserving real photos
+ * (including color and B&W studio portraits against solid backdrops).
+ *
+ * Key properties:
+ * 1. Samples the upper 220° inscribed perimeter arc (strictly avoiding the bottom 50°..130° shoulder
+ *    zone where Google's silhouette torso meets the circle edge) to verify a uniform flat background.
+ * 2. Verifies interior pixels lie on a 2~3 color flat vector palette (background + 1..2 foreground
+ *    plateaus + anti-aliased edge blends along the RGB segment), with low smooth-interior color entropy.
  */
-internal fun isFlatDefaultBrownAvatar(bitmap: android.graphics.Bitmap): Boolean {
-    val w = bitmap.width
-    val h = bitmap.height
-    if (w < 8 || h < 8) return false
-    val ringCoords = arrayOf(
-        w / 2 to 2, (w * 3) / 4 to h / 8, w - 3 to h / 2, (w * 3) / 4 to (h * 7) / 8,
-        w / 2 to h - 3, w / 4 to (h * 7) / 8, 2 to h / 2, w / 4 to h / 8,
-    )
-    var totalR = 0L
-    var totalG = 0L
-    var totalB = 0L
-    var count = 0
-    val samples = IntArray(ringCoords.size)
-    for ((idx, pair) in ringCoords.withIndex()) {
-        val px = bitmap.getPixel(pair.first.coerceIn(0, w - 1), pair.second.coerceIn(0, h - 1))
-        samples[idx] = px
-        totalR += android.graphics.Color.red(px)
-        totalG += android.graphics.Color.green(px)
-        totalB += android.graphics.Color.blue(px)
-        count++
-    }
-    if (count == 0) return false
-    val avgR = (totalR / count).toInt()
-    val avgG = (totalG / count).toInt()
-    val avgB = (totalB / count).toInt()
-    // Outer ring of Google's flat default avatar is completely uniform
-    val uniformRing = samples.all { px ->
-        kotlin.math.abs(android.graphics.Color.red(px) - avgR) <= 10 &&
-            kotlin.math.abs(android.graphics.Color.green(px) - avgG) <= 10 &&
-            kotlin.math.abs(android.graphics.Color.blue(px) - avgB) <= 10
-    }
-    if (!uniformRing) return false
-    val hsl = FloatArray(3)
-    androidx.core.graphics.ColorUtils.RGBToHSL(avgR, avgG, avgB, hsl)
-    // Muddy brown / warm tan / flat muted earth tones (or muddy purple/olive default circles)
-    val isMuddyWarm = hsl[0] in 8f..58f && hsl[1] in 0.14f..0.72f && hsl[2] in 0.16f..0.62f
-    if (!isMuddyWarm) return false
-    // Verify interior only uses 1-2 flat palette colors (silhouette + background), not photographic detail
-    var matchBgOrLight = 0
-    var totalInner = 0
-    for (gy in 1..3) {
-        for (gx in 1..3) {
-            val ipx = bitmap.getPixel((w * gx / 4).coerceIn(0, w - 1), (h * gy / 4).coerceIn(0, h - 1))
-            val ir = android.graphics.Color.red(ipx)
-            val ig = android.graphics.Color.green(ipx)
-            val ib = android.graphics.Color.blue(ipx)
-            val iHsl = FloatArray(3)
-            androidx.core.graphics.ColorUtils.RGBToHSL(ir, ig, ib, iHsl)
-            if (kotlin.math.abs(iHsl[0] - hsl[0]) <= 18f || iHsl[1] < 0.25f) matchBgOrLight++
-            totalInner++
+internal fun isFlatDefaultAvatarPixels(pixels: IntArray, w: Int, h: Int): Boolean {
+    if (w < 8 || h < 8 || pixels.size < w * h) return false
+    val cx = (w - 1) * 0.5f
+    val cy = (h - 1) * 0.5f
+    val minDim = minOf(w, h).toFloat()
+
+    // 1. Sample 18 points along the upper 220° arc (160°..380° in screen coords where 90° is bottom)
+    //    so silhouette shoulders at the bottom edge never corrupt the background color estimate.
+    val arcR = minDim * 0.42f
+    val ringR = IntArray(20)
+    val ringG = IntArray(20)
+    val ringB = IntArray(20)
+    var ringCount = 0
+    for (k in 0 until 18) {
+        val deg = 160.0 + (220.0 * k / 17.0)
+        val rad = Math.toRadians(deg)
+        val sx = (cx + kotlin.math.cos(rad) * arcR).toInt().coerceIn(0, w - 1)
+        val sy = (cy + kotlin.math.sin(rad) * arcR).toInt().coerceIn(0, h - 1)
+        val px = pixels[sy * w + sx]
+        if (((px ushr 24) and 0xFF) >= 200) {
+            ringR[ringCount] = (px ushr 16) and 0xFF
+            ringG[ringCount] = (px ushr 8) and 0xFF
+            ringB[ringCount] = px and 0xFF
+            ringCount++
         }
     }
-    return matchBgOrLight >= totalInner - 1
+    if (ringCount < 10) return false
+
+    // Component-wise median background color (immune to isolated JPEG/edge outliers)
+    val sortedR = ringR.copyOf(ringCount).apply { sort() }
+    val sortedG = ringG.copyOf(ringCount).apply { sort() }
+    val sortedB = ringB.copyOf(ringCount).apply { sort() }
+    val bgR = sortedR[ringCount / 2]
+    val bgG = sortedG[ringCount / 2]
+    val bgB = sortedB[ringCount / 2]
+
+    val uniformTolSq = 22f * 22f
+    var uniformHits = 0
+    for (i in 0 until ringCount) {
+        if (rgbDistSq(ringR[i], ringG[i], ringB[i], bgR, bgG, bgB) <= uniformTolSq) uniformHits++
+    }
+    if (uniformHits < (ringCount * 0.85f).toInt()) return false
+
+    // 2. Gather opaque pixels inside the inscribed avatar disc (radius 0.46 * minDim)
+    val innerR = minDim * 0.46f
+    val innerRSq = innerR * innerR
+    val bgTolSq = 24f * 24f
+
+    var totalInterior = 0
+    var bgCount = 0
+    val nonBgIdx = IntArray(w * h)
+    val nonBgDistSq = FloatArray(w * h)
+    var nonBgCount = 0
+
+    for (y in 0 until h) {
+        val dy = y - cy
+        for (x in 0 until w) {
+            val dx = x - cx
+            if (dx * dx + dy * dy > innerRSq) continue
+            val idx = y * w + x
+            val px = pixels[idx]
+            if (((px ushr 24) and 0xFF) < 200) continue
+            totalInterior++
+            val r = (px ushr 16) and 0xFF
+            val g = (px ushr 8) and 0xFF
+            val b = px and 0xFF
+            val dSq = rgbDistSq(r, g, b, bgR, bgG, bgB)
+            if (dSq <= bgTolSq) {
+                bgCount++
+            } else {
+                nonBgIdx[nonBgCount] = idx
+                nonBgDistSq[nonBgCount] = dSq
+                nonBgCount++
+            }
+        }
+    }
+    if (totalInterior < 16) return false
+    // Completely solid flat circle/square (no photo content)
+    if (bgCount >= (totalInterior * 0.96f).toInt()) return true
+    if (nonBgCount < 4) return true
+
+    // 3. Estimate primary foreground color (fg1) from the furthest 35% of non-background pixels
+    //    to skip anti-aliased edge transition pixels and capture the pure silhouette/letter fill.
+    val sortedDist = nonBgDistSq.copyOf(nonBgCount).apply { sort() }
+    val fgThreshold = sortedDist[((nonBgCount - 1) * 0.65f).toInt()]
+    var fg1R = 0.0; var fg1G = 0.0; var fg1B = 0.0; var fg1N = 0
+    for (i in 0 until nonBgCount) {
+        if (nonBgDistSq[i] >= fgThreshold) {
+            val px = pixels[nonBgIdx[i]]
+            fg1R += (px ushr 16) and 0xFF
+            fg1G += (px ushr 8) and 0xFF
+            fg1B += px and 0xFF
+            fg1N++
+        }
+    }
+    if (fg1N == 0) return false
+    val f1r = (fg1R / fg1N).toFloat()
+    val f1g = (fg1G / fg1N).toFloat()
+    val f1b = (fg1B / fg1N).toFloat()
+
+    // Check for an optional 3rd flat color (e.g., 3-tone silhouette avatar: bg + accent + icon)
+    val segTolSq = 24f * 24f
+    val offSegIdx = IntArray(nonBgCount)
+    val offSegDistSq = FloatArray(nonBgCount)
+    var offSegCount = 0
+    for (i in 0 until nonBgCount) {
+        val idx = nonBgIdx[i]
+        val px = pixels[idx]
+        val r = (px ushr 16) and 0xFF
+        val g = (px ushr 8) and 0xFF
+        val b = px and 0xFF
+        val dSeg = distSqToRgbSegment(r, g, b, bgR.toFloat(), bgG.toFloat(), bgB.toFloat(), f1r, f1g, f1b)
+        if (dSeg > segTolSq) {
+            offSegIdx[offSegCount] = idx
+            offSegDistSq[offSegCount] = nonBgDistSq[i]
+            offSegCount++
+        }
+    }
+    var hasFg2 = false
+    var f2r = 0f; var f2g = 0f; var f2b = 0f
+    if (offSegCount >= 8) {
+        val sortedOff = offSegDistSq.copyOf(offSegCount).apply { sort() }
+        val offThresh = sortedOff[((offSegCount - 1) * 0.55f).toInt()]
+        var sR = 0.0; var sG = 0.0; var sB = 0.0; var sN = 0
+        for (i in 0 until offSegCount) {
+            if (offSegDistSq[i] >= offThresh) {
+                val px = pixels[offSegIdx[i]]
+                sR += (px ushr 16) and 0xFF
+                sG += (px ushr 8) and 0xFF
+                sB += px and 0xFF
+                sN++
+            }
+        }
+        if (sN > 0) {
+            hasFg2 = true
+            f2r = (sR / sN).toFloat()
+            f2g = (sG / sN).toFloat()
+            f2b = (sB / sN).toFloat()
+        }
+    }
+
+    // 4. Verify both:
+    //    (A) >= 92% of all interior pixels lie along the 2-3 color RGB segments (eliminates colorful photos)
+    //    (B) >= 74% of all interior pixels sit on the 2-3 flat color plateaus AND >= 90% of smooth
+    //        (non-edge) interior core pixels sit on those plateaus (eliminates B&W / studio portraits).
+    val plateauFgTolSq = 28f * 28f
+    val smoothNeighborTolSq = 18f * 18f
+    var onSegmentCount = 0
+    var plateauCount = 0
+    var smoothCoreTotal = 0
+    var smoothCoreOnPlateau = 0
+
+    for (y in 0 until h) {
+        val dy = y - cy
+        for (x in 0 until w) {
+            val dx = x - cx
+            if (dx * dx + dy * dy > innerRSq) continue
+            val px = pixels[y * w + x]
+            if (((px ushr 24) and 0xFF) < 200) continue
+            val r = (px ushr 16) and 0xFF
+            val g = (px ushr 8) and 0xFF
+            val b = px and 0xFF
+
+            val onBg = rgbDistSq(r, g, b, bgR, bgG, bgB) <= bgTolSq
+            val onFg1 = rgbDistSq(r, g, b, f1r.toInt(), f1g.toInt(), f1b.toInt()) <= plateauFgTolSq
+            val onFg2 = hasFg2 && rgbDistSq(r, g, b, f2r.toInt(), f2g.toInt(), f2b.toInt()) <= plateauFgTolSq
+            val onPlateau = onBg || onFg1 || onFg2
+            if (onPlateau) {
+                plateauCount++
+                onSegmentCount++
+            } else {
+                val onSeg1 = distSqToRgbSegment(r, g, b, bgR.toFloat(), bgG.toFloat(), bgB.toFloat(), f1r, f1g, f1b) <= segTolSq
+                val onSeg2 = hasFg2 && (
+                    distSqToRgbSegment(r, g, b, bgR.toFloat(), bgG.toFloat(), bgB.toFloat(), f2r, f2g, f2b) <= segTolSq ||
+                        distSqToRgbSegment(r, g, b, f1r, f1g, f1b, f2r, f2g, f2b) <= segTolSq
+                    )
+                if (onSeg1 || onSeg2) onSegmentCount++
+            }
+
+            // Smooth interior core pixel check (not on an anti-aliased boundary)
+            if (x in 1 until (w - 1) && y in 1 until (h - 1)) {
+                val left = pixels[y * w + (x - 1)]
+                val right = pixels[y * w + (x + 1)]
+                val up = pixels[(y - 1) * w + x]
+                val down = pixels[(y + 1) * w + x]
+                val smooth = rgbDistSq(r, g, b, (left ushr 16) and 0xFF, (left ushr 8) and 0xFF, left and 0xFF) <= smoothNeighborTolSq &&
+                    rgbDistSq(r, g, b, (right ushr 16) and 0xFF, (right ushr 8) and 0xFF, right and 0xFF) <= smoothNeighborTolSq &&
+                    rgbDistSq(r, g, b, (up ushr 16) and 0xFF, (up ushr 8) and 0xFF, up and 0xFF) <= smoothNeighborTolSq &&
+                    rgbDistSq(r, g, b, (down ushr 16) and 0xFF, (down ushr 8) and 0xFF, down and 0xFF) <= smoothNeighborTolSq
+                if (smooth) {
+                    smoothCoreTotal++
+                    if (onPlateau) smoothCoreOnPlateau++
+                }
+            }
+        }
+    }
+
+    val segRatio = onSegmentCount.toFloat() / totalInterior
+    val plateauRatio = plateauCount.toFloat() / totalInterior
+    val corePlateauRatio = if (smoothCoreTotal > 0) smoothCoreOnPlateau.toFloat() / smoothCoreTotal else plateauRatio
+
+    return segRatio >= 0.92f && plateauRatio >= 0.74f && corePlateauRatio >= 0.90f
+}
+
+/**
+ * Inspects a decoded [android.graphics.Bitmap] (safely handling hardware or non-ARGB_8888 configs)
+ * and returns `true` when it is a Google/YouTube 2~3 color flat default silhouette or initial avatar.
+ */
+internal fun isFlatDefaultAvatar(bitmap: android.graphics.Bitmap): Boolean {
+    if (bitmap.width < 8 || bitmap.height < 8) return false
+    var softwareCopy: android.graphics.Bitmap? = null
+    var scaled: android.graphics.Bitmap? = null
+    return try {
+        val readable = if (bitmap.config == android.graphics.Bitmap.Config.HARDWARE || bitmap.config != android.graphics.Bitmap.Config.ARGB_8888) {
+            bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, false).also { softwareCopy = it }
+        } else {
+            bitmap
+        } ?: return false
+
+        val targetW = readable.width.coerceAtMost(48)
+        val targetH = readable.height.coerceAtMost(48)
+        val sample = if (readable.width > 48 || readable.height > 48) {
+            android.graphics.Bitmap.createScaledBitmap(readable, targetW, targetH, true).also { scaled = it }
+        } else {
+            readable
+        }
+        val pixels = IntArray(sample.width * sample.height)
+        sample.getPixels(pixels, 0, sample.width, 0, 0, sample.width, sample.height)
+        isFlatDefaultAvatarPixels(pixels, sample.width, sample.height)
+    } catch (_: Throwable) {
+        false
+    } finally {
+        if (scaled != null && scaled !== softwareCopy && scaled !== bitmap) scaled.recycle()
+        if (softwareCopy != null && softwareCopy !== bitmap) softwareCopy.recycle()
+    }
+}
+
+/** Alias preserved for backwards compatibility with existing callers/tests. */
+internal fun isFlatDefaultBrownAvatar(bitmap: android.graphics.Bitmap): Boolean = isFlatDefaultAvatar(bitmap)
+
+/**
+ * Coil [Transformation] that intercepts Google/YouTube 2~3 color flat default silhouette and initial
+ * avatars on the background decoder thread (with software decoding guaranteed) and replaces them with
+ * a 1×1 fully transparent bitmap so NOCT's `#1E1E24` obsidian circle + `#9E9EAA` silver person icon
+ * shows cleanly with zero flash. Real user photos pass through untouched.
+ */
+internal object ObsidianDefaultAvatarTransformation : Transformation() {
+    override val cacheKey: String = "noct.obsidianDefaultAvatarGuard.v2"
+
+    override suspend fun transform(input: android.graphics.Bitmap, size: Size): android.graphics.Bitmap {
+        return if (isFlatDefaultAvatar(input)) {
+            android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+        } else {
+            input
+        }
+    }
 }
 
 /**
  * Renders the account avatar inside an Obsidian circle, automatically falling back to NOCT's
  * `#1E1E24` circle + `#9E9EAA` silver person silhouette when no photo is set or when Google/YouTube
- * returns a default muddy-brown silhouette image.
+ * returns a default brown/flat silhouette or initial-letter avatar (even on random hashed URLs).
  */
 @Composable
 internal fun ObsidianAccountAvatarImage(
@@ -153,8 +397,9 @@ internal fun ObsidianAccountAvatarImage(
     description: String?,
     iconSize: Dp,
 ) {
-    var detectedDefaultBrown by remember(url) { mutableStateOf(false) }
-    val showRemote = !isGoogleDefaultAvatarUrl(url) && !detectedDefaultBrown
+    val context = LocalContext.current
+    var replacedByGuard by remember(url) { mutableStateOf(false) }
+    val showRemote = !isGoogleDefaultAvatarUrl(url) && !replacedByGuard
     Icon(
         PrismIcons.Person,
         if (showRemote) null else description,
@@ -162,17 +407,23 @@ internal fun ObsidianAccountAvatarImage(
         tint = Color(0xFF9E9EAA),
     )
     if (showRemote && url != null) {
+        val request = remember(context, url) {
+            ImageRequest.Builder(context)
+                .data(url)
+                .allowHardware(false)
+                .transformations(ObsidianDefaultAvatarTransformation)
+                .build()
+        }
         AsyncImage(
-            model = url,
+            model = request,
             contentDescription = description,
             contentScale = ContentScale.Crop,
             onState = { state ->
                 if (state is AsyncImagePainter.State.Success) {
-                    val isDefault = runCatching {
-                        val bmp = state.result.image.toBitmap(24, 24)
-                        isFlatDefaultBrownAvatar(bmp)
-                    }.getOrDefault(false)
-                    if (isDefault) detectedDefaultBrown = true
+                    val img = state.result.image
+                    if (img.width <= 1 && img.height <= 1) {
+                        replacedByGuard = true
+                    }
                 }
             },
             modifier = Modifier.fillMaxSize(),

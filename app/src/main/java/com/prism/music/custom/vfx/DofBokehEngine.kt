@@ -353,8 +353,8 @@ internal object DofBokehEngine {
                 halfL = min(w, h) * 0.085f,
                 angleDeg = diagAngle,
                 rgb = cfg.primaryRgb,
-                alpha = bandAlpha * 0.64f * breath * midMask,
-                paint = fillP,
+                alpha = bandAlpha * 0.66f * breath * midMask,
+                paint = pool.screenFillPaint,
             )
         }
 
@@ -382,9 +382,10 @@ internal object DofBokehEngine {
             if (i % 19 == 0 && tw > 0.72f) {
                 // Brightest deep-field cluster star with tiny crisp cross diffraction glint
                 pool.drawAnamorphicGlint(nc, cx, cy, rPx * 3.4f, rPx * 2.8f, rgb, alpha * 0.74f, 0.60f * d, pool.addStrokePaint, fillP)
-            } else if (i % 9 == 0) {
-                // Slightly brighter deep-field cluster star with soft airy disk
-                pool.drawRadialUnit(nc, cx, cy, rPx * 3.0f, rPx * 3.0f, rgb, alpha * 0.88f, pool.unitPinpointShader, fillP)
+            } else if (i % 7 == 0) {
+                // Brighter deep-field cluster star with Leica soft corona + Airy pinpoint
+                pool.drawRadialUnit(nc, cx, cy, rPx * 4.4f, rPx * 4.4f, rgb, alpha * 0.38f, pool.unitSoftCoronaShader, pool.screenFillPaint)
+                pool.drawRadialUnit(nc, cx, cy, rPx * 2.6f, rPx * 2.6f, rgb, alpha * 0.88f, pool.unitPinpointShader, fillP)
             } else {
                 fillP.shader = null
                 fillP.colorFilter = null
@@ -428,16 +429,13 @@ internal object DofBokehEngine {
             val cy = yNorm * h
             val haloR = (cfg.midRadiusDp * (0.85f + pool.bokehSize[i] * 0.50f) * depth) * d
 
-            // 1) Ultra-fine gossamer fuzzy outer halo
-            pool.drawRadialUnit(nc, cx, cy, haloR * 2.2f, haloR * 2.2f, cfg.secondaryRgb, alpha * 0.42f, pool.unitSoftBokehShader, fillP)
-            // 2) Delicate translucent radial gossamer ring (pure optical fuzz, zero cartoon stem!)
-            strokeP.shader = null
-            strokeP.colorFilter = null
-            strokeP.strokeWidth = 0.65f * d
-            strokeP.color = argb(cfg.primaryRgb, alpha * 0.34f)
-            nc.drawCircle(cx, cy, haloR * 0.85f, strokeP)
+            // 1) Ultra-fine gossamer fuzzy outer optical corona
+            pool.drawRadialUnit(nc, cx, cy, haloR * 2.4f, haloR * 2.4f, cfg.secondaryRgb, alpha * 0.44f, pool.unitSoftCoronaShader, pool.screenFillPaint)
+            // 2) Delicate translucent radial gossamer ring (Leica dual-layer optical halo, zero vector circle!)
+            pool.drawRadialUnit(nc, cx, cy, haloR * 1.08f, haloR * 1.08f, cfg.primaryRgb, alpha * 0.36f, pool.unitOpticalRingShader, pool.screenFillPaint)
+            pool.drawOpticalRing(nc, cx, cy, haloR * 0.85f, cfg.primaryRgb, alpha * 0.30f, 0.60f * d, coronaWidthMul = 3.8f, coronaAlphaScale = 0.34f, corePaint = strokeP)
             // 3) Crisp pure-white luminous core point
-            pool.drawRadialUnit(nc, cx, cy, (1.8f + depth * 1.4f) * d, (1.8f + depth * 1.4f) * d, cfg.primaryRgb, alpha, pool.unitPinpointShader, fillP)
+            pool.drawRadialUnit(nc, cx, cy, (1.9f + depth * 1.4f) * d, (1.9f + depth * 1.4f) * d, cfg.primaryRgb, alpha, pool.unitPinpointShader, fillP)
         }
     }
 
@@ -493,18 +491,11 @@ internal object DofBokehEngine {
             val cy = yNorm * h
             val r = (cfg.midRadiusDp * (0.55f + pool.bokehSize[idx] * 0.65f) * depth) * d
 
-            // Delicate transparent refractive rim + subtle inner cyan caustic crescent + top-left specular dot
-            pool.drawRadialUnit(nc, cx, cy, r * 1.32f, r * 1.32f, cfg.secondaryRgb, alpha * 0.28f, pool.unitOpticalRingShader, fillP)
-            strokeP.strokeWidth = (0.75f + 0.35f * depth) * d
-            strokeP.color = argb(cfg.secondaryRgb, alpha * 0.74f)
-            nc.drawCircle(cx, cy, r, strokeP)
-            fillP.shader = null
-            fillP.colorFilter = null
-            fillP.color = argb(0xFFFFFF, alpha * 0.85f)
-            nc.drawCircle(cx - r * 0.32f, cy - r * 0.32f, (r * 0.24f).coerceAtLeast(0.8f), fillP)
-            // Subtle bottom-right refracted light bounce inside air bubble
-            fillP.color = argb(cfg.primaryRgb, alpha * 0.50f)
-            nc.drawCircle(cx + r * 0.26f, cy + r * 0.30f, (r * 0.16f).coerceAtLeast(0.6f), fillP)
+            // Leica dual-layer transparent refractive bubble rim + inner cyan caustic bounce + top-left specular dot
+            pool.drawRadialUnit(nc, cx, cy, r * 1.38f, r * 1.38f, cfg.secondaryRgb, alpha * 0.34f, pool.unitOpticalRingShader, pool.screenFillPaint)
+            pool.drawOpticalRing(nc, cx, cy, r, cfg.secondaryRgb, alpha * 0.72f, (0.72f + 0.32f * depth) * d, coronaWidthMul = 3.4f, coronaAlphaScale = 0.30f, corePaint = strokeP)
+            pool.drawRadialUnit(nc, cx - r * 0.32f, cy - r * 0.32f, (r * 0.38f).coerceAtLeast(1.2f), (r * 0.38f).coerceAtLeast(1.2f), 0xFFFFFF, alpha * 0.88f, pool.unitPinpointShader, fillP)
+            pool.drawRadialUnit(nc, cx + r * 0.26f, cy + r * 0.30f, (r * 0.28f).coerceAtLeast(0.9f), (r * 0.28f).coerceAtLeast(0.9f), cfg.primaryRgb, alpha * 0.52f, pool.unitSoftCoronaShader, pool.screenFillPaint)
         }
     }
 
@@ -523,7 +514,7 @@ internal object DofBokehEngine {
     ) {
         // Pastel Clouds: Obsidian floor (y > 0.68f) strictly preserved; cozy overlapping rose/lavender/peach
         // soft bokeh clouds frame the top sky crown, peeking cover flanks, and immediately below cover!
-        val fillP = pool.addFillPaint
+        val fillP = pool.screenFillPaint
         val count = cfg.nearCount.coerceIn(6, 14)
         val coverTop = OpticalCoverFrame.topNorm(w, h, coverCenterYFraction)
         val coverBot = OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction)
@@ -945,7 +936,11 @@ internal object DofBokehEngine {
             } * d * audioBoost
             val rgb = pickColor3(i, cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
             val shader = if (tier == 0) pool.unitSoftBokehShader else pool.unitLensDiskShader
-            pool.drawRadialUnit(nc, xNorm * w, yNorm * h, rad, rad, rgb, alpha, shader, fillP)
+            val orbPaint = if (tier == 2) pool.screenFillPaint else fillP
+            if (tier >= 1) {
+                pool.drawRadialUnit(nc, xNorm * w, yNorm * h, rad * 1.38f, rad * 1.38f, rgb, alpha * 0.34f, pool.unitSoftCoronaShader, pool.screenFillPaint)
+            }
+            pool.drawRadialUnit(nc, xNorm * w, yNorm * h, rad, rad, rgb, alpha, shader, orbPaint)
         }
     }
 
@@ -1193,7 +1188,9 @@ internal object DofBokehEngine {
             }) * d
             val rgb = pickColor3(i, cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
             val shader = if (isLarge) pool.unitLensDiskShader else pool.unitSoftBokehShader
-            pool.drawRadialUnit(nc, xNorm * w, yNorm * h, rad, rad, rgb, alpha, shader, fillP)
+            val orbPaint = if (isLarge) pool.screenFillPaint else fillP
+            pool.drawRadialUnit(nc, xNorm * w, yNorm * h, rad * 1.36f, rad * 1.36f, rgb, alpha * 0.34f, pool.unitSoftCoronaShader, pool.screenFillPaint)
+            pool.drawRadialUnit(nc, xNorm * w, yNorm * h, rad, rad, rgb, alpha, shader, orbPaint)
         }
     }
 }

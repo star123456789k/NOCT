@@ -24,9 +24,13 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -37,8 +41,10 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
@@ -51,6 +57,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -64,9 +71,12 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /**
  * Surface hierarchy tiers for [ObsidianSurface].
@@ -125,12 +135,13 @@ const val OBSIDIAN_CATCHLIGHT_CORNER_ALPHA: Float = 0.04f
 const val OBSIDIAN_SHEET_TOP_GLOW_HEIGHT_RATIO: Float = 0.12f
 
 val OBSIDIAN_GALLERY_RIM_STROKE_WIDTH: Dp = 0.5.dp
-const val OBSIDIAN_GALLERY_RIM_TOP_ALPHA: Float = 0.16f
+const val OBSIDIAN_GALLERY_RIM_TOP_ALPHA: Float = 0.11f
 const val OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA: Float = 0.12f
-const val OBSIDIAN_GALLERY_RIM_SILHOUETTE_ALPHA: Float = 0.04f
+const val OBSIDIAN_GALLERY_RIM_SILHOUETTE_ALPHA: Float = 0.035f
 const val OBSIDIAN_GALLERY_SHADOW_ALPHA: Float = 0.65f
 val OBSIDIAN_GALLERY_SHADOW_BLUR: Dp = 36.dp
 val OBSIDIAN_GALLERY_SHADOW_OFFSET_Y: Dp = 16.dp
+val OBSIDIAN_MARQUEE_EDGE_FADE_WIDTH: Dp = 16.dp
 
 /**
  * Builds an anisotropic elliptical [ShaderBrush] centered at `(width * 0.5, 0)` (top-center)
@@ -341,15 +352,16 @@ fun Modifier.obsidianArtworkTopRim(
             1.00f to Color.White.copy(alpha = safeSilhouette),
         ),
     )
-    val pinHeightPx = 2.5.dp.toPx()
+    val pinHeightPx = 1.5.dp.toPx()
+    val pinWashPeak = (topPeakAlpha * 0.36f).coerceIn(0f, 0.05f)
     val pinBrush = ellipticalCatchlightBrush(
         width = size.width,
         height = size.height,
-        rxFraction = 0.44f,
+        rxFraction = 0.42f,
         ryPx = pinHeightPx,
         colorStops = arrayOf(
-            0.00f to Color.White.copy(alpha = OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA),
-            0.55f to Color.White.copy(alpha = OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA * 0.35f),
+            0.00f to Color.White.copy(alpha = pinWashPeak),
+            0.55f to Color.White.copy(alpha = pinWashPeak * 0.35f),
             1.00f to Color.Transparent,
         ),
     )
@@ -987,4 +999,179 @@ fun ObsidianTechnicalLabel(
         modifier = modifier,
     )
 }
+
+/**
+ * Pure left/right marquee edge fade intensity calculator (`0f..1f` for `(left, right)`).
+ *
+ * - Non-overflowing or disabled marquee text returns `0f to 0f` (zero darkening of the first glyph).
+ * - Overflowing text resting before scroll (`scrollFadeProgress == 0f`) fades only the trailing edge
+ *   (`0f to 1f` in LTR, `1f to 0f` in RTL) so the first letter stays 100% crisp.
+ * - While scrolling (`scrollFadeProgress > 0f`), both left and right edges soften smoothly across `16.dp`.
+ */
+internal fun computeMarqueeEdgeFades(
+    overflowing: Boolean,
+    marqueeEnabled: Boolean,
+    scrollFadeProgress: Float,
+    rtl: Boolean = false,
+): Pair<Float, Float> {
+    if (!overflowing || !marqueeEnabled) return 0f to 0f
+    val leadingFade = scrollFadeProgress.coerceIn(0f, 1f)
+    val trailingFade = 1f
+    return if (rtl) trailingFade to leadingFade else leadingFade to trailingFade
+}
+
+/**
+ * Synchronizes a smooth leading-edge alpha fade (`0f` during initial/repeat stationary holds,
+ * ramping smoothly to `1f` while `basicMarquee` glides content past the leading boundary)
+ * without triggering recompositions per frame.
+ */
+@Composable
+fun rememberMarqueeLeadingFadeAlpha(
+    contentKey: Any,
+    enabled: Boolean,
+    overflowing: Boolean,
+    viewportWidthPx: Int,
+    contentWidthPx: Int,
+    initialDelayMillis: Int,
+    repeatDelayMillis: Int,
+    velocity: Dp,
+): () -> Float {
+    val density = LocalDensity.current
+    val leadingFade = remember(contentKey) { Animatable(0f) }
+    LaunchedEffect(
+        contentKey,
+        enabled,
+        overflowing,
+        viewportWidthPx,
+        contentWidthPx,
+        initialDelayMillis,
+        repeatDelayMillis,
+        velocity,
+    ) {
+        leadingFade.snapTo(0f)
+        if (!enabled || !overflowing || viewportWidthPx <= 0 || contentWidthPx <= viewportWidthPx) {
+            return@LaunchedEffect
+        }
+        val velocityPxPerSec = with(density) { velocity.toPx() }.coerceAtLeast(1f)
+        val spacingPx = viewportWidthPx / 3f
+        val distancePx = (contentWidthPx + spacingPx).coerceAtLeast(1f)
+        val scrollMs = ((distancePx / velocityPxPerSec) * 1000f).toLong().coerceAtLeast(320L)
+        val rampMs = minOf(220L, scrollMs / 4L).toInt().coerceAtLeast(60)
+        val holdMs = (scrollMs - rampMs * 2L).coerceAtLeast(0L)
+
+        if (initialDelayMillis > 0) {
+            delay(initialDelayMillis.toLong())
+        }
+        while (true) {
+            leadingFade.animateTo(1f, tween(durationMillis = rampMs, easing = LinearEasing))
+            if (holdMs > 0L) delay(holdMs)
+            leadingFade.animateTo(0f, tween(durationMillis = rampMs, easing = LinearEasing))
+            if (repeatDelayMillis > 0) delay(repeatDelayMillis.toLong())
+        }
+    }
+    return remember(leadingFade) { { leadingFade.value } }
+}
+
+/**
+ * Applies a `16.dp` left/right `BlendMode.DstIn` alpha fade mask inside an offscreen compositing layer
+ * (`CompositingStrategy.Offscreen`) around marquee text so scrolling glyphs dissolve smoothly instead
+ * of being hard-clipped mid-character, while keeping non-overflowing or stationary leading glyphs 100% crisp.
+ */
+fun Modifier.obsidianMarqueeEdgeFade(
+    overflowing: Boolean,
+    marqueeEnabled: Boolean,
+    leadingFadeProvider: () -> Float,
+    fadeWidth: Dp = OBSIDIAN_MARQUEE_EDGE_FADE_WIDTH,
+): Modifier {
+    if (!overflowing || !marqueeEnabled) return this
+    return this
+        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithCache {
+            val fadePx = fadeWidth.toPx().coerceAtMost(size.width * 0.35f)
+            val rightStart = (size.width - fadePx).coerceAtLeast(0f)
+            val fullLeftBrush = if (fadePx > 1f) {
+                Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    1f to Color.Black,
+                    startX = 0f,
+                    endX = fadePx,
+                )
+            } else null
+            val fullRightBrush = if (fadePx > 1f) {
+                Brush.horizontalGradient(
+                    0f to Color.Black,
+                    1f to Color.Transparent,
+                    startX = rightStart,
+                    endX = size.width,
+                )
+            } else null
+            var lastLeftQ = -1
+            var cachedLeftBrush: Brush? = null
+            var lastRightQ = -1
+            var cachedRightBrush: Brush? = null
+
+            onDrawWithContent {
+                drawContent()
+                if (fadePx <= 1f) return@onDrawWithContent
+                val rtl = layoutDirection == LayoutDirection.Rtl
+                val (leftFade, rightFade) = computeMarqueeEdgeFades(
+                    overflowing = true,
+                    marqueeEnabled = true,
+                    scrollFadeProgress = leadingFadeProvider(),
+                    rtl = rtl,
+                )
+                if (leftFade > 0.005f) {
+                    val q = (leftFade * 255f).roundToInt().coerceIn(0, 255)
+                    val brush = if (q >= 254) {
+                        fullLeftBrush
+                    } else {
+                        if (q != lastLeftQ || cachedLeftBrush == null) {
+                            lastLeftQ = q
+                            cachedLeftBrush = Brush.horizontalGradient(
+                                0f to Color.Black.copy(alpha = 1f - q / 255f),
+                                1f to Color.Black,
+                                startX = 0f,
+                                endX = fadePx,
+                            )
+                        }
+                        cachedLeftBrush
+                    }
+                    if (brush != null) {
+                        drawRect(
+                            brush = brush,
+                            topLeft = Offset.Zero,
+                            size = Size(fadePx, size.height),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                }
+                if (rightFade > 0.005f) {
+                    val q = (rightFade * 255f).roundToInt().coerceIn(0, 255)
+                    val brush = if (q >= 254) {
+                        fullRightBrush
+                    } else {
+                        if (q != lastRightQ || cachedRightBrush == null) {
+                            lastRightQ = q
+                            cachedRightBrush = Brush.horizontalGradient(
+                                0f to Color.Black,
+                                1f to Color.Black.copy(alpha = 1f - q / 255f),
+                                startX = rightStart,
+                                endX = size.width,
+                            )
+                        }
+                        cachedRightBrush
+                    }
+                    if (brush != null) {
+                        drawRect(
+                            brush = brush,
+                            topLeft = Offset(rightStart, 0f),
+                            size = Size(fadePx, size.height),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                }
+            }
+        }
+}
+
 

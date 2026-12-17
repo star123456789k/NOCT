@@ -19,11 +19,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import com.prism.music.custom.vfx.MoodTransitionPhysics
 import com.prism.music.custom.vfx.MoodVfxRecipe
 import com.prism.music.custom.vfx.MoodVfxRecipeRegistry
 import com.prism.music.custom.vfx.OpticalParticlePool
@@ -1622,6 +1623,8 @@ internal fun moodHash01(seed: Int): Float {
 
 internal class MoodAnimState {
     var presence: Float = 0f
+    var speedScale: Float = 1f
+    var pauseAlphaScale: Float = 1f
     var timeSec: Float = 0f
     var currentTheme: MoodEffectTheme? = null
     var prevTheme: MoodEffectTheme? = null
@@ -1820,7 +1823,7 @@ fun MoodEffectOverlayLayer(
         anim.prevTheme != null ||
         anim.currentAccentActive ||
         anim.prevAccentActive
-    val activeAnim = visible && lifecycleStarted && !overlayPaused && (isPlaying || canvasMounted) && hasEffect
+    val activeAnim = visible && lifecycleStarted && !overlayPaused && hasEffect
     val view = LocalView.current
     DisposableEffect(activeAnim && isPlaying, view) {
         if (activeAnim && isPlaying && Build.VERSION.SDK_INT >= 35) {
@@ -1851,17 +1854,16 @@ fun MoodEffectOverlayLayer(
                 firstFrame = false
                 val dt = smoothDt.coerceIn(0.002f, 0.035f)
 
-                val wantOn = isPlayingRef.value &&
-                    (anim.currentRecipe != null || anim.currentTheme != null || anim.currentAccentActive) &&
-                    visibleRef.value
-                anim.presence = if (wantOn) {
-                    (anim.presence + dt / 0.65f).coerceAtMost(1f)
-                } else {
-                    (anim.presence - dt / 0.85f).coerceAtLeast(0f)
-                }
+                val hasMood = anim.currentRecipe != null || anim.currentTheme != null || anim.currentAccentActive
+                val wantVisible = hasMood && visibleRef.value
+                val playingNow = isPlayingRef.value
+
+                anim.presence = MoodTransitionPhysics.stepPresence(anim.presence, wantVisible, dt)
+                anim.speedScale = MoodTransitionPhysics.stepSpeedScale(anim.speedScale, playingNow, dt)
+                anim.pauseAlphaScale = MoodTransitionPhysics.stepPauseAlphaScale(anim.pauseAlphaScale, playingNow, dt)
 
                 if (anim.transitionProgress < 1f) {
-                    anim.transitionProgress = (anim.transitionProgress + dt / 1.10f).coerceAtMost(1f)
+                    anim.transitionProgress = MoodTransitionPhysics.advanceCrossfade(anim.transitionProgress, dt)
                     if (anim.transitionProgress >= 1f) {
                         anim.prevTheme = null
                         anim.prevRecipe = null
@@ -1869,21 +1871,32 @@ fun MoodEffectOverlayLayer(
                     }
                 }
 
-                val pEase = anim.presence * anim.presence * (3f - 2f * anim.presence)
-                CustomMoodEffects.activeVisualPresence = if (anim.currentRecipe != null || anim.currentTheme != null || anim.currentAccentActive) pEase else 0f
+                val pEase = MoodTransitionPhysics.smoothEase(anim.presence)
+                CustomMoodEffects.activeVisualPresence = if (hasMood) pEase * anim.pauseAlphaScale else 0f
 
-                if (anim.presence <= 0.002f && !wantOn) {
+                if (anim.presence <= 0.002f && !wantVisible) {
                     CustomMoodEffects.activeVisualPresence = 0f
                     canvasMounted = false
                     keepRunning = false
                 } else {
                     val syncedPosMs = AudioSyncPresetStore.applySyncedPosition(pc.position, audioSyncOffsetRef.value)
-                    val fallbackEnergy = (rmsProviderRef.value().coerceIn(0f, 1f) * 0.60f + midHighProviderRef.value().coerceIn(0f, 1f) * 0.40f).coerceIn(0f, 1f)
+                    val fallbackEnergy = if (playingNow) {
+                        (rmsProviderRef.value().coerceIn(0f, 1f) * 0.60f + midHighProviderRef.value().coerceIn(0f, 1f) * 0.40f).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
                     val tracker = emotionTrackerRef.value
-                    tracker?.stepAtFrame(nowNanos, syncedPosMs, dt, fallbackEnergy)
-                    val eSpeed = tracker?.speedMultiplier() ?: 1f
+                    if (playingNow) {
+                        tracker?.stepAtFrame(nowNanos, syncedPosMs, dt, fallbackEnergy)
+                    }
+                    val eSpeed = if (playingNow) (tracker?.speedMultiplier() ?: 1f) else 1f
 
-                    anim.timeSec += dt * eSpeed
+                    anim.timeSec = MoodTransitionPhysics.stepSimulationTime(
+                        currentTimeSec = anim.timeSec,
+                        dtSec = dt,
+                        speedScale = anim.speedScale,
+                        emotionSpeedMul = eSpeed,
+                    )
                     frameTick.longValue++
                     CustomMoodEffects.playerBackdropTick.longValue = frameTick.longValue
                 }
@@ -1903,51 +1916,55 @@ fun MoodEffectOverlayLayer(
     Box(
         modifier
             .fillMaxSize()
-            .drawBehind {
-                @Suppress("UNUSED_VARIABLE")
-                val tick = frameTick.longValue
-                val eGlow = emotionTracker?.glowLuminanceMultiplier() ?: 1f
-                val eAmp = emotionTracker?.auraAmplitudeMultiplier() ?: 1f
-                val pEase = anim.presence * anim.presence * (3f - 2f * anim.presence)
-                val vis = (visibility().coerceIn(0f, 1f) * pEase * intensityMul * eGlow).coerceIn(0f, 1.30f)
-                if (vis <= 0.005f) return@drawBehind
+            .drawWithCache {
+                onDrawBehind {
+                    @Suppress("UNUSED_VARIABLE")
+                    val tick = frameTick.longValue
+                    val playingNow = isPlayingRef.value
+                    val eGlow = if (playingNow) (emotionTrackerRef.value?.glowLuminanceMultiplier() ?: 1f) else 1f
+                    val eAmp = if (playingNow) (emotionTrackerRef.value?.auraAmplitudeMultiplier() ?: 1f) else 0f
+                    val pEase = MoodTransitionPhysics.smoothEase(anim.presence)
+                    val vis = (visibility().coerceIn(0f, 1f) * pEase * anim.pauseAlphaScale * intensityMul * eGlow).coerceIn(0f, 1.30f)
+                    if (vis <= 0.005f) return@onDrawBehind
 
-                val pT = anim.transitionProgress.coerceIn(0f, 1f)
-                val pSmooth = pT * pT * (3f - 2f * pT)
-                val oldRecipe = anim.prevRecipe ?: anim.prevTheme?.let { MoodVfxRecipeRegistry.recipeFor(it) }
-                val newRecipe = anim.currentRecipe ?: anim.currentTheme?.let { MoodVfxRecipeRegistry.recipeFor(it) }
-                val bb = bassBounceProvider().coerceIn(0f, 1.5f)
-                val rms = (rmsProvider().coerceIn(0f, 1f) * eAmp).coerceIn(0f, 1f)
-                val mh = (midHighProvider().coerceIn(0f, 1f) * eAmp).coerceIn(0f, 1f)
+                    val pT = anim.transitionProgress.coerceIn(0f, 1f)
+                    val outWeight = MoodTransitionPhysics.outgoingDissolveWeight(pT)
+                    val inWeight = MoodTransitionPhysics.incomingDissolveWeight(pT)
+                    val oldRecipe = anim.prevRecipe ?: anim.prevTheme?.let { MoodVfxRecipeRegistry.recipeFor(it) }
+                    val newRecipe = anim.currentRecipe ?: anim.currentTheme?.let { MoodVfxRecipeRegistry.recipeFor(it) }
+                    val bb = if (playingNow) bassBounceProvider().coerceIn(0f, 1.5f) else 0f
+                    val rms = if (playingNow) (rmsProvider().coerceIn(0f, 1f) * eAmp).coerceIn(0f, 1f) else 0f
+                    val mh = if (playingNow) (midHighProvider().coerceIn(0f, 1f) * eAmp).coerceIn(0f, 1f) else 0f
 
-                if (pSmooth < 0.99f && oldRecipe != null) {
-                    with(OpticalVfxCoordinator) {
-                        drawOpticalRecipe(
-                            recipe = oldRecipe,
-                            pool = opticalPool,
-                            timeProvider = timeProvider,
-                            vis = vis * (1f - pSmooth),
-                            rms = rms,
-                            midHigh = mh,
-                            bassBounce = bb,
-                            coverCenterYFraction = coverCenterYFraction,
-                            lightSurface = false,
-                        )
+                    if (outWeight > 0.005f && oldRecipe != null) {
+                        with(OpticalVfxCoordinator) {
+                            drawOpticalRecipe(
+                                recipe = oldRecipe,
+                                pool = opticalPool,
+                                timeProvider = timeProvider,
+                                vis = vis * outWeight,
+                                rms = rms,
+                                midHigh = mh,
+                                bassBounce = bb,
+                                coverCenterYFraction = coverCenterYFraction,
+                                lightSurface = false,
+                            )
+                        }
                     }
-                }
-                if (newRecipe != null) {
-                    with(OpticalVfxCoordinator) {
-                        drawOpticalRecipe(
-                            recipe = newRecipe,
-                            pool = opticalPool,
-                            timeProvider = timeProvider,
-                            vis = vis * pSmooth,
-                            rms = rms,
-                            midHigh = mh,
-                            bassBounce = bb,
-                            coverCenterYFraction = coverCenterYFraction,
-                            lightSurface = false,
-                        )
+                    if (inWeight > 0.005f && newRecipe != null) {
+                        with(OpticalVfxCoordinator) {
+                            drawOpticalRecipe(
+                                recipe = newRecipe,
+                                pool = opticalPool,
+                                timeProvider = timeProvider,
+                                vis = vis * inWeight,
+                                rms = rms,
+                                midHigh = mh,
+                                bassBounce = bb,
+                                coverCenterYFraction = coverCenterYFraction,
+                                lightSurface = false,
+                            )
+                        }
                     }
                 }
             },
@@ -2118,7 +2135,7 @@ fun GlobalAppMoodDriver(
 
     val overlayPaused by CustomMoodEffects.overlayPausedFlow.collectAsState()
     val offHard = !enabled || !globalEnabled || perfPaused || song == null
-    val activeAnim = !offHard && !hidden && !overlayPaused && lifecycleStarted && (isPlaying || state.mounted) && hasEffect
+    val activeAnim = !offHard && !hidden && !overlayPaused && lifecycleStarted && hasEffect
 
     LaunchedEffect(offHard, hidden, overlayPaused, lifecycleStarted, activeAnim) {
         if (offHard) {
@@ -2142,16 +2159,15 @@ fun GlobalAppMoodDriver(
                 firstFrame = false
                 val dt = smoothDt.coerceIn(0.002f, 0.035f)
 
-                val wantOn = isPlayingRef.value &&
-                    (state.anim.currentRecipe != null || state.anim.currentTheme != null || state.anim.currentAccentActive)
-                state.anim.presence = if (wantOn) {
-                    (state.anim.presence + dt / 0.65f).coerceAtMost(1f)
-                } else {
-                    (state.anim.presence - dt / 0.85f).coerceAtLeast(0f)
-                }
+                val hasMood = state.anim.currentRecipe != null || state.anim.currentTheme != null || state.anim.currentAccentActive
+                val playingNow = isPlayingRef.value
+
+                state.anim.presence = MoodTransitionPhysics.stepPresence(state.anim.presence, hasMood, dt)
+                state.anim.speedScale = MoodTransitionPhysics.stepSpeedScale(state.anim.speedScale, playingNow, dt)
+                state.anim.pauseAlphaScale = MoodTransitionPhysics.stepPauseAlphaScale(state.anim.pauseAlphaScale, playingNow, dt)
 
                 if (state.anim.transitionProgress < 1f) {
-                    state.anim.transitionProgress = (state.anim.transitionProgress + dt / 1.10f).coerceAtMost(1f)
+                    state.anim.transitionProgress = MoodTransitionPhysics.advanceCrossfade(state.anim.transitionProgress, dt)
                     if (state.anim.transitionProgress >= 1f) {
                         state.anim.prevTheme = null
                         state.anim.prevRecipe = null
@@ -2159,11 +2175,15 @@ fun GlobalAppMoodDriver(
                     }
                 }
 
-                if (state.anim.presence <= 0.002f && !wantOn) {
+                if (state.anim.presence <= 0.002f && !hasMood) {
                     state.mounted = false
                     keepRunning = false
                 } else {
-                    state.anim.timeSec += dt
+                    state.anim.timeSec = MoodTransitionPhysics.stepSimulationTime(
+                        currentTimeSec = state.anim.timeSec,
+                        dtSec = dt,
+                        speedScale = state.anim.speedScale,
+                    )
                     state.frameTick.longValue++
                     CustomMoodEffects.globalBackdropTick.longValue = state.frameTick.longValue
                 }
@@ -2220,60 +2240,62 @@ fun GlobalAppMoodBackdrop(
     Box(
         modifier
             .fillMaxSize()
-            .drawBehind {
-                @Suppress("UNUSED_VARIABLE")
-                val tick = state.frameTick.longValue
-                val p = state.anim.presence.coerceIn(0f, 1f)
-                val pEase = p * p * (3f - 2f * p)
-                val vis = (pEase * intensityMul * surfaceScale).coerceIn(0f, 1.15f)
-                if (vis <= 0.005f) return@drawBehind
+            .drawWithCache {
+                onDrawBehind {
+                    @Suppress("UNUSED_VARIABLE")
+                    val tick = state.frameTick.longValue
+                    val pEase = MoodTransitionPhysics.smoothEase(state.anim.presence)
+                    val vis = (pEase * state.anim.pauseAlphaScale * intensityMul * surfaceScale).coerceIn(0f, 1.15f)
+                    if (vis <= 0.005f) return@onDrawBehind
 
-                val pT = state.anim.transitionProgress.coerceIn(0f, 1f)
-                val pSmooth = pT * pT * (3f - 2f * pT)
-                val oldT = state.anim.prevTheme
-                val newT = state.anim.currentTheme
-                val prevAcc = state.anim.prevAccentActive
-                val currAcc = state.anim.currentAccentActive
+                    val pT = state.anim.transitionProgress.coerceIn(0f, 1f)
+                    val outWeight = MoodTransitionPhysics.outgoingDissolveWeight(pT)
+                    val inWeight = MoodTransitionPhysics.incomingDissolveWeight(pT)
+                    val oldT = state.anim.prevTheme
+                    val newT = state.anim.currentTheme
+                    val prevAcc = state.anim.prevAccentActive
+                    val currAcc = state.anim.currentAccentActive
 
-                val oldRecipe = when {
-                    state.anim.prevRecipe != null -> state.anim.prevRecipe
-                    oldT != null -> MoodVfxRecipeRegistry.recipeFor(oldT)
-                    prevAcc -> accentFallbackRecipe
-                    else -> null
-                }
-                val newRecipe = when {
-                    state.anim.currentRecipe != null -> state.anim.currentRecipe
-                    newT != null -> MoodVfxRecipeRegistry.recipeFor(newT)
-                    currAcc -> accentFallbackRecipe
-                    else -> null
-                }
-
-                if (pSmooth < 0.99f && oldRecipe != null) {
-                    with(OpticalVfxCoordinator) {
-                        drawOpticalRecipe(
-                            recipe = oldRecipe,
-                            pool = opticalPool,
-                            timeProvider = timeProvider,
-                            vis = vis * (1f - pSmooth),
-                            rms = 0.14f,
-                            midHigh = 0.12f,
-                            bassBounce = 0f,
-                            lightSurface = !darkSurface,
-                        )
+                    val oldRecipe = when {
+                        state.anim.prevRecipe != null -> state.anim.prevRecipe
+                        oldT != null -> MoodVfxRecipeRegistry.recipeFor(oldT)
+                        prevAcc -> accentFallbackRecipe
+                        else -> null
                     }
-                }
-                if (newRecipe != null) {
-                    with(OpticalVfxCoordinator) {
-                        drawOpticalRecipe(
-                            recipe = newRecipe,
-                            pool = opticalPool,
-                            timeProvider = timeProvider,
-                            vis = vis * pSmooth,
-                            rms = 0.14f,
-                            midHigh = 0.12f,
-                            bassBounce = 0f,
-                            lightSurface = !darkSurface,
-                        )
+                    val newRecipe = when {
+                        state.anim.currentRecipe != null -> state.anim.currentRecipe
+                        newT != null -> MoodVfxRecipeRegistry.recipeFor(newT)
+                        currAcc -> accentFallbackRecipe
+                        else -> null
+                    }
+
+                    if (outWeight > 0.005f && oldRecipe != null) {
+                        with(OpticalVfxCoordinator) {
+                            drawOpticalRecipe(
+                                recipe = oldRecipe,
+                                pool = opticalPool,
+                                timeProvider = timeProvider,
+                                vis = vis * outWeight,
+                                rms = 0.14f * state.anim.speedScale,
+                                midHigh = 0.12f * state.anim.speedScale,
+                                bassBounce = 0f,
+                                lightSurface = !darkSurface,
+                            )
+                        }
+                    }
+                    if (inWeight > 0.005f && newRecipe != null) {
+                        with(OpticalVfxCoordinator) {
+                            drawOpticalRecipe(
+                                recipe = newRecipe,
+                                pool = opticalPool,
+                                timeProvider = timeProvider,
+                                vis = vis * inWeight,
+                                rms = 0.14f * state.anim.speedScale,
+                                midHigh = 0.12f * state.anim.speedScale,
+                                bassBounce = 0f,
+                                lightSurface = !darkSurface,
+                            )
+                        }
                     }
                 }
             },

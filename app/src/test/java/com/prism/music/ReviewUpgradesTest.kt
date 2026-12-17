@@ -59,7 +59,7 @@ class ReviewUpgradesTest {
         val corner = centralReadabilityAttenuation(0.05f, 0.05f)
         val topRight = centralReadabilityAttenuation(0.95f, 0.08f)
 
-        assertTrue("Center should be softly attenuated, was $center", center in 0.20f..0.35f)
+        assertTrue("Center should allow full-canvas immersion with gentle breathing, was $center", center in 0.85f..0.95f)
         assertEquals(1.0f, corner, 0.001f)
         assertEquals(1.0f, topRight, 0.001f)
     }

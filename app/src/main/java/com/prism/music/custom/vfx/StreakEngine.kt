@@ -274,18 +274,19 @@ internal object StreakEngine {
                 cx = midX,
                 cy = midY,
                 halfW = contrailLen * 0.52f,
-                halfL = cfg.widthDp * 7.2f * d,
+                halfL = cfg.widthDp * 8.0f * d,
                 angleDeg = contrailDeg,
                 rgb = cfg.secondaryRgb,
-                alpha = alpha * 0.30f,
-                paint = fillP,
+                alpha = alpha * 0.34f,
+                paint = pool.screenFillPaint,
             )
         }
         // Soft dispersing atmospheric vapor halo
-        pool.drawTaperedStreak(nc, tailX, tailY, headX, headY, cfg.secondaryRgb, alpha * 0.38f, cfg.widthDp * 4.4f * d, strokeP)
+        pool.drawTaperedStreak(nc, tailX, tailY, headX, headY, cfg.secondaryRgb, alpha * 0.36f, cfg.widthDp * 4.0f * d, pool.screenStrokePaint)
         // Ultra-fine crisp white contrail filament
         pool.drawTaperedStreak(nc, tailX, tailY, headX, headY, cfg.primaryRgb, alpha * 0.92f, cfg.widthDp * d, strokeP)
-        // Tiny sunlit glint at leading tip (no aircraft icon!)
+        // Tiny sunlit glint + airy corona at leading tip (no aircraft icon!)
+        pool.drawRadialUnit(nc, headX, headY, 8.5f * d, 8.5f * d, cfg.secondaryRgb, alpha * 0.42f, pool.unitSoftCoronaShader, pool.screenFillPaint)
         pool.drawRadialUnit(nc, headX, headY, 2.8f * d, 2.8f * d, 0xFFFFFF, alpha * 0.96f, pool.unitPinpointShader, fillP)
     }
 
@@ -388,11 +389,12 @@ internal object StreakEngine {
             val widthPx = cfg.widthDp * (0.78f + progress * 0.85f) * d
 
             pool.drawTaperedStreak(nc, hx - dir * len, hy - slopeY, hx, hy, rgb, alpha, widthPx, strokeP)
-            pool.drawRadialUnit(nc, hx, hy, widthPx * 2.2f, widthPx * 1.6f, rgb, alpha * 0.62f, pool.unitPinpointShader, fillP)
+            pool.drawRadialUnit(nc, hx, hy, widthPx * 4.0f, widthPx * 2.8f, rgb, alpha * 0.38f, pool.unitSoftCoronaShader, pool.screenFillPaint)
+            pool.drawRadialUnit(nc, hx, hy, widthPx * 2.2f, widthPx * 1.6f, rgb, alpha * 0.66f, pool.unitPinpointShader, fillP)
             // Subtle Leica horizontal anamorphic headlight/taillight flare on nearest fast passes
-            if (progress > 0.54f && depth > 0.60f) {
-                val flareW = (14f + progress * 18f) * d
-                pool.drawRadialUnit(nc, hx, hy, flareW, widthPx * 1.15f, rgb, alpha * 0.44f, pool.unitSoftBokehShader, fillP)
+            if (progress > 0.50f && depth > 0.55f) {
+                val flareW = (16f + progress * 22f) * d
+                pool.drawRadialUnit(nc, hx, hy, flareW, widthPx * 1.35f, rgb, alpha * 0.46f, pool.unitSoftCoronaShader, pool.screenFillPaint)
             }
         }
     }
@@ -436,10 +438,8 @@ internal object StreakEngine {
             val headAlpha = (cfg.alphaMax * 1.12f * fade * vis * mask).coerceIn(0f, 0.74f)
             if (headAlpha <= 0.01f) continue
 
-            // Slender curved silk trail softly dissolving behind the pure-white leading point
-            val trailSpan = 0.34f
-            strokeP.shader = null
-            strokeP.colorFilter = null
+            // Dual-layer Leica silk trail (soft outer corona + slender luminous core) softly dissolving behind the pure-white point
+            val trailSpan = 0.36f
             var prevX = 0f
             var prevY = 0f
             for (step in 0..trailSteps) {
@@ -450,20 +450,20 @@ internal object StreakEngine {
                 val sx = sxNorm * w
                 val sy = syNorm * h
                 if (step > 0) {
-                    val segAlpha = headAlpha * frac * frac * 0.86f
-                    strokeP.strokeWidth = (cfg.widthDp * (0.40f + 0.80f * frac)) * d
-                    strokeP.color = argb(if (frac > 0.65f) cfg.primaryRgb else cfg.secondaryRgb, segAlpha)
-                    nc.drawLine(prevX, prevY, sx, sy, strokeP)
+                    val segAlpha = headAlpha * frac * frac * 0.88f
+                    val segW = (cfg.widthDp * (0.42f + 0.82f * frac)) * d
+                    val segRgb = if (frac > 0.65f) cfg.primaryRgb else cfg.secondaryRgb
+                    pool.drawOpticalLine(nc, prevX, prevY, sx, sy, segRgb, segAlpha, segW, coronaWidthMul = 3.8f, coronaAlphaScale = 0.30f, corePaint = strokeP)
                 }
                 prevX = sx
                 prevY = sy
             }
 
-            // Sharp pure-white luminous point + whisper-soft halo (zero paper airplane icon!)
+            // Sharp pure-white luminous point + Leica dual-corona halo (zero paper airplane icon!)
             val hx = hxNorm * w
             val hy = hyNorm * h
-            pool.drawRadialUnit(nc, hx, hy, 10f * d, 10f * d, cfg.secondaryRgb, headAlpha * 0.48f, pool.unitSoftBokehShader, fillP)
-            pool.drawRadialUnit(nc, hx, hy, 3.2f * d, 3.2f * d, 0xFFFFFF, headAlpha * 1.18f, pool.unitPinpointShader, fillP)
+            pool.drawRadialUnit(nc, hx, hy, 14f * d, 14f * d, cfg.secondaryRgb, headAlpha * 0.44f, pool.unitSoftCoronaShader, pool.screenFillPaint)
+            pool.drawRadialUnit(nc, hx, hy, 3.4f * d, 3.4f * d, 0xFFFFFF, headAlpha * 1.16f, pool.unitPinpointShader, fillP)
         }
     }
 

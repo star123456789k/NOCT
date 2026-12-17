@@ -93,24 +93,20 @@ internal object AnalogTextureEngine {
 
                 pool.drawTaperedStreak(nc, ex, ey, cx, cy, cfg.primaryRgb, lineA, 0.85f * d, strokeP)
 
-                // Sub-crystalline dendritic side branches (fine frost lattice)
+                // Sub-crystalline dendritic side branches with icy Leica optical corona (fine frost lattice)
                 val midX = cx + (ex - cx) * 0.56f
                 val midY = cy + (ey - cy) * 0.56f
                 val subLen = len * 0.28f
                 val a1 = angleRad + 0.48f
                 val a2 = angleRad - 0.48f
-                strokeP.strokeWidth = 0.65f * d
-                strokeP.color = argb(cfg.primaryRgb, lineA * 0.74f)
-                nc.drawLine(midX, midY, midX + dirX * cos(a1) * subLen, midY + dirY * sin(a1) * subLen, strokeP)
-                nc.drawLine(midX, midY, midX + dirX * cos(a2) * subLen, midY + dirY * sin(a2) * subLen, strokeP)
+                pool.drawOpticalLine(nc, midX, midY, midX + dirX * cos(a1) * subLen, midY + dirY * sin(a1) * subLen, cfg.primaryRgb, lineA * 0.74f, 0.65f * d, coronaWidthMul = 3.4f, coronaAlphaScale = 0.28f, corePaint = strokeP)
+                pool.drawOpticalLine(nc, midX, midY, midX + dirX * cos(a2) * subLen, midY + dirY * sin(a2) * subLen, cfg.primaryRgb, lineA * 0.74f, 0.65f * d, coronaWidthMul = 3.4f, coronaAlphaScale = 0.28f, corePaint = strokeP)
                 // Inner secondary pair closer to corner origin
                 val inX = cx + (ex - cx) * 0.30f
                 val inY = cy + (ey - cy) * 0.30f
                 val inSub = len * 0.22f
-                strokeP.strokeWidth = 0.55f * d
-                strokeP.color = argb(cfg.secondaryRgb, lineA * 0.60f)
-                nc.drawLine(inX, inY, inX + dirX * cos(a1) * inSub, inY + dirY * sin(a1) * inSub, strokeP)
-                nc.drawLine(inX, inY, inX + dirX * cos(a2) * inSub, inY + dirY * sin(a2) * inSub, strokeP)
+                pool.drawOpticalLine(nc, inX, inY, inX + dirX * cos(a1) * inSub, inY + dirY * sin(a1) * inSub, cfg.secondaryRgb, lineA * 0.62f, 0.55f * d, coronaWidthMul = 3.2f, coronaAlphaScale = 0.26f, corePaint = strokeP)
+                pool.drawOpticalLine(nc, inX, inY, inX + dirX * cos(a2) * inSub, inY + dirY * sin(a2) * inSub, cfg.secondaryRgb, lineA * 0.62f, 0.55f * d, coronaWidthMul = 3.2f, coronaAlphaScale = 0.26f, corePaint = strokeP)
 
                 // Crisp crystalline diamond glint at peak frost tips
                 if (glint > 0.76f) {
@@ -211,15 +207,13 @@ internal object AnalogTextureEngine {
         // Subtle 14fps projector lamp cadence (±5%) for authentic organic analog cinema breath
         val bulbFlicker = 0.95f + 0.05f * (moodHash01(frameIdx * 3571 + 19) * 2f - 1f)
         val leakPulse = (0.68f + 0.32f * sin(t * 0.55f)) * bulbFlicker
-        val leakA = (cfg.peakAlpha * 0.62f * leakPulse * vis).coerceIn(0f, 0.42f)
-        pool.drawRadialUnit(nc, w * 0.04f, h * 0.07f, w * 0.36f, h * 0.24f, cfg.secondaryRgb, leakA, pool.unitSoftBokehShader, fillP)
-        pool.drawRadialUnit(nc, w * 0.96f, h * 0.88f, w * 0.28f, h * 0.24f, cfg.secondaryRgb, leakA * 0.62f, pool.unitSoftBokehShader, fillP)
-        pool.drawRadialUnit(nc, w * 0.03f, h * (coverBot + 0.05f), w * 0.24f, h * 0.22f, cfg.secondaryRgb, leakA * 0.50f, pool.unitSoftBokehShader, fillP)
+        val leakA = (cfg.peakAlpha * 0.66f * leakPulse * vis).coerceIn(0f, 0.44f)
+        val screenP = pool.screenFillPaint
+        pool.drawRadialUnit(nc, w * 0.04f, h * 0.07f, w * 0.38f, h * 0.26f, cfg.secondaryRgb, leakA, pool.unitSoftCoronaShader, screenP)
+        pool.drawRadialUnit(nc, w * 0.96f, h * 0.88f, w * 0.30f, h * 0.26f, cfg.secondaryRgb, leakA * 0.64f, pool.unitSoftCoronaShader, screenP)
+        pool.drawRadialUnit(nc, w * 0.03f, h * (coverBot + 0.05f), w * 0.26f, h * 0.24f, cfg.secondaryRgb, leakA * 0.54f, pool.unitSoftCoronaShader, screenP)
 
-        // Intermittent ultra-fine vertical 35mm projector hair scratches
-        strokeP.shader = null
-        strokeP.colorFilter = null
-        strokeP.strokeWidth = 0.70f * d
+        // Intermittent ultra-fine vertical 35mm projector hair scratches with whisper-soft halation corona
         for (s in 0 until 4) {
             val roll = moodHash01(frameIdx * 919 + s * 313 + 7)
             if (roll < 0.42f) continue
@@ -230,9 +224,8 @@ internal object AnalogTextureEngine {
             }
             val mask = OpticalSpatialMask.factor(sxNorm, 0.50f, maskStrength)
             val sa = (cfg.peakAlpha * 0.52f * vis * mask).coerceIn(0f, 0.34f)
-            strokeP.color = argb(cfg.primaryRgb, sa)
             val sx = sxNorm * w
-            nc.drawLine(sx, 0f, sx, h, strokeP)
+            pool.drawOpticalLine(nc, sx, 0f, sx, h, cfg.primaryRgb, sa, 0.68f * d, coronaWidthMul = 3.2f, coronaAlphaScale = 0.24f, corePaint = strokeP)
         }
 
         // Intermittent film dust specks deflected outside portrait cover so analog texture reads immediately
@@ -293,15 +286,24 @@ internal object AnalogTextureEngine {
             val distSweep = kotlin.math.abs(y - sweepY) / (h * 0.16f)
             val sweepBoost = if (distSweep < 1f) (1f - distSweep) * 0.72f else 0f
             val mask = OpticalSpatialMask.factor(0.50f, yNorm, maskStrength)
-            val lineA = (cfg.peakAlpha * (0.16f + sweepBoost * 0.40f) * vis * mask).coerceIn(0f, 0.30f)
+            val lineA = (cfg.peakAlpha * (0.16f + sweepBoost * 0.42f) * vis * mask).coerceIn(0f, 0.32f)
             if (lineA > 0.008f) {
-                strokeP.color = argb(if (sweepBoost > 0.2f) cfg.primaryRgb else cfg.secondaryRgb, lineA)
-                nc.drawLine(0f, y, w, y, strokeP)
+                val lineRgb = if (sweepBoost > 0.2f) cfg.primaryRgb else cfg.secondaryRgb
+                if (sweepBoost > 0.22f) {
+                    // Active CRT scanline sweep gets Leica optical halation corona + crisp core
+                    pool.drawOpticalLine(nc, 0f, y, w, y, lineRgb, lineA, 0.70f * d, coronaWidthMul = 4.2f, coronaAlphaScale = 0.32f, corePaint = strokeP)
+                } else {
+                    pool.screenStrokePaint.shader = null
+                    pool.screenStrokePaint.colorFilter = null
+                    pool.screenStrokePaint.strokeWidth = 0.70f * d
+                    pool.screenStrokePaint.color = argb(lineRgb, lineA)
+                    nc.drawLine(0f, y, w, y, pool.screenStrokePaint)
+                }
             }
             y += scanSpacing
         }
 
-        // Pulsing cyber dot-matrix nodes deflected cleanly onto top crown, outer left/right rails, and open lower deck
+        // Pulsing cinema CRT optical dot-matrix nodes (soft corona bloom + pinpoint core, zero raw vector dots)
         val cols = 10
         val rows = 7
         for (r in 0 until rows) {
@@ -320,10 +322,13 @@ internal object AnalogTextureEngine {
                     yNorm = rawY
                 }
                 val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
-                val dotA = (cfg.peakAlpha * 0.48f * (pulse - 0.50f) * 2.0f * vis * mask).coerceIn(0f, 0.36f)
+                val dotA = (cfg.peakAlpha * 0.52f * (pulse - 0.50f) * 2.0f * vis * mask).coerceIn(0f, 0.40f)
                 if (dotA <= 0.01f) continue
-                fillP.color = argb(if ((r + c) % 2 == 0) cfg.primaryRgb else cfg.secondaryRgb, dotA)
-                nc.drawCircle(xNorm * w, yNorm * h, 1.25f * d, fillP)
+                val dotRgb = if ((r + c) % 2 == 0) cfg.primaryRgb else cfg.secondaryRgb
+                val cx = xNorm * w
+                val cy = yNorm * h
+                pool.drawRadialUnit(nc, cx, cy, 4.6f * d, 4.6f * d, dotRgb, dotA * 0.42f, pool.unitSoftCoronaShader, pool.screenFillPaint)
+                pool.drawRadialUnit(nc, cx, cy, 1.55f * d, 1.55f * d, 0xFFFFFF, dotA * 0.92f, pool.unitPinpointShader, fillP)
             }
         }
     }

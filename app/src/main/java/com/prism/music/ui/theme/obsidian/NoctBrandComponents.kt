@@ -135,14 +135,14 @@ fun NoctSplashOverlay(
                 val discRadius = 25.5f * unitPx
                 val planeRadius = 23.6f * unitPx
                 val rimRadius = 25.25f * unitPx
-                val rimStrokePx = 0.45f * unitPx
+                val rimStrokePx = 1.25f * unitPx
                 val peakPos = Offset(center.x - 18.03f * unitPx, center.y - 18.03f * unitPx)
 
                 val haloRadius = 38f * unitPx
                 val haloBrush = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0.00f to Color(0x28DCE4FF),
-                        0.55f to Color(0x0E9AA4C4),
+                        0.00f to Color(0x44F4F7FF),
+                        0.50f to Color(0x16D2DCF2),
                         1.00f to Color.Transparent,
                     ),
                     center = peakPos,
@@ -151,21 +151,30 @@ fun NoctSplashOverlay(
 
                 val discBrush = Brush.linearGradient(
                     colorStops = arrayOf(
-                        0.00f to Color(0xFF24252F),
-                        0.45f to Color(0xFF141419),
-                        1.00f to Color(0xFF0B0B0E),
+                        0.00f to Color(0xFF262733),
+                        0.45f to Color(0xFF15161D),
+                        1.00f to Color(0xFF0B0B0F),
                     ),
                     start = Offset(center.x - 18f * unitPx, center.y - 18f * unitPx),
                     end = Offset(center.x + 18f * unitPx, center.y + 18f * unitPx),
                 )
                 val planeBrush = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0.00f to Color(0xFF1B1C24),
-                        0.58f to Color(0xFF111116),
+                        0.00f to Color(0xFF1F202A),
+                        0.58f to Color(0xFF121218),
                         1.00f to Color(0xFF0B0B0F),
                     ),
                     center = Offset(center.x - 12f * unitPx, center.y - 12f * unitPx),
                     radius = 32f * unitPx,
+                )
+                val rimRingBrush = Brush.linearGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color.White,
+                        0.48f to Color(0xF0F3F6FC),
+                        1.00f to Color(0xE0E6ECF5),
+                    ),
+                    start = Offset(center.x - 20f * unitPx, center.y - 20f * unitPx),
+                    end = Offset(center.x + 20f * unitPx, center.y + 20f * unitPx),
                 )
 
                 // Exact tapering crescent strictly along top-left 45° rim
@@ -190,11 +199,31 @@ fun NoctSplashOverlay(
                 val crescentBrush = Brush.radialGradient(
                     colorStops = arrayOf(
                         0.00f to Color.White,
-                        0.52f to Color(0xD8E8EDF8),
-                        1.00f to Color(0x14FFFFFF),
+                        0.52f to Color(0xF5F8FCFF),
+                        1.00f to Color(0xE0FFFFFF),
                     ),
                     center = peakPos,
                     radius = 22.5f * unitPx,
+                )
+                val centerAuraRadius = 5.4f * unitPx
+                val centerAuraBrush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color(0x3DFFFFFF),
+                        0.50f to Color(0x12E8EEFF),
+                        1.00f to Color.Transparent,
+                    ),
+                    center = center,
+                    radius = centerAuraRadius,
+                )
+                val centerDotRadius = 1.65f * unitPx
+                val centerDotBrush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color.White,
+                        0.55f to Color(0xF2F6FAFF),
+                        1.00f to Color(0xE0FFFFFF),
+                    ),
+                    center = Offset(center.x - 0.4f * unitPx, center.y - 0.4f * unitPx),
+                    radius = 1.95f * unitPx,
                 )
 
                 onDrawBehind {
@@ -234,14 +263,27 @@ fun NoctSplashOverlay(
                                 alpha = discAlpha,
                             )
                             drawCircle(
-                                color = Color.White.copy(alpha = 0.09f * discAlpha),
+                                brush = rimRingBrush,
                                 radius = rimRadius,
                                 center = center,
+                                alpha = discAlpha,
                                 style = Stroke(width = rimStrokePx),
                             )
                             drawPath(
                                 path = crescentPath,
                                 brush = crescentBrush,
+                                alpha = discAlpha,
+                            )
+                            drawCircle(
+                                brush = centerAuraBrush,
+                                radius = centerAuraRadius,
+                                center = center,
+                                alpha = discAlpha,
+                            )
+                            drawCircle(
+                                brush = centerDotBrush,
+                                radius = centerDotRadius,
+                                center = center,
                                 alpha = discAlpha,
                             )
                         }
