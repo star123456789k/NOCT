@@ -70,18 +70,18 @@ object NoctMotionPhysics {
     const val TRACK_BACKDROP_DIMMER_MS: Int = 750
 
     // ── 3. Continuous Mini Player <-> Full Player Morph Physics ──────────────
-    const val MORPH_OPEN_DAMPING: Float = 0.84f
-    const val MORPH_OPEN_STIFFNESS: Float = 360f
-    const val MORPH_CLOSE_DAMPING: Float = 0.88f
-    const val MORPH_CLOSE_STIFFNESS: Float = 400f
+    const val MORPH_OPEN_DAMPING: Float = com.prism.music.ui.theme.obsidian.NoctMotion.PLAYER_MODAL_DAMPING
+    const val MORPH_OPEN_STIFFNESS: Float = com.prism.music.ui.theme.obsidian.NoctMotion.PLAYER_MODAL_STIFFNESS
+    const val MORPH_CLOSE_DAMPING: Float = com.prism.music.ui.theme.obsidian.NoctMotion.PLAYER_MODAL_DAMPING
+    const val MORPH_CLOSE_STIFFNESS: Float = com.prism.music.ui.theme.obsidian.NoctMotion.PLAYER_MODAL_STIFFNESS
     val MORPH_DRAG_DISTANCE_DP: Dp = 260.dp
     const val MORPH_COMMIT_THRESHOLD: Float = 0.14f
 
     fun morphOpenSpring(): SpringSpec<Float> =
-        spring(dampingRatio = MORPH_OPEN_DAMPING, stiffness = MORPH_OPEN_STIFFNESS)
+        com.prism.music.ui.theme.obsidian.NoctMotion.playerModalSpring()
 
     fun morphCloseSpring(): SpringSpec<Float> =
-        spring(dampingRatio = MORPH_CLOSE_DAMPING, stiffness = MORPH_CLOSE_STIFFNESS)
+        com.prism.music.ui.theme.obsidian.NoctMotion.playerModalSpring()
 
     /** Interpolates bounding [Rect] smoothly across continuous [expansionFraction] (0f = mini, 1f = full). */
     fun interpolateRect(from: Rect, to: Rect, expansionFraction: Float): Rect {

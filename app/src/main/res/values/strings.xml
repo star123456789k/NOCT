@@ -4492,7 +4492,7 @@
     <string name="customize">Customize</string>
     <string name="slide">Slide</string>
     <string name="changing_screens">Changing screens</string>
-    <string name="changing_screens_info">Fade: one page fades into the next. Slide: a new page slides in from the side and Back slides it away. None: pages change at once.</string>
+    <string name="changing_screens_info">NOCT Motion (Default): sequential obsidian fades for tabs, 3D depth parallax for pages, and optical lift for the player. Reduce motion: ultra-short clean fades with no sliding or scaling.</string>
     <string name="down_the_side">Down the side</string>
     <string name="at_the_bottom">At the bottom</string>
     <string name="tabs_on_a_tablet">Tabs on a tablet</string>

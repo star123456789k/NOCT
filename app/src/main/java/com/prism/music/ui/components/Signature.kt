@@ -1,7 +1,6 @@
 package com.prism.music.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material3.MaterialTheme
@@ -14,11 +13,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -34,9 +30,13 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import com.prism.music.ui.theme.ArtistType
+import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.LocalIsDark
 import com.prism.music.ui.theme.LocalUi
 import com.prism.music.ui.theme.SignatureEffect
+import com.prism.music.ui.theme.obsidian.NoctMotion
+import com.prism.music.ui.theme.obsidian.rememberOsAnimatorDurationScale
+import kotlinx.coroutines.delay
 
 /** The text style for a signature at [sizeSp], with its effect (outline, glow, gradient) in the page's accent. */
 @Composable
@@ -74,48 +74,62 @@ fun signatureStyle(type: ArtistType, sizeSp: Float, align: TextAlign = TextAlign
 }
 
 /**
- * An artist's name in their signature: shrunk until it fits in two lines, then written on from
- * left to right once [ready] (the typeface depends on the genre, which may take a moment).
- * Long-pressing it calls [onLongPress] (to pick another style).
+ * NOCT Optical Focus Reveal for artist hero titles:
+ * Permanently removes the legacy left-to-right horizontal clip wipe (which sliced letters mid-glyph)
+ * and replaces it with an 80ms-staggered vertical rise (`12.dp -> 0.dp`, `alpha 0f -> 1f`, `380ms`,
+ * [NoctMotion.NoctSilkEasing]) executed strictly in `graphicsLayer` (0 recompositions).
  */
 @Composable
-fun ArtistSignature(name: String, type: ArtistType, ready: Boolean, modifier: Modifier = Modifier, onLongPress: (() -> Unit)? = null) {
-    val reduceMotion = LocalUi.current.reduceMotion
+fun ArtistSignature(
+    name: String,
+    type: ArtistType,
+    ready: Boolean,
+    modifier: Modifier = Modifier,
+    revealDelayMs: Int = NoctMotion.HERO_TITLE_STAGGER_MS,
+    onLongPress: (() -> Unit)? = null,
+) {
+    val settings = LocalAppSettings.current
+    val osAnimatorScale = rememberOsAnimatorDurationScale()
+    val reduceMotion = NoctMotion.isMotionReduced(
+        reduceMotionSetting = LocalUi.current.reduceMotion || settings.reduceMotion,
+        screenTransitionsEnabled = settings.behavior.screenFades,
+        animatorDurationScale = osAnimatorScale,
+    )
     var scale by remember(name, type) { mutableFloatStateOf(1f) }
     var fits by remember(name, type) { mutableStateOf(false) }
-    // Where the ink is (px), so the reveal sweeps the letters rather than the empty margins.
-    var inkLeft by remember(name, type) { mutableFloatStateOf(0f) }
-    var inkRight by remember(name, type) { mutableFloatStateOf(0f) }
     val reveal = remember(name, type.key) { Animatable(0f) }
-    LaunchedEffect(ready, fits, type.key) {
+    LaunchedEffect(ready, fits, type.key, reduceMotion, revealDelayMs) {
         if (!ready || !fits) return@LaunchedEffect
-        if (reduceMotion) reveal.snapTo(1f) else reveal.animateTo(1f, tween(1_300, easing = FastOutSlowInEasing))
+        if (reduceMotion) {
+            reveal.animateTo(1f, tween(NoctMotion.REDUCED_FADE_MS))
+        } else {
+            if (revealDelayMs > 0) delay(revealDelayMs.toLong())
+            reveal.animateTo(
+                1f,
+                tween(
+                    durationMillis = NoctMotion.HERO_TITLE_MS,
+                    easing = NoctMotion.NoctSilkEasing,
+                ),
+            )
+        }
     }
     val text = if (type.caps) name.uppercase() else name
     Text(
         text,
         modifier
             .then(if (onLongPress != null) Modifier.pointerInput(onLongPress) { detectTapGestures(onLongPress = { onLongPress() }) } else Modifier)
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                if (!fits) return@drawWithContent
-                drawContent()
-                val r = reveal.value
-                if (r < 1f) {
-                    val edge = size.width * 0.16f
-                    val from = inkLeft - edge
-                    val x = from + (inkRight + edge - from) * r
-                    drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = x - edge, endX = x), blendMode = BlendMode.DstIn)
-                }
+            .graphicsLayer {
+                val r = if (fits) reveal.value else 0f
+                alpha = r
+                translationY = if (reduceMotion) 0f else (1f - r) * NoctMotion.HERO_TITLE_RISE_DP.toPx()
             },
         maxLines = 2,
         softWrap = true,
         style = signatureStyle(type, type.size * scale),
         onTextLayout = { r ->
-            if ((r.hasVisualOverflow || r.lineCount > 2 || (r.lineCount == 2 && name.length < 12)) && scale > 0.45f) scale *= 0.9f
-            else {
-                inkLeft = (0 until r.lineCount).minOf { r.getLineLeft(it) }
-                inkRight = (0 until r.lineCount).maxOf { r.getLineRight(it) }
+            if ((r.hasVisualOverflow || r.lineCount > 2 || (r.lineCount == 2 && name.length < 12)) && scale > 0.45f) {
+                scale *= 0.9f
+            } else {
                 fits = true
             }
         },

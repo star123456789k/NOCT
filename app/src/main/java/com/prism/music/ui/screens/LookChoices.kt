@@ -1,34 +1,42 @@
 package com.prism.music.ui.screens
 
-import com.prism.music.R
 import com.prism.music.data.prefs.AppSettings
 import com.prism.music.data.prefs.SettingsRepository
-import com.prism.music.tr
-
-/** Changing screens (1.8.0): "Fades between screens" and "Slide between screens" (#208) as one choice. */
-enum class ScreenChange(val label: String) { FADE(tr(R.string.fade)), SLIDE(tr(R.string.slide)), NONE(tr(R.string.none)) }
+import com.prism.music.trBi
 
 /**
- * Customize Prism's merged screen-transition choices.
+ * Settings → Display & icons → "Changing screens" (화면 전환).
+ *
+ * Consolidated to 2 signature options:
+ * - [NOCT_MOTION]: Default NOCT spatial motion (Sequential Obsidian Fade-Through tabs,
+ *   3D Depth Parallax Push/Pop, Cinematic Lift player modal, Optical Focus hero reveal).
+ * - [REDUCE_MOTION]: Ultra-short clean fade with zero translation/scale.
+ */
+enum class ScreenChange(val label: String) {
+    NOCT_MOTION(trBi("NOCT 모션 (기본)", "NOCT Motion (Default)")),
+    REDUCE_MOTION(trBi("움직임 줄이기", "Reduce motion")),
+}
+
+/**
+ * Pure backward-compatible mapping between the 2-choice [ScreenChange] UI and the underlying
+ * persisted `screenFades` / `pageSlide` preference keys:
+ * - Legacy "페이드" (`screenFades = true, pageSlide = false`) → [ScreenChange.NOCT_MOTION]
+ * - Legacy "슬라이드" (`screenFades = true, pageSlide = true`) → [ScreenChange.NOCT_MOTION]
+ * - Legacy "없음" (`screenFades = false, pageSlide = *`) → [ScreenChange.REDUCE_MOTION]
  */
 object LookChoices {
-    /** Slide only ever worked with fades on, so fades off reads as None whatever pageSlide says. */
-    fun screenChange(s: AppSettings): ScreenChange = when {
-        !s.behavior.screenFades -> ScreenChange.NONE
-        s.behavior.pageSlide -> ScreenChange.SLIDE
-        else -> ScreenChange.FADE
-    }
+    fun screenChange(s: AppSettings): ScreenChange =
+        if (!s.behavior.screenFades) ScreenChange.REDUCE_MOTION else ScreenChange.NOCT_MOTION
 
-    /** screenFades, pageSlide. */
+    /** Resolves `(screenFades, pageSlide)` preference values for [c]. */
     fun screenChangeValues(c: ScreenChange): Pair<Boolean, Boolean> = when (c) {
-        ScreenChange.FADE -> true to false
-        ScreenChange.SLIDE -> true to true
-        ScreenChange.NONE -> false to false
+        ScreenChange.NOCT_MOTION -> true to true
+        ScreenChange.REDUCE_MOTION -> false to false
     }
 
     fun setScreenChange(prefs: SettingsRepository, c: ScreenChange) {
         val (fades, slide) = screenChangeValues(c)
-        prefs.setPageSlide(slide)
         prefs.setScreenFades(fades)
+        prefs.setPageSlide(slide)
     }
 }

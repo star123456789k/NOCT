@@ -62,6 +62,8 @@ import com.prism.music.custom.liquidCapsuleSlot
 import com.prism.music.custom.liquidSlidingCapsule
 import com.prism.music.custom.rememberLiquidCapsuleState
 import com.prism.music.ui.components.customizable
+import com.prism.music.ui.theme.obsidian.NoctNavDestinationFrame
+import com.prism.music.ui.theme.obsidian.noctPlayerHostBackdrop
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -418,16 +420,13 @@ private fun navHeight(style: NavBarStyle, size: com.prism.music.data.prefs.NavBa
 }
 
 /**
- * The pages' transitions with "Slide between screens" (#208): all null when it's off, and the fades apply. [rtl]
- * mirrors them, so a page always comes in from where reading goes.
+ * Legacy helper retained as a thin compatibility facade over [com.prism.music.ui.theme.obsidian.NoctMotion].
  */
 internal class PageSlides(on: Boolean, rtl: Boolean) {
-    private val side = if (rtl) -1 else 1
-    private val ms = 360
-    val enter: EnterTransition? = if (!on) null else slideInHorizontally(tween(ms)) { it * side } + fadeIn(tween(ms / 2))
-    val exit: ExitTransition? = if (!on) null else slideOutHorizontally(tween(ms)) { -it * side / 4 } + fadeOut(tween(ms))
-    val popEnter: EnterTransition? = if (!on) null else slideInHorizontally(tween(ms)) { -it * side / 4 } + fadeIn(tween(ms))
-    val popExit: ExitTransition? = if (!on) null else slideOutHorizontally(tween(ms)) { it * side } + fadeOut(tween(ms / 2, delayMillis = ms / 2))
+    val enter: EnterTransition? = if (!on) null else com.prism.music.ui.theme.obsidian.NoctMotion.pushEnterTransition(reducedMotion = false, rtl = rtl)
+    val exit: ExitTransition? = if (!on) null else com.prism.music.ui.theme.obsidian.NoctMotion.pushExitTransition(reducedMotion = false, rtl = rtl)
+    val popEnter: EnterTransition? = if (!on) null else com.prism.music.ui.theme.obsidian.NoctMotion.popEnterTransition(reducedMotion = false, rtl = rtl)
+    val popExit: ExitTransition? = if (!on) null else com.prism.music.ui.theme.obsidian.NoctMotion.popExitTransition(reducedMotion = false, rtl = rtl)
 }
 
 private fun miniHeight(style: MiniPlayerStyle): Dp = when (style) {
@@ -745,10 +744,37 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 animationSpec = tween(220),
                 label = "modalBackdropBlur",
             )
+            val osAnimatorScale = com.prism.music.ui.theme.obsidian.rememberOsAnimatorDurationScale()
+            val screenMotionReduced = com.prism.music.ui.theme.obsidian.NoctMotion.isMotionReduced(
+                reduceMotionSetting = settings.reduceMotion,
+                screenTransitionsEnabled = settings.behavior.screenFades,
+                animatorDurationScale = osAnimatorScale,
+            )
+            // Z-axis Cinematic Lift fraction for the main app host behind the Full Player:
+            // tracks CoverFlight live during finger drag/morph and settles with NoctMotion.playerModalSpring().
+            val playerHostLiftAnim = remember { androidx.compose.animation.core.Animatable(if (covered) 1f else 0f) }
+            LaunchedEffect(covered, screenMotionReduced) {
+                val target = if (covered) 1f else 0f
+                if (screenMotionReduced) {
+                    playerHostLiftAnim.snapTo(target)
+                } else {
+                    playerHostLiftAnim.animateTo(target, com.prism.music.ui.theme.obsidian.NoctMotion.playerModalSpring())
+                }
+            }
+            val hostBackdropFraction: () -> Float = remember(playerHostLiftAnim, screenMotionReduced) {
+                {
+                    when {
+                        screenMotionReduced -> 0f
+                        com.prism.music.ui.player.CoverFlight.isMorphing ->
+                            com.prism.music.ui.player.CoverFlight.expansionFraction().coerceIn(0f, 1f)
+                        else -> playerHostLiftAnim.value.coerceIn(0f, 1f)
+                    }
+                }
+            }
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(Color.Black)
                     .then(
                         if (modalBackdropBlur > 0.5.dp) {
                             Modifier.blur(modalBackdropBlur, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle)
@@ -756,6 +782,17 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     ),
             ) {
                 val samplePage = com.prism.music.ui.theme.glassSamplesThePage(Build.VERSION.SDK_INT, settings.liquidGlass, settings.frostedGlass)
+                // Main app host (NavHost + bottom floating chrome/tabs/mini player): recedes along Z-axis
+                // (scale 1.00 -> 0.93, top corners 0dp -> 24dp, #000000 @ 0.40f scrim) as the Full Player lifts in.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .noctPlayerHostBackdrop(
+                            expansionFraction = hostBackdropFraction,
+                            reducedMotion = screenMotionReduced,
+                        )
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
                 Box(
                     Modifier.fillMaxSize().then(underPlayer).nestedScroll(barScroll)
                         // The page is copied only when glass will sample it (#343), on the background behind it (1.8.7).
@@ -773,23 +810,137 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                         .then(if (settings.swipeTabs && !useRail) swipeBetweenTabs(tabs, route, selectTab) else Modifier),
                 ) {
                   CompositionLocalProvider(com.prism.music.ui.components.LocalHiddenByPlayer provides hiddenByPlayer) {
-                    // The same cross-fade both ways, and for the back gesture too: left to its default,
-                    // a predictive back (swipe from the edge) shrinks the page like a card instead.
-                    // "Fades between screens" off (#227): pages swap at once, so a tap can't land on the one fading out.
-                    val fadeMs = if (settings.behavior.screenFades) 700 else 0
-                    // "Slide between screens" (#208, 1.7.9.2): a new page comes in from the side and Back takes it
-                    // away the same way (from the left in right-to-left languages); the page underneath moves a little.
-                    val slides = PageSlides(settings.behavior.screenFades && settings.behavior.pageSlide, androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl)
+                    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+                    val tabEnterOffsetYPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+                        com.prism.music.ui.theme.obsidian.NoctMotion.TAB_ENTER_TRANSLATION_Y_DP.roundToPx()
+                    }
+                    val activeTabRoutes = remember(tabs) {
+                        tabs.map { com.prism.music.ui.theme.obsidian.NoctMotion.normalizeRoute(it.route) }.toSet() + Routes.EXPLORE
+                    }
+                    val navTransitionKindRef = remember {
+                        arrayOf(com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB)
+                    }
+                    fun androidx.navigation.NavGraphBuilder.noctPage(
+                        pageRoute: String,
+                        arguments: List<androidx.navigation.NamedNavArgument> = emptyList(),
+                        content: @Composable androidx.compose.animation.AnimatedContentScope.(androidx.navigation.NavBackStackEntry) -> Unit,
+                    ) {
+                        composable(pageRoute, arguments) { entry ->
+                            NoctNavDestinationFrame(
+                                transitionKind = { navTransitionKindRef[0] },
+                                rtl = isRtl,
+                                reducedMotion = screenMotionReduced,
+                            ) {
+                                content(entry)
+                            }
+                        }
+                    }
                     NavHost(
                         navController, startDestination = start,
-                        enterTransition = { slides.enter ?: if (fadeMs == 0) EnterTransition.None else fadeIn(tween(fadeMs)) },
-                        exitTransition = { slides.exit ?: if (fadeMs == 0) ExitTransition.None else fadeOut(tween(fadeMs)) },
-                        popEnterTransition = { slides.popEnter ?: if (fadeMs == 0) EnterTransition.None else fadeIn(tween(fadeMs)) },
-                        popExitTransition = { slides.popExit ?: if (fadeMs == 0) ExitTransition.None else fadeOut(tween(fadeMs)) },
-                        predictivePopEnterTransition = { slides.popEnter ?: if (fadeMs == 0) EnterTransition.None else fadeIn(tween(fadeMs)) },
-                        predictivePopExitTransition = { slides.popExit ?: if (fadeMs == 0) ExitTransition.None else fadeOut(tween(fadeMs)) },
+                        enterTransition = {
+                            val isTab = com.prism.music.ui.theme.obsidian.NoctMotion.isBottomTabTransition(
+                                initialState.destination.route,
+                                targetState.destination.route,
+                                activeTabRoutes,
+                            )
+                            navTransitionKindRef[0] = if (isTab) {
+                                com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB
+                            } else {
+                                com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.PUSH
+                            }
+                            if (isTab) {
+                                com.prism.music.ui.theme.obsidian.NoctMotion.tabEnterTransition(screenMotionReduced, tabEnterOffsetYPx)
+                            } else {
+                                com.prism.music.ui.theme.obsidian.NoctMotion.pushEnterTransition(screenMotionReduced, isRtl)
+                            }
+                        },
+                        exitTransition = {
+                            val isTab = com.prism.music.ui.theme.obsidian.NoctMotion.isBottomTabTransition(
+                                initialState.destination.route,
+                                targetState.destination.route,
+                                activeTabRoutes,
+                            )
+                            navTransitionKindRef[0] = if (isTab) {
+                                com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB
+                            } else {
+                                com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.PUSH
+                            }
+                            if (isTab) {
+                                com.prism.music.ui.theme.obsidian.NoctMotion.tabExitTransition(screenMotionReduced)
+                            } else {
+                                com.prism.music.ui.theme.obsidian.NoctMotion.pushExitTransition(screenMotionReduced, isRtl)
+                            }
+                        },
+                        popEnterTransition = {
+                            val isTab = com.prism.music.ui.theme.obsidian.NoctMotion.isBottomTabTransition(
+                                initialState.destination.route,
+                                targetState.destination.route,
+                                activeTabRoutes,
+                            )
+                            navTransitionKindRef[0] = if (isTab) {
+                                com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB
+                            } else {
+                                com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.POP
+                            }
+                            if (isTab) {
+                                com.prism.music.ui.theme.obsidian.NoctMotion.tabEnterTransition(screenMotionReduced, tabEnterOffsetYPx)
+                            } else {
+                                com.prism.music.ui.theme.obsidian.NoctMotion.popEnterTransition(screenMotionReduced, isRtl)
+                            }
+                        },
+                        popExitTransition = {
+                            val isTab = com.prism.music.ui.theme.obsidian.NoctMotion.isBottomTabTransition(
+                                initialState.destination.route,
+                                targetState.destination.route,
+                                activeTabRoutes,
+                            )
+                            navTransitionKindRef[0] = if (isTab) {
+                                com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB
+                            } else {
+                                com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.POP
+                            }
+                            if (isTab) {
+                                com.prism.music.ui.theme.obsidian.NoctMotion.tabExitTransition(screenMotionReduced)
+                            } else {
+                                com.prism.music.ui.theme.obsidian.NoctMotion.popExitTransition(screenMotionReduced, isRtl, predictiveBack = false)
+                            }
+                        },
+                        predictivePopEnterTransition = {
+                            val isTab = com.prism.music.ui.theme.obsidian.NoctMotion.isBottomTabTransition(
+                                initialState.destination.route,
+                                targetState.destination.route,
+                                activeTabRoutes,
+                            )
+                            navTransitionKindRef[0] = if (isTab) {
+                                com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB
+                            } else {
+                                com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.POP
+                            }
+                            if (isTab) {
+                                com.prism.music.ui.theme.obsidian.NoctMotion.tabEnterTransition(screenMotionReduced, tabEnterOffsetYPx)
+                            } else {
+                                com.prism.music.ui.theme.obsidian.NoctMotion.popEnterTransition(screenMotionReduced, isRtl)
+                            }
+                        },
+                        predictivePopExitTransition = {
+                            val isTab = com.prism.music.ui.theme.obsidian.NoctMotion.isBottomTabTransition(
+                                initialState.destination.route,
+                                targetState.destination.route,
+                                activeTabRoutes,
+                            )
+                            navTransitionKindRef[0] = if (isTab) {
+                                com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB
+                            } else {
+                                com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.POP
+                            }
+                            if (isTab) {
+                                com.prism.music.ui.theme.obsidian.NoctMotion.tabExitTransition(screenMotionReduced)
+                            } else {
+                                com.prism.music.ui.theme.obsidian.NoctMotion.popExitTransition(screenMotionReduced, isRtl, predictiveBack = true)
+                            }
+                        },
                     ) {
-                        composable(Routes.WELCOME) {
+                        noctPage(Routes.WELCOME) {
                             WelcomeScreen(
                                 onSignIn = { navController.navigate(Routes.LOGIN) },
                                 // A Prism Account (on this phone), then a few artists, so the mixes and Release Radar have
@@ -798,7 +949,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 onSkip = { navController.navigate(Routes.PICK_ARTISTS + "?onboarding=true") },
                             )
                         }
-                        composable(
+                        noctPage(
                             Routes.ACCOUNT + "?onboarding={onboarding}",
                             listOf(navArgument("onboarding") { type = NavType.BoolType; defaultValue = false }),
                         ) {
@@ -809,7 +960,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 }
                             }
                         }
-                        composable(
+                        noctPage(
                             Routes.PICK_ARTISTS + "?onboarding={onboarding}",
                             listOf(navArgument("onboarding") { type = NavType.BoolType; defaultValue = false }),
                         ) {
@@ -820,44 +971,44 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 }
                             }
                         }
-                        composable(Routes.NEW_RELEASES) { ScreenBackdrop(BackdropScreen.HOME) { com.prism.music.ui.screens.NewReleasesScreen(bottomPadding) } }
-                        composable(Routes.EXCLUSIONS) { ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.screens.ExclusionsScreen(bottomPadding) } }
+                        noctPage(Routes.NEW_RELEASES) { ScreenBackdrop(BackdropScreen.HOME) { com.prism.music.ui.screens.NewReleasesScreen(bottomPadding) } }
+                        noctPage(Routes.EXCLUSIONS) { ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.screens.ExclusionsScreen(bottomPadding) } }
                         // 1.8.1: Bring your history, and its "Needs a look".
-                        composable(Routes.BRING_HISTORY) { ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.screens.BringHistoryScreen(bottomPadding) } }
-                        composable(Routes.IMPORT_REVIEW) { ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.screens.ImportReviewScreen(bottomPadding) } }
-                        composable(
+                        noctPage(Routes.BRING_HISTORY) { ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.screens.BringHistoryScreen(bottomPadding) } }
+                        noctPage(Routes.IMPORT_REVIEW) { ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.screens.ImportReviewScreen(bottomPadding) } }
+                        noctPage(
                             Routes.RECOGNIZE + "?start={start}",
                             listOf(navArgument("start") { type = NavType.BoolType; defaultValue = false }),
                         ) {
                             ScreenBackdrop(BackdropScreen.SEARCH) { com.prism.music.ui.screens.RecognizeScreen(it.arguments?.getBoolean("start") == true, bottomPadding) }
                         }
-                        composable(Routes.RECOGNIZED) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.RecognizedScreen(bottomPadding) } }
-                        composable(Routes.BLENDS) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.BlendsScreen(bottomPadding) } }
-                        composable(Routes.BLEND_SCAN) {
+                        noctPage(Routes.RECOGNIZED) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.RecognizedScreen(bottomPadding) } }
+                        noctPage(Routes.BLENDS) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.BlendsScreen(bottomPadding) } }
+                        noctPage(Routes.BLEND_SCAN) {
                             com.prism.music.ui.screens.BlendScanScreen { code ->
                                 navController.popBackStack()
                                 c.blends.pending.value = code
                             }
                         }
-                        composable(Routes.LOOK_SCAN) {
+                        noctPage(Routes.LOOK_SCAN) {
                             com.prism.music.ui.screens.BlendScanScreen(tr(R.string.point_at_a_prism_look_s), com.prism.music.data.looks.LookCode::findIn) { code ->
                                 navController.popBackStack()
                                 c.looks.decode(code)?.let { c.looks.pending.value = it }
                                     ?: Toast.makeText(context, tr(R.string.that_look_code_couldn_t_be), Toast.LENGTH_SHORT).show()
                             }
                         }
-                        composable("blend/{who}", listOf(navArgument("who") { type = NavType.StringType })) {
+                        noctPage("blend/{who}", listOf(navArgument("who") { type = NavType.StringType })) {
                             ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.BlendScreen(it.arguments?.getString("who")!!, bottomPadding) }
                         }
-                        composable("mix/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
+                        noctPage("mix/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
                             Beside { CollectionScreen(CollectionType.MIX, it.arguments?.getString("id")!!, null, bottomPadding) }
                         }
-                        composable(Routes.HOME) { ScreenBackdrop(BackdropScreen.HOME) { HomeScreen(bottomPadding) } }
-                        composable(Routes.SEARCH) { ScreenBackdrop(BackdropScreen.SEARCH) { SearchScreen(bottomPadding) } }
-                        composable(Routes.LIBRARY) { ScreenBackdrop(BackdropScreen.LIBRARY) { LibraryScreen(bottomPadding) } }
-                        composable(Routes.REPLAY) { ScreenBackdrop(BackdropScreen.REPLAY) { ReplayScreen(bottomPadding) } }
-                        composable(Routes.SETTINGS) { ScreenBackdrop(BackdropScreen.SETTINGS) { SettingsScreen(bottomPadding) } }
-                        composable(
+                        noctPage(Routes.HOME) { ScreenBackdrop(BackdropScreen.HOME) { HomeScreen(bottomPadding) } }
+                        noctPage(Routes.SEARCH) { ScreenBackdrop(BackdropScreen.SEARCH) { SearchScreen(bottomPadding) } }
+                        noctPage(Routes.LIBRARY) { ScreenBackdrop(BackdropScreen.LIBRARY) { LibraryScreen(bottomPadding) } }
+                        noctPage(Routes.REPLAY) { ScreenBackdrop(BackdropScreen.REPLAY) { ReplayScreen(bottomPadding) } }
+                        noctPage(Routes.SETTINGS) { ScreenBackdrop(BackdropScreen.SETTINGS) { SettingsScreen(bottomPadding) } }
+                        noctPage(
                             "settings/{section}?find={find}",
                             listOf(
                                 navArgument("section") { type = NavType.StringType },
@@ -869,56 +1020,56 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 SettingsScreen(bottomPadding, key = it.arguments?.getString("section"), find = it.arguments?.getString("find"))
                             }
                         }
-                        composable(Routes.CATALOGUE + "?find={find}", listOf(navArgument("find") { type = NavType.StringType; nullable = true; defaultValue = null })) { ScreenBackdrop(BackdropScreen.HOME) { CatalogueScreen(bottomPadding) } }
-                        composable(Routes.MOODS) { ScreenBackdrop(BackdropScreen.SEARCH) { com.prism.music.ui.screens.MoodsScreen(bottomPadding) } }
-                        composable(Routes.EXPLORE) { ScreenBackdrop(BackdropScreen.SEARCH) { com.prism.music.ui.screens.ExploreScreen(bottomPadding) } }
-                        composable(Routes.IMPORT) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.ImportScreen(bottomPadding) } }
-                        composable(Routes.DESIGN_GALLERY) { ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.components.DesignGallery(bottomPadding) } }
+                        noctPage(Routes.CATALOGUE + "?find={find}", listOf(navArgument("find") { type = NavType.StringType; nullable = true; defaultValue = null })) { ScreenBackdrop(BackdropScreen.HOME) { CatalogueScreen(bottomPadding) } }
+                        noctPage(Routes.MOODS) { ScreenBackdrop(BackdropScreen.SEARCH) { com.prism.music.ui.screens.MoodsScreen(bottomPadding) } }
+                        noctPage(Routes.EXPLORE) { ScreenBackdrop(BackdropScreen.SEARCH) { com.prism.music.ui.screens.ExploreScreen(bottomPadding) } }
+                        noctPage(Routes.IMPORT) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.ImportScreen(bottomPadding) } }
+                        noctPage(Routes.DESIGN_GALLERY) { ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.components.DesignGallery(bottomPadding) } }
                         // 1.8.8: the Guide and its topics. HOOK (part B): onFirstSteps = start First steps again.
-                        composable(Routes.GUIDE) { ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.tour.GuideScreen(bottomPadding, onFirstSteps = { com.prism.music.ui.tour.FirstSteps.start(context) { com.prism.music.ui.tour.FirstSteps.quickPick?.let { c.player.cue(it) } } }) } }
-                        composable(Routes.guideTopic("{topic}")) { ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.tour.GuideTopicScreen(bottomPadding, it.arguments?.getString("topic")) } }
-                        composable(Routes.TOGETHER) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.TogetherScreen(bottomPadding) } }
-                        composable(Routes.PODCASTS) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.PodcastsScreen(bottomPadding) } }
-                        composable(Routes.UPLOADS) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.UploadsScreen(bottomPadding) } }
-                        composable(Routes.SAVED) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.SavedWhilePlayingScreen(bottomPadding) } }
-                        composable("podcast/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
+                        noctPage(Routes.GUIDE) { ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.tour.GuideScreen(bottomPadding, onFirstSteps = { com.prism.music.ui.tour.FirstSteps.start(context) { com.prism.music.ui.tour.FirstSteps.quickPick?.let { c.player.cue(it) } } }) } }
+                        noctPage(Routes.guideTopic("{topic}")) { ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.tour.GuideTopicScreen(bottomPadding, it.arguments?.getString("topic")) } }
+                        noctPage(Routes.TOGETHER) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.TogetherScreen(bottomPadding) } }
+                        noctPage(Routes.PODCASTS) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.PodcastsScreen(bottomPadding) } }
+                        noctPage(Routes.UPLOADS) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.UploadsScreen(bottomPadding) } }
+                        noctPage(Routes.SAVED) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.SavedWhilePlayingScreen(bottomPadding) } }
+                        noctPage("podcast/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
                             Beside(withMood = true) { com.prism.music.ui.screens.PodcastScreen(it.arguments?.getString("id")!!, bottomPadding) }
                         }
-                        composable(Routes.DOWNLOADS) { Beside { CollectionScreen(CollectionType.DOWNLOADS, "downloads", null, bottomPadding) } }
-                        composable("folder/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
+                        noctPage(Routes.DOWNLOADS) { Beside { CollectionScreen(CollectionType.DOWNLOADS, "downloads", null, bottomPadding) } }
+                        noctPage("folder/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
                             ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.FolderScreen(it.arguments?.getString("id")!!, bottomPadding) }
                         }
-                        composable(Routes.LOCAL) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.LocalMusicScreen(bottomPadding) } }
-                        composable(Routes.LOGIN) {
+                        noctPage(Routes.LOCAL) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.LocalMusicScreen(bottomPadding) } }
+                        noctPage(Routes.LOGIN) {
                             LoginScreen(
                                 onDone = goRoot,
                                 onBack = { navController.popBackStack() },
                             )
                         }
-                        composable(Routes.SPOTIFY_BEFORE) {
+                        noctPage(Routes.SPOTIFY_BEFORE) {
                             com.prism.music.ui.screens.SpotifyBeforeScreen(
                                 onSignIn = { navController.navigate(Routes.SPOTIFY_LOGIN) },
                                 onBack = { navController.popBackStack() },
                             )
                         }
-                        composable(Routes.SPOTIFY_LOGIN) {
+                        noctPage(Routes.SPOTIFY_LOGIN) {
                             com.prism.music.ui.screens.SpotifyLoginScreen(
                                 // Signed in: back past "Before you sign in" to where the listener came from.
                                 onDone = { if (!navController.popBackStack(Routes.SPOTIFY_BEFORE, inclusive = true)) navController.popBackStack() },
                                 onBack = { navController.popBackStack() },
                             )
                         }
-                        composable(Routes.LOGIN_ADD) {
+                        noctPage(Routes.LOGIN_ADD) {
                             LoginScreen(
                                 onDone = goRoot,
                                 onBack = { navController.popBackStack() },
                                 addAccount = true,
                             )
                         }
-                        composable("album/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
+                        noctPage("album/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
                             Beside { CollectionScreen(CollectionType.ALBUM, it.arguments?.getString("id")!!, null, bottomPadding) }
                         }
-                        composable("playlist/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
+                        noctPage("playlist/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
                             val id = it.arguments?.getString("id")!!
                             // A playlist made in Prism (kept on the phone) opens on the same page, from the phone.
                             val type = if (com.prism.music.data.PrismLibrary.isPrismList(id)) CollectionType.PRISM else CollectionType.PLAYLIST
@@ -929,22 +1080,22 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 else -> Beside { CollectionScreen(type, id, null, bottomPadding) }
                             }
                         }
-                        composable("tag/{name}", listOf(navArgument("name") { type = NavType.StringType })) {
+                        noctPage("tag/{name}", listOf(navArgument("name") { type = NavType.StringType })) {
                             Beside { CollectionScreen(CollectionType.TAG, it.arguments?.getString("name")!!, null, bottomPadding) }
                         }
-                        composable("mood/{theme}", listOf(navArgument("theme") { type = NavType.StringType })) {
+                        noctPage("mood/{theme}", listOf(navArgument("theme") { type = NavType.StringType })) {
                             Beside { CollectionScreen(CollectionType.MOOD, it.arguments?.getString("theme")!!, null, bottomPadding) }
                         }
-                        composable("library-search?q={q}", listOf(navArgument("q") { type = NavType.StringType; nullable = true; defaultValue = null })) {
+                        noctPage("library-search?q={q}", listOf(navArgument("q") { type = NavType.StringType; nullable = true; defaultValue = null })) {
                             Beside(withMood = true) { com.prism.music.ui.screens.LibrarySearchScreen(it.arguments?.getString("q").orEmpty(), bottomPadding) }
                         }
-                        composable("liked?genre={genre}", listOf(navArgument("genre") { type = NavType.StringType; nullable = true; defaultValue = null })) {
+                        noctPage("liked?genre={genre}", listOf(navArgument("genre") { type = NavType.StringType; nullable = true; defaultValue = null })) {
                             Beside { CollectionScreen(CollectionType.LIKED, "liked", it.arguments?.getString("genre"), bottomPadding) }
                         }
-                        composable("artist/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
+                        noctPage("artist/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
                             Beside { ArtistScreen(it.arguments?.getString("id")!!, bottomPadding) }
                         }
-                        composable(
+                        noctPage(
                             "browse/{id}?params={params}&title={title}",
                             listOf(
                                 navArgument("id") { type = NavType.StringType },
@@ -964,11 +1115,6 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     }
                   }
                 }
-
-                // Continuous Mini Player <-> Full Player morphing flags (openPlayer / closePlayer hoisted above).
-                val flight = settings.view.coverFlight && !settings.reduceMotion
-                val coverKnown by remember { androidx.compose.runtime.derivedStateOf { com.prism.music.ui.player.CoverFlight.player != null } }
-                val flyBack = com.prism.music.ui.player.CoverFlight.returnsWith(settings.view.coverFlight, settings.view.coverFlightBack, settings.reduceMotion) && coverKnown
 
                 // Wide windows: the tabs in a rail down the start edge, the mini player along the bottom beside it.
                 CompositionLocalProvider(com.prism.music.ui.components.LocalHiddenByPlayer provides hiddenByPlayer) {
@@ -1042,11 +1188,19 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                     MiniPlayer(Modifier.customizable(com.prism.music.ui.components.CustomizeTarget.MINI_PLAYER), bare = true, onOpen = openPlayer)
                                 }
                             })
-                            Box(Modifier.customizable(com.prism.music.ui.components.CustomizeTarget.TAB_BAR)) { TabBar(tabs, route, barT, settings, joinedMini, selectTab) }
+                            Box(Modifier.customizable(com.prism.music.ui.components.CustomizeTarget.TAB_BAR)) {
+                                TabBar(tabs, route, barT, settings, joinedMini, selectTab, reducedMotion = screenMotionReduced)
+                            }
                         }
                     }
                 }
                 }
+                }
+
+                // Continuous Mini Player <-> Full Player morphing flags (openPlayer / closePlayer hoisted above).
+                val flight = settings.view.coverFlight && !screenMotionReduced
+                val coverKnown by remember { androidx.compose.runtime.derivedStateOf { com.prism.music.ui.player.CoverFlight.player != null } }
+                val flyBack = com.prism.music.ui.player.CoverFlight.returnsWith(settings.view.coverFlight, settings.view.coverFlightBack, screenMotionReduced) && coverKnown
 
                 LaunchedEffect(playerOpen) {
                     if (!playerOpen) {
@@ -1074,9 +1228,9 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 AnimatedVisibility(
                     playerOpen && song != null,
                     enter = if (flight) androidx.compose.animation.EnterTransition.None
-                        else com.prism.music.ui.player.playerSlideIn(settings.reduceMotion),
+                        else com.prism.music.ui.player.playerSlideIn(screenMotionReduced),
                     exit = if (flyBack) fadeOut(tween(com.prism.music.ui.player.CoverFlight.FLIGHT_MS))
-                        else com.prism.music.ui.player.playerSlideOut(settings.reduceMotion),
+                        else com.prism.music.ui.player.playerSlideOut(screenMotionReduced),
                 ) {
                     // Settled once it's done sliding in; no longer the moment it starts to leave.
                     val settled = transition.currentState == androidx.compose.animation.EnterExitState.Visible &&
@@ -1221,7 +1375,7 @@ private val RAIL_MARGIN = 12.dp
 @Composable
 private fun Beside(withMood: Boolean = false, content: @Composable () -> Unit) {
     val start = com.prism.music.ui.theme.LocalChromeStart.current
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas)) {
         if (withMood) com.prism.music.custom.GlobalAppMoodBackdrop(Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().padding(start = start)) {
             CompositionLocalProvider(com.prism.music.ui.theme.LocalChromeStart provides 0.dp) { content() }
@@ -1306,6 +1460,7 @@ private fun TabBar(
     /** The mini player joined on top of a floating bar, in the same glass (1.7.6). */
     joined: (@Composable () -> Unit)? = null,
     onSelect: (String) -> Unit,
+    reducedMotion: Boolean = settings.reduceMotion,
 ) {
     val barSize = settings.navBarSize
     val tint = navFill(settings.navBarFill)
@@ -1322,13 +1477,13 @@ private fun TabBar(
             val capsuleState = rememberLiquidCapsuleState(
                 selectedIndex = selectedIndex,
                 slotCount = tabs.size,
-                reduceMotion = settings.reduceMotion,
+                reduceMotion = reducedMotion,
             )
             val lensAlpha = remember { androidx.compose.animation.core.Animatable(if (hasSelected) 1f else 0f) }
-            LaunchedEffect(hasSelected, settings.reduceMotion) {
+            LaunchedEffect(hasSelected, reducedMotion) {
                 val target = if (hasSelected) 1f else 0f
-                if (settings.reduceMotion) lensAlpha.snapTo(target)
-                else lensAlpha.animateTo(target, tween(180))
+                if (reducedMotion) lensAlpha.snapTo(target)
+                else lensAlpha.animateTo(target, tween(180, easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing))
             }
             val liftedFallback = com.prism.music.ui.components.frostFill(2.6f)
             val tabsRow: @Composable () -> Unit = {
@@ -1346,7 +1501,7 @@ private fun TabBar(
                                 .fillMaxHeight()
                                 .liquidSlidingCapsule(
                                     state = capsuleState,
-                                    reduceMotion = settings.reduceMotion,
+                                    reduceMotion = reducedMotion,
                                     alphaProvider = { lensAlpha.value },
                                 )
                                 .clip(lensShape)
@@ -1430,13 +1585,13 @@ private fun TabBar(
             val minCapsuleState = rememberLiquidCapsuleState(
                 selectedIndex = selectedIndex,
                 slotCount = tabs.size,
-                reduceMotion = settings.reduceMotion,
+                reduceMotion = reducedMotion,
             )
             val minLensAlpha = remember { androidx.compose.animation.core.Animatable(if (hasSelected) 1f else 0f) }
-            LaunchedEffect(hasSelected, settings.reduceMotion) {
+            LaunchedEffect(hasSelected, reducedMotion) {
                 val target = if (hasSelected) 1f else 0f
-                if (settings.reduceMotion) minLensAlpha.snapTo(target)
-                else minLensAlpha.animateTo(target, tween(180))
+                if (reducedMotion) minLensAlpha.snapTo(target)
+                else minLensAlpha.animateTo(target, tween(180, easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing))
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 GlassSurface(Modifier.height(barSize.minimal.dp), shape = RoundedCornerShape((barSize.minimal / 2).dp), tint = tint, scrimFloor = true, liveBlur = false) {
@@ -1452,7 +1607,7 @@ private fun TabBar(
                                     .matchParentSize()
                                     .liquidSlidingCapsule(
                                         state = minCapsuleState,
-                                        reduceMotion = settings.reduceMotion,
+                                        reduceMotion = reducedMotion,
                                         alphaProvider = { minLensAlpha.value },
                                     )
                                     .clip(CircleShape)

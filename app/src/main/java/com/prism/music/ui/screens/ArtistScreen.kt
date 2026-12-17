@@ -10,6 +10,7 @@ import com.prism.music.custom.CustomLiquidGlass
 import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.PrismIcons
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -142,13 +143,92 @@ fun ArtistScreen(id: String, bottomPadding: Dp) {
     // Without a network: the copy kept when it last opened, or a page made from what's on the phone (1.8.2).
     val load = rememberLoad("artist:$id") { c.openArtist(id) }
     when (val s = load.state) {
-        Load.Loading -> Box(Modifier.fillMaxSize().statusBarsPadding()) { LoadingState(Modifier.align(Alignment.Center)) }
+        Load.Loading -> ArtistHeroLoadingSkeleton()
         is Load.Err -> Box(Modifier.fillMaxSize().statusBarsPadding()) { ErrorState(s.message) { load.reload(false) } }
         is Load.Ok -> {
             // Back online, the page is YouTube's again.
             val online by c.network.online.collectAsState()
             LaunchedEffect(online, s.value.kept) { if (online && s.value.kept) load.reload(true) }
             ArtistContent(s.value, bottomPadding)
+        }
+    }
+}
+
+/**
+ * Obsidian `#141417` hero shimmer paired with NOCT's 1.5dp silver breathing [NoctLoadingRing]
+ * so Artist detail pages load inside the dark theater aesthetic rather than a bare spinner.
+ */
+@Composable
+private fun ArtistHeroLoadingSkeleton() {
+    val settings = com.prism.music.ui.theme.LocalAppSettings.current
+    val osAnimatorScale = com.prism.music.ui.theme.obsidian.rememberOsAnimatorDurationScale()
+    val reducedMotion = com.prism.music.ui.theme.obsidian.NoctMotion.isMotionReduced(
+        reduceMotionSetting = LocalUi.current.reduceMotion || settings.reduceMotion,
+        screenTransitionsEnabled = settings.behavior.screenFades,
+        animatorDurationScale = osAnimatorScale,
+    )
+    val shimmerAlpha = if (reducedMotion) {
+        remember { androidx.compose.runtime.mutableFloatStateOf(0.55f) }
+    } else {
+        val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "artistHeroShimmer")
+        inf.animateFloat(
+            initialValue = 0.38f,
+            targetValue = 0.78f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(1_350, easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "artistShimmerPulse",
+        )
+    }
+    val surface = com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(340.dp)
+                .graphicsLayer { alpha = shimmerAlpha.value }
+                .background(
+                    Brush.verticalGradient(
+                        0f to surface,
+                        0.72f to surface.copy(alpha = 0.72f),
+                        1f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas,
+                    ),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            com.prism.music.ui.theme.obsidian.NoctLoadingRing(
+                modifier = Modifier.padding(top = 36.dp).size(30.dp),
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Box(
+            Modifier
+                .width(180.dp)
+                .height(22.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .graphicsLayer { alpha = shimmerAlpha.value }
+                .background(surface),
+        )
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier
+                .width(112.dp)
+                .height(12.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .graphicsLayer { alpha = shimmerAlpha.value * 0.8f }
+                .background(surface),
+        )
+        Spacer(Modifier.height(22.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).graphicsLayer { alpha = shimmerAlpha.value }.background(surface))
+            Box(Modifier.width(116.dp).height(44.dp).clip(RoundedCornerShape(22.dp)).graphicsLayer { alpha = shimmerAlpha.value }.background(surface))
+            Box(Modifier.size(44.dp).clip(CircleShape).graphicsLayer { alpha = shimmerAlpha.value }.background(surface))
         }
     }
 }
@@ -542,14 +622,61 @@ private fun Hero(
     page: ArtistPage, type: com.prism.music.ui.theme.ArtistType, typeReady: Boolean, height: Dp, scroll: () -> Int,
     favorite: Boolean, onInfo: () -> Unit, onPlay: () -> Unit, onShuffle: () -> Unit, onFavorite: () -> Unit, onSignature: () -> Unit,
 ) {
+    val settings = com.prism.music.ui.theme.LocalAppSettings.current
+    val osAnimatorScale = com.prism.music.ui.theme.obsidian.rememberOsAnimatorDurationScale()
+    val reducedMotion = com.prism.music.ui.theme.obsidian.NoctMotion.isMotionReduced(
+        reduceMotionSetting = LocalUi.current.reduceMotion || settings.reduceMotion,
+        screenTransitionsEnabled = settings.behavior.screenFades,
+        animatorDurationScale = osAnimatorScale,
+    )
+    var photoLoaded by remember(page.thumbnail) { mutableStateOf(page.thumbnail.isNullOrBlank()) }
+    val photoReveal = remember(page.thumbnail) {
+        androidx.compose.animation.core.Animatable(if (reducedMotion || page.thumbnail.isNullOrBlank()) 1f else 0f)
+    }
+    // Safety release so slow networks never hold the title indefinitely.
+    LaunchedEffect(page.thumbnail) {
+        if (!photoLoaded) {
+            kotlinx.coroutines.delay(650L)
+            photoLoaded = true
+        }
+    }
+    LaunchedEffect(photoLoaded, page.thumbnail, reducedMotion) {
+        if (!photoLoaded) return@LaunchedEffect
+        if (reducedMotion) {
+            photoReveal.animateTo(1f, androidx.compose.animation.core.tween(com.prism.music.ui.theme.obsidian.NoctMotion.REDUCED_FADE_MS))
+        } else {
+            photoReveal.animateTo(
+                1f,
+                androidx.compose.animation.core.tween(
+                    durationMillis = com.prism.music.ui.theme.obsidian.NoctMotion.HERO_PHOTO_MS,
+                    easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing,
+                ),
+            )
+        }
+    }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().height(height)) {
             // The photo frosts over into the backdrop below (a blurred copy of it, lined up exactly).
             Box(Modifier.matchParentSize().clipToBounds().dissolveBottom(0.5f)) {
                 AsyncImage(
-                    hiRes(page.thumbnail, 2880), null, contentScale = ContentScale.Crop,
-                    // Gentle parallax: the photo drifts at half the scroll speed.
-                    modifier = Modifier.fillMaxSize().graphicsLayer { translationY = scroll() * 0.5f },
+                    model = hiRes(page.thumbnail, 2880),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { photoLoaded = true },
+                    onError = { photoLoaded = true },
+                    // Optical Focus Ken Burns settle (scale 1.05 -> 1.00, alpha 0 -> 1 over 420ms NoctSilkEasing) + scroll parallax.
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        val r = photoReveal.value
+                        alpha = r
+                        val kenBurnsScale = if (reducedMotion) 1f else androidx.compose.ui.util.lerp(
+                            com.prism.music.ui.theme.obsidian.NoctMotion.HERO_PHOTO_START_SCALE,
+                            1f,
+                            r,
+                        )
+                        scaleX = kenBurnsScale
+                        scaleY = kenBurnsScale
+                        translationY = scroll() * 0.5f
+                    },
                 )
             }
             Box(Modifier.fillMaxWidth().height(130.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.34f), Color.Transparent))))
@@ -573,8 +700,11 @@ private fun Hero(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     ArtistSignature(
-                        page.name, type, typeReady,
-                        Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 4.dp),
+                        page.name,
+                        type,
+                        ready = typeReady && photoLoaded,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 4.dp),
+                        revealDelayMs = com.prism.music.ui.theme.obsidian.NoctMotion.HERO_TITLE_STAGGER_MS,
                         onLongPress = onSignature,
                     )
                     page.subscribers?.let {

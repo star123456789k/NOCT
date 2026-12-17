@@ -175,10 +175,28 @@ private suspend fun buildMesh(context: android.content.Context, url: String): Ar
  * player covers the whole screen, so the fade was barely seen.
  */
 internal fun playerSlideIn(reduceMotion: Boolean): androidx.compose.animation.EnterTransition =
-    androidx.compose.animation.slideInVertically(tween(if (reduceMotion) 260 else 420)) { it }
+    if (reduceMotion) {
+        androidx.compose.animation.fadeIn(tween(com.prism.music.ui.theme.obsidian.NoctMotion.REDUCED_FADE_MS))
+    } else {
+        androidx.compose.animation.slideInVertically(
+            tween(
+                durationMillis = com.prism.music.ui.theme.obsidian.NoctMotion.PLAYER_MODAL_MS,
+                easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing,
+            ),
+        ) { it }
+    }
 
 internal fun playerSlideOut(reduceMotion: Boolean): androidx.compose.animation.ExitTransition =
-    androidx.compose.animation.slideOutVertically(tween(if (reduceMotion) 240 else 360)) { it }
+    if (reduceMotion) {
+        androidx.compose.animation.fadeOut(tween(com.prism.music.ui.theme.obsidian.NoctMotion.REDUCED_FADE_MS))
+    } else {
+        androidx.compose.animation.slideOutVertically(
+            tween(
+                durationMillis = com.prism.music.ui.theme.obsidian.NoctMotion.PLAYER_MODAL_MS,
+                easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing,
+            ),
+        ) { it }
+    }
 
 /**
  * The size the player's cover is decoded at (#86: whatever size it's first laid out at), no bigger than the screen shows

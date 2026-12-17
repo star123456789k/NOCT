@@ -3913,7 +3913,7 @@
     <string name="customize">맞춤 설정</string>
     <string name="slide">슬라이드</string>
     <string name="changing_screens">화면 전환</string>
-    <string name="changing_screens_info">페이드: 한 페이지가 다음 페이지로 서서히 바뀌어요. 슬라이드: 새 페이지가 옆에서 밀려 들어오고, 뒤로 가면 밀려 나가요. 없음: 페이지가 바로 바뀌어요.</string>
+    <string name="changing_screens_info">NOCT 모션 (기본): 탭은 겹침 없는 시퀀셜 페이드, 하위 화면은 3D 뎁스 패럴랙스, 플레이어는 시네마틱 리프트로 전환됩니다. 움직임 줄이기: 이동·확대 없이 아주 짧은 페이드로 깔끔하게 전환합니다.</string>
     <string name="down_the_side">옆쪽</string>
     <string name="at_the_bottom">아래쪽</string>
     <string name="tabs_on_a_tablet">태블릿의 탭</string>

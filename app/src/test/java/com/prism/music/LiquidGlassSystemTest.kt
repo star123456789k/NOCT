@@ -74,10 +74,10 @@ class LiquidGlassSystemTest {
     }
 
     @Test
-    fun liquidCapsuleSpringUsesLowBouncyMediumLowSpec() {
+    fun liquidCapsuleSpringUsesNoctWeightedGlideSpec() {
         val spec = LiquidCapsuleMotion.capsuleSpringSpec()
-        assertEquals(Spring.DampingRatioLowBouncy, spec.dampingRatio, 1e-4f)
-        assertEquals(Spring.StiffnessMediumLow, spec.stiffness, 1e-4f)
+        assertEquals(com.prism.music.ui.theme.obsidian.NoctMotion.PILL_GLIDE_DAMPING, spec.dampingRatio, 1e-4f)
+        assertEquals(com.prism.music.ui.theme.obsidian.NoctMotion.PILL_GLIDE_STIFFNESS, spec.stiffness, 1e-4f)
         assertEquals(0.95f, LiquidCapsuleMotion.BUTTON_PRESS_SCALE, 1e-4f)
     }
 

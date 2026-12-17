@@ -61,10 +61,8 @@ object LiquidCapsuleMotion {
 
     private const val REST_EPSILON_PX: Float = 0.5f
 
-    fun capsuleSpringSpec(): SpringSpec<Float> = spring(
-        dampingRatio = Spring.DampingRatioLowBouncy,
-        stiffness = Spring.StiffnessMediumLow
-    )
+    fun capsuleSpringSpec(): SpringSpec<Float> =
+        com.prism.music.ui.theme.obsidian.NoctMotion.pillGlideSpring()
 
     /**
      * Computes horizontal liquid stretch (`scaleX` in `1.0f..1.08f`) and subtle
@@ -250,10 +248,11 @@ fun Modifier.liquidSlidingCapsule(
             )
         )
         layout(dims[2], dims[3]) {
-            placeable.place(state.offsetX.value.roundToInt(), 0)
+            placeable.place(0, 0)
         }
     }
     .graphicsLayer {
+        translationX = state.offsetX.value
         val visibleAlpha = if (state.hasPlaced) alphaProvider().coerceIn(0f, 1f) else 0f
         alpha = visibleAlpha
         if (visibleAlpha > 0.001f) {
