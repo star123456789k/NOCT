@@ -1895,7 +1895,7 @@ fun MoodEffectOverlayLayer(
                         currentTimeSec = anim.timeSec,
                         dtSec = dt,
                         speedScale = anim.speedScale,
-                        emotionSpeedMul = eSpeed,
+                        emotionSpeedMultiplier = eSpeed,
                     )
                     frameTick.longValue++
                     CustomMoodEffects.playerBackdropTick.longValue = frameTick.longValue
