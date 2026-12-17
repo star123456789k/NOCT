@@ -8,12 +8,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -182,6 +184,9 @@ object CustomMoodEffects {
     private val _activeMoodFlow = MutableStateFlow<MoodMatchResult?>(null)
     val activeMoodFlow: StateFlow<MoodMatchResult?> = _activeMoodFlow
 
+    private val _activeCustomRecipeFlow = MutableStateFlow<MoodVfxRecipe?>(null)
+    val activeCustomRecipeFlow: StateFlow<MoodVfxRecipe?> = _activeCustomRecipeFlow
+
     private val _noLyricsAccentFlow = MutableStateFlow(false)
     val noLyricsAccentFlow: StateFlow<Boolean> = _noLyricsAccentFlow
 
@@ -285,11 +290,17 @@ object CustomMoodEffects {
         resolvedSongId = null
         resolvedOverride = ""
         _activeMoodFlow.value = null
+        _activeCustomRecipeFlow.value = null
         _noLyricsAccentFlow.value = false
+    }
+
+    fun updateActiveCustomRecipe(recipe: MoodVfxRecipe?) {
+        _activeCustomRecipeFlow.value = recipe
     }
 
     fun setNoLyricsAccentMode(active: Boolean) {
         _noLyricsAccentFlow.value = active
+        if (!active) _activeCustomRecipeFlow.value = null
     }
 
     private val memCache = object : LinkedHashMap<String, MoodMatchResult>(32, 0.75f, true) {
@@ -1654,7 +1665,12 @@ fun MoodEffectOverlayLayer(
     val c = LocalContainer.current
     val pc = c.player
     val audioSyncOffsetMs by AudioSyncPresetStore.observeActiveOffsetMs(context).collectAsState()
-    val audioSyncOffsetRef = androidx.compose.runtime.rememberUpdatedState(audioSyncOffsetMs)
+    val audioSyncOffsetRef = rememberUpdatedState(audioSyncOffsetMs)
+    val isPlayingRef = rememberUpdatedState(isPlaying)
+    val visibleRef = rememberUpdatedState(visible)
+    val emotionTrackerRef = rememberUpdatedState(emotionTracker)
+    val rmsProviderRef = rememberUpdatedState(rmsProvider)
+    val midHighProviderRef = rememberUpdatedState(midHighProvider)
     val enabled = CustomSettings.rememberMoodEffectEnabled()
     val intensityLevel = CustomSettings.rememberMoodEffectIntensity()
     val overrideName = CustomSettings.rememberMoodEffectOverride()
@@ -1744,9 +1760,11 @@ fun MoodEffectOverlayLayer(
             val fallbackMatch = fallback.toMatchResult()
             resolvedMatch = fallbackMatch
             resolvedCustomRecipe = fallback.recipe
+            CustomMoodEffects.updateActiveCustomRecipe(fallback.recipe)
             CustomMoodEffects.updateActiveMood(fallbackMatch)
         } else {
             resolvedCustomRecipe = null
+            CustomMoodEffects.updateActiveCustomRecipe(null)
         }
     }
 
@@ -1813,7 +1831,7 @@ fun MoodEffectOverlayLayer(
         }
     }
 
-    LaunchedEffect(activeAnim, isPlaying, activeTheme, resolvedAccentMode, activeRecipe?.id, bassSpeedMultiplier) {
+    LaunchedEffect(activeAnim) {
         if (!activeAnim) {
             CustomMoodEffects.activeVisualPresence = 0f
             anim.presence = 0f
@@ -1833,7 +1851,9 @@ fun MoodEffectOverlayLayer(
                 firstFrame = false
                 val dt = smoothDt.coerceIn(0.002f, 0.035f)
 
-                val wantOn = isPlaying && (anim.currentRecipe != null || anim.currentTheme != null || anim.currentAccentActive) && visible
+                val wantOn = isPlayingRef.value &&
+                    (anim.currentRecipe != null || anim.currentTheme != null || anim.currentAccentActive) &&
+                    visibleRef.value
                 anim.presence = if (wantOn) {
                     (anim.presence + dt / 0.65f).coerceAtMost(1f)
                 } else {
@@ -1858,9 +1878,10 @@ fun MoodEffectOverlayLayer(
                     keepRunning = false
                 } else {
                     val syncedPosMs = AudioSyncPresetStore.applySyncedPosition(pc.position, audioSyncOffsetRef.value)
-                    val fallbackEnergy = (rmsProvider().coerceIn(0f, 1f) * 0.60f + midHighProvider().coerceIn(0f, 1f) * 0.40f).coerceIn(0f, 1f)
-                    emotionTracker?.stepAtFrame(nowNanos, syncedPosMs, dt, fallbackEnergy)
-                    val eSpeed = emotionTracker?.speedMultiplier() ?: 1f
+                    val fallbackEnergy = (rmsProviderRef.value().coerceIn(0f, 1f) * 0.60f + midHighProviderRef.value().coerceIn(0f, 1f) * 0.40f).coerceIn(0f, 1f)
+                    val tracker = emotionTrackerRef.value
+                    tracker?.stepAtFrame(nowNanos, syncedPosMs, dt, fallbackEnergy)
+                    val eSpeed = tracker?.speedMultiplier() ?: 1f
 
                     anim.timeSec += dt * eSpeed
                     frameTick.longValue++
@@ -1938,6 +1959,7 @@ fun MoodEffectOverlayLayer(
  */
 class GlobalAppMoodState {
     internal val anim = MoodAnimState()
+    internal val opticalPool = OpticalParticlePool()
     val frameTick = mutableLongStateOf(0L)
     var mounted by mutableStateOf(false)
     var currentSongThumbnail by mutableStateOf<String?>(null)
@@ -1964,11 +1986,15 @@ fun GlobalAppMoodDriver(
     val overrideName = CustomSettings.rememberMoodEffectOverride()
     val song by c.player.currentSong.collectAsState()
     val isPlaying by c.player.isPlaying.collectAsState()
+    val isPlayingRef = rememberUpdatedState(isPlaying)
     val activeMood by CustomMoodEffects.activeMoodFlow.collectAsState()
+    val activeCustomRecipe by CustomMoodEffects.activeCustomRecipeFlow.collectAsState()
     val noLyricsAccent by CustomMoodEffects.noLyricsAccentFlow.collectAsState()
 
-    state.currentSongThumbnail = song?.thumbnail
-    state.currentSongId = song?.id
+    SideEffect {
+        state.currentSongThumbnail = song?.thumbnail
+        state.currentSongId = song?.id
+    }
 
     val playerUsesWhite = settings.player.background == com.prism.music.data.prefs.PlayerBackground.WHITE
     LaunchedEffect(song?.id, enabled, overrideName, playerOpen, playerUsesWhite) {
@@ -2047,12 +2073,20 @@ fun GlobalAppMoodDriver(
     }
 
     val activeTheme = activeMood?.theme
-    LaunchedEffect(activeTheme, noLyricsAccent) {
-        if (activeTheme != state.anim.currentTheme || noLyricsAccent != state.anim.currentAccentActive) {
-            val hadPrevious = state.anim.currentTheme != null || state.anim.currentAccentActive
+    LaunchedEffect(activeTheme, activeCustomRecipe?.id, noLyricsAccent) {
+        if (
+            activeTheme != state.anim.currentTheme ||
+            activeCustomRecipe?.id != state.anim.currentRecipe?.id ||
+            noLyricsAccent != state.anim.currentAccentActive
+        ) {
+            val hadPrevious = state.anim.currentRecipe != null ||
+                state.anim.currentTheme != null ||
+                state.anim.currentAccentActive
             state.anim.prevTheme = state.anim.currentTheme
+            state.anim.prevRecipe = state.anim.currentRecipe
             state.anim.prevAccentActive = state.anim.currentAccentActive
             state.anim.currentTheme = activeTheme
+            state.anim.currentRecipe = activeCustomRecipe
             state.anim.currentAccentActive = noLyricsAccent
             state.anim.transitionProgress = if (!hadPrevious) 1f else 0f
         }
@@ -2072,8 +2106,11 @@ fun GlobalAppMoodDriver(
 
     val perfPaused = settings.reduceMotion || settings.performancePauses(PerformancePart.VISUALIZER)
     val hidden = hiddenByPlayer()
-    val hasEffect = activeTheme != null ||
+    val hasEffect = activeCustomRecipe != null ||
+        activeTheme != null ||
         noLyricsAccent ||
+        state.anim.currentRecipe != null ||
+        state.anim.prevRecipe != null ||
         state.anim.currentTheme != null ||
         state.anim.prevTheme != null ||
         state.anim.currentAccentActive ||
@@ -2083,7 +2120,7 @@ fun GlobalAppMoodDriver(
     val offHard = !enabled || !globalEnabled || perfPaused || song == null
     val activeAnim = !offHard && !hidden && !overlayPaused && lifecycleStarted && (isPlaying || state.mounted) && hasEffect
 
-    LaunchedEffect(offHard, hidden, overlayPaused, lifecycleStarted, activeAnim, isPlaying, activeTheme, noLyricsAccent) {
+    LaunchedEffect(offHard, hidden, overlayPaused, lifecycleStarted, activeAnim) {
         if (offHard) {
             state.anim.presence = 0f
             state.mounted = false
@@ -2105,7 +2142,8 @@ fun GlobalAppMoodDriver(
                 firstFrame = false
                 val dt = smoothDt.coerceIn(0.002f, 0.035f)
 
-                val wantOn = isPlaying && (state.anim.currentTheme != null || state.anim.currentAccentActive)
+                val wantOn = isPlayingRef.value &&
+                    (state.anim.currentRecipe != null || state.anim.currentTheme != null || state.anim.currentAccentActive)
                 state.anim.presence = if (wantOn) {
                     (state.anim.presence + dt / 0.65f).coerceAtMost(1f)
                 } else {
@@ -2116,6 +2154,7 @@ fun GlobalAppMoodDriver(
                     state.anim.transitionProgress = (state.anim.transitionProgress + dt / 1.10f).coerceAtMost(1f)
                     if (state.anim.transitionProgress >= 1f) {
                         state.anim.prevTheme = null
+                        state.anim.prevRecipe = null
                         state.anim.prevAccentActive = false
                     }
                 }
@@ -2175,7 +2214,7 @@ fun GlobalAppMoodBackdrop(
             songSeed = songSeed,
         ).recipe
     }
-    val opticalPool = remember { OpticalParticlePool() }
+    val opticalPool = state.opticalPool
     val timeProvider = remember(state) { { state.anim.timeSec } }
 
     Box(
@@ -2197,11 +2236,13 @@ fun GlobalAppMoodBackdrop(
                 val currAcc = state.anim.currentAccentActive
 
                 val oldRecipe = when {
+                    state.anim.prevRecipe != null -> state.anim.prevRecipe
                     oldT != null -> MoodVfxRecipeRegistry.recipeFor(oldT)
                     prevAcc -> accentFallbackRecipe
                     else -> null
                 }
                 val newRecipe = when {
+                    state.anim.currentRecipe != null -> state.anim.currentRecipe
                     newT != null -> MoodVfxRecipeRegistry.recipeFor(newT)
                     currAcc -> accentFallbackRecipe
                     else -> null
