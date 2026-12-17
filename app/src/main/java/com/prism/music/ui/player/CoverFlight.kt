@@ -337,7 +337,7 @@ fun CoverFlightLayer(thumbnail: String?) {
     val smallCornerPx = with(density) { CoverFlight.miniArtCornerDp.toPx() }
     val bigCornerPx = with(density) { CoverFlight.playerArtCornerDp.toPx() }
     val barStartCornerPx = with(density) { 24.dp.toPx() }
-    val gutterPx = with(density) { 22.dp.toPx() }
+    val gutterPx = with(density) { (PLAYER_GUTTER - NOCT_GALLERY_ART_EXTRA_DP).coerceAtLeast(10.dp).toPx() }
 
     Box(Modifier.fillMaxSize()) {
         // Layer 1: Smoked Glass Bar expanding veil — ONLY rendered while the user is actively dragging

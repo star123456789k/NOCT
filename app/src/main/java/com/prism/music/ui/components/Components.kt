@@ -1202,7 +1202,10 @@ fun PlaylistPicker(songs: List<Song>, what: String, onDismiss: () -> Unit) {
                 // thousands of songs could be refused.
                 val made = makeYouTubePlaylist(c.ytm, name, ids, privacy)
                 toast(if (made != null) tr(R.string.added_to, name) else tr(R.string.couldn_t_make_the_playlist))
-                if (made != null) c.library.created(made.first, name, made.second)
+                if (made != null) {
+                    com.prism.music.data.PlaylistMembership.noteAdded(made.first, ids)
+                    c.library.created(made.first, name, made.second)
+                }
             }
         }
         return

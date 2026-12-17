@@ -202,7 +202,7 @@ internal fun WidePlayerContent(
             }
             Spacer(Modifier.height(foldBottom - foldTop))
             Column(Modifier.fillMaxWidth().weight(1f).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 32.dp, vertical = 8.dp)) {
-                PlayerCredits(song, onMore, onCollapse, onComments)
+                PlayerCredits(song, onMore, onCollapse, onComments, onAddToPlaylist = { onButton(com.prism.music.data.prefs.PlayerButton.ADD_TO_PLAYLIST) })
                 Spacer(Modifier.height(4.dp))
                 CurrentLyricStrip(lyricsState, isPlaying && !covered, vocalEnergy = vocalEnergy) { }
                 deck(true)
@@ -229,14 +229,14 @@ internal fun WidePlayerContent(
                             WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, maxSide = minOf(maxWidth, maxHeight), reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance, driftPhase = driftPhase)
                         }
                         Spacer(Modifier.width(16.dp))
-                        Box(Modifier.weight(1f)) { PlayerCredits(song, onMore, onCollapse, onComments) }
+                        Box(Modifier.weight(1f)) { PlayerCredits(song, onMore, onCollapse, onComments, onAddToPlaylist = { onButton(com.prism.music.data.prefs.PlayerButton.ADD_TO_PLAYLIST) }) }
                     }
                 } else {
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, maxSide = minOf(maxWidth, maxHeight), reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance, driftPhase = driftPhase)
                     }
                     Spacer(Modifier.height(16.dp))
-                    PlayerCredits(song, onMore, onCollapse, onComments)
+                    PlayerCredits(song, onMore, onCollapse, onComments, onAddToPlaylist = { onButton(com.prism.music.data.prefs.PlayerButton.ADD_TO_PLAYLIST) })
                 }
                 Spacer(Modifier.height(if (short) 4.dp else 10.dp))
                 deck(short)
@@ -471,14 +471,21 @@ private fun PaneTabs(pane: PlayerPane, onPane: (PlayerPane) -> Unit, modifier: M
     }
 }
 
-/** Title and artist (each opens its page), like (unless the buttons row has it), and the song's menu. */
+/** Title and artist (each opens its page), pure geometric +/✓ playlist add, and the song's menu (strictly max 2 icons). */
 @Composable
-internal fun PlayerCredits(song: Song, onMore: () -> Unit, onCollapse: () -> Unit, onComments: () -> Unit = {}) {
+internal fun PlayerCredits(
+    song: Song,
+    onMore: () -> Unit,
+    onCollapse: () -> Unit,
+    onComments: () -> Unit = {},
+    onAddToPlaylist: () -> Unit = {},
+) {
     val c = LocalContainer.current
     val nav = LocalNavigator.current
-    val liked by c.library.likedIds.collectAsState()
     val settings by c.settings.flow.collectAsState()
-    val heart = (com.prism.music.data.prefs.PlayerButton.LIKE !in settings.player.buttons || !settings.shows(PlayerPart.BUTTONS)) && settings.shows(PlayerPart.LIKE)
+    val showAddPlaylist = (com.prism.music.data.prefs.PlayerButton.ADD_TO_PLAYLIST !in settings.player.buttons || !settings.shows(PlayerPart.BUTTONS)) &&
+        !song.isEpisode && !song.isRss
+    val inAnyPlaylist = if (showAddPlaylist) rememberSongInAnyPlaylist(song) else false
     // With the ⋯ button hidden (1.8.0), a long press on the title or the artist opens the menu.
     val menuHeld: (() -> Unit)? = if (settings.shows(PlayerPart.MENU)) null else onMore
     // Scroll long titles only while playing (C25: a paused player draws nothing).
@@ -598,15 +605,14 @@ internal fun PlayerCredits(song: Song, onMore: () -> Unit, onCollapse: () -> Uni
             }
         }
         Spacer(Modifier.width(4.dp))
-        val isLiked = song.id in liked
-        if (heart && !song.isRss) {
+        if (showAddPlaylist) {
             NoctHeaderActionGlyph(
-                icon = if (isLiked) PrismIcons.HeartFilled else PrismIcons.Heart,
-                description = if (isLiked) tr(R.string.remove_from_liked) else tr(R.string.widget_like),
-                active = isLiked,
-                modifier = Modifier.testTag("wide_player_like_button"),
+                icon = if (inAnyPlaylist) PrismIcons.Check else PrismIcons.Add,
+                description = tr(R.string.add_to_playlist),
+                active = inAnyPlaylist,
+                modifier = Modifier.testTag("wide_player_playlist_add_button"),
             ) {
-                c.library.toggleLike(song)
+                onAddToPlaylist()
             }
         }
         if (settings.showsMenuButton(wide = true)) {

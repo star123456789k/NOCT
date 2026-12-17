@@ -1,6 +1,9 @@
 package com.prism.music.data
 
 import com.prism.music.data.model.PlaylistItem
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -13,6 +16,9 @@ object PlaylistMembership {
     private val added = ConcurrentHashMap<String, MutableSet<String>>()
     /** Songs removed from a YouTube Music playlist from this phone since Prism started. */
     private val removed = ConcurrentHashMap<String, MutableSet<String>>()
+    /** Monotonic revision counter bumped whenever session membership changes so Compose observers recompute immediately. */
+    private val _changes = MutableStateFlow(0)
+    val changes: StateFlow<Int> = _changes.asStateFlow()
 
     /** One playlist, however its id is written ("VLPL…" opened from the library, "PL…" for adding). */
     internal fun key(id: String): String = id.removePrefix("VL")
@@ -23,6 +29,7 @@ object PlaylistMembership {
         val k = key(playlistId)
         removed[k]?.removeAll(ids.toSet())
         added.getOrPut(k) { ConcurrentHashMap.newKeySet() }.addAll(ids)
+        _changes.value = _changes.value + 1
     }
 
     /** [ids] were taken out of the playlist [playlistId] again: they no longer count as present. */
@@ -31,12 +38,14 @@ object PlaylistMembership {
         val k = key(playlistId)
         added[k]?.removeAll(ids.toSet())
         removed.getOrPut(k) { ConcurrentHashMap.newKeySet() }.addAll(ids)
+        _changes.value = _changes.value + 1
     }
 
     /** Forgets this session's additions/removals (signing out, switching accounts; tests). */
     fun forget() {
         added.clear()
         removed.clear()
+        _changes.value = _changes.value + 1
     }
 
     /**

@@ -243,7 +243,8 @@ internal fun LyricsLook.sungPlan(wordSynced: Boolean, onCard: Boolean, strip: Bo
         // No movement: the line is simply as bright as it gets.
         LyricsMotion.NONE -> SungPlan(SungKind.PLAIN, weight + bump)
     }
-    return plan.copy(halo = halo)
+    val resolved = if (strip && plan.weight != null && plan.weight < 500) plan.copy(weight = null) else plan
+    return resolved.copy(halo = halo)
 }
 
 /**

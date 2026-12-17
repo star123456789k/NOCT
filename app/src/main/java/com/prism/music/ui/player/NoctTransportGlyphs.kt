@@ -50,23 +50,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prism.music.R
 import com.prism.music.tr
-import com.prism.music.ui.theme.obsidian.ObsidianColors
-import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
-import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import com.prism.music.ui.theme.rememberHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
 
-/** NOCT 2/5 signature design tokens for the sanctified main player. */
+/** NOCT final optical design tokens for the sanctified main player. */
 val NOCT_PLAY_PAD_SIZE: Dp = 64.dp
-val NOCT_PLAY_PAD_FILL: Color = ObsidianColors.SurfaceLevel2.copy(alpha = 0.72f) // #1E1E24 @ 0.72f
-val NOCT_PLAY_PAD_PRESSED_FILL: Color = ObsidianColors.SurfaceLevel3.copy(alpha = 0.86f)
+val NOCT_PLAY_PAD_FILL: Color = Color.Transparent // 0% idle transparent — glyphs float directly over obsidian
+val NOCT_PLAY_PAD_PRESSED_FILL: Color = Color.White.copy(alpha = 0.10f) // Pressed-only smoked circular halo
+val NOCT_PLAY_GLYPH_SIZE: Dp = 31.dp // +19.2% over 26.dp for stronger frameless visual mass
+val NOCT_PLAY_GLYPH_SIZE_COMPACT: Dp = 26.dp // +18.2% over 22.dp
 val NOCT_TRANSPORT_CORNER_RADIUS: Dp = 2.dp
-const val NOCT_PLAY_PAD_PRESS_SCALE: Float = 0.92f
+const val NOCT_PLAY_PAD_PRESS_SCALE: Float = 0.90f
 val NOCT_HEADER_ACTION_ICON_SIZE: Dp = 22.dp
-val NOCT_GALLERY_ART_EXTRA_DP: Dp = 11.dp
+val NOCT_GALLERY_ART_EXTRA_DP: Dp = 16.dp // +10.dp cover width/height vs prior 11.dp extra
 val NOCT_LYRIC_BREATHING_TOP: Dp = 16.dp
+const val NOCT_LYRIC_GOLDEN_TOP_RATIO: Float = 0.57f
 
 /**
  * Constructs a closed polygon [Path] whose vertices are bevel-rounded with an exact [cornerRadius]
@@ -235,8 +235,10 @@ fun NoctSkipGlyph(
 }
 
 /**
- * NOCT Center Anchor: `64.dp` circular Smoked Glass pad (`#1E1E24 @ 0.72f` + subtle `0.75.dp` top specular rim
- * + elastic spring micro-scale press response) placed exclusively behind the center Play/Pause control.
+ * NOCT Frameless Center Transport Anchor:
+ * Idle state is 0% transparent with zero border so the enlarged pure-white geometric Play/Pause symbol
+ * (`31.dp`, +19.2%) floats directly over the obsidian canvas like a Hi-Fi LED indicator.
+ * Touching reveals a subtle pressed-only circular halo (`white @ 0.10f`) with elastic `0.90f` spring scale.
  */
 @Composable
 fun NoctPlayPausePad(
@@ -261,7 +263,7 @@ fun NoctPlayPausePad(
         label = "noctPlayPadFill",
     )
     val label = if (isPlaying) tr(R.string.widget_pause) else tr(R.string.widget_play)
-    val glyphSize = if (compact) 22.dp else 26.dp
+    val glyphSize = if (compact) NOCT_PLAY_GLYPH_SIZE_COMPACT else NOCT_PLAY_GLYPH_SIZE
 
     Box(
         modifier = modifier
@@ -274,7 +276,6 @@ fun NoctPlayPausePad(
             }
             .clip(CircleShape)
             .background(fill, CircleShape)
-            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.SmokedGlass)
             .semantics {
                 contentDescription = label
                 role = Role.Button

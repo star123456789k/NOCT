@@ -612,6 +612,20 @@ internal fun List<LyricLine>.activeAt(ms: Long): List<Int> {
     return out
 }
 
+/** NOCT final optical tokens for the main player mini-lyrics preview (`CurrentLyricStrip`). */
+internal const val NOCT_STRIP_ORIG_BASE_SP: Float = 18.0f // +12.5% vs 16.sp (~17.1.sp at default scale)
+internal const val NOCT_STRIP_ORIG_LINE_HEIGHT_MULT: Float = 1.18f
+internal const val NOCT_STRIP_TRANS_LINE_HEIGHT_MULT: Float = 1.18f
+internal val NOCT_STRIP_TRANS_TOP_GAP: androidx.compose.ui.unit.Dp = 0.dp // Tightens orig↔trans block by ~2.5–3.dp with includeFontPadding=false
+internal val NOCT_STRIP_TOP_PAD: androidx.compose.ui.unit.Dp = 14.dp
+internal val NOCT_STRIP_BOTTOM_PAD: androidx.compose.ui.unit.Dp = 9.dp
+internal const val NOCT_STRIP_TRANS_SILVER_SCALE: Float = 0.76f
+internal const val NOCT_STRIP_TRANS_SILVER_MAX: Float = 0.72f
+
+/** Calms mini-lyrics translation brightness into an understated silver tone (~0.70f at stock default). */
+internal fun noctStripTranslationAlpha(rawBrightness: Float): Float =
+    (rawBrightness * NOCT_STRIP_TRANS_SILVER_SCALE).coerceIn(0.45f, NOCT_STRIP_TRANS_SILVER_MAX)
+
 /**
  * Current lyric, one line, directly above the scrubber. [overScrubber] false: the listener moved it elsewhere in the
  * deck, so it sits in the middle of its room rather than down against what follows it (#361).
@@ -646,15 +660,18 @@ fun CurrentLyricStrip(
     val transScale = com.prism.music.custom.CustomSettings.rememberStripTransScale().coerceIn(0.55f, 1.50f)
     val transBrightness = com.prism.music.custom.CustomSettings.rememberLyricsTransBrightness()
         .coerceIn(com.prism.music.custom.CustomSettings.MIN_LYRICS_TRANS_BRIGHTNESS, com.prism.music.custom.CustomSettings.MAX_LYRICS_TRANS_BRIGHTNESS)
-    val baseFontSize = 16.sp * stripScale
-    val baseLineHeight = baseFontSize * 1.35f
+    val stripTransAlpha = noctStripTranslationAlpha(transBrightness)
+    val baseFontSize = NOCT_STRIP_ORIG_BASE_SP.sp * stripScale
+    val baseLineHeight = baseFontSize * NOCT_STRIP_ORIG_LINE_HEIGHT_MULT
     val readingFontSize = (16.sp * stripScale * 0.72f)
-    val readingLineHeight = readingFontSize * 1.28f
+    val readingLineHeight = readingFontSize * 1.24f
     val transFontSize = 16.sp * transScale
-    val transLineHeight = transFontSize * 1.35f
+    val transLineHeight = transFontSize * NOCT_STRIP_TRANS_LINE_HEIGHT_MULT
     val baseStyle = MaterialTheme.typography.titleMedium.copy(
         fontSize = baseFontSize,
         lineHeight = baseLineHeight,
+        fontWeight = FontWeight.SemiBold,
+        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
     ).let { if (centered) it.copy(textAlign = TextAlign.Center) else it }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val songHasPronunciation = remember(showStripPronunciation, state.lines, customTranslation, fallbackRoman) {
@@ -664,10 +681,10 @@ fun CurrentLyricStrip(
         }
     }
     val origHeight = with(density) { baseLineHeight.toDp() }
-    val readingHeight = if (songHasPronunciation) with(density) { readingLineHeight.toDp() } + 2.dp else 0.dp
-    val transHeight = if (showStripTranslation) with(density) { transLineHeight.toDp() } + 2.dp else 0.dp
+    val readingHeight = if (songHasPronunciation) with(density) { readingLineHeight.toDp() } + 1.dp else 0.dp
+    val transHeight = if (showStripTranslation) with(density) { transLineHeight.toDp() } + NOCT_STRIP_TRANS_TOP_GAP else 0.dp
     val fixedStripHeight by animateDpAsState(
-        targetValue = origHeight + readingHeight + transHeight + 30.dp,
+        targetValue = origHeight + readingHeight + transHeight + NOCT_STRIP_TOP_PAD + NOCT_STRIP_BOTTOM_PAD,
         animationSpec = tween(220),
         label = "stripHeight",
     )
@@ -676,7 +693,7 @@ fun CurrentLyricStrip(
         Modifier
             .fillMaxWidth()
             .height(fixedStripHeight)
-            .padding(vertical = 8.dp),
+            .padding(top = NOCT_STRIP_TOP_PAD - 1.dp, bottom = NOCT_STRIP_BOTTOM_PAD - 1.dp),
         contentAlignment = place,
     ) {
         when {
@@ -839,6 +856,7 @@ fun CurrentLyricStrip(
                                 val rawTransStyle = stripStyle.copy(
                                     fontSize = transFontSize,
                                     lineHeight = transLineHeight,
+                                    fontWeight = FontWeight.Normal,
                                     textAlign = TextAlign.Unspecified,
                                     shadow = look.shadow,
                                 )
@@ -848,12 +866,12 @@ fun CurrentLyricStrip(
                                     isPlaying = isPlaying,
                                     centered = centered,
                                     rtl = isRtl(trans),
-                                    modifier = Modifier.padding(top = if (reading != null) 2.dp else 1.dp),
+                                    modifier = Modifier.padding(top = if (reading != null) 1.dp else NOCT_STRIP_TRANS_TOP_GAP),
                                 ) {
                                     Text(
                                         trans,
                                         style = rawTransStyle,
-                                        color = Color.White.copy(alpha = transBrightness),
+                                        color = Color.White.copy(alpha = stripTransAlpha),
                                         maxLines = 1,
                                         softWrap = false,
                                         overflow = TextOverflow.Visible,

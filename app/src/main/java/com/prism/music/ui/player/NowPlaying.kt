@@ -186,11 +186,63 @@ private val DISMISS_STRIP = 32.dp
 private const val PANEL_SWIPE_PX = 90f
 private val ART_BOX_TOP_PAD = 8.dp
 /** How far the title may drop below the cover toward the scrubber, when the screen has room to spare. */
-private val TITLE_DROP_MAX = 6.dp
-/** What the like and ⋯ buttons beside the title take up (a centred title is balanced against it). */
+private val TITLE_DROP_MAX = 8.dp
+/** What the +/✓ and ⋯ buttons beside the title take up (a centred title is balanced against it). */
 private val TITLE_BUTTONS_WIDTH = 98.dp
-/** The heart beside the title and the space after it, left out when the buttons row has Like. */
+/** The +/✓ button beside the title and the space after it, left out when the buttons row has Add to playlist. */
 private val LIKE_GLYPH_ROOM = 48.dp
+
+/**
+ * Computes the optical bottom padding under the title/artist row before the mini-lyrics strip.
+ * Calibrated from stock `DEFAULT_STRIP_TOP_GAP` (`23.87.dp`) down to `NOCT_LYRIC_BREATHING_TOP` (`16.dp`),
+ * reclaiming ~8.dp into gallery artwork while preserving full 1:1 responsiveness to user slider adjustments.
+ */
+internal fun noctStripTopPadding(stripTopGapDp: Dp): Dp {
+    val delta = stripTopGapDp.value - com.prism.music.custom.CustomSettings.DEFAULT_STRIP_TOP_GAP
+    return (NOCT_LYRIC_BREATHING_TOP.value + delta).coerceIn(8f, 36f).dp
+}
+
+/**
+ * Reactively reports whether [song] is already included in any editable local Prism playlist or known
+ * YouTube Music playlist, driving the pure geometric `+` → `✓` (`1.8.dp`) transition in the player title row.
+ */
+@Composable
+internal fun rememberSongInAnyPlaylist(song: com.prism.music.data.model.Song): Boolean {
+    val c = LocalContainer.current
+    val prismLists by c.prismLibrary.lists.collectAsState()
+    val libraryPlaylists by c.library.playlists.collectAsState()
+    val membershipVersion by com.prism.music.data.PlaylistMembership.changes.collectAsState()
+    val inPrismList = remember(song.id, prismLists) {
+        prismLists.any { list -> list.smart == null && list.songs.any { it.id == song.id } }
+    }
+    val signedIn = c.settings.current.isLoggedIn && !song.isLocal
+    val ytmMine = remember(libraryPlaylists, signedIn) {
+        if (!signedIn) emptyList()
+        else libraryPlaylists.filterIsInstance<com.prism.music.data.model.PlaylistItem>()
+            .filter { !it.id.startsWith("LM") && !it.isMix }
+    }
+    val inAny by androidx.compose.runtime.produceState(
+        initialValue = inPrismList,
+        song.id,
+        inPrismList,
+        ytmMine,
+        membershipVersion,
+    ) {
+        if (inPrismList) {
+            value = true
+        } else if (ytmMine.isEmpty()) {
+            value = false
+        } else {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val known = com.prism.music.data.PlaylistMembership.known(ytmMine, emptyMap()) { id ->
+                    c.offline.page(id)?.songs?.map { it.id }
+                }
+                com.prism.music.data.PlaylistMembership.counts(listOf(song.id), known).isNotEmpty()
+            }
+        }
+    }
+    return inAny
+}
 /** The space under each part of the deck when another follows it (as the deck was laid out before it could be arranged). */
 private val DECK_GAP_AFTER = mapOf(
     com.prism.music.data.prefs.DeckPart.STRIP to 0.dp, com.prism.music.data.prefs.DeckPart.SCRUBBER to 8.dp,
@@ -1462,6 +1514,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             }
 
             val stripTopGapDp = com.prism.music.custom.CustomSettings.rememberStripTopGap().dp
+            val effectiveStripTopGap = if (settings.lyrics.onPlayer) noctStripTopPadding(stripTopGapDp) else if (roomyCover) 12.dp else 18.dp
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = PLAYER_GUTTER), horizontalAlignment = Alignment.CenterHorizontally) {
                 BoxWithConstraints(
                     Modifier.weight(1f).fillMaxWidth()
@@ -1472,11 +1525,12 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         .testTag("playerArtBox")
                         .padding(
                             top = ART_BOX_TOP_PAD,
-                            bottom = if (settings.lyrics.onPlayer) maxOf(stripTopGapDp, NOCT_LYRIC_BREATHING_TOP) else if (roomyCover) 12.dp else 18.dp,
+                            bottom = effectiveStripTopGap,
                         ),
                 ) {
-                    // NOCT 2/5 Gallery Scale: reclaiming the dismantled 4-pill bar expands standard artwork by ~6–8%
-                    // into calm exhibition proportions while respecting explicit Large / Full-width overrides.
+                    // NOCT Final Optical Gallery Scale: enlarged standard artwork (+16.dp extra per side vs 11.dp)
+                    // reinvests reclaimed mini-lyric headroom into grand exhibition proportions while staying synchronized
+                    // with CoverFlight target bounds and 0.86f ↔ 1.00f pause scale.
                     val baseExtra = if (layout == com.prism.music.data.prefs.PlayerLayout.COVER) {
                         maxOf(settings.coverSize.extra, com.prism.music.data.prefs.CoverSize.LARGE.extra)
                     } else {
@@ -1502,11 +1556,11 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     } else artistStyle
                     val headerHeight = playerHeaderHeight(shownSong.title, titleStyle, shownSong.artistText, effectiveSubStyle) + 4.dp
                     val (artWidth, fullArt) = coverBox(maxWidth, maxHeight, extra.dp, fullWidth, titleRoom = ART_TITLE_GAP + headerHeight)
-                    // Room the cover can't use (a tall screen) is shared above and below it, as before 1.6.4 (all of it
-                    // above pushed the whole player down). The title drops into part of the room below, so no blank
-                    // band opens up between the artist and the scrubber (issue #9).
+                    // Optical 57:43 golden-ratio balance: keep art + title grounded so no awkward void opens
+                    // beneath the title while mini lyrics anchor gracefully toward the seekbar group.
                     val slack = (maxHeight - fullArt - ART_TITLE_GAP - headerHeight).coerceAtLeast(0.dp)
-                    val topFraction = if (settings.lyrics.onPlayer && !bleedRoomy) (0.72f - (stripTopGapDp.value / 24f) * 0.22f).coerceIn(0.45f, 0.72f) else 0.5f
+                    val stripGapDelta = stripTopGapDp.value - com.prism.music.custom.CustomSettings.DEFAULT_STRIP_TOP_GAP
+                    val topFraction = if (settings.lyrics.onPlayer && !bleedRoomy) (0.65f - (stripGapDelta / 24f) * 0.16f).coerceIn(0.48f, 0.72f) else 0.5f
                     val groupTop = slack * topFraction
                     // #293: the title sits right above the controls, and the picture runs down to it.
                     val titleDrop = if (bleedRoomy) slack - groupTop else minOf(slack - groupTop, TITLE_DROP_MAX)
@@ -1831,13 +1885,12 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         // Settings → Player → Title (1.7.4): centred titles sit in the middle of the screen (a space as wide
                         // as the buttons on the right balances them), until the cover shrinks into the header.
                         val centred = false
-                        // Like picked for the buttons row: one heart is enough while that row is on screen (the
-                        // header keeps its own over the lyrics and the queue, and with Cover / Minimal, which hide the row).
-                        val heartBelow = com.prism.music.data.prefs.PlayerButton.LIKE in settings.player.buttons &&
+                        // Add to playlist picked for the buttons row: one +/✓ is enough while that row is on screen.
+                        val addPlaylistBelow = com.prism.music.data.prefs.PlayerButton.ADD_TO_PLAYLIST in settings.player.buttons &&
                             settings.shows(PlayerPart.BUTTONS) &&
                             layout != com.prism.music.data.prefs.PlayerLayout.MINIMAL && layout != com.prism.music.data.prefs.PlayerLayout.COVER &&
                             !lyricsOpen && !queueOpen && !statsOpen
-                        if (centred) Spacer(Modifier.width(if (heartBelow) TITLE_BUTTONS_WIDTH - LIKE_GLYPH_ROOM else TITLE_BUTTONS_WIDTH))
+                        if (centred) Spacer(Modifier.width(if (addPlaylistBelow) TITLE_BUTTONS_WIDTH - LIKE_GLYPH_ROOM else TITLE_BUTTONS_WIDTH))
                         val coverExpanded by remember { androidx.compose.runtime.derivedStateOf { collapse.value < 0.01f } }
                         val scrolls = playerTitleScrolls(coverExpanded, covered, settings.player.titleScroll, isPlaying)
                         // "Cover and title blend too" (1.8.8): the song before's title and artist fade out over the new ones.
@@ -1961,8 +2014,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 }
                             }
                         }
-                        // NOCT 2/5 Sanctified Header: only 2 bare 1.8dp monochrome line icons (♡ Like & ⋯ Options/Save)
-                        // quietly aligned to the right end of the title/artist row, with zero pill/circle chrome or SNS counts.
+                        // NOCT Final Sanctified Header: strictly max 2 bare 1.8dp monochrome line icons ([+] Add/✓ Saved & [⋯] Options)
+                        // quietly aligned to the right end of the title/artist row; Like (♡) remains directly at top of Options sheet.
                         Row(Modifier.graphicsLayer { alpha = ctl() }, verticalAlignment = Alignment.CenterVertically) {
                             Spacer(Modifier.width(4.dp))
                             // A Smart Shuffle pick: keep it in the playlist, or turn it down.
@@ -1971,17 +2024,18 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 SmartPickButton(song)
                                 Spacer(Modifier.width(4.dp))
                             }
-                            val isLiked = song.id in liked
-                            if (!heartBelow && inHeader(PlayerPart.LIKE) && !song.isRss) {
+                            val showHeaderAddPlaylist = !addPlaylistBelow && !song.isEpisode && !song.isRss
+                            val inAnyPlaylist = if (showHeaderAddPlaylist) rememberSongInAnyPlaylist(song) else false
+                            if (showHeaderAddPlaylist) {
                                 NoctHeaderActionGlyph(
-                                    icon = if (isLiked) PrismIcons.HeartFilled else PrismIcons.Heart,
-                                    description = if (isLiked) tr(R.string.remove_from_liked) else tr(R.string.widget_like),
-                                    active = isLiked,
+                                    icon = if (inAnyPlaylist) PrismIcons.Check else PrismIcons.Add,
+                                    description = tr(R.string.add_to_playlist),
+                                    active = inAnyPlaylist,
                                     modifier = Modifier
-                                        .testTag("player_like_button")
+                                        .testTag("player_playlist_add_button")
                                         .then(com.prism.music.ui.tour.TourAnchor.PLAYER_LIKE.mark),
                                 ) {
-                                    c.library.toggleLike(song)
+                                    showPlaylists = true
                                 }
                             }
                             if (settings.showsMenuButton() || collapsePastHalf) {

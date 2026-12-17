@@ -582,14 +582,17 @@ class ObsidianDesignSystemTest {
 
     @Test
     fun noctSanctifiedPlayer_enforcesGeometricTransportLuminousScrubberAndDacTelemetry() {
-        // 1. Center 64dp Smoked Glass Play/Pause pad (#1E1E24 @ 0.72f) + crisp 2dp geometric corners
+        // 1. Center 64dp frameless Play/Pause anchor (0% transparent idle, white@0.10f pressed halo, 0.90f spring scale, enlarged 31dp glyph)
         assertEquals(64.dp, com.prism.music.ui.player.NOCT_PLAY_PAD_SIZE)
-        assertEquals(Color(0xFF1E1E24).copy(alpha = 0.72f), com.prism.music.ui.player.NOCT_PLAY_PAD_FILL)
+        assertEquals(Color.Transparent, com.prism.music.ui.player.NOCT_PLAY_PAD_FILL)
+        assertEquals(Color.White.copy(alpha = 0.10f), com.prism.music.ui.player.NOCT_PLAY_PAD_PRESSED_FILL)
+        assertEquals(31.dp, com.prism.music.ui.player.NOCT_PLAY_GLYPH_SIZE)
+        assertEquals(26.dp, com.prism.music.ui.player.NOCT_PLAY_GLYPH_SIZE_COMPACT)
         assertEquals(2.dp, com.prism.music.ui.player.NOCT_TRANSPORT_CORNER_RADIUS)
-        assertTrue(com.prism.music.ui.player.NOCT_PLAY_PAD_PRESS_SCALE in 0.88f..0.96f)
+        assertEquals(0.90f, com.prism.music.ui.player.NOCT_PLAY_PAD_PRESS_SCALE, 0.001f)
 
-        // 2. Gallery artwork expansion (+6~8% wider standard cover) & floating lyric breathing room
-        assertTrue(com.prism.music.ui.player.NOCT_GALLERY_ART_EXTRA_DP >= 10.dp)
+        // 2. Gallery artwork expansion (+16.dp extra per side) & floating lyric breathing room
+        assertEquals(16.dp, com.prism.music.ui.player.NOCT_GALLERY_ART_EXTRA_DP)
         assertTrue(com.prism.music.ui.player.NOCT_LYRIC_BREATHING_TOP >= 14.dp)
         assertEquals(22.dp, com.prism.music.ui.player.NOCT_HEADER_ACTION_ICON_SIZE)
 
@@ -1298,5 +1301,64 @@ class ObsidianDesignSystemTest {
         // WidePlayer places obsidianArtworkTopRim outside clip matching NowPlaying
         val widePlayer = java.io.File(srcRoot, "ui/player/WidePlayer.kt").readText()
         assertTrue(widePlayer.contains(".obsidianArtworkTopRim(shape = shape)\n                    .clip(shape)"))
+    }
+
+    @Test
+    fun noctFinalOpticalFinish_verifiesFramelessPlayPlaylistHeaderMiniLyricsAndGoldenRatio() {
+        val srcRoot = java.io.File("src/main/java/com/prism/music")
+
+        // 1. Frameless center Play/Pause: 0% idle background, no idle border, +19.2% enlarged glyph, pressed-only white@0.10f + 0.90f scale
+        assertEquals(0f, com.prism.music.ui.player.NOCT_PLAY_PAD_FILL.alpha, 0.0001f)
+        assertEquals(Color.White.copy(alpha = 0.10f), com.prism.music.ui.player.NOCT_PLAY_PAD_PRESSED_FILL)
+        assertEquals(0.90f, com.prism.music.ui.player.NOCT_PLAY_PAD_PRESS_SCALE, 0.0001f)
+        assertTrue(com.prism.music.ui.player.NOCT_PLAY_GLYPH_SIZE.value / 26f in 1.15f..1.20f)
+        assertTrue(com.prism.music.ui.player.NOCT_PLAY_GLYPH_SIZE_COMPACT.value / 22f in 1.15f..1.20f)
+        val transportSrc = java.io.File(srcRoot, "ui/player/NoctTransportGlyphs.kt").readText()
+        assertFalse("Idle circular specular border must be removed from NoctPlayPausePad", transportSrc.contains("obsidianSpecularStroke"))
+
+        // 2. Title row right icons: strictly [+] / [✓] (pure geometric 1.8dp Add/Check, never PlaylistAdd) + [...] and reactive PlaylistMembership.changes
+        val nowPlayingSrc = java.io.File(srcRoot, "ui/player/NowPlaying.kt").readText()
+        val widePlayerSrc = java.io.File(srcRoot, "ui/player/WidePlayer.kt").readText()
+        val optionsSrc = java.io.File(srcRoot, "ui/player/PlayerOptions.kt").readText()
+        assertTrue(nowPlayingSrc.contains("if (inAnyPlaylist) PrismIcons.Check else PrismIcons.Add"))
+        assertTrue(nowPlayingSrc.contains("testTag(\"player_playlist_add_button\")"))
+        assertFalse(nowPlayingSrc.contains("testTag(\"player_like_button\")"))
+        assertTrue(widePlayerSrc.contains("if (inAnyPlaylist) PrismIcons.Check else PrismIcons.Add"))
+        assertTrue(widePlayerSrc.contains("testTag(\"wide_player_playlist_add_button\")"))
+        assertFalse(widePlayerSrc.contains("testTag(\"wide_player_like_button\")"))
+        assertTrue("Like button must stay accessible at top of options sheet", optionsSrc.contains("if (isLiked) PrismIcons.HeartFilled else PrismIcons.Heart"))
+        // Verify PlaylistMembership.changes bumps on add/remove/forget
+        com.prism.music.data.PlaylistMembership.forget()
+        val rev0 = com.prism.music.data.PlaylistMembership.changes.value
+        com.prism.music.data.PlaylistMembership.noteAdded("PL_NOCT_TEST", listOf("song_1"))
+        val rev1 = com.prism.music.data.PlaylistMembership.changes.value
+        assertTrue(rev1 > rev0)
+        com.prism.music.data.PlaylistMembership.noteRemoved("PL_NOCT_TEST", listOf("song_1"))
+        val rev2 = com.prism.music.data.PlaylistMembership.changes.value
+        assertTrue(rev2 > rev1)
+        com.prism.music.data.PlaylistMembership.forget()
+
+        // 3. Mini lyrics: original enlarged +12.5% (~17.1sp at default), translation scale untouched, silver alpha 0.68..0.72, tighter spacing
+        assertTrue(com.prism.music.ui.player.NOCT_STRIP_ORIG_BASE_SP / 16f in 1.12f..1.15f)
+        val defaultOrigSp = com.prism.music.ui.player.NOCT_STRIP_ORIG_BASE_SP * com.prism.music.custom.CustomSettings.DEFAULT_STRIP_SCALE
+        assertTrue("Default original mini-lyric size should be ~16.5..17.2sp", defaultOrigSp in 16.5f..17.2f)
+        val defaultSilverAlpha = com.prism.music.ui.player.noctStripTranslationAlpha(com.prism.music.custom.CustomSettings.DEFAULT_LYRICS_TRANS_BRIGHTNESS)
+        assertTrue("Default mini-lyric translation alpha must be silver 0.68..0.72", defaultSilverAlpha in 0.68f..0.72f)
+        assertEquals(0.dp, com.prism.music.ui.player.NOCT_STRIP_TRANS_TOP_GAP)
+        val lyricsSrc = java.io.File(srcRoot, "ui/player/PlayerLyrics.kt").readText()
+        assertTrue("Translation font size must remain untouched (16.sp * transScale)", lyricsSrc.contains("val transFontSize = 16.sp * transScale"))
+        assertTrue("includeFontPadding = false must be applied to mini-lyric strip", lyricsSrc.contains("includeFontPadding = false"))
+
+        // 4. Optical 57:43 golden ratio & enlarged album artwork (+16.dp extra) synchronized with CoverFlight
+        val defaultArtBoxBottom = com.prism.music.ui.player.noctStripTopPadding(com.prism.music.custom.CustomSettings.DEFAULT_STRIP_TOP_GAP.dp)
+        assertEquals(16.dp, defaultArtBoxBottom)
+        // Visual gaps: above = 4dp (header tail) + 16dp (artBox bottom) + 14dp (strip top) = 34dp;
+        // below = 9dp (strip bottom) + 16.5dp (ThinSlider upper half) = 25.5dp -> 34 / 59.5 = 57.1% : 42.9%
+        val visualAbove = 4f + defaultArtBoxBottom.value + com.prism.music.ui.player.NOCT_STRIP_TOP_PAD.value
+        val visualBelow = com.prism.music.ui.player.NOCT_STRIP_BOTTOM_PAD.value + 16.5f
+        val topRatio = visualAbove / (visualAbove + visualBelow)
+        assertTrue("Mini-lyric optical top ratio ($topRatio) must lie within 0.56..0.58", topRatio in 0.56f..0.58f)
+        val coverFlightSrc = java.io.File(srcRoot, "ui/player/CoverFlight.kt").readText()
+        assertTrue(coverFlightSrc.contains("PLAYER_GUTTER - NOCT_GALLERY_ART_EXTRA_DP"))
     }
 }
