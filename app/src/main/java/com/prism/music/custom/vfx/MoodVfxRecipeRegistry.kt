@@ -2103,6 +2103,7 @@ object MoodVfxRecipeRegistry {
                     secondaryRgb = 0xFBBF24, // Arcane gold
                     tertiaryRgb = 0xFFFFFF, // Starlight white sparkle
                     speedNormPerSec = 0.068f,
+                    microDensityCount = 110,
                 ),
             ),
         )

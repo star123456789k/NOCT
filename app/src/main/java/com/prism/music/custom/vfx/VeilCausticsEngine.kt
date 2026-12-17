@@ -70,73 +70,78 @@ internal object VeilCausticsEngine {
         pool: OpticalParticlePool,
         coverCenterYFraction: Float,
     ) {
-        // Volumetric fluted emerald -> cyan -> violet northern lights curtains framing the top crown, side corridors & lower cover horizon
+        // Volumetric fluted emerald -> cyan -> violet northern lights curtains framing top crown, side corridors & lower cover horizon
         val fillP = pool.addFillPaint
-        val ribbonColumns = 16
+        val ribbonColumns = 22
         val colW = w / ribbonColumns
-        val baseTop = h * cfg.yStartNorm.coerceAtMost(0.06f)
+        val baseTop = h * cfg.yStartNorm.coerceAtMost(0.05f)
         val coverBot = OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction)
-        val targetEnd = maxOf(cfg.yEndNorm, coverBot + 0.14f)
-        val maxH = h * (targetEnd - cfg.yStartNorm.coerceAtMost(0.06f)).coerceAtLeast(0.40f)
+        val targetEnd = maxOf(cfg.yEndNorm, coverBot + 0.16f)
+        val maxH = h * (targetEnd - cfg.yStartNorm.coerceAtMost(0.05f)).coerceAtLeast(0.42f)
         val audioLift = 1f + rms * 0.22f
 
         for (i in 0 until ribbonColumns) {
             val u = (i + 0.5f) / ribbonColumns
             val isSideFlank = (u < 0.22f || u > 0.78f)
+            // Triple-harmonic magnetic curtain undulation for authentic fluted aurora folds
             val fold1 = sin(u * 4.8f + t * cfg.speed * 1.15f)
-            val fold2 = cos(u * 8.2f - t * cfg.speed * 0.78f + 1.3f)
-            val intensity = (0.42f + 0.58f * ((fold1 * 0.60f + fold2 * 0.40f + 1f) * 0.5f))
+            val fold2 = cos(u * 8.6f - t * cfg.speed * 0.82f + 1.3f)
+            val fold3 = sin(u * 14.2f + t * cfg.speed * 1.65f + 0.7f)
+            val intensity = (0.36f + 0.64f * ((fold1 * 0.50f + fold2 * 0.34f + fold3 * 0.16f + 1f) * 0.5f))
             // Side curtain folds cascade dramatically down flanking both sides of the album cover
-            val flankScale = if (isSideFlank) 1.18f else 0.96f
-            val curHeight = maxH * (0.66f + 0.34f * intensity) * flankScale * audioLift
-            val cy = baseTop + curHeight * 0.46f + fold1 * 16f * d
-            val cx = u * w + fold2 * 10f * d
+            val flankScale = if (isSideFlank) 1.20f else 0.96f
+            val curHeight = maxH * (0.64f + 0.36f * intensity) * flankScale * audioLift
+            val cy = baseTop + curHeight * 0.45f + fold1 * 15f * d
+            val cx = u * w + fold2 * 11f * d
             val mask = OpticalSpatialMask.factor(u, (cy / h).coerceIn(0f, 1f), maskStrength)
-            val alpha = (cfg.peakAlpha * (if (isSideFlank) 0.74f else 0.58f) * intensity * vis * mask).coerceIn(0f, 0.44f)
+            val alpha = (cfg.peakAlpha * (if (isSideFlank) 0.76f else 0.58f) * intensity * vis * mask).coerceIn(0f, 0.46f)
             if (alpha <= 0.008f) continue
 
-            // Blend emerald -> cyan -> violet smoothly across curtain fold
+            // Blend emerald (ionized lower curtain) -> cyan (body) -> violet (upper atmospheric crown)
             val colorPhase = ((u + sin(t * 0.22f + u * 2.6f) * 0.25f) % 1f + 1f) % 1f
-            val rgb = if (colorPhase < 0.5f) {
+            val bodyRgb = if (colorPhase < 0.5f) {
                 lerpRgb(cfg.primaryRgb, cfg.secondaryRgb, colorPhase * 2f)
             } else {
                 lerpRgb(cfg.secondaryRgb, cfg.tertiaryRgb, (colorPhase - 0.5f) * 2f)
             }
+            val upperVioletRgb = lerpRgb(bodyRgb, cfg.tertiaryRgb, 0.52f)
+            val lowerEmeraldRgb = lerpRgb(bodyRgb, cfg.primaryRgb, 0.48f)
 
+            // Primary fluted volumetric aurora ray (2D feathered, zero hard clipping edges)
             pool.drawFeatheredBeam(
                 nc = nc,
                 cx = cx,
                 cy = cy,
-                halfW = colW * 1.55f,
+                halfW = colW * 1.65f,
                 halfL = curHeight * 0.56f,
                 angleDeg = fold2 * 6.5f,
-                rgb = rgb,
+                rgb = bodyRgb,
                 alpha = alpha,
                 paint = fillP,
             )
-            // Bright luminous upper-crown glow peeking vividly above the cover
+            // Upper violet-cyan atmospheric crown peeking vividly above the cover
             pool.drawRadialUnit(
                 nc = nc,
                 cx = cx,
-                cy = h * 0.055f + fold1 * 6f * d,
-                radiusX = colW * 1.6f,
+                cy = h * 0.052f + fold1 * 6f * d,
+                radiusX = colW * 1.75f,
                 radiusY = h * 0.075f,
-                rgb = lerpRgb(rgb, 0xFFFFFF, 0.18f),
-                alpha = alpha * 0.72f,
+                rgb = lerpRgb(upperVioletRgb, 0xFFFFFF, 0.16f),
+                alpha = alpha * 0.70f,
                 shader = pool.unitSoftBokehShader,
                 paint = fillP,
             )
-            // Bright luminous lower aurora curtain fringe emerging cleanly below the album cover
-            val lowerFringeY = maxOf(cy + curHeight * 0.32f, h * (coverBot + 0.03f))
+            // Bright ionized lower aurora curtain edge emerging cleanly below the album cover
+            val lowerFringeY = maxOf(cy + curHeight * 0.30f, h * (coverBot + 0.03f))
             val fringeMask = OpticalSpatialMask.factor(u, (lowerFringeY / h).coerceIn(0f, 1f), maskStrength)
             pool.drawRadialUnit(
                 nc = nc,
                 cx = cx,
                 cy = lowerFringeY,
-                radiusX = colW * 1.45f,
-                radiusY = curHeight * 0.14f,
-                rgb = lerpRgb(rgb, 0xFFFFFF, 0.24f),
-                alpha = alpha * 0.68f * fringeMask,
+                radiusX = colW * 1.55f,
+                radiusY = curHeight * 0.13f,
+                rgb = lerpRgb(lowerEmeraldRgb, 0xFFFFFF, 0.24f),
+                alpha = alpha * 0.72f * fringeMask,
                 shader = pool.unitSoftBokehShader,
                 paint = fillP,
             )
@@ -207,13 +212,30 @@ internal object VeilCausticsEngine {
             fillP.color = argb(rgb, fillA)
             nc.drawPath(path, fillP)
 
-            // Crisp silk sheen along wave crest
-            val crestA = (cfg.peakAlpha * 0.72f * breathe * vis * mask).coerceIn(0f, 0.44f)
+            // Multi-pass silk sheen: wide soft luminous under-crest glow + razor-fine silver-cyan crest highlight
+            val crestA = (cfg.peakAlpha * 0.74f * breathe * vis * mask).coerceIn(0f, 0.46f)
+            val crestRgb = lerpRgb(rgb, 0xE0F2FE, 0.46f)
             strokeP.shader = null
             strokeP.colorFilter = null
-            strokeP.strokeWidth = (1.1f + 0.4f * frac) * d
-            strokeP.color = argb(lerpRgb(rgb, 0xE0F2FE, 0.42f), crestA)
+            strokeP.strokeWidth = (5.4f + 1.8f * frac) * d
+            strokeP.color = argb(rgb, crestA * 0.32f)
             nc.drawPath(crestPath, strokeP)
+            strokeP.strokeWidth = (1.15f + 0.40f * frac) * d
+            strokeP.color = argb(crestRgb, crestA)
+            nc.drawPath(crestPath, strokeP)
+
+            // Delicate moonlit foam-glint shimmer riding along wave crest peaks
+            for (g in 0 until 4) {
+                val gu = (0.12f + g * 0.25f + sin(t * 0.25f + layer + g) * 0.06f).coerceIn(0.04f, 0.96f)
+                val gy = baseY +
+                    sin(gu * TWO_PI * freq + shift) * amp +
+                    cos(gu * TWO_PI * (freq * 0.55f) - shift * 0.6f) * (amp * 0.42f)
+                val glint = 0.35f + 0.65f * ((sin(t * 2.1f + g * 1.9f + layer * 2.3f) + 1f) * 0.5f)
+                if (glint > 0.65f) {
+                    val gxMask = OpticalSpatialMask.factor(gu, (gy / h).coerceIn(0f, 1f), maskStrength)
+                    pool.drawRadialUnit(nc, gu * w, gy, (10f + 6f * frac) * d, 2.2f * d, 0xE0F2FE, crestA * glint * 0.72f * gxMask, pool.unitPinpointShader, fillP)
+                }
+            }
         }
     }
 
@@ -390,15 +412,30 @@ internal object VeilCausticsEngine {
 
             val rgb = if (i % 2 == 0) cfg.primaryRgb else cfg.secondaryRgb
             val tilt = -9f + (u - 0.5f) * 22f + sin(t * 0.55f + i) * 3.5f
+            // Primary volumetric refracted water-surface ray
             pool.drawFeatheredBeam(
                 nc = nc,
                 cx = xNorm * w,
                 cy = cy,
-                halfW = (16f + (i % 3) * 9f) * d,
+                halfW = (17f + (i % 3) * 9f) * d,
                 halfL = rayLen * 0.54f,
                 angleDeg = tilt,
                 rgb = rgb,
                 alpha = alpha,
+                paint = fillP,
+            )
+            // Counter-drifting fine caustic interference filament for living underwater refraction shimmer
+            val fineSway = cos(t * cfg.speed * 1.65f - i * 1.9f) * 0.032f
+            val fineX = (u + fineSway).coerceIn(0.04f, 0.96f)
+            pool.drawFeatheredBeam(
+                nc = nc,
+                cx = fineX * w,
+                cy = cy - rayLen * 0.08f,
+                halfW = (5.5f + (i % 2) * 3.5f) * d,
+                halfL = rayLen * 0.42f,
+                angleDeg = tilt + cos(t * 0.85f + i) * 5f,
+                rgb = lerpRgb(rgb, cfg.tertiaryRgb, 0.55f),
+                alpha = alpha * 0.62f,
                 paint = fillP,
             )
         }
@@ -436,8 +473,15 @@ internal object VeilCausticsEngine {
             val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
             val cx = xNorm * w
             val cy = yNorm * h
+            val fillP = pool.addFillPaint
 
-            // 3 nested concentric rings per ripple drop
+            // Brief central water-surface impact glint when ripple is born
+            if (u < 0.14f) {
+                val dropA = ((1f - u / 0.14f) * cfg.peakAlpha * 1.15f * vis * mask).coerceIn(0f, 0.62f)
+                pool.drawRadialUnit(nc, cx, cy, 4.5f * d, 2.2f * d, 0xFFFFFF, dropA, pool.unitPinpointShader, fillP)
+            }
+
+            // 3 nested concentric rings per ripple drop (soft optical ring halo + razor-fine silver ellipse)
             for (ring in 0 until 3) {
                 val ru = u - ring * 0.14f
                 if (ru <= 0.01f || ru >= 1f) continue
@@ -449,6 +493,10 @@ internal object VeilCausticsEngine {
                 val rx = (10f + ru * 76f) * d
                 val ry = rx * 0.34f // Perspective-foreshortened dark water surface
                 val rgb = if (ring == 0) cfg.primaryRgb else cfg.secondaryRgb
+                if (ring == 0) {
+                    // Subtle moonlit specular ring halo around leading crest
+                    pool.drawRadialUnit(nc, cx, cy, rx * 1.16f, ry * 1.16f, rgb, alpha * 0.36f, pool.unitOpticalRingShader, fillP)
+                }
                 strokeP.strokeWidth = (1.30f - ring * 0.22f).coerceAtLeast(0.65f) * d
                 strokeP.color = argb(rgb, alpha)
                 nc.drawOval(cx - rx, cy - ry, cx + rx, cy + ry, strokeP)
@@ -788,7 +836,6 @@ internal object VeilCausticsEngine {
         val strokeP = pool.addStrokePaint
         strokeP.shader = null
         strokeP.colorFilter = null
-        val path = pool.pathA
         val wispCount = cfg.layerCount.coerceIn(3, 6)
         val segments = 12
 
@@ -810,22 +857,32 @@ internal object VeilCausticsEngine {
             val alpha = (cfg.peakAlpha * 0.62f * fadeEnv * vis * mask).coerceIn(0f, 0.36f)
             if (alpha <= 0.008f) continue
 
-            path.rewind()
+            val rgb = if (i % 2 == 0) cfg.primaryRgb else cfg.secondaryRgb
+            val coreRgb = lerpRgb(rgb, 0xFFFFFF, 0.26f)
+            // Draw segment-by-segment with natural upward dissipation & expanding curl width
+            var prevX = 0f
+            var prevY = 0f
             for (s in 0..segments) {
                 val frac = s.toFloat() / segments
                 val y = startY - frac * riseH - cycle * riseH * 0.18f
                 val curl = sin(frac * 5.2f - t * cfg.speed * 1.4f + i * 2.1f) * (12f + frac * 18f) * d
                 val x = xAnchorNorm * w + curl
-                if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                if (s > 0) {
+                    // Bell-shaped vertical fade: soft rise from cup edge, silky peak mid-steam, vanishing top
+                    val vertFade = sin(frac * PI.toFloat()).coerceIn(0f, 1f) * (1f - frac * 0.35f)
+                    val segA = alpha * vertFade
+                    if (segA > 0.006f) {
+                        strokeP.strokeWidth = (5.5f + frac * 4.5f) * d
+                        strokeP.color = argb(rgb, segA * 0.34f)
+                        nc.drawLine(prevX, prevY, x, y, strokeP)
+                        strokeP.strokeWidth = (1.8f + (1f - frac) * 0.9f) * d
+                        strokeP.color = argb(coreRgb, segA * 0.68f)
+                        nc.drawLine(prevX, prevY, x, y, strokeP)
+                    }
+                }
+                prevX = x
+                prevY = y
             }
-            val rgb = if (i % 2 == 0) cfg.primaryRgb else cfg.secondaryRgb
-            // Soft silk outer glow + whisper-fine inner core
-            strokeP.strokeWidth = 7.0f * d
-            strokeP.color = argb(rgb, alpha * 0.34f)
-            nc.drawPath(path, strokeP)
-            strokeP.strokeWidth = 2.0f * d
-            strokeP.color = argb(lerpRgb(rgb, 0xFFFFFF, 0.25f), alpha * 0.65f)
-            nc.drawPath(path, strokeP)
         }
     }
 }

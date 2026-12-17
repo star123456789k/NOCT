@@ -3,7 +3,6 @@ package com.prism.music.custom.vfx
 import android.graphics.BlendMode as AndroidBlendMode
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.ColorFilter
-import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Path as AndroidPath
@@ -244,17 +243,17 @@ internal class OpticalParticlePool {
         Shader.TileMode.CLAMP,
     )
 
-    /** Leica cinema-lens out-of-focus bokeh disk with soft subtle spherical outer rim. */
+    /** Leica cinema-lens out-of-focus bokeh disk with luminous spherical-aberration specular rim. */
     val unitLensDiskShader: RadialGradient = RadialGradient(
         0f, 0f, 1f,
         intArrayOf(
-            0x8AFFFFFF.toInt(),
-            0x94FFFFFF.toInt(),
-            0xB8FFFFFF.toInt(),
-            0x5CFFFFFF.toInt(),
+            0x76FFFFFF.toInt(),
+            0x86FFFFFF.toInt(),
+            0xD6FFFFFF.toInt(),
+            0x78FFFFFF.toInt(),
             0x00FFFFFF,
         ),
-        floatArrayOf(0f, 0.55f, 0.80f, 0.92f, 1f),
+        floatArrayOf(0f, 0.56f, 0.83f, 0.93f, 1f),
         Shader.TileMode.CLAMP,
     )
 
@@ -271,41 +270,45 @@ internal class OpticalParticlePool {
         Shader.TileMode.CLAMP,
     )
 
-    /** Soft symmetric horizontal beam (-1..+1) for God Rays, aurora curtains, anamorphic flares, contrails. */
-    val unitSymmetricBeamShader: LinearGradient = LinearGradient(
-        -1f, 0f, 1f, 0f,
+    /** Smooth 2D-feathered volumetric beam shader (zero rectangular end-clipping for aurora, god rays, caustics). */
+    val unitVolumetricBeamShader: RadialGradient = RadialGradient(
+        0f, 0f, 1f,
         intArrayOf(
-            0x00FFFFFF,
-            0x44FFFFFF.toInt(),
             0xFFFFFFFF.toInt(),
-            0x44FFFFFF.toInt(),
+            0xE0FFFFFF.toInt(),
+            0x8FFFFFFF.toInt(),
+            0x38FFFFFF.toInt(),
+            0x0DFFFFFF.toInt(),
             0x00FFFFFF,
         ),
-        floatArrayOf(0f, 0.25f, 0.50f, 0.75f, 1f),
+        floatArrayOf(0f, 0.25f, 0.52f, 0.76f, 0.91f, 1f),
         Shader.TileMode.CLAMP,
     )
 
-    /** Smooth top-to-bottom linear falloff (0..1) for drapes, mist banks, and vertical tails. */
-    val unitLinearFadeShader: LinearGradient = LinearGradient(
-        0f, 0f, 0f, 1f,
+    /** Soft Gaussian optical halo ring peaking at r=0.86 for lunar coronas, total eclipse rings, and water ripples. */
+    val unitOpticalRingShader: RadialGradient = RadialGradient(
+        0f, 0f, 1f,
         intArrayOf(
+            0x00FFFFFF,
+            0x00FFFFFF,
+            0x58FFFFFF.toInt(),
             0xFFFFFFFF.toInt(),
-            0xB8FFFFFF.toInt(),
-            0x40FFFFFF.toInt(),
+            0x58FFFFFF.toInt(),
             0x00FFFFFF,
         ),
-        floatArrayOf(0f, 0.35f, 0.72f, 1f),
+        floatArrayOf(0f, 0.64f, 0.77f, 0.86f, 0.94f, 1f),
         Shader.TileMode.CLAMP,
     )
 
     private val addXfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+    private val screenXfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
     private var configuredLightSurface = false
 
-    // Quantized RGB -> PorterDuffColorFilter LRU cache (steady-state 0 allocations)
-    private val colorFilterCache = object : LinkedHashMap<Int, ColorFilter>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, ColorFilter>?): Boolean =
-            size > MAX_FILTER_CACHE
-    }
+    // Zero-boxing primitive RGB -> PorterDuffColorFilter cache (0 Integer boxing, 0 steady-state GC at 120fps)
+    private val filterKeys = IntArray(MAX_FILTER_CACHE) { -1 }
+    private val filterValues = arrayOfNulls<ColorFilter>(MAX_FILTER_CACHE)
+    private var filterCount = 0
+    private var filterEvictCursor = 0
 
     init {
         seedDeterministicPool()
@@ -332,33 +335,68 @@ internal class OpticalParticlePool {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 addFillPaint.blendMode = AndroidBlendMode.SRC_OVER
                 addStrokePaint.blendMode = AndroidBlendMode.SRC_OVER
+                screenFillPaint.blendMode = AndroidBlendMode.SRC_OVER
             } else {
                 addFillPaint.xfermode = null
                 addStrokePaint.xfermode = null
+                screenFillPaint.xfermode = null
             }
         } else {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 addFillPaint.blendMode = AndroidBlendMode.PLUS
                 addStrokePaint.blendMode = AndroidBlendMode.PLUS
+                screenFillPaint.blendMode = AndroidBlendMode.SCREEN
             } else {
                 addFillPaint.xfermode = addXfermode
                 addStrokePaint.xfermode = addXfermode
+                screenFillPaint.xfermode = screenXfermode
             }
         }
     }
 
     fun colorFilterFor(rgb: Int): ColorFilter {
-        // Quantize to 6-bit per channel so smooth color lerps reuse cached filters (0 steady-state GC)
+        // Quantize to 6-bit per channel so smooth color lerps reuse cached filters (0 boxing, 0 steady-state GC)
         val q = rgb and 0xFCFCFC
-        return colorFilterCache[q] ?: PorterDuffColorFilter(
+        val base = (((q * 0x9E3779B1.toInt()) ushr 24) and 0xFF) % MAX_FILTER_CACHE
+        var emptySlot = -1
+        for (probe in 0 until 8) {
+            val idx = (base + probe) % MAX_FILTER_CACHE
+            val key = filterKeys[idx]
+            if (key == q) {
+                return filterValues[idx]!!
+            }
+            if (key == -1 && emptySlot == -1) {
+                emptySlot = idx
+            }
+        }
+        val created = PorterDuffColorFilter(
             argb(q, 1f),
             PorterDuff.Mode.SRC_IN,
-        ).also { colorFilterCache[q] = it }
+        )
+        val targetSlot = if (emptySlot != -1) {
+            filterCount++
+            emptySlot
+        } else {
+            val slot = (base + (filterEvictCursor++ and 7)) % MAX_FILTER_CACHE
+            if (filterKeys[slot] == -1) filterCount++
+            slot
+        }
+        filterKeys[targetSlot] = q
+        filterValues[targetSlot] = created
+        return created
     }
 
-    fun colorFilterCacheSize(): Int = colorFilterCache.size
+    fun colorFilterCacheSize(): Int = filterCount
 
-    /** Draws a zero-allocation unit radial orb (soft, lens-disk, or pinpoint) with optional elliptical squash. */
+    /**
+     * Draws a zero-allocation unit radial orb (soft, lens-disk, pinpoint, or optical ring)
+     * with optional elliptical squash and rotation.
+     *
+     * Note on Android Canvas shader local-matrix coordinate space:
+     * When drawing via [nc.translate]/[nc.rotate] around `(0, 0)`, the shader's local matrix
+     * MUST only scale by `(radiusX, radiusY)` (without duplicating translate/rotate), so the
+     * gradient remains perfectly centered on the oval.
+     */
     fun drawRadialUnit(
         nc: AndroidCanvas,
         cx: Float,
@@ -375,15 +413,16 @@ internal class OpticalParticlePool {
         if (a <= 0.004f || radiusX <= 0.4f || radiusY <= 0.4f) return
         shaderMatrix.reset()
         shaderMatrix.setScale(radiusX, radiusY)
-        if (rotDeg != 0f) shaderMatrix.postRotate(rotDeg)
-        shaderMatrix.postTranslate(cx, cy)
-        shader.setLocalMatrix(shaderMatrix)
-        paint.shader = shader
         paint.colorFilter = colorFilterFor(rgb)
         paint.alpha = (a * 255f + 0.5f).toInt().coerceIn(1, 255)
         if (rotDeg == 0f && radiusX == radiusY) {
+            shaderMatrix.postTranslate(cx, cy)
+            shader.setLocalMatrix(shaderMatrix)
+            paint.shader = shader
             nc.drawCircle(cx, cy, radiusX, paint)
         } else {
+            shader.setLocalMatrix(shaderMatrix)
+            paint.shader = shader
             nc.save()
             nc.translate(cx, cy)
             if (rotDeg != 0f) nc.rotate(rotDeg)
@@ -396,8 +435,10 @@ internal class OpticalParticlePool {
     }
 
     /**
-     * Draws a zero-allocation feathered volumetric light beam / curtain / ray between
-     * center `(cx, cy)`, half-width `halfW`, half-length `halfL`, rotated by `angleDeg`.
+     * Draws a zero-allocation 2D-feathered volumetric light beam / curtain / ray centered at
+     * `(cx, cy)` with half-width `halfW`, half-length `halfL`, rotated by `angleDeg`.
+     * Uses [unitVolumetricBeamShader] over an oval so BOTH lateral edges AND lengthwise tips
+     * dissolve smoothly with zero hard rectangular clipping artifacts.
      */
     fun drawFeatheredBeam(
         nc: AndroidCanvas,
@@ -413,15 +454,15 @@ internal class OpticalParticlePool {
         val a = alpha.coerceIn(0f, 1f)
         if (a <= 0.004f || halfW <= 0.5f || halfL <= 0.5f) return
         shaderMatrix.reset()
-        shaderMatrix.setScale(halfW, 1f)
-        unitSymmetricBeamShader.setLocalMatrix(shaderMatrix)
-        paint.shader = unitSymmetricBeamShader
+        shaderMatrix.setScale(halfW, halfL)
+        unitVolumetricBeamShader.setLocalMatrix(shaderMatrix)
+        paint.shader = unitVolumetricBeamShader
         paint.colorFilter = colorFilterFor(rgb)
         paint.alpha = (a * 255f + 0.5f).toInt().coerceIn(1, 255)
         nc.save()
         nc.translate(cx, cy)
         if (angleDeg != 0f) nc.rotate(angleDeg)
-        nc.drawRect(-halfW, -halfL, halfW, halfL, paint)
+        nc.drawOval(-halfW, -halfL, halfW, halfL, paint)
         nc.restore()
         paint.shader = null
         paint.colorFilter = null
@@ -429,7 +470,8 @@ internal class OpticalParticlePool {
     }
 
     /**
-     * Draws a zero-allocation tapered linear streak from `(x0, y0)` (tail) to `(x1, y1)` (head).
+     * Draws a zero-allocation smoothly tapered 4-stage linear light streak from `(x0, y0)` (tail)
+     * to `(x1, y1)` (luminous head).
      */
     fun drawTaperedStreak(
         nc: AndroidCanvas,
@@ -444,24 +486,61 @@ internal class OpticalParticlePool {
     ) {
         val a = alpha.coerceIn(0f, 1f)
         if (a <= 0.005f || strokeWidthPx <= 0.25f) return
-        val mx = (x0 + x1) * 0.5f
-        val my = (y0 + y1) * 0.5f
-        val qx = (mx + x1) * 0.5f
-        val qy = (my + y1) * 0.5f
+        val dx = x1 - x0
+        val dy = y1 - y0
+        val p1x = x0 + dx * 0.30f
+        val p1y = y0 + dy * 0.30f
+        val p2x = x0 + dx * 0.62f
+        val p2y = y0 + dy * 0.62f
+        val p3x = x0 + dx * 0.84f
+        val p3y = y0 + dy * 0.84f
         paint.shader = null
         paint.colorFilter = null
-        // Tail segment
-        paint.color = argb(rgb, a * 0.28f)
+        // Gossamer tail
+        paint.color = argb(rgb, a * 0.16f)
+        paint.strokeWidth = strokeWidthPx * 0.46f
+        nc.drawLine(x0, y0, p1x, p1y, paint)
+        // Lower-mid taper
+        paint.color = argb(rgb, a * 0.44f)
         paint.strokeWidth = strokeWidthPx * 0.72f
-        nc.drawLine(x0, y0, mx, my, paint)
-        // Mid segment
-        paint.color = argb(rgb, a * 0.72f)
+        nc.drawLine(p1x, p1y, p2x, p2y, paint)
+        // Upper-mid luminous body
+        paint.color = argb(rgb, a * 0.78f)
         paint.strokeWidth = strokeWidthPx * 0.92f
-        nc.drawLine(mx, my, qx, qy, paint)
-        // Luminous head segment
+        nc.drawLine(p2x, p2y, p3x, p3y, paint)
+        // Razor-crisp head
         paint.color = argb(rgb, a)
-        paint.strokeWidth = strokeWidthPx
-        nc.drawLine(qx, qy, x1, y1, paint)
+        paint.strokeWidth = strokeWidthPx * 1.04f
+        nc.drawLine(p3x, p3y, x1, y1, paint)
+    }
+
+    /**
+     * Draws a zero-allocation Leica cinema 4-point specular diffraction glint (symmetric tapered
+     * horizontal + vertical arms plus brilliant Airy-disk pinpoint core).
+     */
+    fun drawAnamorphicGlint(
+        nc: AndroidCanvas,
+        cx: Float,
+        cy: Float,
+        armH: Float,
+        armV: Float,
+        rgb: Int,
+        alpha: Float,
+        strokeWidthPx: Float,
+        strokePaint: AndroidPaint = addStrokePaint,
+        fillPaint: AndroidPaint = addFillPaint,
+    ) {
+        val a = alpha.coerceIn(0f, 1f)
+        if (a <= 0.01f || armH <= 1f) return
+        // Symmetric horizontal diffraction spikes tapering outward from center
+        drawTaperedStreak(nc, cx - armH, cy, cx, cy, rgb, a, strokeWidthPx, strokePaint)
+        drawTaperedStreak(nc, cx + armH, cy, cx, cy, rgb, a, strokeWidthPx, strokePaint)
+        if (armV > 1.2f) {
+            drawTaperedStreak(nc, cx, cy - armV, cx, cy, rgb, a * 0.84f, strokeWidthPx * 0.85f, strokePaint)
+            drawTaperedStreak(nc, cx, cy + armV, cx, cy, rgb, a * 0.84f, strokeWidthPx * 0.85f, strokePaint)
+        }
+        val coreR = (armH * 0.24f).coerceAtLeast(strokeWidthPx * 1.4f)
+        drawRadialUnit(nc, cx, cy, coreR, coreR, 0xFFFFFF, (a * 1.08f).coerceAtMost(1f), unitPinpointShader, fillPaint)
     }
 
     private fun seedDeterministicPool() {

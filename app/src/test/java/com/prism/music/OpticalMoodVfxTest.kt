@@ -421,4 +421,133 @@ class OpticalMoodVfxTest {
         assertTrue(requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.SUN_GLINT).flare).anchorYNorm >= 0.54f)
         assertTrue(requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.FIREWORKS).bokeh).yMaxNorm >= 0.60f)
     }
+
+    @Test
+    fun opticalShaderMatrixAndCinemaUpgrades_renderWithoutDoubleTranslationOrCrash() {
+        val pool = OpticalParticlePool()
+        val bitmap = Bitmap.createBitmap(360, 780, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val matrixValues = FloatArray(9)
+
+        // 1) Elliptical drawRadialUnit must NOT double-translate shaderMatrix (local drawOval is centered at 0,0)
+        pool.drawRadialUnit(
+            nc = canvas,
+            cx = 180f,
+            cy = 420f,
+            radiusX = 96f,
+            radiusY = 24f,
+            rgb = 0x38BDF8,
+            alpha = 0.45f,
+            shader = pool.unitSoftBokehShader,
+        )
+        pool.shaderMatrix.getValues(matrixValues)
+        assertEquals("Elliptical shader local matrix tx must stay 0 (canvas handles translation)", 0f, matrixValues[android.graphics.Matrix.MTRANS_X], 0.001f)
+        assertEquals("Elliptical shader local matrix ty must stay 0 (canvas handles translation)", 0f, matrixValues[android.graphics.Matrix.MTRANS_Y], 0.001f)
+
+        // 2) Rotated circular drawRadialUnit must also avoid double-translation
+        pool.drawRadialUnit(
+            nc = canvas,
+            cx = 210f,
+            cy = 310f,
+            radiusX = 48f,
+            radiusY = 48f,
+            rgb = 0xF472B6,
+            alpha = 0.40f,
+            shader = pool.unitOpticalRingShader,
+            rotDeg = 32f,
+        )
+        pool.shaderMatrix.getValues(matrixValues)
+        assertEquals(0f, matrixValues[android.graphics.Matrix.MTRANS_X], 0.001f)
+        assertEquals(0f, matrixValues[android.graphics.Matrix.MTRANS_Y], 0.001f)
+
+        // 3) Unrotated circular drawRadialUnit translates shaderMatrix to (cx, cy) because drawCircle uses world coords
+        pool.drawRadialUnit(
+            nc = canvas,
+            cx = 140f,
+            cy = 260f,
+            radiusX = 36f,
+            radiusY = 36f,
+            rgb = 0xFFFFFF,
+            alpha = 0.45f,
+            shader = pool.unitLensDiskShader,
+        )
+        pool.shaderMatrix.getValues(matrixValues)
+        assertEquals(140f, matrixValues[android.graphics.Matrix.MTRANS_X], 0.001f)
+        assertEquals(260f, matrixValues[android.graphics.Matrix.MTRANS_Y], 0.001f)
+
+        // 4) 2D feathered volumetric beam & 4-point Leica anamorphic glint render cleanly on dark & light surfaces
+        pool.drawFeatheredBeam(canvas, 180f, 300f, 40f, 180f, -24f, 0x34D399, 0.42f)
+        pool.drawAnamorphicGlint(canvas, 180f, 520f, 24f, 12f, 0xFDE68A, 0.50f, 2.5f)
+        pool.setLightSurface(true)
+        pool.drawRadialUnit(canvas, 180f, 400f, 44f, 44f, 0xF472B6, 0.35f, pool.unitLensDiskShader, pool.screenFillPaint)
+        pool.setLightSurface(false)
+
+        // 5) Cover-aligned FlareHaloEngine modes handle custom coverCenterYFraction cleanly
+        val coverAlignedThemes = listOf(
+            MoodEffectTheme.SUN_GLINT,
+            MoodEffectTheme.MIDNIGHT_OCEAN,
+            MoodEffectTheme.GOLD_LUXURY,
+            MoodEffectTheme.CRYSTAL_PRISM,
+            MoodEffectTheme.MOONLIGHT,
+            MoodEffectTheme.BLOOD_MOON,
+            MoodEffectTheme.VINYL_LOUNGE,
+            MoodEffectTheme.CYBER,
+            MoodEffectTheme.CLUB,
+        )
+        for (coverY in floatArrayOf(0.28f, 0.42f)) {
+            for (theme in coverAlignedThemes) {
+                val recipe = MoodVfxRecipeRegistry.recipeFor(theme)
+                val flare = requireNotNull(recipe.flare)
+                FlareHaloEngine.draw(canvas, 360f, 780f, 3f, 2.4f, 1f, 0.35f, 0.40f, 0.25f, coverY, 1f, flare, pool)
+                recipe.secondaryFlare?.let { secondary ->
+                    FlareHaloEngine.draw(canvas, 360f, 780f, 3f, 2.4f, 1f, 0.35f, 0.40f, 0.25f, coverY, 1f, secondary, pool)
+                }
+            }
+        }
+        bitmap.recycle()
+    }
+
+    @Test
+    fun phase2ZeroBoxingCacheAndRecipePrecision_invariantsHold() {
+        val pool = OpticalParticlePool()
+        val bitmap = Bitmap.createBitmap(360, 780, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        // 1) Primitive zero-boxing colorFilterFor cache hits return identical instance and stay strictly bounded
+        val c1 = pool.colorFilterFor(0xF59E0B)
+        val c2 = pool.colorFilterFor(0xF59E0B)
+        assertTrue("Identical quantized RGB must hit zero-boxing primitive cache", c1 === c2)
+        for (i in 0 until OpticalParticlePool.MAX_FILTER_CACHE + 128) {
+            val rgb = ((i * 19) and 0xFC) or (((i * 43) and 0xFC) shl 8) or (((i * 71) and 0xFC) shl 16)
+            pool.colorFilterFor(rgb)
+        }
+        assertTrue(
+            "Primitive colorFilter cache must stay <= MAX_FILTER_CACHE (${pool.colorFilterCacheSize()})",
+            pool.colorFilterCacheSize() <= OpticalParticlePool.MAX_FILTER_CACHE,
+        )
+
+        // 2) Sky Lanterns (#41) and Neon City (#46) render all 3 depth tiers within MAX_BOKEH without dropping foreground/far orbs
+        val lantern = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.LANTERN).bokeh)
+        assertEquals(33, lantern.farCount + lantern.midCount + lantern.nearCount)
+        assertTrue(lantern.farCount + lantern.midCount + lantern.nearCount <= OpticalParticlePool.MAX_BOKEH)
+        DofBokehEngine.draw(canvas, 360f, 780f, 3f, 3.2f, 1f, 0.40f, 0.30f, 0.20f, 1f, lantern, pool, 0.34f)
+
+        val neon = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.NEON_CITY).bokeh)
+        assertEquals(34, neon.farCount + neon.midCount + neon.nearCount)
+        assertTrue(neon.farCount + neon.midCount + neon.nearCount <= OpticalParticlePool.MAX_BOKEH)
+        DofBokehEngine.draw(canvas, 360f, 780f, 3f, 3.2f, 1f, 0.45f, 0.35f, 0.55f, 1f, neon, pool, 0.34f)
+
+        // 3) Meteor Shower (#31) parallel cluster, Club Party (#48) bass-reactive backlight, and Arcane Magic (#58) microDensityCount
+        val meteor = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.METEOR_SHOWER).streak)
+        StreakEngine.draw(canvas, 360f, 780f, 3f, 2.35f, 1f, 0.35f, 0.45f, 0.20f, 1f, meteor, pool, 0.34f)
+
+        val clubFlare = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.CLUB).flare)
+        FlareHaloEngine.draw(canvas, 360f, 780f, 3f, 1.5f, 1f, 0.55f, 0.40f, 0.85f, 0.34f, 1f, clubFlare, pool)
+
+        val arcaneBokeh = requireNotNull(MoodVfxRecipeRegistry.recipeFor(MoodEffectTheme.ANIME_MAGIC).bokeh)
+        assertEquals(110, arcaneBokeh.microDensityCount)
+        DofBokehEngine.draw(canvas, 360f, 780f, 3f, 2.8f, 1f, 0.35f, 0.40f, 0.25f, 1f, arcaneBokeh, pool, 0.34f)
+
+        bitmap.recycle()
+    }
 }

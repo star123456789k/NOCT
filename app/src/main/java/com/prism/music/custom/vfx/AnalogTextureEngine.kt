@@ -93,20 +93,30 @@ internal object AnalogTextureEngine {
 
                 pool.drawTaperedStreak(nc, ex, ey, cx, cy, cfg.primaryRgb, lineA, 0.85f * d, strokeP)
 
-                // Sub-crystalline side branches (fine frost lattice)
+                // Sub-crystalline dendritic side branches (fine frost lattice)
                 val midX = cx + (ex - cx) * 0.56f
                 val midY = cy + (ey - cy) * 0.56f
                 val subLen = len * 0.28f
                 val a1 = angleRad + 0.48f
                 val a2 = angleRad - 0.48f
                 strokeP.strokeWidth = 0.65f * d
-                strokeP.color = argb(cfg.primaryRgb, lineA * 0.72f)
+                strokeP.color = argb(cfg.primaryRgb, lineA * 0.74f)
                 nc.drawLine(midX, midY, midX + dirX * cos(a1) * subLen, midY + dirY * sin(a1) * subLen, strokeP)
                 nc.drawLine(midX, midY, midX + dirX * cos(a2) * subLen, midY + dirY * sin(a2) * subLen, strokeP)
+                // Inner secondary pair closer to corner origin
+                val inX = cx + (ex - cx) * 0.30f
+                val inY = cy + (ey - cy) * 0.30f
+                val inSub = len * 0.22f
+                strokeP.strokeWidth = 0.55f * d
+                strokeP.color = argb(cfg.secondaryRgb, lineA * 0.60f)
+                nc.drawLine(inX, inY, inX + dirX * cos(a1) * inSub, inY + dirY * sin(a1) * inSub, strokeP)
+                nc.drawLine(inX, inY, inX + dirX * cos(a2) * inSub, inY + dirY * sin(a2) * inSub, strokeP)
 
-                // Tiny crystalline pinpoint glint at frost tip
-                if (glint > 0.72f) {
-                    pool.drawRadialUnit(nc, ex, ey, 2.4f * d, 2.4f * d, 0xFFFFFF, lineA * 0.90f, pool.unitPinpointShader, fillP)
+                // Crisp crystalline diamond glint at peak frost tips
+                if (glint > 0.76f) {
+                    pool.drawAnamorphicGlint(nc, ex, ey, 4.2f * d, 4.2f * d, 0xFFFFFF, lineA * 0.92f, 0.65f * d, strokeP, fillP)
+                } else if (glint > 0.62f) {
+                    pool.drawRadialUnit(nc, ex, ey, 2.2f * d, 2.2f * d, 0xFFFFFF, lineA * 0.85f, pool.unitPinpointShader, fillP)
                 }
             }
         }
@@ -132,7 +142,9 @@ internal object AnalogTextureEngine {
 
         for (i in 0 until count) {
             val baseSpeed = if (isSlowHeavyTear) (0.022f + i * 0.006f) else pool.dropletSpeed[i]
-            val rawY = wrap01(pool.dropletY[i] + t * baseSpeed * cfg.speed)
+            // Subtle stick-slip surface-tension glide modulation on glass
+            val stickSlip = if (isSlowHeavyTear) sin(t * 0.85f + pool.dropletPhase[i]) * 0.012f else 0f
+            val rawY = wrap01(pool.dropletY[i] + t * baseSpeed * cfg.speed + stickSlip)
             val baseX: Float
             val yNorm: Float
             if (isSlowHeavyTear) {
@@ -159,7 +171,7 @@ internal object AnalogTextureEngine {
             }
             val xNorm = (baseX + sin(t * (if (isSlowHeavyTear) 0.22f else 0.45f) + pool.dropletPhase[i]) * (if (isSlowHeavyTear) 0.006f else 0.004f)).coerceIn(0.015f, 0.985f)
             val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
-            val alpha = (cfg.peakAlpha * (0.68f + 0.32f * pool.dropletSize[i].coerceIn(0.6f, 1.3f)) * vis * mask).coerceIn(0f, 0.54f)
+            val alpha = (cfg.peakAlpha * (0.68f + 0.32f * pool.dropletSize[i].coerceIn(0.6f, 1.3f)) * vis * mask).coerceIn(0f, 0.56f)
             if (alpha <= 0.01f) continue
 
             val cx = xNorm * w
@@ -168,11 +180,13 @@ internal object AnalogTextureEngine {
             val dropR = if (isSlowHeavyTear) (3.6f + i * 0.5f) * d else (1.8f + pool.dropletSize[i] * 1.9f) * d
 
             // Thin damp glossy glass streak behind slow-gliding droplet
-            pool.drawTaperedStreak(nc, cx, cy - trailLen, cx, cy, cfg.secondaryRgb, alpha * 0.58f, (if (isSlowHeavyTear) 1.45f else 0.85f) * d, strokeP)
+            pool.drawTaperedStreak(nc, cx, cy - trailLen, cx, cy, cfg.secondaryRgb, alpha * 0.62f, (if (isSlowHeavyTear) 1.45f else 0.85f) * d, strokeP)
             // Refracted liquid droplet bead
-            pool.drawRadialUnit(nc, cx, cy, dropR, dropR * 1.35f, cfg.primaryRgb, alpha * 0.88f, pool.unitLensDiskShader, fillP)
-            // Specular highlight dot
-            pool.drawRadialUnit(nc, cx - dropR * 0.25f, cy - dropR * 0.25f, dropR * 0.45f, dropR * 0.45f, 0xFFFFFF, alpha * 0.95f, pool.unitPinpointShader, fillP)
+            pool.drawRadialUnit(nc, cx, cy, dropR, dropR * 1.38f, cfg.primaryRgb, alpha * 0.88f, pool.unitLensDiskShader, fillP)
+            // Convex-lens focused bottom meniscus caustic highlight (signature real wet-glass optics)
+            pool.drawRadialUnit(nc, cx, cy + dropR * 0.62f, dropR * 0.72f, dropR * 0.34f, 0xFFFFFF, alpha * 0.80f, pool.unitPinpointShader, fillP)
+            // Crisp top-left specular highlight dot
+            pool.drawRadialUnit(nc, cx - dropR * 0.28f, cy - dropR * 0.34f, dropR * 0.42f, dropR * 0.42f, 0xFFFFFF, alpha * 0.96f, pool.unitPinpointShader, fillP)
         }
     }
 
@@ -194,8 +208,10 @@ internal object AnalogTextureEngine {
         val coverBot = OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction)
 
         // Warm 35mm amber edge light leaks positioned cleanly in visible corners & lower-cover flank
-        val leakPulse = 0.68f + 0.32f * sin(t * 0.55f)
-        val leakA = (cfg.peakAlpha * 0.60f * leakPulse * vis).coerceIn(0f, 0.40f)
+        // Subtle 14fps projector lamp cadence (±5%) for authentic organic analog cinema breath
+        val bulbFlicker = 0.95f + 0.05f * (moodHash01(frameIdx * 3571 + 19) * 2f - 1f)
+        val leakPulse = (0.68f + 0.32f * sin(t * 0.55f)) * bulbFlicker
+        val leakA = (cfg.peakAlpha * 0.62f * leakPulse * vis).coerceIn(0f, 0.42f)
         pool.drawRadialUnit(nc, w * 0.04f, h * 0.07f, w * 0.36f, h * 0.24f, cfg.secondaryRgb, leakA, pool.unitSoftBokehShader, fillP)
         pool.drawRadialUnit(nc, w * 0.96f, h * 0.88f, w * 0.28f, h * 0.24f, cfg.secondaryRgb, leakA * 0.62f, pool.unitSoftBokehShader, fillP)
         pool.drawRadialUnit(nc, w * 0.03f, h * (coverBot + 0.05f), w * 0.24f, h * 0.22f, cfg.secondaryRgb, leakA * 0.50f, pool.unitSoftBokehShader, fillP)

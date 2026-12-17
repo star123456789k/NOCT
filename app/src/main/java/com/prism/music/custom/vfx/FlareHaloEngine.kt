@@ -45,16 +45,16 @@ internal object FlareHaloEngine {
         when (cfg.mode) {
             FlareMode.GOD_RAYS_DIAGONAL -> drawGodRays(nc, w, h, d, t, vis, rms, maskStrength, cfg, pool)
             FlareMode.SHEET_LIGHTNING -> drawSheetLightning(nc, w, h, d, t, vis, maskStrength, cfg, pool)
-            FlareMode.SUN_GLINT_HORIZON -> drawSunGlintHorizon(nc, w, h, d, t, vis, midHigh, maskStrength, cfg, pool)
-            FlareMode.MOON_PATH_COLUMN -> drawMoonPathColumn(nc, w, h, d, t, vis, rms, maskStrength, cfg, pool)
+            FlareMode.SUN_GLINT_HORIZON -> drawSunGlintHorizon(nc, w, h, d, t, vis, midHigh, coverCenterYFraction, maskStrength, cfg, pool)
+            FlareMode.MOON_PATH_COLUMN -> drawMoonPathColumn(nc, w, h, d, t, vis, rms, coverCenterYFraction, maskStrength, cfg, pool)
             FlareMode.ORBITAL_ARC -> drawOrbitalArc(nc, w, h, d, t, vis, coverCenterYFraction, maskStrength, cfg, pool)
-            FlareMode.RIM_GLOW_BACKLIGHT -> drawRimGlowBacklight(nc, w, h, d, t, vis, rms, coverCenterYFraction, maskStrength, cfg, pool)
+            FlareMode.RIM_GLOW_BACKLIGHT -> drawRimGlowBacklight(nc, w, h, d, t, vis, rms, bassBounce, coverCenterYFraction, maskStrength, cfg, pool)
             FlareMode.ANAMORPHIC_FLARE -> drawAnamorphicFlare(nc, w, h, d, t, vis, midHigh, coverCenterYFraction, maskStrength, cfg, pool)
             FlareMode.LUNAR_RING_HALO -> drawLunarRingHalo(nc, w, h, d, t, vis, coverCenterYFraction, maskStrength, cfg, pool)
             FlareMode.VINYL_GROOVE_SHEEN -> drawVinylGrooveSheen(nc, w, h, d, t, vis, coverCenterYFraction, maskStrength, cfg, pool)
             FlareMode.CANDLE_ORGANIC_FLICKER -> drawCandleOrganicFlicker(nc, w, h, d, t, vis, rms, maskStrength, cfg, pool)
-            FlareMode.DIAMOND_GLINTS -> drawDiamondGlints(nc, w, h, d, t, vis, midHigh, maskStrength, cfg, pool)
-            FlareMode.CAUSTIC_SHARDS -> drawCausticShards(nc, w, h, d, t, vis, midHigh, maskStrength, cfg, pool)
+            FlareMode.DIAMOND_GLINTS -> drawDiamondGlints(nc, w, h, d, t, vis, midHigh, coverCenterYFraction, maskStrength, cfg, pool)
+            FlareMode.CAUSTIC_SHARDS -> drawCausticShards(nc, w, h, d, t, vis, midHigh, coverCenterYFraction, maskStrength, cfg, pool)
         }
     }
 
@@ -140,7 +140,7 @@ internal object FlareHaloEngine {
         val elapsed = localT - jitter
         if (elapsed < 0f || elapsed > 1.05f) return
 
-        // Sharp sheet pulse + subtle secondary restrike + smooth exponential cooling glow
+        // Sharp sheet pulse + secondary restrike + faint distant-cloud third flutter + smooth exponential cooling
         val pulse1 = if (elapsed < 0.07f) {
             elapsed / 0.07f
         } else {
@@ -148,11 +148,17 @@ internal object FlareHaloEngine {
         }
         val pulse2 = if (elapsed in 0.16f..0.48f) {
             val e2 = elapsed - 0.16f
-            0.55f * exp(-(e2 * 9.5f).toDouble()).toFloat()
+            0.58f * exp(-(e2 * 9.2f).toDouble()).toFloat()
         } else {
             0f
         }
-        val flash = maxOf(pulse1, pulse2).coerceIn(0f, 1f)
+        val pulse3 = if (elapsed in 0.36f..0.82f) {
+            val e3 = elapsed - 0.36f
+            0.26f * exp(-(e3 * 6.5f).toDouble()).toFloat()
+        } else {
+            0f
+        }
+        val flash = maxOf(pulse1, maxOf(pulse2, pulse3)).coerceIn(0f, 1f)
         if (flash <= 0.015f) return
 
         val flashXNorm = 0.14f + moodHash01(cycleIdx * 2687 + 53) * 0.72f
@@ -182,6 +188,7 @@ internal object FlareHaloEngine {
         t: Float,
         vis: Float,
         midHigh: Float,
+        coverCenterYFraction: Float,
         maskStrength: Float,
         cfg: FlareHaloLayerConfig,
         pool: OpticalParticlePool,
@@ -190,7 +197,7 @@ internal object FlareHaloEngine {
         val fillP = pool.addFillPaint
         val strokeP = pool.addStrokePaint
         val glintCount = (cfg.rayCount * 8).coerceIn(28, 46)
-        val coverBot = OpticalCoverFrame.bottomNorm(w, h)
+        val coverBot = OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction)
         val horizonY = if (w < h) maxOf(cfg.anchorYNorm, coverBot + 0.05f) else cfg.anchorYNorm
 
         // Subtle horizontal sunlit waterline reflection sheen right below album cover
@@ -220,7 +227,7 @@ internal object FlareHaloEngine {
             if (sharp <= 0.05f) continue
 
             val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
-            val alpha = (cfg.peakAlpha * 1.24f * sharp * (1f + midHigh * 0.18f) * vis * mask).coerceIn(0f, 0.66f)
+            val alpha = (cfg.peakAlpha * 1.24f * sharp * (1f + midHigh * 0.18f) * vis * mask).coerceIn(0f, 0.68f)
             if (alpha <= 0.015f) continue
 
             val cx = xNorm * w
@@ -228,14 +235,9 @@ internal object FlareHaloEngine {
             val halfSpan = (6.5f + pool.microSize[i] * 12f * sharp) * d
             val rgb = if (i % 3 == 0) 0xFFFFFF else if (i % 3 == 1) cfg.primaryRgb else cfg.secondaryRgb
 
-            // Crisp horizontal diamond glint streak + pinpoint core (Leica specular reflection)
-            pool.drawTaperedStreak(nc, cx - halfSpan, cy, cx + halfSpan, cy, rgb, alpha, (1.0f + 0.6f * sharp) * d, strokeP)
-            pool.drawRadialUnit(nc, cx, cy, halfSpan * 0.45f, (1.8f + sharp * 2.0f) * d, 0xFFFFFF, alpha * 0.94f, pool.unitPinpointShader, fillP)
-            // Delicate tiny vertical specular cross on strongest glints only
-            if (sharp > 0.62f) {
-                val vSpan = halfSpan * 0.36f
-                pool.drawTaperedStreak(nc, cx, cy - vSpan, cx, cy + vSpan, 0xFFFFFF, alpha * 0.68f, 0.80f * d, strokeP)
-            }
+            // Leica symmetric horizontal diamond waterline glint + vertical diffraction spike on strongest crests
+            val vSpan = if (sharp > 0.56f) halfSpan * 0.42f else 0f
+            pool.drawAnamorphicGlint(nc, cx, cy, halfSpan, vSpan, rgb, alpha, (0.95f + 0.55f * sharp) * d, strokeP, fillP)
         }
     }
 
@@ -247,6 +249,7 @@ internal object FlareHaloEngine {
         t: Float,
         vis: Float,
         rms: Float,
+        coverCenterYFraction: Float,
         maskStrength: Float,
         cfg: FlareHaloLayerConfig,
         pool: OpticalParticlePool,
@@ -255,8 +258,8 @@ internal object FlareHaloEngine {
         val fillP = pool.addFillPaint
         val strokeP = pool.addStrokePaint
         val cx = w * cfg.anchorXNorm
-        val coverTop = OpticalCoverFrame.topNorm(w, h)
-        val coverBot = OpticalCoverFrame.bottomNorm(w, h)
+        val coverTop = OpticalCoverFrame.topNorm(w, h, coverCenterYFraction)
+        val coverBot = OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction)
         val zenithY = if (w < h) h * (coverTop * 0.52f).coerceIn(0.03f, 0.09f) else h * cfg.anchorYNorm
         val waterTopY = if (w < h) h * (coverBot + 0.015f) else h * cfg.anchorYNorm
         val botY = h * 0.96f
@@ -364,6 +367,7 @@ internal object FlareHaloEngine {
         t: Float,
         vis: Float,
         rms: Float,
+        bassBounce: Float,
         coverCenterYFraction: Float,
         maskStrength: Float,
         cfg: FlareHaloLayerConfig,
@@ -373,14 +377,15 @@ internal object FlareHaloEngine {
         val lockedAlbumCenter = cfg.anchorYNorm < 0f
         val cx = w * cfg.anchorXNorm
         val cy = if (lockedAlbumCenter) h * coverCenterYFraction else h * cfg.anchorYNorm
-        val breathe = 0.86f + 0.14f * sin(t * cfg.speed) + rms * 0.14f
+        val breathe = 0.86f + 0.14f * sin(t * cfg.speed) + rms * 0.14f + bassBounce * 0.16f
         val mask = OpticalSpatialMask.factor(cfg.anchorXNorm, (cy / h).coerceIn(0f, 1f), maskStrength * 0.65f)
-        val alpha = (cfg.peakAlpha * 0.80f * breathe * vis * mask).coerceIn(0f, 0.48f)
+        val alpha = (cfg.peakAlpha * 0.80f * breathe * vis * mask).coerceIn(0f, 0.50f)
         if (alpha <= 0.008f) return
 
         // Album-centered backlights MUST expand cleanly beyond the 0.42*w half-width square cover so the rim aura visibly glows around all 4 borders
         val minRadFrac = if (lockedAlbumCenter) 0.68f else 0.34f
-        val rad = min(w, h) * maxOf(cfg.radiusFraction, minRadFrac).coerceIn(0.34f, 0.94f)
+        val beatRadiusScale = 1f + bassBounce * 0.055f
+        val rad = min(w, h) * maxOf(cfg.radiusFraction, minRadFrac).coerceIn(0.34f, 0.94f) * beatRadiusScale
         pool.drawRadialUnit(nc, cx, cy, rad, rad * 0.92f, cfg.primaryRgb, alpha, pool.unitSoftBokehShader, fillP)
         pool.drawRadialUnit(nc, cx, cy, rad * 0.62f, rad * 0.56f, cfg.secondaryRgb, alpha * 0.60f, pool.unitSoftBokehShader, fillP)
     }
@@ -424,11 +429,19 @@ internal object FlareHaloEngine {
             pool.drawRadialUnit(nc, cx, seamY, streakHalfW * 0.88f, 3.2f * d, cfg.primaryRgb, seamA * 0.85f, pool.unitSoftBokehShader, fillP)
             pool.drawRadialUnit(nc, cx, seamY, streakHalfW * 0.66f, 1.25f * d, 0xFFFFFF, seamA * 0.95f, pool.unitPinpointShader, fillP)
             pool.drawRadialUnit(nc, cx, seamY, streakHalfW * 0.72f, 11f * d, cfg.secondaryRgb, seamA * 0.34f, pool.unitSoftBokehShader, fillP)
+            // Subtle Leica multi-coating aperture ghost rings flanking outer margins
+            val ghostR = 13f * d
+            pool.drawRadialUnit(nc, w * 0.08f, seamY, ghostR, ghostR, cfg.secondaryRgb, seamA * 0.36f, pool.unitLensDiskShader, fillP)
+            pool.drawRadialUnit(nc, w * 0.92f, seamY, ghostR * 1.15f, ghostR * 1.15f, cfg.primaryRgb, seamA * 0.32f, pool.unitLensDiskShader, fillP)
         } else {
             val ghostX = w - cx
             val ghostY = h * (OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction) + 0.06f)
             val ghostMask = OpticalSpatialMask.factor((ghostX / w).coerceIn(0f, 1f), (ghostY / h).coerceIn(0f, 1f), maskStrength)
-            pool.drawRadialUnit(nc, ghostX, ghostY, 18f * d, 18f * d, cfg.secondaryRgb, alpha * 0.42f * ghostMask, pool.unitLensDiskShader, fillP)
+            pool.drawRadialUnit(nc, ghostX, ghostY, 18f * d, 18f * d, cfg.secondaryRgb, alpha * 0.44f * ghostMask, pool.unitLensDiskShader, fillP)
+            // Secondary mid-axis chromatic coating ghost orb
+            val midGhostX = (cx + ghostX) * 0.5f + (ghostX - cx) * 0.24f
+            val midGhostY = (cy + ghostY) * 0.5f + (ghostY - cy) * 0.24f
+            pool.drawRadialUnit(nc, midGhostX, midGhostY, 11f * d, 11f * d, cfg.primaryRgb, alpha * 0.30f * ghostMask, pool.unitLensDiskShader, fillP)
         }
     }
 
@@ -467,13 +480,14 @@ internal object FlareHaloEngine {
             darkP.color = argb(0x050507, (0.86f * vis).coerceIn(0f, 0.92f))
             nc.drawCircle(cx, cy, rad * 0.92f, darkP)
 
-            // Burning crimson-blood corona ring framing cleanly outside the album cover borders
+            // Soft Gaussian crimson eclipse corona ring + crisp inner photosphere rim
+            pool.drawRadialUnit(nc, cx, cy, rad * 1.18f, rad * 1.18f, cfg.secondaryRgb, alpha * 0.84f, pool.unitOpticalRingShader, fillP)
             strokeP.shader = null
             strokeP.colorFilter = null
-            strokeP.strokeWidth = 6.2f * d
-            strokeP.color = argb(cfg.secondaryRgb, alpha * 0.74f)
+            strokeP.strokeWidth = 5.4f * d
+            strokeP.color = argb(cfg.secondaryRgb, alpha * 0.68f)
             nc.drawCircle(cx, cy, rad, strokeP)
-            strokeP.strokeWidth = 2.2f * d
+            strokeP.strokeWidth = 2.0f * d
             strokeP.color = argb(cfg.primaryRgb, alpha * 0.98f)
             nc.drawCircle(cx, cy, rad, strokeP)
 
@@ -482,7 +496,7 @@ internal object FlareHaloEngine {
             val fx = cx + cos(flareAngle) * rad
             val fy = cy + sin(flareAngle) * rad
             pool.drawRadialUnit(nc, fx, fy, 32f * d, 20f * d, cfg.primaryRgb, alpha * 0.86f, pool.unitSoftBokehShader, fillP)
-            pool.drawRadialUnit(nc, fx, fy, 7.5f * d, 7.5f * d, 0xFEE2E2, alpha * 0.96f, pool.unitPinpointShader, fillP)
+            pool.drawAnamorphicGlint(nc, fx, fy, 20f * d, 12f * d, 0xFEE2E2, alpha * 0.92f, 1.15f * d, strokeP, fillP)
             // Lower-edge crimson corona bleed below the cover
             val lowerY = h * (OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction) + 0.02f)
             pool.drawRadialUnit(nc, cx, lowerY, rad * 0.88f, 26f * d, cfg.primaryRgb, alpha * 0.42f, pool.unitSoftBokehShader, fillP)
@@ -490,10 +504,12 @@ internal object FlareHaloEngine {
             // Cool silver-white circular Lunar Halo crowning above the cover & spilling around all 4 sides
             val topCrownY = h * (OpticalCoverFrame.topNorm(w, h, coverCenterYFraction) - 0.02f).coerceAtLeast(0.04f)
             pool.drawRadialUnit(nc, cx, topCrownY, rad * 1.15f, rad * 0.56f, cfg.primaryRgb, alpha * 0.62f, pool.unitSoftBokehShader, fillP)
+            // Atmospheric 22° ice-crystal lunar optical halo ring
+            pool.drawRadialUnit(nc, cx, cy, rad * 1.16f, rad * 1.16f, cfg.primaryRgb, alpha * 0.72f, pool.unitOpticalRingShader, fillP)
             strokeP.shader = null
             strokeP.colorFilter = null
-            strokeP.strokeWidth = 3.4f * d
-            strokeP.color = argb(cfg.primaryRgb, alpha * 0.72f)
+            strokeP.strokeWidth = 3.0f * d
+            strokeP.color = argb(cfg.primaryRgb, alpha * 0.66f)
             nc.drawCircle(cx, cy, rad, strokeP)
             strokeP.strokeWidth = 1.25f * d
             strokeP.color = argb(0xFFFFFF, alpha * 0.88f)
@@ -516,7 +532,7 @@ internal object FlareHaloEngine {
         cfg: FlareHaloLayerConfig,
         pool: OpticalParticlePool,
     ) {
-        // Vinyl Lounge: concentric LP grooves protruding visibly beyond the album cover edges + full-bleed 45° silver specular sheen
+        // Vinyl Lounge: concentric LP grooves protruding visibly beyond the album cover edges + paired opposing 45° silver hourglass specular sheen
         val strokeP = pool.addStrokePaint
         val fillP = pool.addFillPaint
         val cx = w * cfg.anchorXNorm
@@ -548,10 +564,18 @@ internal object FlareHaloEngine {
             pool.drawRadialUnit(nc, gx, gy, 3.8f * d, 3.8f * d, cfg.primaryRgb, alpha * 0.68f, pool.unitPinpointShader, fillP)
         }
 
-        // Iconic 45° silver vinyl specular reflection wedge extending cleanly past upper-right & lower-left cover corners
+        // Iconic paired 45° / 225° anisotropic vinyl bow-tie specular sheen extending cleanly past upper-right & lower-left cover corners
         val specAngle = 45f + sin(t * 0.38f) * 2.5f
-        pool.drawFeatheredBeam(nc, cx, cy, 22f * d, maxR * 1.18f, specAngle, cfg.primaryRgb, alpha * 0.66f, fillP)
-        pool.drawFeatheredBeam(nc, cx, cy, 7.5f * d, maxR * 1.14f, specAngle, 0xFFFFFF, alpha * 0.52f, fillP)
+        val specRad = specAngle * (PI.toFloat() / 180f)
+        val offsetR = maxR * 0.58f
+        val dx = sin(specRad) * offsetR
+        val dy = -cos(specRad) * offsetR
+        // Primary upper-right reflection lobe
+        pool.drawFeatheredBeam(nc, cx + dx, cy + dy, 26f * d, maxR * 0.62f, specAngle, cfg.primaryRgb, alpha * 0.72f, fillP)
+        pool.drawFeatheredBeam(nc, cx + dx, cy + dy, 8.5f * d, maxR * 0.58f, specAngle, 0xFFFFFF, alpha * 0.58f, fillP)
+        // Opposing lower-left anisotropic reflection lobe
+        pool.drawFeatheredBeam(nc, cx - dx, cy - dy, 26f * d, maxR * 0.62f, specAngle, cfg.primaryRgb, alpha * 0.66f, fillP)
+        pool.drawFeatheredBeam(nc, cx - dx, cy - dy, 8.5f * d, maxR * 0.58f, specAngle, 0xFFFFFF, alpha * 0.52f, fillP)
     }
 
     private fun drawCandleOrganicFlicker(
@@ -601,6 +625,7 @@ internal object FlareHaloEngine {
         t: Float,
         vis: Float,
         midHigh: Float,
+        coverCenterYFraction: Float,
         maskStrength: Float,
         cfg: FlareHaloLayerConfig,
         pool: OpticalParticlePool,
@@ -613,14 +638,14 @@ internal object FlareHaloEngine {
         for (i in 0 until glintCount) {
             val xNorm = 0.04f + pool.microX[i] * 0.92f
             val rawY = 0.04f + pool.microY[i] * 0.88f
-            val yNorm = OpticalCoverFrame.deflectYOutsideCover(xNorm, rawY, i, w, h)
+            val yNorm = OpticalCoverFrame.deflectYOutsideCover(xNorm, rawY, i, w, h, coverCenterYFraction)
             // Fleeting sharp diamond flash (pow 5) so glints sparkle crisply & unpredictably
             val wave = (sin(t * (1.8f + pool.microFreq[i] * 1.3f) + pool.microPhase[i]) + 1f) * 0.5f
             val flash = wave * wave * wave * wave * wave
             if (flash <= 0.07f) continue
 
             val mask = OpticalSpatialMask.factor(xNorm, yNorm, maskStrength)
-            val alpha = (cfg.peakAlpha * 1.28f * flash * (1f + midHigh * 0.22f) * vis * mask).coerceIn(0f, 0.70f)
+            val alpha = (cfg.peakAlpha * 1.28f * flash * (1f + midHigh * 0.22f) * vis * mask).coerceIn(0f, 0.72f)
             if (alpha <= 0.015f) continue
 
             val cx = xNorm * w
@@ -629,11 +654,8 @@ internal object FlareHaloEngine {
             val rgb = if (i % 3 == 0) 0xFFFFFF else if (i % 3 == 1) cfg.primaryRgb else cfg.secondaryRgb
             val wPx = (0.80f + 0.55f * flash) * d
 
-            // Crisp 4-point diamond cross glint (horizontal + vertical)
-            pool.drawTaperedStreak(nc, cx - arm, cy, cx + arm, cy, rgb, alpha, wPx, strokeP)
-            pool.drawTaperedStreak(nc, cx, cy - arm * 0.88f, cx, cy + arm * 0.88f, rgb, alpha * 0.92f, wPx, strokeP)
-            // Pinpoint brilliant gemstone facet core
-            pool.drawRadialUnit(nc, cx, cy, arm * 0.36f, arm * 0.36f, 0xFFFFFF, alpha * 0.95f, pool.unitPinpointShader, fillP)
+            // Crisp symmetric 4-point diamond diffraction glint + brilliant gemstone core
+            pool.drawAnamorphicGlint(nc, cx, cy, arm, arm * 0.88f, rgb, alpha, wPx, strokeP, fillP)
         }
     }
 
@@ -645,6 +667,7 @@ internal object FlareHaloEngine {
         t: Float,
         vis: Float,
         midHigh: Float,
+        coverCenterYFraction: Float,
         maskStrength: Float,
         cfg: FlareHaloLayerConfig,
         pool: OpticalParticlePool,
@@ -654,8 +677,8 @@ internal object FlareHaloEngine {
         val shardCount = cfg.rayCount.coerceIn(6, 10)
         val chromaShift = 2.0f * d
         val shimmerBoost = 1f + midHigh * 0.18f
-        val coverTop = OpticalCoverFrame.topNorm(w, h)
-        val coverBot = OpticalCoverFrame.bottomNorm(w, h)
+        val coverTop = OpticalCoverFrame.topNorm(w, h, coverCenterYFraction)
+        val coverBot = OpticalCoverFrame.bottomNorm(w, h, coverCenterYFraction)
 
         for (i in 0 until shardCount) {
             val frac = i.toFloat() / (shardCount - 1).coerceAtLeast(1)

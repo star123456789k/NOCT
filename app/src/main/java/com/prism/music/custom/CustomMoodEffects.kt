@@ -1892,19 +1892,20 @@ fun MoodEffectOverlayLayer(
                 if (vis <= 0.005f) return@drawBehind
 
                 val pT = anim.transitionProgress.coerceIn(0f, 1f)
+                val pSmooth = pT * pT * (3f - 2f * pT)
                 val oldRecipe = anim.prevRecipe ?: anim.prevTheme?.let { MoodVfxRecipeRegistry.recipeFor(it) }
                 val newRecipe = anim.currentRecipe ?: anim.currentTheme?.let { MoodVfxRecipeRegistry.recipeFor(it) }
                 val bb = bassBounceProvider().coerceIn(0f, 1.5f)
                 val rms = (rmsProvider().coerceIn(0f, 1f) * eAmp).coerceIn(0f, 1f)
                 val mh = (midHighProvider().coerceIn(0f, 1f) * eAmp).coerceIn(0f, 1f)
 
-                if (pT < 0.99f && oldRecipe != null) {
+                if (pSmooth < 0.99f && oldRecipe != null) {
                     with(OpticalVfxCoordinator) {
                         drawOpticalRecipe(
                             recipe = oldRecipe,
                             pool = opticalPool,
                             timeProvider = timeProvider,
-                            vis = vis * (1f - pT),
+                            vis = vis * (1f - pSmooth),
                             rms = rms,
                             midHigh = mh,
                             bassBounce = bb,
@@ -1919,7 +1920,7 @@ fun MoodEffectOverlayLayer(
                             recipe = newRecipe,
                             pool = opticalPool,
                             timeProvider = timeProvider,
-                            vis = vis * pT,
+                            vis = vis * pSmooth,
                             rms = rms,
                             midHigh = mh,
                             bassBounce = bb,
@@ -2189,6 +2190,7 @@ fun GlobalAppMoodBackdrop(
                 if (vis <= 0.005f) return@drawBehind
 
                 val pT = state.anim.transitionProgress.coerceIn(0f, 1f)
+                val pSmooth = pT * pT * (3f - 2f * pT)
                 val oldT = state.anim.prevTheme
                 val newT = state.anim.currentTheme
                 val prevAcc = state.anim.prevAccentActive
@@ -2205,13 +2207,13 @@ fun GlobalAppMoodBackdrop(
                     else -> null
                 }
 
-                if (pT < 0.99f && oldRecipe != null) {
+                if (pSmooth < 0.99f && oldRecipe != null) {
                     with(OpticalVfxCoordinator) {
                         drawOpticalRecipe(
                             recipe = oldRecipe,
                             pool = opticalPool,
                             timeProvider = timeProvider,
-                            vis = vis * (1f - pT),
+                            vis = vis * (1f - pSmooth),
                             rms = 0.14f,
                             midHigh = 0.12f,
                             bassBounce = 0f,
@@ -2225,7 +2227,7 @@ fun GlobalAppMoodBackdrop(
                             recipe = newRecipe,
                             pool = opticalPool,
                             timeProvider = timeProvider,
-                            vis = vis * pT,
+                            vis = vis * pSmooth,
                             rms = 0.14f,
                             midHigh = 0.12f,
                             bassBounce = 0f,

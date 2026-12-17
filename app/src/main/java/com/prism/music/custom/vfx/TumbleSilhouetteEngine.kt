@@ -3,6 +3,7 @@ package com.prism.music.custom.vfx
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Path as AndroidPath
 import com.prism.music.custom.argb
+import com.prism.music.custom.lerpRgb
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -154,11 +155,19 @@ internal object TumbleSilhouetteEngine {
             val scaleX = scaleY * widthMod
             val cx = xNorm * w
             val cy = yNorm * h
-            val rgb = pickColor3(pool.tumbleColorSlot[i], cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            val baseRgb = pickColor3(pool.tumbleColorSlot[i], cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            // Physical 3D light catch: as curved petal/leaf flips near edge-on, light grazes the plane briefly
+            val edgeCatch = ((1f - widthMod) / 0.82f).coerceIn(0f, 1f)
+            val specularFlash = edgeCatch * edgeCatch
+            val rgb = if (specularFlash > 0.28f && !isFg) {
+                lerpRgb(baseRgb, 0xFFFFFF, specularFlash * 0.34f)
+            } else {
+                baseRgb
+            }
 
             if (isFg) {
-                // Out-of-focus foreground optical bokeh halo + ultra-soft translucent silhouette
-                pool.drawRadialUnit(nc, cx, cy, sizeDp * d * 0.72f, sizeDp * d * 0.54f, rgb, alpha * 0.72f, pool.unitSoftBokehShader, fillP, rotDeg)
+                // Out-of-focus foreground optical bokeh halo (aligned to petal rotation) + ultra-soft translucent silhouette
+                pool.drawRadialUnit(nc, cx, cy, sizeDp * d * 0.78f, sizeDp * d * 0.54f, baseRgb, alpha * 0.78f, pool.unitSoftBokehShader, fillP, rotDeg)
             }
 
             fillP.shader = null
@@ -170,14 +179,23 @@ internal object TumbleSilhouetteEngine {
             nc.scale(scaleX, scaleY)
             nc.drawPath(path, fillP)
 
-            // Optional crisp rim-light edge (e.g., Crimson Rose ruby edge glint)
-            if (cfg.rimLightRgb != 0 && cfg.rimLightAlpha > 0.005f && !isFg) {
-                val rimA = (cfg.rimLightAlpha * (0.55f + 0.45f * (1f - widthMod)) * vis * mask).coerceIn(0f, 0.58f)
-                strokeP.shader = null
-                strokeP.colorFilter = null
-                strokeP.strokeWidth = 7.5f
-                strokeP.color = argb(cfg.rimLightRgb, rimA)
-                nc.drawPath(path, strokeP)
+            // Optional crisp rim-light edge (e.g., Crimson Rose ruby edge glint) or subtle specular catch during 3D flip
+            if (!isFg) {
+                if (cfg.rimLightRgb != 0 && cfg.rimLightAlpha > 0.005f) {
+                    val rimA = (cfg.rimLightAlpha * (0.55f + 0.45f * edgeCatch) * vis * mask).coerceIn(0f, 0.62f)
+                    strokeP.shader = null
+                    strokeP.colorFilter = null
+                    strokeP.strokeWidth = 7.5f
+                    strokeP.color = argb(cfg.rimLightRgb, rimA)
+                    nc.drawPath(path, strokeP)
+                } else if (specularFlash > 0.42f) {
+                    val catchA = (alpha * 0.56f * specularFlash).coerceIn(0f, 0.38f)
+                    strokeP.shader = null
+                    strokeP.colorFilter = null
+                    strokeP.strokeWidth = 5.5f
+                    strokeP.color = argb(0xFFFFFF, catchA)
+                    nc.drawPath(path, strokeP)
+                }
             }
             nc.restore()
         }
@@ -261,8 +279,9 @@ internal object TumbleSilhouetteEngine {
             val wingScale = ((cfg.minSizeDp + (cfg.maxSizeDp - cfg.minSizeDp) * (0.4f + 0.3f * i)) * d) / UNIT
             val headingDeg = (if (fromLeft) -14f else 194f) + cos(u * PI.toFloat() * 2.5f + i * 1.7f) * 18f
 
-            // Ethereal luminous glow around wing spine
-            pool.drawRadialUnit(nc, cx, cy, 14f * d, 10f * d, rgb, alpha * 0.34f, pool.unitSoftBokehShader, fillP)
+            // Ethereal luminous glow around wing spine + flap-crest iridescent sheen
+            val crestSheen = (0.72f + 0.28f * flap)
+            pool.drawRadialUnit(nc, cx, cy, 15f * d, 10.5f * d, rgb, alpha * 0.38f * crestSheen, pool.unitSoftBokehShader, fillP)
 
             nc.save()
             nc.translate(cx, cy)
@@ -270,11 +289,11 @@ internal object TumbleSilhouetteEngine {
 
             fillP.shader = null
             fillP.colorFilter = null
-            fillP.color = argb(rgb, alpha * 0.72f)
+            fillP.color = argb(lerpRgb(rgb, 0xFFFFFF, (1f - flap) * 0.24f), alpha * 0.74f)
             strokeP.shader = null
             strokeP.colorFilter = null
             strokeP.strokeWidth = 6.0f
-            strokeP.color = argb(0xFFFFFF, alpha * 0.62f)
+            strokeP.color = argb(0xFFFFFF, alpha * (0.54f + 0.26f * (1f - flap)))
 
             // Upper arched luminous wing
             nc.save()
@@ -289,6 +308,7 @@ internal object TumbleSilhouetteEngine {
             nc.scale(wingScale * 0.88f, -wingScale * flap * 0.86f)
             nc.translate(0f, -UNIT * 0.14f)
             nc.drawPath(lightWingPath, fillP)
+            nc.drawPath(lightWingPath, strokeP)
             nc.restore()
 
             nc.restore()

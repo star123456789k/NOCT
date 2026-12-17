@@ -95,7 +95,7 @@ internal object StreakEngine {
 
             pool.drawTaperedStreak(nc, tailX, tailY, headX, headY, rgb, alpha, widthPx, strokeP)
 
-            // Subtle optical specular bead on foreground streaks only
+            // Subtle optical specular bead on foreground streaks + lower-edge micro splash mist
             if (depth > 0.78f && alpha > 0.14f) {
                 pool.drawRadialUnit(
                     nc = nc,
@@ -108,6 +108,20 @@ internal object StreakEngine {
                     shader = pool.unitPinpointShader,
                     paint = fillP,
                 )
+                if (yNorm > 0.87f && cfg.angleDeg < 30f && i % 3 == 0) {
+                    val splashA = ((yNorm - 0.87f) / 0.13f).coerceIn(0f, 1f) * alpha * 0.45f
+                    pool.drawRadialUnit(
+                        nc = nc,
+                        cx = headX,
+                        cy = headY,
+                        radiusX = widthPx * 5.2f,
+                        radiusY = widthPx * 2.1f,
+                        rgb = cfg.secondaryRgb,
+                        alpha = splashA,
+                        shader = pool.unitSoftBokehShader,
+                        paint = fillP,
+                    )
+                }
             }
         }
     }
@@ -145,26 +159,52 @@ internal object StreakEngine {
             if (u <= 0f || u >= 1f) continue
 
             val ease = 1f - (1f - u) * (1f - u)
-            // Alternate meteor corridors strictly outside the opaque album cover:
-            // - Top crown sky (shallow swift streak right above cover)
-            // - Open lower celestial horizon right below the album cover
-            val useTopCrown = ((cycleIdx + s) % 2 == 0)
-            val effAngleDeg = if (useTopCrown && w < h) 14f else cfg.angleDeg.coerceIn(22f, 52f)
+            val baseAngleDeg = cfg.angleDeg.coerceIn(22f, 52f)
+            val useTopCrown: Boolean
+            val effAngleDeg: Float
+            val startXNorm: Float
+            val startYNorm: Float
+
+            if (isShowerCluster) {
+                // Meteor Shower (#31): all 2~3 simultaneous meteors pour down along a consistent parallel diagonal angle
+                val tinyNaturalSpread = (moodHash01(cycleIdx * 1307 + s * 41) - 0.5f) * 2.4f
+                effAngleDeg = (baseAngleDeg + tinyNaturalSpread).coerceIn(20f, 54f)
+                val corridor = (cycleIdx + s) % 3
+                when (corridor) {
+                    0 -> {
+                        // Upper-right crown corridor sweeping cleanly above/past top-right of album art
+                        useTopCrown = true
+                        startXNorm = 0.42f + moodHash01(cycleIdx * 1741 + s * 97) * 0.54f
+                        startYNorm = 0.015f + moodHash01(cycleIdx * 2311 + s * 53) * (coverTop * 0.45f).coerceIn(0.02f, 0.06f)
+                    }
+                    1 -> {
+                        // Far-right celestial flank descending toward open lower-left horizon
+                        useTopCrown = false
+                        startXNorm = 0.88f + moodHash01(cycleIdx * 1741 + s * 97) * 0.14f
+                        startYNorm = (coverBot - 0.04f).coerceIn(0.36f, 0.54f) + moodHash01(cycleIdx * 2311 + s * 53) * 0.10f
+                    }
+                    else -> {
+                        // Open lower celestial horizon right below the album cover
+                        useTopCrown = false
+                        startXNorm = 0.54f + moodHash01(cycleIdx * 1741 + s * 97) * 0.44f
+                        startYNorm = (coverBot + 0.015f) + moodHash01(cycleIdx * 2311 + s * 53) * 0.13f
+                    }
+                }
+            } else {
+                // Night Sky (#27): solitary meteor alternating cleanly between top sky crown and open lower horizon
+                useTopCrown = ((cycleIdx + s) % 2 == 0)
+                effAngleDeg = if (useTopCrown && w < h) 14f else baseAngleDeg
+                startXNorm = 0.62f + moodHash01(cycleIdx * 1741 + s * 97) * 0.36f
+                startYNorm = if (useTopCrown) {
+                    0.018f + moodHash01(cycleIdx * 2311 + s * 53) * (coverTop * 0.42f).coerceIn(0.02f, 0.055f)
+                } else {
+                    (coverBot + 0.015f) + moodHash01(cycleIdx * 2311 + s * 53) * 0.14f
+                }
+            }
             val rad = effAngleDeg * (PI.toFloat() / 180f)
             val dirX = -cos(rad)
             val dirY = sin(rad)
-
-            val startXNorm = if (isShowerCluster) {
-                0.48f + moodHash01(cycleIdx * 1741 + s * 97) * 0.50f
-            } else {
-                0.62f + moodHash01(cycleIdx * 1741 + s * 97) * 0.36f
-            }
-            val startYNorm = if (useTopCrown) {
-                0.018f + moodHash01(cycleIdx * 2311 + s * 53) * (coverTop * 0.42f).coerceIn(0.02f, 0.055f)
-            } else {
-                (coverBot + 0.015f) + moodHash01(cycleIdx * 2311 + s * 53) * 0.14f
-            }
-            val travelDist = w * (if (isShowerCluster) 0.56f else 0.48f) * (0.80f + moodHash01(cycleIdx * 641 + s * 19) * 0.36f)
+            val travelDist = w * (if (isShowerCluster) 0.60f else 0.48f) * (0.82f + moodHash01(cycleIdx * 641 + s * 19) * 0.34f)
             val hx = startXNorm * w + dirX * ease * travelDist
             val hy = startYNorm * h + dirY * ease * travelDist
 
@@ -177,9 +217,15 @@ internal object StreakEngine {
             val alpha = (envelope * (cfg.alphaMax + midHigh * 0.10f) * vis * mask).coerceIn(0f, 0.88f)
             if (alpha <= 0.01f) continue
 
-            pool.drawTaperedStreak(nc, tx, ty, hx, hy, cfg.secondaryRgb, alpha * 0.46f, cfg.widthDp * 2.5f * d, strokeP)
-            pool.drawTaperedStreak(nc, (tx + hx) * 0.42f, (ty + hy) * 0.42f, hx, hy, cfg.primaryRgb, alpha, cfg.widthDp * d, strokeP)
-            pool.drawRadialUnit(nc, hx, hy, 3.8f * d, 3.8f * d, 0xFFFFFF, alpha, pool.unitPinpointShader, fillP)
+            // 3-layer atmospheric ionization wake: wide silver-blue ionized halo -> razor incandescent core -> coma flare
+            pool.drawTaperedStreak(nc, tx, ty, hx, hy, cfg.tertiaryRgb, alpha * 0.34f, cfg.widthDp * 3.4f * d, strokeP)
+            pool.drawTaperedStreak(nc, (tx + hx) * 0.35f, (ty + hy) * 0.35f, hx, hy, cfg.secondaryRgb, alpha * 0.68f, cfg.widthDp * 1.85f * d, strokeP)
+            pool.drawTaperedStreak(nc, (tx + hx) * 0.58f, (ty + hy) * 0.58f, hx, hy, cfg.primaryRgb, alpha, cfg.widthDp * d, strokeP)
+            pool.drawRadialUnit(nc, hx, hy, 4.4f * d, 4.4f * d, 0xFFFFFF, alpha, pool.unitPinpointShader, fillP)
+            if (envelope > 0.72f) {
+                val flareA = ((envelope - 0.72f) / 0.28f) * alpha * 0.68f
+                pool.drawAnamorphicGlint(nc, hx, hy, 8.5f * d, 4.2f * d, 0xFFFFFF, flareA, 0.75f * d, strokeP, fillP)
+            }
         }
     }
 
@@ -217,12 +263,30 @@ internal object StreakEngine {
 
         val strokeP = pool.addStrokePaint
         val fillP = pool.addFillPaint
+        // Realistic dispersing vapor wake widening softly behind the condensation line
+        val midX = (tailX + headX) * 0.5f
+        val midY = (tailY + headY) * 0.5f
+        val contrailLen = kotlin.math.hypot((headX - tailX).toDouble(), (headY - tailY).toDouble()).toFloat()
+        val contrailDeg = kotlin.math.atan2((headY - tailY).toDouble(), (headX - tailX).toDouble()).toFloat() * (180f / PI.toFloat())
+        if (contrailLen > 8f) {
+            pool.drawFeatheredBeam(
+                nc = nc,
+                cx = midX,
+                cy = midY,
+                halfW = contrailLen * 0.52f,
+                halfL = cfg.widthDp * 7.2f * d,
+                angleDeg = contrailDeg,
+                rgb = cfg.secondaryRgb,
+                alpha = alpha * 0.30f,
+                paint = fillP,
+            )
+        }
         // Soft dispersing atmospheric vapor halo
-        pool.drawTaperedStreak(nc, tailX, tailY, headX, headY, cfg.secondaryRgb, alpha * 0.34f, cfg.widthDp * 5.6f * d, strokeP)
+        pool.drawTaperedStreak(nc, tailX, tailY, headX, headY, cfg.secondaryRgb, alpha * 0.38f, cfg.widthDp * 4.4f * d, strokeP)
         // Ultra-fine crisp white contrail filament
-        pool.drawTaperedStreak(nc, tailX, tailY, headX, headY, cfg.primaryRgb, alpha * 0.90f, cfg.widthDp * d, strokeP)
+        pool.drawTaperedStreak(nc, tailX, tailY, headX, headY, cfg.primaryRgb, alpha * 0.92f, cfg.widthDp * d, strokeP)
         // Tiny sunlit glint at leading tip (no aircraft icon!)
-        pool.drawRadialUnit(nc, headX, headY, 2.4f * d, 2.4f * d, 0xFFFFFF, alpha * 0.94f, pool.unitPinpointShader, fillP)
+        pool.drawRadialUnit(nc, headX, headY, 2.8f * d, 2.8f * d, 0xFFFFFF, alpha * 0.96f, pool.unitPinpointShader, fillP)
     }
 
     private fun drawSandGust(
@@ -324,7 +388,12 @@ internal object StreakEngine {
             val widthPx = cfg.widthDp * (0.78f + progress * 0.85f) * d
 
             pool.drawTaperedStreak(nc, hx - dir * len, hy - slopeY, hx, hy, rgb, alpha, widthPx, strokeP)
-            pool.drawRadialUnit(nc, hx, hy, widthPx * 2.0f, widthPx * 1.5f, rgb, alpha * 0.58f, pool.unitPinpointShader, fillP)
+            pool.drawRadialUnit(nc, hx, hy, widthPx * 2.2f, widthPx * 1.6f, rgb, alpha * 0.62f, pool.unitPinpointShader, fillP)
+            // Subtle Leica horizontal anamorphic headlight/taillight flare on nearest fast passes
+            if (progress > 0.54f && depth > 0.60f) {
+                val flareW = (14f + progress * 18f) * d
+                pool.drawRadialUnit(nc, hx, hy, flareW, widthPx * 1.15f, rgb, alpha * 0.44f, pool.unitSoftBokehShader, fillP)
+            }
         }
     }
 
@@ -480,9 +549,16 @@ internal object StreakEngine {
             val alpha = ((cfg.alphaMin + (cfg.alphaMax - cfg.alphaMin) * pool.streakDepth[i]) * env * energy * vis * mask).coerceIn(0f, 0.76f)
             if (alpha <= 0.01f) continue
 
-            val rgb = pickColor3(pool.streakColorSlot[i], cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
-            pool.drawTaperedStreak(nc, pxNorm * w, pyNorm * h, xNorm * w, yNorm * h, rgb, alpha, cfg.widthDp * (0.80f + 0.55f * (1f - life)) * d, strokeP)
-            pool.drawRadialUnit(nc, xNorm * w, yNorm * h, 2.4f * d, 2.4f * d, 0xFFFFFF, alpha * 0.96f, pool.unitPinpointShader, fillP)
+            val baseRgb = pickColor3(pool.streakColorSlot[i], cfg.primaryRgb, cfg.secondaryRgb, cfg.tertiaryRgb)
+            // Incandescent cooling curve: white-hot platinum ignition -> electric gold/amber tail
+            val rgb = if (life < 0.25f) lerpRgb(0xFFFFFF, baseRgb, life / 0.25f) else lerpRgb(baseRgb, cfg.tertiaryRgb, ((life - 0.25f) / 0.75f) * 0.55f)
+            val hx = xNorm * w
+            val hy = yNorm * h
+            pool.drawTaperedStreak(nc, pxNorm * w, pyNorm * h, hx, hy, rgb, alpha, cfg.widthDp * (0.80f + 0.55f * (1f - life)) * d, strokeP)
+            pool.drawRadialUnit(nc, hx, hy, 2.6f * d, 2.6f * d, 0xFFFFFF, alpha * 0.96f, pool.unitPinpointShader, fillP)
+            if (life < 0.20f && i % 3 == 0) {
+                pool.drawAnamorphicGlint(nc, hx, hy, 6.0f * d, 3.5f * d, 0xFFFFFF, alpha * 0.70f, 0.70f * d, strokeP, fillP)
+            }
         }
     }
 }
