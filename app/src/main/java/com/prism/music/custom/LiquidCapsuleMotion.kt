@@ -233,7 +233,8 @@ fun Modifier.liquidCapsuleSlot(state: LiquidCapsuleState, index: Int): Modifier 
 fun Modifier.liquidSlidingCapsule(
     state: LiquidCapsuleState,
     reduceMotion: Boolean,
-    alphaProvider: () -> Float = { 1f }
+    alphaProvider: () -> Float = { 1f },
+    enableDropletStretch: Boolean = true,
 ): Modifier = this
     .layout { measurable, constraints ->
         val dims = LiquidCapsuleMotion.computeCapsuleLayoutDimensions(
@@ -255,7 +256,7 @@ fun Modifier.liquidSlidingCapsule(
         translationX = state.offsetX.value
         val visibleAlpha = if (state.hasPlaced) alphaProvider().coerceIn(0f, 1f) else 0f
         alpha = visibleAlpha
-        if (visibleAlpha > 0.001f) {
+        if (enableDropletStretch && visibleAlpha > 0.001f) {
             val (sx, sy) = LiquidCapsuleMotion.computeDropletScale(
                 currentX = state.offsetX.value,
                 targetX = state.targetX,

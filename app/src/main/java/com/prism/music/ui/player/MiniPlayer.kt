@@ -141,7 +141,13 @@ fun MiniPlayer(
         else GlassSurface(m, shape = shape, tint = tint, scrimFloor = true, liveBlur = false, content = content)
     }
 
-    val flightEnabled = settings.view.coverFlight && !settings.reduceMotion
+    val osAnimatorScale = com.prism.music.ui.theme.obsidian.rememberOsAnimatorDurationScale()
+    val motionReduced = com.prism.music.ui.theme.obsidian.NoctMotion.isMotionReduced(
+        reduceMotionSetting = settings.reduceMotion,
+        screenTransitionsEnabled = settings.behavior.screenFades,
+        animatorDurationScale = osAnimatorScale,
+    )
+    val flightEnabled = settings.view.coverFlight && !motionReduced
     val miniArtCornerDp = if (style == MiniPlayerStyle.PILL) artSize / 2 else 8.dp
     surface(
         modifier

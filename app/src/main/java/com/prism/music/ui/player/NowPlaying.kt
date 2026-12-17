@@ -551,23 +551,40 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         fullscreenVideo = false
         SidewaysVideo.stayInPlayer = SidewaysVideo.afterLeaving(SidewaysVideo.stayInPlayer, landscape)
     }
+    val osAnimatorScale = com.prism.music.ui.theme.obsidian.rememberOsAnimatorDurationScale()
+    val playerMotionReduced = com.prism.music.ui.theme.obsidian.NoctMotion.isMotionReduced(
+        reduceMotionSetting = settings.reduceMotion,
+        screenTransitionsEnabled = settings.behavior.screenFades,
+        animatorDurationScale = osAnimatorScale,
+    )
     // How far the player has been pulled down (px). Closing slides it the rest of the way, from wherever it is, the same
     // way for Back and for a swipe (#26: a swipe used to hand over to a different exit animation part-way down).
     val dismiss = remember { Animatable(0f) }
     val screenPx = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
     var closing by remember { mutableStateOf(false) }
+    LaunchedEffect(dismiss, screenPx) {
+        snapshotFlow { (dismiss.value / screenPx.coerceAtLeast(1f)).coerceIn(0f, 1f) }
+            .collect { CoverFlight.dismissFraction = it }
+    }
+    DisposableEffect(Unit) { onDispose { CoverFlight.dismissFraction = 0f } }
     fun slideClosed() {
         if (closing) return
         closing = true
         // #223: the cover flies back from where it is, and the player fades around it, instead of sliding away.
-        if (CoverFlight.returnsWith(settings.view.coverFlight, settings.view.coverFlightBack, settings.reduceMotion) && CoverFlight.canReturn()) {
+        if (CoverFlight.returnsWith(settings.view.coverFlight, settings.view.coverFlightBack, playerMotionReduced) && CoverFlight.canReturn()) {
             onCollapse()
             // Opened again while it fades, this is the same player still: it has to be able to close again.
             scope.launch { delay(CoverFlight.FLIGHT_MS + 100L); closing = false }
             return
         }
         scope.launch {
-            dismiss.animateTo(screenPx, tween(if (settings.reduceMotion) 240 else 340, easing = FastOutSlowInEasing))
+            dismiss.animateTo(
+                screenPx,
+                tween(
+                    durationMillis = if (playerMotionReduced) com.prism.music.ui.theme.obsidian.NoctMotion.REDUCED_FADE_MS else com.prism.music.ui.theme.obsidian.NoctMotion.PLAYER_MODAL_MS,
+                    easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing,
+                ),
+            )
             onCollapse()
         }
     }
@@ -581,7 +598,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         snapshotFlow { cover.leaving }.collect { leaving ->
             if (!leaving && (closing || dismiss.value != 0f)) {
                 closing = false
-                dismiss.animateTo(0f, spring())
+                dismiss.animateTo(0f, com.prism.music.ui.theme.obsidian.NoctMotion.playerModalSpring())
             }
         }
     }
@@ -621,12 +638,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     }
 
     // ---------------------------------------------------------------- Motion
-    val osAnimatorScale = com.prism.music.ui.theme.obsidian.rememberOsAnimatorDurationScale()
-    val playerMotionReduced = com.prism.music.ui.theme.obsidian.NoctMotion.isMotionReduced(
-        reduceMotionSetting = settings.reduceMotion,
-        screenTransitionsEnabled = settings.behavior.screenFades,
-        animatorDurationScale = osAnimatorScale,
-    )
     val modeDurationMs = if (playerMotionReduced) {
         com.prism.music.ui.theme.obsidian.NoctMotion.REDUCED_FADE_MS
     } else {
@@ -638,16 +649,22 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         label = "collapse",
     )
     val p: () -> Float = { collapse.value }
-    val collapsePastHalf = collapse.value >= 0.5f
+    val collapsePastHalf by remember { androidx.compose.runtime.derivedStateOf { collapse.value >= 0.5f } }
     // Settings → Player → What's on the player (1.8.0): a hidden part leaves the player; the cover, title and buttons come
     // back in the header over the lyrics and the queue, where they say which song it is.
     val inHeader = { part: PlayerPart -> settings.shows(part) || collapsePastHalf }
-    val panelsSettled = collapse.value >= 0.45f
+    var lastPanelKind by remember { mutableStateOf(0) }
+    when {
+        lyricsOpen -> lastPanelKind = 1
+        statsOpen -> lastPanelKind = 2
+        queueOpen -> lastPanelKind = 3
+    }
     val panelRevealState = animateFloatAsState(
-        targetValue = if (panelsSettled && (lyricsOpen || queueOpen || statsOpen)) 1f else 0f,
+        targetValue = if (lyricsOpen || queueOpen || statsOpen) 1f else 0f,
         animationSpec = tween(modeDurationMs, easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing),
         label = "panelFade",
     )
+    val showPanel by remember { androidx.compose.runtime.derivedStateOf { panelRevealState.value > 0.005f } }
     // 60ms staggered vertical rise for bottom controls/lyrics/scrubber when Full Player opens (artwork lands first).
     val deckOpenStagger = remember { Animatable(if (playerMotionReduced) 1f else 0f) }
     LaunchedEffect(Unit) {
@@ -1264,8 +1281,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
 
         val dismissGesture = Modifier.pointerInput(Unit) {
             detectVerticalDragGestures(
-                onDragEnd = { if (dismiss.value > 220f) slideClosed() else scope.launch { dismiss.animateTo(0f, spring()) } },
-                onDragCancel = { if (!closing) scope.launch { dismiss.animateTo(0f) } },
+                onDragEnd = { if (dismiss.value > 220f) slideClosed() else scope.launch { dismiss.animateTo(0f, com.prism.music.ui.theme.obsidian.NoctMotion.playerModalSpring()) } },
+                onDragCancel = { if (!closing) scope.launch { dismiss.animateTo(0f, com.prism.music.ui.theme.obsidian.NoctMotion.playerModalSpring()) } },
             ) { change, amount ->
                 change.consume()
                 if (!closing) scope.launch { dismiss.snapTo((dismiss.value + amount).coerceAtLeast(0f)) }
@@ -1315,11 +1332,11 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     else scope.launch {
                         val up = c.settings.current.gestures.coverSwipeUp
                         if (total < -90f && up != com.prism.music.data.prefs.PlayerGesture.NONE) { dismiss.snapTo(0f); haptics.gestureEnd(); runGesture(up) }
-                        else dismiss.animateTo(0f, spring())
+                        else dismiss.animateTo(0f, com.prism.music.ui.theme.obsidian.NoctMotion.playerModalSpring())
                     }
                 },
                 // An interrupted drag (a system gesture, a sheet opening) used to leave the player part-way down.
-                onDragCancel = { if (!closing) scope.launch { dismiss.animateTo(0f, spring()) } },
+                onDragCancel = { if (!closing) scope.launch { dismiss.animateTo(0f, com.prism.music.ui.theme.obsidian.NoctMotion.playerModalSpring()) } },
             ) { change, amount ->
                 change.consume()
                 total += amount
@@ -1984,43 +2001,49 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     )
 
                     // ---- Lyrics and queue panels, under the collapsed header (280ms NoctSilkEasing + 10dp silk glide)
-                    if (lyricsOpen && panelsSettled) {
-                        LyricsPanel(
-                            lyricsState, isPlaying && !covered, lyricsControlsOpen,
-                            onRevealControls = { lyricsControlsOpen = true },
-                            onHideControls = { if (!controlsStay) lyricsControlsOpen = false },
-                            modifier = Modifier.fillMaxSize().padding(top = HEADER_HEIGHT).graphicsLayer {
-                                val r = panelRevealState.value
-                                alpha = r
-                                translationY = if (playerMotionReduced) 0f else (1f - r) * com.prism.music.ui.theme.obsidian.NoctMotion.PLAYER_MODE_RISE_DP.toPx()
-                            },
-                            onChangeSource = { showProviders = true },
-                            vocalEnergy = vocalEnergyReader,
-                            onAnalyze = { showAnalysis = true },
-                        )
-                    }
-                    if (statsOpen && panelsSettled) {
-                        val panelTop = maxOf(HEADER_HEIGHT, headerHeight) + 8.dp
-                        NerdStatsPanel(
-                            Modifier.fillMaxSize().padding(top = panelTop).graphicsLayer {
-                                val r = panelRevealState.value
-                                alpha = r
-                                translationY = if (playerMotionReduced) 0f else (1f - r) * com.prism.music.ui.theme.obsidian.NoctMotion.PLAYER_MODE_RISE_DP.toPx()
-                            },
-                        )
-                    }
-                    if (queueOpen && panelsSettled) {
-                        val panelTop = maxOf(HEADER_HEIGHT, headerHeight) + 8.dp
-                        InlineQueue(
-                            onRevealPlayer = { queueControlsOpen = true },
-                            onHidePlayer = { if (!controlsStay) queueControlsOpen = false },
-                            onClose = { haptics.gestureEnd(); toggleQueue() },
-                            modifier = Modifier.fillMaxSize().padding(top = panelTop).graphicsLayer {
-                                val r = panelRevealState.value
-                                alpha = r
-                                translationY = if (playerMotionReduced) 0f else (1f - r) * com.prism.music.ui.theme.obsidian.NoctMotion.PLAYER_MODE_RISE_DP.toPx()
-                            },
-                        )
+                    if (showPanel) {
+                        val shownKind = when {
+                            lyricsOpen -> 1
+                            statsOpen -> 2
+                            queueOpen -> 3
+                            else -> lastPanelKind
+                        }
+                        if (shownKind == 1) {
+                            LyricsPanel(
+                                lyricsState, isPlaying && !covered, lyricsControlsOpen,
+                                onRevealControls = { lyricsControlsOpen = true },
+                                onHideControls = { if (!controlsStay) lyricsControlsOpen = false },
+                                modifier = Modifier.fillMaxSize().padding(top = HEADER_HEIGHT).graphicsLayer {
+                                    val r = panelRevealState.value
+                                    alpha = r
+                                    translationY = if (playerMotionReduced) 0f else (1f - r) * com.prism.music.ui.theme.obsidian.NoctMotion.PLAYER_MODE_RISE_DP.toPx()
+                                },
+                                onChangeSource = { showProviders = true },
+                                vocalEnergy = vocalEnergyReader,
+                                onAnalyze = { showAnalysis = true },
+                            )
+                        } else if (shownKind == 2) {
+                            val panelTop = maxOf(HEADER_HEIGHT, headerHeight) + 8.dp
+                            NerdStatsPanel(
+                                Modifier.fillMaxSize().padding(top = panelTop).graphicsLayer {
+                                    val r = panelRevealState.value
+                                    alpha = r
+                                    translationY = if (playerMotionReduced) 0f else (1f - r) * com.prism.music.ui.theme.obsidian.NoctMotion.PLAYER_MODE_RISE_DP.toPx()
+                                },
+                            )
+                        } else if (shownKind == 3) {
+                            val panelTop = maxOf(HEADER_HEIGHT, headerHeight) + 8.dp
+                            InlineQueue(
+                                onRevealPlayer = { queueControlsOpen = true },
+                                onHidePlayer = { if (!controlsStay) queueControlsOpen = false },
+                                onClose = { haptics.gestureEnd(); toggleQueue() },
+                                modifier = Modifier.fillMaxSize().padding(top = panelTop).graphicsLayer {
+                                    val r = panelRevealState.value
+                                    alpha = r
+                                    translationY = if (playerMotionReduced) 0f else (1f - r) * com.prism.music.ui.theme.obsidian.NoctMotion.PLAYER_MODE_RISE_DP.toPx()
+                                },
+                            )
+                        }
                     }
                 }
 
@@ -2072,9 +2095,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     )
                     Column(
                         swipes.then(coverGestures).testTag("playerDeck").onSizeChanged { deckHeightPx = it.height }.graphicsLayer {
-                            val morphAlpha = if (CoverFlight.flying) NoctMotionPhysics.fullPlayerChromeAlpha(CoverFlight.expansionFraction()) else 1f
                             val stagger = deckOpenStagger.value
-                            alpha = ctl() * commentsDeckAlpha * morphAlpha * stagger
+                            alpha = ctl() * commentsDeckAlpha * stagger
                             translationY = if (playerMotionReduced) 0f else (1f - stagger) * com.prism.music.ui.theme.obsidian.NoctMotion.PLAYER_CONTROLS_RISE_DP.toPx()
                         }.inked(),
                         horizontalAlignment = Alignment.CenterHorizontally,

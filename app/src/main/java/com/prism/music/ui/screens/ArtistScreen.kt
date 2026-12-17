@@ -633,6 +633,9 @@ private fun Hero(
     val photoReveal = remember(page.thumbnail) {
         androidx.compose.animation.core.Animatable(if (reducedMotion || page.thumbnail.isNullOrBlank()) 1f else 0f)
     }
+    val subtitleReveal = remember(page.id, page.thumbnail) {
+        androidx.compose.animation.core.Animatable(if (reducedMotion) 1f else 0f)
+    }
     // Safety release so slow networks never hold the title indefinitely.
     LaunchedEffect(page.thumbnail) {
         if (!photoLoaded) {
@@ -649,6 +652,21 @@ private fun Hero(
                 1f,
                 androidx.compose.animation.core.tween(
                     durationMillis = com.prism.music.ui.theme.obsidian.NoctMotion.HERO_PHOTO_MS,
+                    easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing,
+                ),
+            )
+        }
+    }
+    LaunchedEffect(photoLoaded, page.id, page.thumbnail, reducedMotion) {
+        if (!photoLoaded) return@LaunchedEffect
+        if (reducedMotion) {
+            subtitleReveal.animateTo(1f, androidx.compose.animation.core.tween(com.prism.music.ui.theme.obsidian.NoctMotion.REDUCED_FADE_MS))
+        } else {
+            kotlinx.coroutines.delay(com.prism.music.ui.theme.obsidian.NoctMotion.HERO_TITLE_STAGGER_MS.toLong())
+            subtitleReveal.animateTo(
+                1f,
+                androidx.compose.animation.core.tween(
+                    durationMillis = com.prism.music.ui.theme.obsidian.NoctMotion.HERO_TITLE_MS,
                     easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing,
                 ),
             )
@@ -702,15 +720,24 @@ private fun Hero(
                     ArtistSignature(
                         page.name,
                         type,
-                        ready = typeReady && photoLoaded,
+                        ready = photoLoaded,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 4.dp),
                         revealDelayMs = com.prism.music.ui.theme.obsidian.NoctMotion.HERO_TITLE_STAGGER_MS,
                         onLongPress = onSignature,
                     )
                     page.subscribers?.let {
                         Text(
-                            it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+                            it,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .padding(top = 4.dp, bottom = 4.dp)
+                                .graphicsLayer {
+                                    val r = subtitleReveal.value
+                                    alpha = r
+                                    translationY = if (reducedMotion) 0f else (1f - r) * com.prism.music.ui.theme.obsidian.NoctMotion.HERO_TITLE_RISE_DP.toPx()
+                                },
                         )
                     }
                 }

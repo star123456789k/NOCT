@@ -56,11 +56,12 @@ class NoctMotionTest {
 
     @Test
     fun noctMotionDurationsAndSpatialConstantsMatchSpec() {
-        // 1. Sequential Obsidian Fade-Through Tabs (240ms)
+        // 1. Sequential Obsidian Fade-Through Tabs (240ms total, zero ghosting overlap)
         assertEquals(80, NoctMotion.TAB_EXIT_MS)
-        assertEquals(65, NoctMotion.TAB_ENTER_DELAY_MS)
-        assertEquals(175, NoctMotion.TAB_ENTER_MS)
+        assertEquals(80, NoctMotion.TAB_ENTER_DELAY_MS)
+        assertEquals(160, NoctMotion.TAB_ENTER_MS)
         assertEquals(240, NoctMotion.TAB_TOTAL_MS)
+        assertTrue(NoctMotion.TAB_ENTER_DELAY_MS >= NoctMotion.TAB_EXIT_MS)
         assertEquals(0.985f, NoctMotion.TAB_EXIT_SCALE, 1e-4f)
         assertEquals(8.dp, NoctMotion.TAB_ENTER_TRANSLATION_Y_DP)
 
@@ -147,6 +148,15 @@ class NoctMotionTest {
         assertTrue(NoctMotion.isMotionReduced(reduceMotionSetting = false, screenTransitionsEnabled = false, animatorDurationScale = 1f))
         assertTrue(NoctMotion.isMotionReduced(reduceMotionSetting = false, screenTransitionsEnabled = true, animatorDurationScale = 0f))
 
+        // Explore outside active bottom tabs pushes with 3D Depth Parallax instead of Tab Fade
+        assertFalse(
+            NoctMotion.isBottomTabTransition(
+                Routes.SEARCH,
+                Routes.EXPLORE,
+                activeTabRoutes = setOf(Routes.HOME, Routes.REPLAY, Routes.LIBRARY, Routes.SEARCH),
+            ),
+        )
+
         // Transition factories construct cleanly across all permutations (normal/reduced, LTR/RTL, predictive back)
         assertNotNull(NoctMotion.tabEnterTransition(reducedMotion = false, enterTranslationYPx = 24))
         assertNotNull(NoctMotion.tabExitTransition(reducedMotion = false))
@@ -157,5 +167,30 @@ class NoctMotionTest {
         assertNotNull(NoctMotion.popEnterTransition(reducedMotion = false, rtl = false))
         assertNotNull(NoctMotion.popExitTransition(reducedMotion = false, rtl = false, predictiveBack = true))
         assertNotNull(NoctMotion.popExitTransition(reducedMotion = true, rtl = false, predictiveBack = true))
+    }
+
+    @Test
+    fun coverFlightDismissFractionAndReducedMotionSafetyWorkCleanly() {
+        com.prism.music.ui.player.CoverFlight.dismissFraction = 0.45f
+        com.prism.music.ui.player.CoverFlight.clearMorph()
+        assertEquals(0f, com.prism.music.ui.player.CoverFlight.dismissFraction, 1e-4f)
+
+        com.prism.music.ui.player.CoverFlight.dismissFraction = 0.72f
+        com.prism.music.ui.player.CoverFlight.resetForTest()
+        assertEquals(0f, com.prism.music.ui.player.CoverFlight.dismissFraction, 1e-4f)
+
+        val screenChangeReduced = NoctMotion.isMotionReduced(
+            reduceMotionSetting = false,
+            screenTransitionsEnabled = false,
+            animatorDurationScale = 1f,
+        )
+        assertTrue(screenChangeReduced)
+        assertFalse(
+            com.prism.music.ui.player.CoverFlight.returnsWith(
+                flight = true,
+                back = true,
+                reduceMotion = screenChangeReduced,
+            ),
+        )
     }
 }

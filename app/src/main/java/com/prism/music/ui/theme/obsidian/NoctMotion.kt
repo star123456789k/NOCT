@@ -100,8 +100,8 @@ object NoctMotion {
 
     // ── 1. Bottom Tab Sequential Obsidian Fade-Through (240ms) ────────────────
     const val TAB_EXIT_MS: Int = 80
-    const val TAB_ENTER_DELAY_MS: Int = 65
-    const val TAB_ENTER_MS: Int = 175
+    const val TAB_ENTER_DELAY_MS: Int = 80
+    const val TAB_ENTER_MS: Int = 160
     const val TAB_TOTAL_MS: Int = TAB_ENTER_DELAY_MS + TAB_ENTER_MS // 240ms
     const val TAB_EXIT_SCALE: Float = 0.985f
     const val TAB_ENTER_SCALE: Float = 0.985f
@@ -186,8 +186,7 @@ object NoctMotion {
             fadeIn(tween(REDUCED_FADE_MS))
         } else {
             fadeIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS, easing = NoctSilkEasing)) +
-                slideInVertically(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS, easing = NoctSilkEasing)) { enterTranslationYPx } +
-                scaleIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS, easing = NoctSilkEasing), initialScale = TAB_ENTER_SCALE)
+                slideInVertically(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS, easing = NoctSilkEasing)) { enterTranslationYPx }
         }
 
     fun tabExitTransition(reducedMotion: Boolean): ExitTransition =
@@ -202,9 +201,10 @@ object NoctMotion {
     fun pushEnterTransition(reducedMotion: Boolean, rtl: Boolean): EnterTransition {
         if (reducedMotion) return fadeIn(tween(REDUCED_FADE_MS))
         val side = if (rtl) -1 else 1
+        // Pure opaque full-width horizontal push: keeps #09090B canvas 100% opaque on Frame 0 (zero text bleed-through).
         return slideInHorizontally(tween(PUSH_MS, easing = NoctSilkEasing)) { width ->
-            (width * PUSH_ENTER_OFFSET_FRACTION).roundToInt() * side
-        } + fadeIn(tween(PUSH_ALPHA_MS, easing = NoctSilkEasing))
+            width * side
+        }
     }
 
     fun pushExitTransition(reducedMotion: Boolean, rtl: Boolean): ExitTransition {
@@ -226,16 +226,10 @@ object NoctMotion {
     fun popExitTransition(reducedMotion: Boolean, rtl: Boolean, predictiveBack: Boolean = false): ExitTransition {
         if (reducedMotion) return fadeOut(tween(REDUCED_FADE_MS))
         val side = if (rtl) -1 else 1
-        val offsetFraction = if (predictiveBack) 1.0f else PUSH_ENTER_OFFSET_FRACTION
+        // Pure opaque horizontal slide off-screen (zero semi-transparent ghosting over underlying screen).
         return slideOutHorizontally(tween(POP_MS, easing = NoctSilkEasing)) { width ->
-            (width * offsetFraction).roundToInt() * side
-        } + fadeOut(
-            tween(
-                durationMillis = if (predictiveBack) POP_MS else POP_EXIT_ALPHA_MS,
-                delayMillis = if (predictiveBack) 0 else POP_MS - POP_EXIT_ALPHA_MS,
-                easing = NoctSilkEasing,
-            ),
-        )
+            width * side
+        }
     }
 }
 
@@ -332,19 +326,20 @@ fun AnimatedContentScope.NoctNavDestinationFrame(
             .background(ObsidianColors.Canvas)
             .drawWithCache {
                 val shadowW = NoctMotion.PUSH_EDGE_SHADOW_WIDTH_DP.toPx()
+                // Exterior drop shadow cast outside the incoming page's leading edge onto the underlying retreating screen.
                 val leadingShadowBrush = if (rtl) {
                     Brush.horizontalGradient(
-                        0f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.42f),
-                        startX = size.width - shadowW,
-                        endX = size.width,
+                        0f to Color.Black.copy(alpha = 0.45f),
+                        1f to Color.Transparent,
+                        startX = size.width,
+                        endX = size.width + shadowW,
                     )
                 } else {
                     Brush.horizontalGradient(
-                        0f to Color.Black.copy(alpha = 0.42f),
-                        1f to Color.Transparent,
-                        startX = 0f,
-                        endX = shadowW,
+                        0f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.45f),
+                        startX = -shadowW,
+                        endX = 0f,
                     )
                 }
                 val hairlineColor = Color.White.copy(alpha = 0.06f)
@@ -357,7 +352,7 @@ fun AnimatedContentScope.NoctNavDestinationFrame(
                     }
                     val edgeA = edgeShadowAlphaState.value
                     if (edgeA > 0.002f && scrim <= 0.002f) {
-                        val edgeX = if (rtl) size.width - shadowW else 0f
+                        val edgeX = if (rtl) size.width else -shadowW
                         drawRect(
                             brush = leadingShadowBrush,
                             topLeft = Offset(edgeX, 0f),

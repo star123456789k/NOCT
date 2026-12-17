@@ -523,23 +523,41 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
         // Settings → Performance → "Smoother scrolling" (#336): the screen's fastest mode while Prism is open. `settings` is
         // the effective one, so Performance mode reads it as off; battery saver does too.
         com.prism.music.ui.SmoothScrollingEffect(settings.behavior.smoothScrolling)
+        val osAnimatorScale = com.prism.music.ui.theme.obsidian.rememberOsAnimatorDurationScale()
+        val screenMotionReduced = com.prism.music.ui.theme.obsidian.NoctMotion.isMotionReduced(
+            reduceMotionSetting = settings.reduceMotion,
+            screenTransitionsEnabled = settings.behavior.screenFades,
+            animatorDurationScale = osAnimatorScale,
+        )
         val navController = rememberNavController()
         var playerOpen by rememberSaveable { mutableStateOf(false) }
         val openPlayer: () -> Unit = {
             val curSettings = c.settings.current
-            val curFlight = curSettings.view.coverFlight && !curSettings.reduceMotion
+            val curReduced = com.prism.music.ui.theme.obsidian.NoctMotion.isMotionReduced(
+                reduceMotionSetting = curSettings.reduceMotion,
+                screenTransitionsEnabled = curSettings.behavior.screenFades,
+                animatorDurationScale = osAnimatorScale,
+            )
+            val curFlight = curSettings.view.coverFlight && !curReduced
             val currentId = c.player.currentSong.value?.id
             if (curFlight && currentId != null) {
                 com.prism.music.ui.player.CoverFlight.beginOpenMorph(currentId)
+            } else {
+                com.prism.music.ui.player.CoverFlight.clearMorph()
             }
             playerOpen = true
         }
         val closePlayer: () -> Unit = {
             val curSettings = c.settings.current
+            val curReduced = com.prism.music.ui.theme.obsidian.NoctMotion.isMotionReduced(
+                reduceMotionSetting = curSettings.reduceMotion,
+                screenTransitionsEnabled = curSettings.behavior.screenFades,
+                animatorDurationScale = osAnimatorScale,
+            )
             val canFlyBack = com.prism.music.ui.player.CoverFlight.returnsWith(
                 curSettings.view.coverFlight,
                 curSettings.view.coverFlightBack,
-                curSettings.reduceMotion,
+                curReduced,
             ) && com.prism.music.ui.player.CoverFlight.canReturn()
             if (canFlyBack) {
                 com.prism.music.ui.player.CoverFlight.beginCloseMorph()
@@ -744,14 +762,9 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 animationSpec = tween(220),
                 label = "modalBackdropBlur",
             )
-            val osAnimatorScale = com.prism.music.ui.theme.obsidian.rememberOsAnimatorDurationScale()
-            val screenMotionReduced = com.prism.music.ui.theme.obsidian.NoctMotion.isMotionReduced(
-                reduceMotionSetting = settings.reduceMotion,
-                screenTransitionsEnabled = settings.behavior.screenFades,
-                animatorDurationScale = osAnimatorScale,
-            )
             // Z-axis Cinematic Lift fraction for the main app host behind the Full Player:
-            // tracks CoverFlight live during finger drag/morph and settles with NoctMotion.playerModalSpring().
+            // tracks CoverFlight live during finger drag/morph, tracks live vertical swipe-down dismiss,
+            // and settles cleanly with NoctMotion.playerModalSpring().
             val playerHostLiftAnim = remember { androidx.compose.animation.core.Animatable(if (covered) 1f else 0f) }
             LaunchedEffect(covered, screenMotionReduced) {
                 val target = if (covered) 1f else 0f
@@ -767,6 +780,8 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                         screenMotionReduced -> 0f
                         com.prism.music.ui.player.CoverFlight.isMorphing ->
                             com.prism.music.ui.player.CoverFlight.expansionFraction().coerceIn(0f, 1f)
+                        com.prism.music.ui.player.CoverFlight.dismissFraction > 0.001f ->
+                            (1f - com.prism.music.ui.player.CoverFlight.dismissFraction).coerceIn(0f, 1f)
                         else -> playerHostLiftAnim.value.coerceIn(0f, 1f)
                     }
                 }
@@ -815,10 +830,10 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                         com.prism.music.ui.theme.obsidian.NoctMotion.TAB_ENTER_TRANSLATION_Y_DP.roundToPx()
                     }
                     val activeTabRoutes = remember(tabs) {
-                        tabs.map { com.prism.music.ui.theme.obsidian.NoctMotion.normalizeRoute(it.route) }.toSet() + Routes.EXPLORE
+                        tabs.map { com.prism.music.ui.theme.obsidian.NoctMotion.normalizeRoute(it.route) }.toSet()
                     }
-                    val navTransitionKindRef = remember {
-                        arrayOf(com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB)
+                    var navTransitionKind by remember {
+                        mutableStateOf(com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB)
                     }
                     fun androidx.navigation.NavGraphBuilder.noctPage(
                         pageRoute: String,
@@ -827,7 +842,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     ) {
                         composable(pageRoute, arguments) { entry ->
                             NoctNavDestinationFrame(
-                                transitionKind = { navTransitionKindRef[0] },
+                                transitionKind = { navTransitionKind },
                                 rtl = isRtl,
                                 reducedMotion = screenMotionReduced,
                             ) {
@@ -843,7 +858,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 targetState.destination.route,
                                 activeTabRoutes,
                             )
-                            navTransitionKindRef[0] = if (isTab) {
+                            navTransitionKind = if (isTab) {
                                 com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB
                             } else {
                                 com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.PUSH
@@ -860,7 +875,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 targetState.destination.route,
                                 activeTabRoutes,
                             )
-                            navTransitionKindRef[0] = if (isTab) {
+                            navTransitionKind = if (isTab) {
                                 com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB
                             } else {
                                 com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.PUSH
@@ -877,7 +892,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 targetState.destination.route,
                                 activeTabRoutes,
                             )
-                            navTransitionKindRef[0] = if (isTab) {
+                            navTransitionKind = if (isTab) {
                                 com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB
                             } else {
                                 com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.POP
@@ -894,7 +909,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 targetState.destination.route,
                                 activeTabRoutes,
                             )
-                            navTransitionKindRef[0] = if (isTab) {
+                            navTransitionKind = if (isTab) {
                                 com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB
                             } else {
                                 com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.POP
@@ -911,7 +926,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 targetState.destination.route,
                                 activeTabRoutes,
                             )
-                            navTransitionKindRef[0] = if (isTab) {
+                            navTransitionKind = if (isTab) {
                                 com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB
                             } else {
                                 com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.POP
@@ -928,7 +943,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 targetState.destination.route,
                                 activeTabRoutes,
                             )
-                            navTransitionKindRef[0] = if (isTab) {
+                            navTransitionKind = if (isTab) {
                                 com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB
                             } else {
                                 com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.POP
@@ -1207,7 +1222,11 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                         if (flyBack) com.prism.music.ui.player.CoverFlight.flyBack()
                         com.prism.music.ui.player.CoverFlight.player = null
                     // #562: over a canvas that is up for this song, no flight: the player fades in as it does over a video.
-                    } else if (flight) com.prism.music.ui.player.CoverFlight.open(song?.id)
+                    } else if (flight) {
+                        com.prism.music.ui.player.CoverFlight.open(song?.id)
+                    } else {
+                        com.prism.music.ui.player.CoverFlight.clearMorph()
+                    }
                 }
                 // #354: what the player shows for this song, ready before it's opened.
                 val artAhead = song?.takeIf { !playerOpen }?.let { c.covers.art(it) }
@@ -1509,6 +1528,7 @@ private fun TabBar(
                                     state = capsuleState,
                                     reduceMotion = reducedMotion,
                                     alphaProvider = { lensAlpha.value },
+                                    enableDropletStretch = false,
                                 )
                                 .clip(lensShape)
                                 .background(
@@ -1564,15 +1584,60 @@ private fun TabBar(
                 }
             }
         }
-        // Spectrum's bar (1.7): flat, soft top specular, the split-light line over the current tab. 120fps Anodized Smoked Obsidian.
+        // Spectrum's bar (1.7): flat, soft top specular, gliding top hairline indicator on 120fps Anodized Smoked Obsidian.
         NavBarStyle.DOCKED -> {
-            val scheme = MaterialTheme.colorScheme
+            val selectedIndex = tabs.indexOfFirst { isSelected(it, route) }
+            val hasSelected = selectedIndex >= 0
+            val dockedCapsuleState = rememberLiquidCapsuleState(
+                selectedIndex = selectedIndex,
+                slotCount = tabs.size,
+                reduceMotion = reducedMotion,
+            )
+            val dockedAlpha = remember { androidx.compose.animation.core.Animatable(if (hasSelected) 1f else 0f) }
+            LaunchedEffect(hasSelected, reducedMotion) {
+                val target = if (hasSelected) 1f else 0f
+                if (reducedMotion) dockedAlpha.snapTo(target)
+                else dockedAlpha.animateTo(target, tween(180, easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing))
+            }
             val row: @Composable () -> Unit = {
-                Row(
-                    Modifier.testTag(NAV_TABS_TAG).fillMaxWidth().navigationBarsPadding().height(lerp(barSize.docked.dp, barSize.docked.dp - 12.dp, compact)).padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    Modifier.fillMaxWidth().navigationBarsPadding()
+                        .height(lerp(barSize.docked.dp, barSize.docked.dp - 12.dp, compact))
+                        .padding(horizontal = 8.dp)
+                        .liquidCapsuleContainer(dockedCapsuleState),
                 ) {
-                    tabs.forEach { tab -> TabItem(tab, isSelected(tab, route), settings.navLabels, compact, Modifier.weight(1f).fillMaxHeight(), line = true) { onSelect(tab.route) } }
+                    if (tabs.isNotEmpty()) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopStart)
+                                .height(2.dp)
+                                .liquidSlidingCapsule(
+                                    state = dockedCapsuleState,
+                                    reduceMotion = reducedMotion,
+                                    alphaProvider = { dockedAlpha.value },
+                                    enableDropletStretch = false,
+                                )
+                                .padding(horizontal = 16.dp)
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(Color.White.copy(alpha = 0.90f)),
+                        )
+                    }
+                    Row(
+                        Modifier.testTag(NAV_TABS_TAG).fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        tabs.forEachIndexed { idx, tab ->
+                            TabItem(
+                                tab = tab,
+                                selected = isSelected(tab, route),
+                                labels = settings.navLabels,
+                                compact = compact,
+                                modifier = Modifier.weight(1f).fillMaxHeight().liquidCapsuleSlot(dockedCapsuleState, idx),
+                                line = false,
+                                showOwnIndicator = false,
+                            ) { onSelect(tab.route) }
+                        }
+                    }
                 }
             }
             if (settings.liquidGlass || settings.frostedGlass) GlassSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(0.dp), elevation = 0.dp, tint = tint, refract = false, liveBlur = false) { row() }
@@ -1615,6 +1680,7 @@ private fun TabBar(
                                         state = minCapsuleState,
                                         reduceMotion = reducedMotion,
                                         alphaProvider = { minLensAlpha.value },
+                                        enableDropletStretch = false,
                                     )
                                     .clip(CircleShape)
                                     .background(Color.White)

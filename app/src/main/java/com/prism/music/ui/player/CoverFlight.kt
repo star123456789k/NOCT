@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -86,6 +87,9 @@ object CoverFlight {
 
     /** Continuous expansion progress (`0f` = mini player, `1f` = full player). */
     val progress = Animatable(0f)
+
+    /** Live swipe-down dismiss progress (`0f` = resting full player, `1f` = dragged off screen). */
+    var dismissFraction by mutableFloatStateOf(0f)
 
     /** Zero-recomposition expansion lambda read strictly inside draw/layout/graphicsLayer phases. */
     val expansionFraction: () -> Float = {
@@ -291,6 +295,7 @@ object CoverFlight {
         draggingFromMini = false
         returning = false
         pendingStartFraction = null
+        dismissFraction = 0f
         frozenMini = null
         frozenMiniBar = null
         frozenPlayer = null
