@@ -47,13 +47,6 @@ android {
         // Tests that need the real internet (@Live) only run when asked for. Prism TV's (@TvTest, 1.8.0) are left out by
         // PrismTestRunner unless a run asks for them (a second name here only works without the orchestrator).
         testInstrumentationRunnerArguments["notAnnotation"] = "com.prism.music.Live"
-        // Optional: `lastfm.apiKey=…` in local.properties lets genre detection ask Last.fm too.
-        val localProps = Properties().apply {
-            rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
-        }
-        buildConfigField("String", "LASTFM_API_KEY", "\"${localProps.getProperty("lastfm.apiKey", "")}\"")
-        // Scrobbling (1.7.8) signs its requests with the API account's shared secret; without one it isn't offered.
-        buildConfigField("String", "LASTFM_SECRET", "\"${localProps.getProperty("lastfm.secret", "")}\"")
     }
 
     // Releases are signed with the fixed keystore from env vars (CI Secrets) or keystore.properties (local).

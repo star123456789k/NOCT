@@ -1869,7 +1869,7 @@
     <string name="smart_downloads_2">스마트 다운로드 %1$s</string>
     <string name="wi_fi_only">Wi-Fi만</string>
     <string name="any_network">모든 네트워크</string>
-    <string name="android_auto_speakers_tvs_discord_last">Android Auto · 스피커 및 TV · Discord 및 Last.fm</string>
+    <string name="android_auto_speakers_tvs_discord_last">Android Auto · 스피커 및 TV · Discord</string>
     <string name="browser_remote_on">브라우저 리모컨 사용 중</string>
     <string name="home_s_sections_and_top_library">홈의 섹션과 상단, 보관함 보기</string>
     <string name="your_artists_new_releases">내 아티스트, 새 음악</string>
@@ -4142,12 +4142,12 @@
     <string name="the_end_tapers_as_the_song_fades">곡이 페이드 아웃되면서 끝이 가늘어져요</string>
     <string name="crossfade_shape_info">막대의 끝이 곡이 페이드 아웃되는 모양을 따르고, 다음 곡의 막대는 페이드 인에 맞춰 차오르며, 크로스페이드 유형(재생 → 크로스페이드)을 따라요. 크로스페이드가 다가올 때만 표시돼요: 앨범 트랙 사이, 전송 중, 에피소드나 라이브 스트림에서는 표시되지 않아요. 길이가 자동이면 블렌드가 계획된 뒤에 표시돼요. 파형과 리본은 대신 표시를 그대로 유지해요.</string>
     <string name="imp_title">내 기록 가져오기</string>
-    <string name="imp_subtitle">Spotify, YouTube Music, Last.fm에서, 이 휴대전화에서 읽어요</string>
-    <string name="imp_row_detail">Spotify, YouTube Music, Last.fm에서</string>
-    <string name="imp_group_info">Spotify 데이터 다운로드에서 재생 기록, 좋아요 표시한 곡, 재생목록을, Google Takeout에서 YouTube Music 기록을, 또는 Last.fm 스크로블을 가져오세요. 파일은 이 휴대전화에서 읽어요. 각 곡을 찾을 때 YT Music은 검색할 때와 똑같이 그 곡을 검색해요.</string>
-    <string name="imp_keywords">가져오기 spotify 데이터 다운로드 takeout google youtube music 기록 last.fm 스크로블 좋아요 표시한 곡 재생목록 이전 옮기기</string>
+    <string name="imp_subtitle">Spotify와 YouTube Music에서 이 휴대전화로 가져와요</string>
+    <string name="imp_row_detail">Spotify · YouTube Music에서</string>
+    <string name="imp_group_info">Spotify 데이터 다운로드에서 재생 기록, 좋아요 표시한 곡, 재생목록을, Google Takeout에서 YouTube Music 기록을 가져오세요. 파일은 이 휴대전화에서 읽어요. 각 곡을 찾을 때 YT Music은 검색할 때와 똑같이 그 곡을 검색해요.</string>
+    <string name="imp_keywords">가져오기 spotify 데이터 다운로드 takeout google youtube music 기록 좋아요 표시한 곡 재생목록 이전 옮기기</string>
     <string name="imp_bring_from">가져올 곳</string>
-    <string name="imp_bring_from_info">Spotify: spotify.com에서 계정 → 개인정보 보호 → 데이터 다운로드로 가세요. 계정 데이터는 며칠 안에 와요(1년 치 재생 기록, 좋아요 표시한 곡, 재생목록). 확장 스트리밍 기록은 최대 30일 걸려요(가입 후 모든 재생). 받은 zip 파일이나 그 안의 파일을 고르세요.\n\nYouTube Music: takeout.google.com에서 YouTube 및 YouTube Music을 선택하고, 기록만 JSON으로 고르세요. zip 파일이나 watch-history.json을 고르세요.\n\nLast.fm: 설정 → 계정 및 공유에서 연결하면 YT Music이 스크로블을 읽어요.\n\n어디에도 아무것도 보내지 않아요. 각 곡을 찾을 때 YT Music은 검색할 때와 똑같이 그 곡을 검색해요.</string>
+    <string name="imp_bring_from_info">Spotify: spotify.com에서 계정 → 개인정보 보호 → 데이터 다운로드로 가세요. 계정 데이터는 며칠 안에 와요(1년 치 재생 기록, 좋아요 표시한 곡, 재생목록). 확장 스트리밍 기록은 최대 30일 걸려요(가입 후 모든 재생). 받은 zip 파일이나 그 안의 파일을 고르세요.\n\nYouTube Music: takeout.google.com에서 YouTube 및 YouTube Music을 선택하고, 기록만 JSON으로 고르세요. zip 파일이나 watch-history.json을 고르세요.\n\n어디에도 아무것도 보내지 않아요. 각 곡을 찾을 때 YT Music은 검색할 때와 똑같이 그 곡을 검색해요.</string>
     <string name="imp_spotify_detail">데이터 다운로드: 재생 기록, 좋아요 표시한 곡, 재생목록</string>
     <string name="imp_takeout_detail">Google Takeout의 시청 기록</string>
     <string name="imp_lastfm_detail">내 스크로블, %1$s 계정</string>
@@ -5122,7 +5122,7 @@
     <string name="tl_reset_everything">모두 초기화</string>
     <!-- 1.8.4 root lines -->
     <string name="root_looks_short">낮과 밤을 위한 전체 룩</string>
-    <string name="root_accounts_short">Last.fm · Spotify</string>
+    <string name="root_accounts_short">Spotify · YouTube Music</string>
     <string name="root_accounts_discord_on">Discord 켜짐 · Last.fm · Spotify</string>
     <string name="root_backup_short">NOCT %1$s · 백업, 업데이트</string>
     <string name="root_connect_short">스피커와 TV에서 재생</string>

@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prism.music.R
 import com.prism.music.data.LinkHandling
-import com.prism.music.data.lastfm.LastFm
 import com.prism.music.data.prefs.AppSettings
 import com.prism.music.data.spotify.Spotify
 import com.prism.music.data.spotify.SpotifyFeature
@@ -96,23 +95,6 @@ fun AccountsSharingPage(bottomPadding: Dp, find: String? = null, showBack: Boole
     val profile by c.account.profile.collectAsState()
     val ytLive by c.imports.youtubeLive.on.collectAsState()
 
-    // Last.fm (its options are kept by the Last.fm client, not in the settings)
-    val lastFm = c.lastFm
-    val lastFmUser by lastFm.user.collectAsState()
-    val lastFmOptions by lastFm.options.collectAsState()
-    val lastFmWaiting by lastFm.waiting.collectAsState()
-    val lastFmDefault = remember { LastFm.Options() }
-    val lastFmOn = lastFm.available && lastFmUser != null
-    val scrobbleChanged = lastFmOn && reset.add(tr(R.string.last_fm_scrobbling), lastFmOptions.scrobble, lastFmDefault.scrobble, onOff) {
-        lastFm.setOptions(lastFm.options.value.copy(scrobble = it))
-    }
-    val firstArtistChanged = lastFmOn && reset.add(tr(R.string.first_artist_only), lastFmOptions.firstArtistOnly, lastFmDefault.firstArtistOnly, onOff) {
-        lastFm.setOptions(lastFm.options.value.copy(firstArtistOnly = it))
-    }
-    val loveChanged = lastFmOn && reset.add(tr(R.string.love_when_i_like_a_song), lastFmOptions.loveOnLike, lastFmDefault.loveOnLike, onOff) {
-        lastFm.setOptions(lastFm.options.value.copy(loveOnLike = it))
-    }
-
     // Spotify
     val spotifyConnection by c.spotify.connection.collectAsState()
 
@@ -155,20 +137,7 @@ fun AccountsSharingPage(bottomPadding: Dp, find: String? = null, showBack: Boole
             LinkRow(tr(R.string.imp_title), value = tr(R.string.imp_row_detail), info = tr(R.string.imp_group_info)) { nav.go(Routes.BRING_HISTORY) }
         }
 
-        // 1.8.7.6: one heading over the three services' cards (they had none); each card keeps its own key for search
-        // and links.
-        group(tr(R.string.cn_other_services), key = LAST_FM) {
-            LastFmRows(
-                lastFm.available, lastFmUser, lastFmOptions, lastFmWaiting, scrobbleChanged, firstArtistChanged, loveChanged,
-                onOptions = { lastFm.setOptions(it) },
-                onConnect = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(lastFm.authUrl()))) } },
-                onDisconnect = { lastFm.signOut() },
-            )
-        }
-
-        // Titled only while connected (or signed out by Spotify after the sign-in): its rows then are the features', or
-        // "Sign in again", and none of them says "Spotify". Connected by the sign-in on Spotify's page (1.8.7.5), only
-        // what that sign-in can read shows.
+        // Titled as Spotify while connected, or "Other services" before connecting.
         val session = c.spotify.bySession
         val spotifyTitled = spotifyConnection is Spotify.Connection.Connected || (session && spotifyConnection == Spotify.Connection.Revoked)
         val spotifyInfo = when {
@@ -176,7 +145,7 @@ fun AccountsSharingPage(bottomPadding: Dp, find: String? = null, showBack: Boole
             session -> tr(R.string.spot_session_about)
             else -> tr(R.string.spot_about)
         }
-        group(if (spotifyTitled) tr(R.string.spotify) else null, key = tr(R.string.spotify), info = spotifyInfo) {
+        group(if (spotifyTitled) tr(R.string.spotify) else tr(R.string.cn_other_services), key = tr(R.string.spotify), info = spotifyInfo) {
             when (val conn = spotifyConnection) {
                 is Spotify.Connection.Connected -> {
                     SpotifyFeatureRows(session)
@@ -255,50 +224,6 @@ private fun SharedLinkExample(youtube: Boolean) {
             if (youtube) tr(R.string.opens_in_youtube) else tr(R.string.opens_in_youtube_music),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-// ---------------------------------------------------------------------------- Last.fm
-
-/**
- * Last.fm's rows (#133, #160), from what the Last.fm client says (so that they're tested without it): in a copy of
- * Prism built without Last.fm, a row that says so; not connected, "Connect Last.fm" (it opens Last.fm's own page in
- * the browser); connected ([user]), scrobbling's switch with who is connected and what waits to be sent, the two
- * options, and Disconnect.
- */
-@Composable
-internal fun LastFmRows(
-    available: Boolean,
-    user: String?,
-    options: LastFm.Options,
-    waiting: Int,
-    scrobbleChanged: Boolean,
-    firstArtistChanged: Boolean,
-    loveChanged: Boolean,
-    onOptions: (LastFm.Options) -> Unit,
-    onConnect: () -> Unit,
-    onDisconnect: () -> Unit,
-) {
-    val about = tr(R.string.sends_what_you_listen_to_scrobbles_all)
-    when {
-        !available -> LinkRow(LAST_FM, value = tr(R.string.this_copy_of_prism_was_built), enabled = false) {}
-        user == null -> LinkRow(LAST_FM, value = tr(R.string.cn_not_connected), info = about, external = true, onClick = onConnect)
-        else -> {
-            SwitchRow(
-                tr(R.string.last_fm_scrobbling), options.scrobble,
-                // (The string's own leading space doesn't survive strings.xml: "Connected as mina· 3 waiting" before 1.8.4.)
-                value = tr(R.string.connected_as, user) + if (waiting > 0) " " + tr(R.string.waiting_to_send, waiting).trim() else "",
-                info = about, changed = scrobbleChanged,
-            ) { onOptions(options.copy(scrobble = it)) }
-            SwitchRow(
-                tr(R.string.first_artist_only), options.firstArtistOnly,
-                info = tr(R.string.a_b_c_goes_to_last) + ". " + tr(R.string.last_fm_matches_one_artist_per), changed = firstArtistChanged,
-            ) { onOptions(options.copy(firstArtistOnly = it)) }
-            SwitchRow(tr(R.string.love_when_i_like_a_song), options.loveOnLike, info = tr(R.string.liking_here_loves_it_on_last), changed = loveChanged) {
-                onOptions(options.copy(loveOnLike = it))
-            }
-            LinkRow(tr(R.string.cn_disconnect_lastfm), info = tr(R.string.stops_scrobbling_and_forgets_the_connection), action = true, onClick = onDisconnect)
-        }
     }
 }
 
@@ -555,15 +480,7 @@ val accountsSharingIndex: List<SettingEntry> by lazy {
         SettingEntry(page, accounts, tr(R.string.youtube_music_2), tr(R.string.cn_youtube_keywords), shown = tr(R.string.sign_in_to_youtube_music)),
         SettingEntry(page, accounts, tr(R.string.cn_youtube_history), tr(R.string.cn_youtube_history_keywords)),
         SettingEntry(page, accounts, tr(R.string.imp_title), tr(R.string.imp_keywords)),
-        // 1.8.7.6: the heading over the services' cards (it opens the page at Last.fm's, the first).
-        SettingEntry(page, tr(R.string.cn_other_services), tr(R.string.cn_other_services), listOf(LAST_FM, spotify).joinToString(" ")),
-        // Last.fm: its row ("Connect Last.fm" until 1.8.7.6, still a search line) until it's connected, then its three
-        // switches and Disconnect.
-        SettingEntry(page, LAST_FM, tr(R.string.connect_last_fm), tr(R.string.lastfm_last_fm_scrobble_scrobbling_account)),
-        SettingEntry(page, LAST_FM, tr(R.string.last_fm_scrobbling), tr(R.string.lastfm_last_fm_scrobble) + " " + tr(R.string.lastfm_scrobble_send_plays) + " " + tr(R.string.scrobble)),
-        SettingEntry(page, LAST_FM, tr(R.string.first_artist_only), tr(R.string.lastfm_featured_artists_main_artist)),
-        SettingEntry(page, LAST_FM, tr(R.string.love_when_i_like_a_song), tr(R.string.lastfm_love_like_heart)),
-        SettingEntry(page, LAST_FM, tr(R.string.cn_disconnect_lastfm), tr(R.string.lastfm_sign_out)),
+        SettingEntry(page, spotify, tr(R.string.cn_other_services), spotify),
         // 1.8.1: Spotify, through the listener's own developer app. Its set-up is the "How to connect" sheet of its row.
         SettingEntry(page, spotify, spotify, spot),
         SettingEntry(page, spotify, tr(R.string.cn_how_to_connect), spot + " " + tr(R.string.spot_set_up), shown = spotify + ": " + tr(R.string.cn_how_to_connect)),

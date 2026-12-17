@@ -6,7 +6,6 @@ import kotlinx.serialization.Serializable
 enum class ImportSource(val key: String, private val name_: String) {
     SPOTIFY("spotify", "Spotify"),
     TAKEOUT("takeout", "YouTube Music"),
-    LASTFM("lastfm", "Last.fm"),
     /** Recently played, read from the listener's own Spotify connection (1.8.1, "bring your own key"). */
     SPOTIFY_LIVE("spotify_live", ""),
     /** Songs newly at the top of the account's YouTube Music History page, read every few hours ([YouTubeLive]). */

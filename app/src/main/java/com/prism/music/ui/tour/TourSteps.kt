@@ -472,7 +472,6 @@ const val V1_8_8_5 = 70
             V1_7_8, PrismIcons.QueueMusic, tr(R.string.also_new),
             tr(R.string.from_your_requests),
             listOf(
-                tr(R.string.last_fm_scrobbling_devices_connections_and),
                 tr(R.string.pick_several_songs_in_the_queue),
                 tr(R.string.choose_what_goes_in_a_backup),
                 tr(R.string.swipe_up_on_the_player_for),
@@ -998,27 +997,23 @@ const val V1_8_8_5 = 70
         ),
         TourStep(
             V1_8_8_5, PrismIcons.Lyrics,
-            com.prism.music.trBi("플로팅 가사 · 가장자리 링 · 보컬 반응", "Floating Lyrics, Edge Ring & Vocal Glow"),
+            com.prism.music.trBi("NOCT 옵티컬 필 & 시네마 HUD 플로팅 가사", "NOCT Optical Pill & Cinema HUD Floating Lyrics"),
             com.prism.music.trBi(
-                "다른 앱을 쓰는 동안에도 다이나믹 아일랜드 스타일의 플로팅 가사와 실시간 오디오 효과를 함께 즐길 수 있습니다.",
-                "Keep Dynamic Island-style floating lyrics and real-time audio visuals active even while using other apps.",
+                "다른 앱 위에서도 하이파이 HUD처럼 자연스럽게 녹아드는 2종 시그니처 플로팅 가사와 실시간 오디오 효과를 즐길 수 있습니다.",
+                "Enjoy two signature floating lyric modes—Optical Pill and Cinema HUD—designed to blend seamlessly over any app.",
             ),
             listOf(
                 com.prism.music.trBi(
-                    "설정 › 가사에서 다이나믹 아일랜드 플로팅 가사를 켜면 원문·번역 가사와 실시간 파형을 화면 상단에 띄워 줍니다.",
-                    "Enable Dynamic Island Floating Lyrics in Settings › Lyrics for live original + translated lyrics and waveforms at the top of your screen.",
+                    "NOCT 옵티컬 필: 현재 가사 길이에 맞춰 캡슐 너비가 물방울처럼 유려하게 변하며, 간주 구간에는 26dp 미니 알약으로 자동 축소됩니다.",
+                    "NOCT Optical Pill: dynamically resizes to fit each lyric line and smoothly collapses into a compact album-art pill during instrumentals.",
                 ),
                 com.prism.music.trBi(
-                    "스타일, 배경 투명도, 크기, 터치 통과(위치 잠금), 일시정지 시 자동 숨김, 알림창 빠른 토글을 지원합니다.",
-                    "Customize style, opacity, size, touch pass-through lock, auto-hide on pause, and quick toggles from the notification shade.",
+                    "시네마 HUD 모드와 Android 12+ 배경 블러 안전 처리, 터치 통과(위치 잠금), 투명도 및 일시정지 자동 숨김을 지원합니다.",
+                    "Includes Cinema HUD mode, clean rounded Android 12+ glass blur, touch pass-through lock, opacity control, and auto-hide on pause.",
                 ),
                 com.prism.music.trBi(
-                    "전역 화면 가장자리 분위기 링을 켜면 곡의 분위기와 리듬에 맞춰 화면 테두리가 은은하게 빛납니다.",
-                    "Turn on the Global Screen Edge Mood Ring for a subtle rhythmic glow around your display.",
-                ),
-                com.prism.music.trBi(
-                    "보컬 성량 연동 가사 타이포가 보컬이 고조되는 구간에서 현재 가사 줄에 은은한 광채와 호흡감을 더합니다.",
-                    "Vocal-reactive typography breathes and glows softly on the active lyric line as vocals swell.",
+                    "전역 화면 가장자리 분위기 링과 보컬 성량 연동 타이포로 음악의 고조감을 시각적으로 함께 느껴 보세요.",
+                    "Pair with the Global Edge Mood Ring and vocal-reactive lyric typography for responsive visual immersion.",
                 ),
             ),
             listOf(PrismIcons.Lyrics, PrismIcons.Palette),
@@ -1027,23 +1022,23 @@ const val V1_8_8_5 = 70
         ),
         TourStep(
             V1_8_8_5, PrismIcons.Palette,
-            com.prism.music.trBi("시네마틱 옵시디언 · 앱 이름 및 아이콘", "Cinematic Obsidian, App Name & Icons"),
+            com.prism.music.trBi("NOCT 시그니처 모션 · 옵시디언 & 아이콘", "NOCT Signature Motion, Obsidian & Icons"),
             com.prism.music.trBi(
-                "스모크드 옵티컬 글래스 질감과 앱 이름·런처 아이콘·알림 아이콘까지 취향에 맞게 정리할 수 있습니다.",
-                "Personalize Smoked Optical Glass depth, app branding, launcher icons, and notification icons.",
+                "유령 겹침 없는 시퀀셜 탭 전환, 3D 뎁스 패럴랙스, 스모크드 옵티컬 글래스 질감과 런처 아이콘을 한곳에서 정리할 수 있습니다.",
+                "Experience ghost-free sequential tab transitions, 3D depth parallax, Smoked Optical Glass surfaces, and custom launcher icons.",
             ),
             listOf(
                 com.prism.music.trBi(
-                    "설정 › 테마 및 색상에서 화면 전환 모션, 텍스트 대비, NOCT 브랜드 라벨 및 시그니처 NOCT Obsidian 런처 아이콘을 한곳에서 정리할 수 있습니다.",
-                    "Customize screen transition motion, text contrast, NOCT branding, and the signature NOCT Obsidian launcher icon in Settings › Theme & Colors.",
+                    "시퀀셜 옵시디언 페이드-스루와 3D 계층 진입 모션, CoverFlight 플레이어 리프트로 120fps에서도 묵직하고 또렷한 화면 전환을 제공합니다.",
+                    "Sequential tab fade-through, 3D hierarchy depth push, and CoverFlight player lift deliver crisp 120fps motion without text overlap.",
                 ),
                 com.prism.music.trBi(
-                    "NOCT 시그니처 브랜드 정체성을 기본으로 사용하며, 필요 시 설정 › 테마 및 색상에서 라벨과 런처 아이콘 구성을 변경할 수 있습니다.",
-                    "Uses the signature NOCT brand identity by default, with optional label and launcher icon presets in Settings › Theme & Colors.",
+                    "설정 › 테마 및 색상에서 '움직임 줄이기'와 NOCT 브랜드 라벨, 시그니처 NOCT Obsidian 런처 아이콘을 자유롭게 설정하세요.",
+                    "Customize Reduce Motion, NOCT branding, and the signature NOCT Obsidian launcher icon under Settings › Theme & Colors.",
                 ),
                 com.prism.music.trBi(
-                    "홈 화면 런처 아이콘 1번 시그니처 'NOCT Obsidian'과 보조 아이콘, 상태바 알림 아이콘 스타일을 자유롭게 선택할 수 있습니다.",
-                    "Choose the signature NOCT Obsidian launcher icon (default) or optional presets and notification status-bar icon styles.",
+                    "상태바 알림 아이콘 스타일과 텍스트 대비 옵션으로 어떤 환경에서도 깔끔한 시인성을 유지할 수 있습니다.",
+                    "Fine-tune notification status-bar icons and high-contrast text options for clear readability anywhere.",
                 ),
             ),
             listOf(PrismIcons.Palette, PrismIcons.Category),
@@ -1052,31 +1047,52 @@ const val V1_8_8_5 = 70
         ),
         TourStep(
             V1_8_8_5, PrismIcons.PlayCircle,
-            com.prism.music.trBi("비주얼라이저 & 60종 곡 자동 분위기 이펙트", "Visualizer & 60 Auto Song Mood Effects"),
+            com.prism.music.trBi("60종 라이카 광학 분위기 이펙트 & 비주얼라이저", "60 Leica Optical Mood Effects & Visualizer"),
             com.prism.music.trBi(
-                "음악에 반응하는 클래식 비주얼라이저와 가사·감성·AI 기반의 60종 곡 분위기 이펙트로 재생 화면에 몰입감을 더합니다.",
-                "Immerse yourself in the player with an audio-reactive visualizer and 60 lyric- and AI-matched atmospheric mood effects.",
+                "6대 공용 광학 물리 엔진과 Spatial Masking으로 가사 가독성을 지키면서도 60종 곡 분위기를 영화처럼 연출합니다.",
+                "Powered by 6 optical physics engines with Spatial Masking, matching 60 atmospheric moods while keeping lyrics razor-sharp.",
             ),
             listOf(
                 com.prism.music.trBi(
-                    "설정 › 플레이어나 재생 옵션에서 강조 색상에 반응하는 클래식(Auto) 비주얼라이저를 간편하게 켜고 끌 수 있습니다.",
-                    "Toggle the accent-adaptive audio visualizer anytime from Settings › Player or the player options sheet.",
+                    "비·눈·벚꽃·유성우·윤슬·골든아워·네온 보케 등 60종 이펙트를 가사·AI 분석으로 자동 매칭하며, 상단·좌우 가장자리에서 또렷하게 빛납니다.",
+                    "Auto-matches 60 optical scenes—rain, snow, cherry blossoms, meteor showers, golden hour, neon bokeh—with crisp peripheral visibility.",
                 ),
                 com.prism.music.trBi(
-                    "AI와 후렴·감성 가사 분석으로 비·눈·벚꽃·유성우·윤슬·촛불·크리스탈·등나무 등 60종 곡 분위기 이펙트를 자동 매칭해 3단계 심도와 자연스러운 물리 효과로 연출합니다.",
-                    "Matches 60 layered depth effects—rain, snow, cherry blossoms, meteor showers, candlelight, crystal prism, and more—from lyrics and AI analysis.",
+                    "Spatial Masking 중앙 보호 마스킹으로 가사와 플레이어 컨트롤 영역의 가독성을 1%도 해치지 않습니다.",
+                    "Spatial Masking gently softens the central lyric and control zone so text readability stays pristine.",
                 ),
                 com.prism.music.trBi(
-                    "설정 › 플레이어에서 '앱 전역에 분위기 이펙트 표시'를 켜면 홈·보관함·플레이리스트 배경에도 분위기가 이어집니다.",
-                    "Enable global mood effects in Settings › Player to carry the atmosphere into Home, Library, and playlists.",
-                ),
-                com.prism.music.trBi(
-                    "더 부드러운 고주사율 스크롤은 별도 설정 없이 항상 켜져 있어 모든 목록을 쾌적하게 탐색할 수 있습니다.",
-                    "High-refresh-rate smooth scrolling is always active for fluid browsing across every list.",
+                    "설정 › 플레이어나 재생 화면 ⋯ 메뉴에서 분위기 이펙트, 앱 전역 표시, 클래식 비주얼라이저를 바로 제어하세요.",
+                    "Control mood effects, global background mode, and the accent-adaptive visualizer from Settings › Player or the ⋯ menu.",
                 ),
             ),
             listOf(PrismIcons.Palette, PrismIcons.PlayCircle),
             showMe = Routes.settings(SettingsPageId.PLAYER.key),
+            topic = TourTopic.PLAYING,
+        ),
+        TourStep(
+            V1_8_8_5, PrismIcons.Touch,
+            com.prism.music.trBi("플레이어 하단 버튼 · 동영상 & 댓글 전환 · 제스처", "Player Controls, Video & Comments, Gestures"),
+            com.prism.music.trBi(
+                "가사·동영상·댓글·재생목록을 한 손으로 빠르게 전환하고, 커버 스와이프와 10초 더블탭으로 직관적으로 조작해 보세요.",
+                "Switch swiftly between Lyrics, Music Video, Comments, and Queue—and navigate tracks effortlessly with cover gestures.",
+            ),
+            listOf(
+                com.prism.music.trBi(
+                    "하단 버튼바에서 [가사 · 동영상 · 댓글 · 재생목록]을 즉시 오가며 뮤직비디오와 청취자 댓글을 끊김 없이 감상할 수 있습니다.",
+                    "Switch effortlessly across [Lyrics · Video · Comments · Queue] in the bottom bar without interrupting playback.",
+                ),
+                com.prism.music.trBi(
+                    "앨범 커버 좌우 스와이프로 이전·다음 곡 이동, 좌우 두 번 탭으로 10초 앞뒤 탐색이 가능합니다.",
+                    "Swipe left/right on the artwork to skip tracks, or double-tap either side to seek 10 seconds.",
+                ),
+                com.prism.music.trBi(
+                    "설정 › 제스처 및 버튼에서 하단 액션바 구성과 스와이프 동작을 원하는 대로 커스터마이징하세요.",
+                    "Customize the bottom action bar layout and swipe gestures anytime under Settings › Gestures & Buttons.",
+                ),
+            ),
+            listOf(PrismIcons.PlayCircle, PrismIcons.Touch),
+            showMe = Routes.settings(SettingsPageId.GESTURES_BUTTONS.key),
             topic = TourTopic.PLAYING,
         ),
         TourStep(

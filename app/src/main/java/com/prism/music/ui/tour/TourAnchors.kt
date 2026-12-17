@@ -29,12 +29,20 @@ enum class TourAnchor {
     MINI_PLAYER,
     /** The player's Lyrics button in its row of buttons. */
     PLAYER_LYRICS,
+    /** The player's Queue (Up Next) button in its row of buttons. */
+    PLAYER_QUEUE,
+    /** The player's ⋯ song options button in its header. */
+    PLAYER_MORE,
     /** The heart beside the song's title in the player. */
     PLAYER_LIKE,
     /** The Settings tab (bar, minimal bar, rail). */
     SETTINGS_TAB,
     /** The Library tab (bar, minimal bar, rail). */
     LIBRARY_TAB,
+    /** The Search tab (bar, minimal bar, rail). */
+    SEARCH_TAB,
+    /** The Replay tab (bar, minimal bar, rail). */
+    REPLAY_TAB,
     /** Settings → Playback → Song to song: the Crossfade row (What's new's "Show me"). */
     CROSSFADE,
     /** Settings → Playback → Queue and shuffle: the "Add to queue puts songs" row (1.8.8.5's "Show me"). */
@@ -130,24 +138,54 @@ private class TourAnchorNode(var anchor: TourAnchor) : DelegatingNode(), Observe
 }
 
 /**
- * What the player tells a coach step, while a tour runs: whether lyrics are showing, and whether the song has any
- * (null while that isn't known yet). Written by [Player], one line in the player.
+ * What the player tells a coach step, while a tour runs: whether lyrics, queue, or options are showing, and whether
+ * the song has lyrics (null while that isn't known yet). Written by [Player], one line in the player.
  */
 object TourSignals {
     var lyricsOpen by mutableStateOf(false)
         internal set
     var songHasLyrics by mutableStateOf<Boolean?>(null)
         internal set
+    var queueOpen by mutableStateOf(false)
+        internal set
+    var playerOptionsOpen by mutableStateOf(false)
+        internal set
+    /** Incremented by interactive tour steps so the player closes transient sheets before the next spotlight appears. */
+    var dismissOverlaysSeq by mutableStateOf(0)
+        internal set
+
+    fun dismissPlayerOverlays() {
+        dismissOverlaysSeq++
+    }
 
     /** Called from the player only while [TourAnchors.running]; forgets what it said when the player goes. */
     @Composable
-    fun Player(lyricsOpen: Boolean, hasLyrics: Boolean?) {
+    fun Player(
+        lyricsOpen: Boolean,
+        hasLyrics: Boolean?,
+        queueOpen: Boolean = false,
+        optionsOpen: Boolean = false,
+    ) {
         SideEffect {
             this.lyricsOpen = lyricsOpen
             songHasLyrics = hasLyrics
+            this.queueOpen = queueOpen
+            this.playerOptionsOpen = optionsOpen
         }
-        DisposableEffect(Unit) { onDispose { this@TourSignals.lyricsOpen = false; songHasLyrics = null } }
+        DisposableEffect(Unit) {
+            onDispose {
+                this@TourSignals.lyricsOpen = false
+                songHasLyrics = null
+                this@TourSignals.queueOpen = false
+                this@TourSignals.playerOptionsOpen = false
+            }
+        }
     }
 
-    internal fun reset() { lyricsOpen = false; songHasLyrics = null }
+    internal fun reset() {
+        lyricsOpen = false
+        songHasLyrics = null
+        queueOpen = false
+        playerOptionsOpen = false
+    }
 }

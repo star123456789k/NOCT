@@ -82,6 +82,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.prism.music.R
 import com.prism.music.data.model.Song
 import com.prism.music.data.prefs.AppSettings
@@ -90,6 +92,10 @@ import com.prism.music.ui.components.PrismButton
 import com.prism.music.ui.components.PrismTextButton
 import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.LocalContainer
+import com.prism.music.ui.theme.PrismIcons
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
@@ -119,13 +125,17 @@ class TourState(
     /** The song playing has lyrics; null while that isn't known yet. */
     val songHasLyrics: Boolean? = null,
     val settings: AppSettings = AppSettings(),
+    /** The player shows the Up Next queue ([TourSignals]). */
+    val queueOpen: Boolean = false,
+    /** The player shows the ⋯ song options sheet ([TourSignals]). */
+    val playerOptionsOpen: Boolean = false,
 ) {
     val songLiked: Boolean get() = song != null && song.id in liked
 }
 
 /**
- * One step: the hole on [anchor] (none: the caption alone, with Next), [caption] beside it (one sentence, 12 words at
- * most), done when [done] says so. [passOver] true leaves the step out (a song with no lyrics for the Lyrics step).
+ * One step: the hole on [anchor] (none: the caption alone, with Next), [caption] beside it, done when [done] says so.
+ * [passOver] true leaves the step out (a song with no lyrics for the Lyrics step).
  * [prep] runs once as the step starts, to open the place it's about (a page, the player).
  */
 class CoachStep(
@@ -141,7 +151,12 @@ class CoachStep(
     val category: String? = null,
     val allowNextImmediately: Boolean = false,
     val nextLabel: String? = null,
-)
+    /** Short hands-on cue shown on interactive spotlight steps while waiting for user interaction. */
+    val missionHint: String? = null,
+) {
+    /** True when this step invites the user to interact with a highlighted real control to advance. */
+    val isInteractive: Boolean get() = anchor != null && !allowNextImmediately
+}
 
 /** What a step's [CoachStep.prep] can do in the app. */
 class CoachActions(
@@ -165,6 +180,9 @@ class CoachRun internal constructor(
         private set
     /** Next is in the caption: the control isn't on screen, nothing was done for a while, or a screen reader is on. */
     var nextOffered by mutableStateOf(false)
+        internal set
+    /** True briefly right after the user completes an interactive step, before advancing automatically. */
+    var stepCompleted by mutableStateOf(false)
         internal set
     /** How this step was reached: false when by Back, so a step already done there doesn't bounce straight on. */
     internal var forward = true
@@ -192,6 +210,7 @@ class CoachRun internal constructor(
         if (i >= steps.size) { Coach.end(CoachEnd.FINISHED, this); return }
         this.forward = forward
         nextOffered = false
+        stepCompleted = false
         index = i.coerceAtLeast(0)
     }
 }
@@ -221,15 +240,16 @@ object Coach {
 
 /** The never-trap times (plan §3 A). */
 internal const val COACH_MISSING_MS = 2_000L
-internal const val COACH_IDLE_MS = 8_000L
-/** A moment to see the step done before the next one. */
-internal const val COACH_DONE_PAUSE_MS = 450L
+internal const val COACH_IDLE_MS = 6_000L
+/** A crisp beat to celebrate completing an interactive step before moving to the next one. */
+internal const val COACH_DONE_PAUSE_MS = 650L
 
 const val COACH_TAG = "coach"
 const val COACH_CAPTION_TAG = "coach:caption"
 const val COACH_NEXT_TAG = "coach:next"
 const val COACH_BACK_TAG = "coach:back"
 const val COACH_SKIP_TAG = "coach:skip"
+const val COACH_MISSION_TAG = "coach:mission"
 
 /**
  * The coach in the app: over everything in MainActivity, drawn only while a tour runs (one state read otherwise). It
@@ -249,7 +269,18 @@ fun CoachHost(route: String?, playerOpen: Boolean, actions: CoachActions) {
     val liked by c.library.likedIds.collectAsStateWithLifecycle()
     val settings = LocalAppSettings.current
     val screenReader = remember { context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }
-    val state = TourState(route, playerOpen, song, playing, liked, TourSignals.lyricsOpen, TourSignals.songHasLyrics, settings)
+    val state = TourState(
+        route = route,
+        playerOpen = playerOpen,
+        song = song,
+        playing = playing,
+        liked = liked,
+        lyricsOpen = TourSignals.lyricsOpen,
+        songHasLyrics = TourSignals.songHasLyrics,
+        settings = settings,
+        queueOpen = TourSignals.queueOpen,
+        playerOptionsOpen = TourSignals.playerOptionsOpen,
+    )
     CoachLayer(run, state, actions, reduceMotion = settings.reduceMotion, screenReader = screenReader)
 }
 
@@ -269,16 +300,25 @@ fun CoachLayer(
     val i = run.index
     val step = run.steps.getOrNull(i) ?: return
     val current by rememberUpdatedState(state)
+    val haptics = LocalHapticFeedback.current
 
     // The step: its place opened once, then done on the app's state (or passed over).
     LaunchedEffect(run, i) {
+        run.stepCompleted = false
         if (run.prepped != i) { run.prepped = i; step.prep?.invoke(actions, current) }
         // Reached by Back: a step already done there waits until it's undone and done again, or Next.
         var armed = run.forward
         if (!armed) run.nextOffered = true
         val (over, _) = snapshotFlow { step.passOver(current) to step.done(current) }
             .first { (over, done) -> if (!done) armed = true; over || (done && armed) }
-        if (over) run.passOver() else { delay(COACH_DONE_PAUSE_MS); run.next() }
+        if (over) {
+            run.passOver()
+        } else {
+            run.stepCompleted = true
+            runCatching { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+            delay(COACH_DONE_PAUSE_MS)
+            run.next()
+        }
     }
 
     // Where the hole goes: the control's place, while the app is in front and the control is drawn.
@@ -311,7 +351,7 @@ fun CoachLayer(
 
     // Back is the coach's while it runs. A handler registered later wins (the player's own, once a step opens it), so
     // this one is registered again whenever the step or the place it's on changes, and so stays the last one.
-    key(i, state.playerOpen, state.lyricsOpen, state.route) { BackHandler { run.back() } }
+    key(i, state.playerOpen, state.lyricsOpen, state.queueOpen, state.playerOptionsOpen, state.route) { BackHandler { run.back() } }
 
     val scheme = MaterialTheme.colorScheme
     val glow = lerp(scheme.primary, Color.White, 0.4f)
@@ -363,17 +403,18 @@ private fun Caption(run: CoachRun, step: CoachStep, i: Int) {
     val shape = com.prism.music.ui.theme.AppCorners.LargeShape
     val scroll = rememberScrollState()
     LaunchedEffect(run, i) { scroll.scrollTo(0) }
+    val completed = run.stepCompleted
     Column(
         Modifier.fillMaxWidth()
-            .shadow(18.dp, shape)
+            .shadow(22.dp, shape)
             .clip(shape)
-            .background(scheme.surfaceContainerHigh)
-            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.35f), shape)
+            .background(ObsidianColors.SurfaceLevel2)
+            .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level2)
             .padding(start = 18.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)
             .testTag(COACH_CAPTION_TAG)
             .semantics { paneTitle = step.title ?: step.caption },
     ) {
-        if (!count.isNullOrEmpty() || !step.category.isNullOrEmpty()) {
+        if (!count.isNullOrEmpty() || !step.category.isNullOrEmpty() || step.isInteractive) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -384,20 +425,45 @@ private fun Caption(run: CoachRun, step: CoachStep, i: Int) {
                         Box(
                             Modifier
                                 .clip(CircleShape)
-                                .background(scheme.primary.copy(alpha = 0.14f))
+                                .background(Color.White.copy(alpha = 0.10f))
                                 .padding(horizontal = 10.dp, vertical = 3.dp),
                         ) {
                             Text(
                                 step.category,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = scheme.primary,
+                                color = Color.White.copy(alpha = 0.90f),
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
                     }
-                    if (!count.isNullOrEmpty()) {
-                        Text(count, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                    if (step.isInteractive) {
+                        Row(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(if (completed) Color.White.copy(alpha = 0.22f) else scheme.primary.copy(alpha = 0.18f))
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                                .testTag(COACH_MISSION_TAG),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                if (completed) PrismIcons.CheckCircle else PrismIcons.Touch,
+                                contentDescription = null,
+                                tint = if (completed) Color.White else scheme.primary,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                if (completed) com.prism.music.trBi("체험 완료!", "Completed!")
+                                else com.prism.music.trBi("직접 해보기", "Try it"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (completed) Color.White else scheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
+                }
+                if (!count.isNullOrEmpty()) {
+                    Text(count, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
                 }
             }
             if (n > 1) {
@@ -418,10 +484,11 @@ private fun Caption(run: CoachRun, step: CoachStep, i: Int) {
                             Modifier
                                 .size(38.dp)
                                 .clip(com.prism.music.ui.theme.AppCorners.SmallShape)
-                                .background(scheme.primary.copy(alpha = 0.14f)),
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(1.dp, Color.White.copy(alpha = 0.14f), com.prism.music.ui.theme.AppCorners.SmallShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(step.icon, null, tint = scheme.primary, modifier = Modifier.size(20.dp))
+                            Icon(step.icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
                         }
                         Spacer(Modifier.width(12.dp))
                     }
@@ -459,13 +526,53 @@ private fun Caption(run: CoachRun, step: CoachStep, i: Int) {
                 )
             }
 
+            if (step.isInteractive) {
+                Spacer(Modifier.height(10.dp))
+                val missionText = if (completed) {
+                    com.prism.music.trBi("잘하셨어요! 다음 단계로 이동합니다…", "Nice! Moving to the next step…")
+                } else {
+                    step.missionHint ?: com.prism.music.trBi(
+                        "강조된 영역을 직접 눌러 체험하면 다음 단계로 넘어갑니다.",
+                        "Tap the highlighted control to advance to the next step.",
+                    )
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(com.prism.music.ui.theme.AppCorners.MediumShape)
+                        .background(if (completed) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.06f))
+                        .border(
+                            1.dp,
+                            if (completed) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.12f),
+                            com.prism.music.ui.theme.AppCorners.MediumShape,
+                        )
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        if (completed) PrismIcons.CheckCircle else PrismIcons.Touch,
+                        contentDescription = null,
+                        tint = if (completed) Color.White else Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        missionText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.94f),
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
             if (step.tips.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .clip(com.prism.music.ui.theme.AppCorners.MediumShape)
-                        .background(scheme.surfaceContainerLowest.copy(alpha = 0.65f))
+                        .background(Color.White.copy(alpha = 0.04f))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -474,15 +581,15 @@ private fun Caption(run: CoachRun, step: CoachStep, i: Int) {
                             Box(
                                 Modifier
                                     .padding(top = 7.dp)
-                                    .size(5.dp)
+                                    .size(4.dp)
                                     .clip(CircleShape)
-                                    .background(scheme.primary),
+                                    .background(Color.White.copy(alpha = 0.55f)),
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 tip,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurface.copy(alpha = 0.88f),
+                                color = scheme.onSurface.copy(alpha = 0.86f),
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -500,14 +607,26 @@ private fun Caption(run: CoachRun, step: CoachStep, i: Int) {
             if (i > 0) PrismTextButton(onClick = run::back, modifier = Modifier.testTag(COACH_BACK_TAG)) {
                 Text(tr(R.string.back), color = scheme.onSurfaceVariant)
             } else Spacer(Modifier)
-            if (run.nextOffered) {
+            if (run.nextOffered && !completed) {
                 val isLast = i == n - 1
-                val btnText = step.nextLabel ?: if (isLast) tr(R.string.done) else tr(R.string.widget_next)
-                PrismButton(
-                    onClick = run::next,
-                    modifier = Modifier.testTag(COACH_NEXT_TAG),
-                    shape = com.prism.music.ui.theme.AppCorners.Pill,
-                ) { Text(btnText) }
+                if (step.isInteractive) {
+                    PrismTextButton(
+                        onClick = run::next,
+                        modifier = Modifier.testTag(COACH_NEXT_TAG),
+                    ) {
+                        Text(
+                            step.nextLabel ?: com.prism.music.trBi("이 단계 건너뛰기", "Skip step"),
+                            color = Color.White.copy(alpha = 0.78f),
+                        )
+                    }
+                } else {
+                    val btnText = step.nextLabel ?: if (isLast) tr(R.string.done) else tr(R.string.widget_next)
+                    PrismButton(
+                        onClick = run::next,
+                        modifier = Modifier.testTag(COACH_NEXT_TAG),
+                        shape = com.prism.music.ui.theme.AppCorners.Pill,
+                    ) { Text(btnText) }
+                }
             }
         }
     }

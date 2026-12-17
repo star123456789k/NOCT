@@ -1408,21 +1408,22 @@ fun PlayerActionRow(
                 )
             }
         }
+        val actionSlots = resolvePlayerActionSlots(chosen, showCommentsButton)
         val actionContent: @Composable () -> Unit = {
             Row(
                 if (pill) Modifier else Modifier.fillMaxWidth(),
                 horizontalArrangement = if (pill) Arrangement.spacedBy(4.dp) else Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                var commentsPlaced = false
-                for (b in chosen) {
-                    PlayerButtonGlyph(b, glyph, lyricsOpen, queueOpen, videoMode, videoAvailable, videoLoading, onToggleLyrics, onToggleQueue, onVideoMode, onButton)
-                    if (!commentsPlaced && b == PlayerButton.LYRICS) {
-                        commentsGlyph()
-                        commentsPlaced = true
+                for (slot in actionSlots) {
+                    when (slot) {
+                        is PlayerActionSlot.Button -> PlayerButtonGlyph(
+                            slot.button, glyph, lyricsOpen, queueOpen, videoMode, videoAvailable, videoLoading,
+                            onToggleLyrics, onToggleQueue, onVideoMode, onButton,
+                        )
+                        PlayerActionSlot.Comments -> commentsGlyph()
                     }
                 }
-                if (!commentsPlaced) commentsGlyph()
             }
         }
         if (pill) {
@@ -1446,6 +1447,41 @@ fun PlayerActionRow(
             ) { actionContent() }
         }
     }
+}
+
+internal sealed interface PlayerActionSlot {
+    data class Button(val button: PlayerButton) : PlayerActionSlot
+    data object Comments : PlayerActionSlot
+}
+
+/**
+ * Resolves the bottom player action slots in display order.
+ * Comments and Video are swapped relative to the original insertion order (where Comments sat right after Lyrics),
+ * so in the default layout [LYRICS, VIDEO, QUEUE] the row renders [LYRICS, VIDEO, Comments, QUEUE].
+ */
+internal fun resolvePlayerActionSlots(
+    chosen: List<PlayerButton>,
+    showCommentsButton: Boolean,
+): List<PlayerActionSlot> {
+    val slots = ArrayList<PlayerActionSlot>(chosen.size + if (showCommentsButton) 1 else 0)
+    var commentsPlaced = false
+    for (b in chosen) {
+        slots += PlayerActionSlot.Button(b)
+        if (showCommentsButton && !commentsPlaced && b == PlayerButton.LYRICS) {
+            slots += PlayerActionSlot.Comments
+            commentsPlaced = true
+        }
+    }
+    if (showCommentsButton && !commentsPlaced) {
+        slots += PlayerActionSlot.Comments
+    }
+    val commentsIndex = slots.indexOf(PlayerActionSlot.Comments)
+    val videoIndex = slots.indexOf(PlayerActionSlot.Button(PlayerButton.VIDEO))
+    if (commentsIndex >= 0 && videoIndex >= 0) {
+        slots[commentsIndex] = PlayerActionSlot.Button(PlayerButton.VIDEO)
+        slots[videoIndex] = PlayerActionSlot.Comments
+    }
+    return slots
 }
 
 /** One of the bottom row's buttons ([PlayerButton]), as it stands for the song playing (liked, downloaded, DJ on…). */
@@ -1481,7 +1517,10 @@ private fun PlayerButtonGlyph(
             },
             videoMode || videoLoading, enabled = videoAvailable || videoMode, loading = videoLoading, width = width,
         ) { onVideoMode(!(videoMode || videoLoading)) }
-        PlayerButton.QUEUE -> BottomGlyph(PrismIcons.Queue, tr(R.string.up_next), queueOpen, onToggleQueue, width)
+        PlayerButton.QUEUE -> BottomGlyph(
+            PrismIcons.Queue, tr(R.string.up_next), queueOpen, onToggleQueue, width,
+            modifier = Modifier.testTag("player_queue_button").then(com.prism.music.ui.tour.TourAnchor.PLAYER_QUEUE.mark),
+        )
         PlayerButton.LIKE -> {
             val liked by c.library.likedIds.collectAsState()
             val on = s.id in liked

@@ -913,8 +913,6 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         trackedSource = sourceOf(mediaItem)
         trackedRecommended = picked || mediaItem.mediaId in c.queue.smartPicks.value ||
             c.queue.source.value.originId?.let { com.prism.music.data.foryou.ForYou.isMixId(it) } == true
-        // Not while history is paused (#296): no "now playing" on Last.fm either.
-        if (!com.prism.music.data.HistoryPause.paused(c.settings.current.behavior)) c.lastFm.started(song)
         trackedExcluded = c.exclusions.outOfTaste(song, c.queue.source.value.originId)
         // Podcast episodes pick up where they were left, and play at the speed picked for episodes.
         if (song.isEpisode) {
@@ -2403,10 +2401,8 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         val excluded = trackedExcluded
         val ms = accumulatedMs
         accumulatedMs = 0
-        // History paused (#296): a private stretch, as Spotify's private session: no scrobbles, nothing learned from it.
+        // History paused (#296): a private stretch, as Spotify's private session: nothing learned from it.
         val paused = com.prism.music.data.HistoryPause.paused(c.settings.current.behavior)
-        // Last.fm counts every stretch heard (#133); it scrobbles once the play is long enough.
-        if (song != null && ms > 0 && !paused) c.lastFm.heard(song, ms)
         // What the listener made of a suggestion (1.7.9): skipped within its first moments, it's left out of them for a while;
         // heard through, it's welcome. Under ten seconds a play isn't kept at all, so this is the only trace of a quick skip.
         if (song != null && trackedRecommended && !song.isEpisode && !song.isLive && !paused) {

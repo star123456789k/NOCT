@@ -2131,7 +2131,7 @@
     <string name="smart_downloads_2">Smart Downloads %1$s</string>
     <string name="wi_fi_only">Wi-Fi only</string>
     <string name="any_network">Any network</string>
-    <string name="android_auto_speakers_tvs_discord_last">Android Auto · speakers &amp; TVs · Discord &amp; Last.fm</string>
+    <string name="android_auto_speakers_tvs_discord_last">Android Auto · speakers &amp; TVs · Discord</string>
     <string name="browser_remote_on">Browser remote on</string>
     <string name="home_s_sections_and_top_library">Home\'s sections and top, Library\'s views</string>
     <string name="your_artists_new_releases">Your artists, new releases</string>
@@ -4739,12 +4739,12 @@
     <string name="crossfade_shape_info">The end of the bar takes the shape of how the song fades out, and the next song\'s bar grows in as it fades in, along your crossfade\'s type (Playback → Crossfade). Only while a crossfade is coming: not between an album\'s tracks, while casting, for episodes or live streams. With an automatic length it shows once the blend is planned. The waveform and Ribbons keep the mark instead.</string>
     <!-- 1.8.1: Bring your history (Spotify, YouTube Music via Google Takeout, Last.fm) -->
     <string name="imp_title">Bring your history</string>
-    <string name="imp_subtitle">From Spotify, YouTube Music and Last.fm, read on this phone</string>
-    <string name="imp_row_detail">From Spotify, YouTube Music or Last.fm</string>
-    <string name="imp_group_info">Bring your plays, Liked Songs and playlists from Spotify\'s data download, your YouTube Music history from Google Takeout, or your Last.fm scrobbles. The files are read on this phone; to find each song, YT Music searches for it, as its search does.</string>
-    <string name="imp_keywords">import spotify data download takeout google youtube music history last.fm scrobbles liked songs playlists transfer move</string>
+    <string name="imp_subtitle">From Spotify and YouTube Music, read on this phone</string>
+    <string name="imp_row_detail">From Spotify or YouTube Music</string>
+    <string name="imp_group_info">Bring your plays, Liked Songs and playlists from Spotify\'s data download or your YouTube Music history from Google Takeout. The files are read on this phone; to find each song, YT Music searches for it, as its search does.</string>
+    <string name="imp_keywords">import spotify data download takeout google youtube music history liked songs playlists transfer move</string>
     <string name="imp_bring_from">Bring from</string>
-    <string name="imp_bring_from_info">Spotify: on spotify.com, Account → Privacy → Download your data. Account data comes in a few days (a year of plays, Liked Songs, playlists); Extended streaming history comes in up to 30 days (every play since you joined). Pick the zip it comes in, or the files in it.\n\nYouTube Music: on takeout.google.com, pick YouTube and YouTube Music, history only, as JSON. Pick the zip or watch-history.json.\n\nLast.fm: connect it in Settings → Accounts &amp; sharing, and YT Music reads your scrobbles.\n\nNothing is sent anywhere. To find each song, YT Music searches for it, as its search does.</string>
+    <string name="imp_bring_from_info">Spotify: on spotify.com, Account → Privacy → Download your data. Account data comes in a few days (a year of plays, Liked Songs, playlists); Extended streaming history comes in up to 30 days (every play since you joined). Pick the zip it comes in, or the files in it.\n\nYouTube Music: on takeout.google.com, pick YouTube and YouTube Music, history only, as JSON. Pick the zip or watch-history.json.\n\nNothing is sent anywhere. To find each song, YT Music searches for it, as its search does.</string>
     <string name="imp_spotify_detail">Its data download: plays, Liked Songs, playlists</string>
     <string name="imp_takeout_detail">Google Takeout\'s watch history</string>
     <string name="imp_lastfm_detail">Your scrobbles, as %1$s</string>
@@ -5568,7 +5568,7 @@
     <!-- 1.8.4 root lines -->
     <!-- old_cleanup -->
     <string name="root_looks_short">Whole looks, day and night</string>
-    <string name="root_accounts_short">Last.fm · Spotify</string>
+    <string name="root_accounts_short">Spotify · YouTube Music</string>
     <string name="root_accounts_discord_on">Discord on · Last.fm · Spotify</string>
     <string name="root_backup_short">NOCT %1$s · backup, updates</string>
     <string name="root_connect_short">Play on speakers and TVs</string>

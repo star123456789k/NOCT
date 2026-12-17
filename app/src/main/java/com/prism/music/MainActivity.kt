@@ -1442,7 +1442,13 @@ private fun NavRail(tabs: List<Tab>, route: String?, settings: AppSettings, onSe
 
 /** The coach's marks on the tabs it points at (1.8.8), in the bar, the minimal bar and the rail alike. */
 private fun tabMark(route: String): Modifier = Modifier.tourAnchor(
-    when (route) { Routes.SETTINGS -> TourAnchor.SETTINGS_TAB; Routes.LIBRARY -> TourAnchor.LIBRARY_TAB; else -> null },
+    when (route) {
+        Routes.SETTINGS -> TourAnchor.SETTINGS_TAB
+        Routes.LIBRARY -> TourAnchor.LIBRARY_TAB
+        Routes.SEARCH -> TourAnchor.SEARCH_TAB
+        Routes.REPLAY -> TourAnchor.REPLAY_TAB
+        else -> null
+    },
 )
 
 private fun isSelected(tab: Tab, route: String?): Boolean =
@@ -1838,20 +1844,6 @@ private fun handleDeepLink(uri: Uri, nav: Navigator, c: AppContainer) {
     when {
         // A Prism TV's QR code, read by the phone's camera (1.8.0): pairs with that TV (and offers it the sign-in).
         uri.scheme == "prism" && uri.host == "pair" -> c.handoff.pairFromLink(uri)
-        // Back from Last.fm's page in the browser, with the token it gave for this listener (#133).
-        uri.scheme == "prism" && uri.host == "lastfm" -> {
-            // Last.fm's own page (Devices & connections), where its sign-in started (1.8.0: no longer on Recommendations).
-            nav.go(Routes.settings(com.prism.music.ui.screens.SettingsSection.LASTFM.key))
-            uri.getQueryParameter("token")?.takeIf { it.isNotBlank() }?.let { token ->
-                c.scope.launch(kotlinx.coroutines.Dispatchers.Main) {
-                    val ok = c.lastFm.finishSignIn(token)
-                    android.widget.Toast.makeText(
-                        c.app, if (ok) tr(R.string.connected_to_last_fm_as, c.lastFm.user.value) else tr(R.string.last_fm_didn_t_connect_try),
-                        android.widget.Toast.LENGTH_LONG,
-                    ).show()
-                }
-            }
-        }
         // Back from Spotify's authorize page (1.8.1): the code already reached Prism on the phone's loopback address, so
         // this only brings its page back (where the connection shows).
         uri.scheme == "prism" && uri.host == "spotify" -> nav.go(Routes.settings(com.prism.music.ui.screens.SettingsSection.SPOTIFY.key))

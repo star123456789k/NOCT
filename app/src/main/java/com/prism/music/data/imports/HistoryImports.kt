@@ -219,7 +219,7 @@ class HistoryImports(private val c: AppContainer) {
                         library += r.library; kinds += r.kinds; skipped += r.skippedFiles
                     }
                     ImportSource.TAKEOUT -> if (TakeoutHistory.read(nameOf(u), s, onEntry = { entries++ }, onPlay = count)) kinds += FileKind.TAKEOUT_HISTORY else skipped++
-                    ImportSource.LASTFM, ImportSource.SPOTIFY_LIVE, ImportSource.YOUTUBE_LIVE -> Unit
+                    ImportSource.SPOTIFY_LIVE, ImportSource.YOUTUBE_LIVE -> Unit
                 }
             }
         }
@@ -266,7 +266,7 @@ class HistoryImports(private val c: AppContainer) {
                                     .let { library += it.library }
                             }
                             ImportSource.TAKEOUT -> if (choice.history) TakeoutHistory.read(nameOf(u), s, onPlay = batched(sink, plays) { runBlocking { drain() } })
-                            ImportSource.LASTFM, ImportSource.SPOTIFY_LIVE, ImportSource.YOUTUBE_LIVE -> Unit
+                            ImportSource.SPOTIFY_LIVE, ImportSource.YOUTUBE_LIVE -> Unit
                         }
                     }
                     drain()
@@ -293,54 +293,6 @@ class HistoryImports(private val c: AppContainer) {
         if (plays.size >= HistoryImporter.BATCH) {
             flush()
             reading.value = reading.value?.let { it.copy(plays = it.plays + HistoryImporter.BATCH) }
-        }
-    }
-
-    /**
-     * What [bringLastFm] would bring, from two small requests ([LastFmPeek]): how many scrobbles (only the new ones
-     * after an earlier import) and their dates. Null: not connected, or Last.fm didn't answer.
-     */
-    suspend fun previewLastFm(): LastFmPeek.Peek? = withContext(Dispatchers.IO) {
-        if (c.lastFm.user.value == null) return@withContext null
-        val from = LastFmHistory.fromSeconds(c.db.imports().newest(ImportSource.LASTFM.key), lastFmFinished())
-        runCatching { LastFmPeek.peek({ page, per -> c.lastFm.recentTracksPage(page, per, from) }, from) }.getOrNull()
-    }
-
-    private fun lastFmFinished() = !prefs.getBoolean(LASTFM_UNFINISHED, false)
-
-    /** The connected Last.fm account's scrobbles, page by page. */
-    suspend fun bringLastFm(): HistoryImporter.Stats? = lock.withLock {
-        withContext(Dispatchers.IO) {
-            if (c.lastFm.user.value == null) return@withContext null
-            val session = importer.session(ImportSource.LASTFM)
-            val page = ArrayList<ParsedPlay>()
-            // Again: only the scrobbles since the newest one brought before (that one, at its second, is passed over);
-            // everything when the last reading stopped short, so its unread older pages aren't left out for good.
-            val from = LastFmHistory.fromSeconds(c.db.imports().newest(ImportSource.LASTFM.key), lastFmFinished())
-            reading.value = Reading(ImportSource.LASTFM, 0, 0 to 1)
-            try {
-                var n = 0
-                val read = LastFmHistory.readAll(
-                    fetch = { p -> c.lastFm.recentTracksPage(p, LastFmHistory.PER_PAGE, from) },
-                    onPlay = { page += it },
-                    // Each page stored as it comes: a long scrobble history is never held whole.
-                    onProgress = { done, all ->
-                        n += page.size
-                        runBlocking { page.forEach { session.add(it) } }
-                        page.clear()
-                        reading.value = Reading(ImportSource.LASTFM, n, done to all)
-                    },
-                )
-                page.forEach { session.add(it) }
-                val stats = session.finish()
-                prefs.edit().putBoolean(LASTFM_UNFINISHED, !read.finished).apply()
-                noteImport(ImportSource.LASTFM)
-                afterImport()
-                AudioDiagnostics.log("imports", "lastfm: $stats")
-                stats
-            } finally {
-                reading.value = null
-            }
         }
     }
 
@@ -519,8 +471,6 @@ class HistoryImports(private val c: AppContainer) {
         private const val MOBILE = "match_on_mobile"
         private const val LIKE_ON_ACCOUNT = "like_on_account"
         private const val KEPT_LIKES = "kept_likes"
-        /** The last Last.fm reading stopped before its oldest page: the next asks for everything again. */
-        private const val LASTFM_UNFINISHED = "lastfm_unfinished"
         private fun countKey(s: ImportSource) = "count_${s.key}"
 
         /** Searches at once, and the pause after each few. */

@@ -132,12 +132,11 @@
                 <data android:mimeType="application/ogg" />
                 <data android:mimeType="application/x-flac" />
             </intent-filter>
-            <!-- Last.fm's sign-in page sends the browser back here with a token (1.7.8). -->
+            <!-- Back from Spotify's authorize page (1.8.1) and Prism TV pairing QR codes. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="prism" android:host="lastfm" />
                 <!-- Back from Spotify's authorize page (1.8.1): its loopback answer sends the browser here. -->
                 <data android:scheme="prism" android:host="spotify" />
                 <!-- A Prism TV's pairing QR code (1.8.0). -->

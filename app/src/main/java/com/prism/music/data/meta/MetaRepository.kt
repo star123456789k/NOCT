@@ -291,56 +291,18 @@ class MetaRepository(private val http: OkHttpClient, private val dao: MetaDao) {
 
     // ---------------------------------------------------------------- Extra genres
 
-    private val lastFmKey = com.prism.music.BuildConfig.LASTFM_API_KEY
-    private val lastFmLock = Mutex()
-    private var lastLastFm = 0L
-
     private fun extrasKey(name: String) = "artistx1:${key(name)}"
 
     /**
-     * Last.fm's tags for an artist as categories, scored 0–100 (its top tag is 100). Null without
-     * an API key or if Last.fm couldn't be reached. Requests are spaced to stay well inside its limits.
-     */
-    private suspend fun lastFmArtistTags(name: String): Map<String, Int>? {
-        if (lastFmKey.isBlank()) return null
-        val res = lastFmLock.withLock {
-            val wait = 260 - (System.currentTimeMillis() - lastLastFm)
-            if (wait > 0) delay(wait)
-            lastLastFm = System.currentTimeMillis()
-            getJson(
-                "https://ws.audioscrobbler.com/2.0/".toHttpUrl().newBuilder()
-                    .addQueryParameter("method", "artist.gettoptags").addQueryParameter("artist", name)
-                    .addQueryParameter("autocorrect", "1").addQueryParameter("api_key", lastFmKey).addQueryParameter("format", "json").build()
-            )
-        } ?: return null
-        val tags = res.field("toptags").field("tag") as? JsonArray ?: return if (res.field("error") != null) emptyMap() else null
-        val score = HashMap<String, Int>()
-        tags.forEach { t ->
-            val tag = t.str("name")?.lowercase() ?: return@forEach
-            // Descriptions of the singer, not the music ("female vocalists" would otherwise read as Pop).
-            if ("vocal" in tag || "seen live" in tag || "favorite" in tag || "favourite" in tag) return@forEach
-            val category = Genres.normalize(tag) ?: return@forEach
-            score.merge(category, t.str("count")?.toIntOrNull() ?: 0, ::maxOf)
-        }
-        return score
-    }
-
-    /**
      * Genres an artist clearly belongs to besides [primary], so their songs can sit in more than one.
-     * Deliberately strict: with Last.fm, a category needs a tag at least half as strong as the
-     * artist's top tag, and the main genre has to show up there too (so the two sources agree on who
-     * this is); otherwise Deezer's releases decide, where it needs half the main genre's weight and a
-     * few releases of its own. At most two extras.
+     * Deliberately strict: Deezer's releases decide, where an extra category needs half the main
+     * genre's weight and a few releases of its own. At most one extra.
      */
     suspend fun artistExtraGenres(name: String, primary: String): List<String> = withContext(Dispatchers.IO) {
         if (name.isBlank()) return@withContext emptyList()
         val k = extrasKey(name)
         dao.genre(k)?.let { cached -> return@withContext cached.genre.orEmpty().split("|").filter { it.isNotBlank() && it != primary } }
-        val fromLastFm = runCatching { lastFmArtistTags(name) }.getOrNull()?.let { tags ->
-            if ((tags[primary] ?: 0) < 25) emptyList()
-            else tags.filter { (g, n) -> g != primary && n >= 50 }.entries.sortedByDescending { it.value }.take(2).map { it.key }
-        }
-        val extras = fromLastFm ?: runCatching { deezerArtistVotes(name) }.getOrNull()?.let { votes ->
+        val extras = runCatching { deezerArtistVotes(name) }.getOrNull()?.let { votes ->
             val byCategory = HashMap<String, Int>()
             votes.forEach { (raw, n) -> Genres.normalize(raw)?.let { byCategory.merge(it, n, Int::plus) } }
             val main = byCategory[primary] ?: 0
@@ -348,7 +310,7 @@ class MetaRepository(private val http: OkHttpClient, private val dao: MetaDao) {
             if (main == 0) emptyList()
             else byCategory.filter { (g, n) -> g != primary && n >= 3 && n * 2 >= main }.entries.sortedByDescending { it.value }.take(1).map { it.key }
         } ?: return@withContext emptyList() // Nothing could be asked; try again next time.
-        trace?.invoke("extras $name ($primary): lastfm=$fromLastFm -> $extras")
+        trace?.invoke("extras $name ($primary): $extras")
         dao.putGenre(GenreEntity(k, extras.joinToString("|"), System.currentTimeMillis()))
         extras
     }

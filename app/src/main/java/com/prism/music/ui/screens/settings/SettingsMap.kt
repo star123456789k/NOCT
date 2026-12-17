@@ -74,8 +74,7 @@ enum class SettingsPageId(
     ),
     ACCOUNTS_SHARING(
         "accounts_sharing", SettingsRootGroup.CONNECTIONS, R.string.root_accounts_sharing, PrismIcons.Groups,
-        { listOf(tr(R.string.devices_connections), LAST_FM, tr(R.string.spotify)).joinToString(" ") },
-        { tr(R.string.lastfm_last_fm_scrobble_scrobbling) },
+        { listOf(tr(R.string.devices_connections), tr(R.string.spotify)).joinToString(" ") },
     ),
     LANGUAGE_REGION("language_region", SettingsRootGroup.APP, R.string.language_and_region, PrismIcons.Globe, { tr(R.string.language) }),
     BACKUP_ABOUT("backup_about", SettingsRootGroup.APP, R.string.backup_about, PrismIcons.Info, { "" });
@@ -88,9 +87,6 @@ enum class SettingsPageId(
         fun of(key: String?): SettingsPageId? = entries.firstOrNull { it.key == key }
     }
 }
-
-/** The service's own name, the same in every language. */
-internal const val LAST_FM = "Last.fm"
 
 /** Where a settings route leads: a [page], the group to open it at ([find]), or the licenses (a screen of Backup & about). */
 data class SettingsTarget(val page: SettingsPageId, val find: String? = null, val licenses: Boolean = false)
@@ -135,7 +131,6 @@ object SettingsMap {
             // Devices & connections: Android Auto, then links to the pages that are root entries now.
             "devices" to Alias(SettingsPageId.CAR),
             "connect" to Alias(SettingsPageId.SPEAKERS_TVS_BROWSER),
-            "lastfm" to Alias(SettingsPageId.ACCOUNTS_SHARING, LAST_FM),
             "spotify" to Alias(SettingsPageId.ACCOUNTS_SHARING, tr(R.string.spotify)),
             "language" to Alias(SettingsPageId.LANGUAGE_REGION),
             "about" to Alias(SettingsPageId.BACKUP_ABOUT),

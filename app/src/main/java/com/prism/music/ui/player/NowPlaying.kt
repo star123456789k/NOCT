@@ -528,7 +528,17 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     LaunchedEffect(videoChips) { if (videoChips) { delay(3000); videoChips = false } }
     // Lyrics layout: each song opens on its lyrics once they're in (a song without any stays on the cover).
     val hasLyrics = lyricsState.lyrics != null
-    if (com.prism.music.ui.tour.TourAnchors.running) com.prism.music.ui.tour.TourSignals.Player(lyricsOpen, lyricsState.forTour) // the coach (1.8.8)
+    if (com.prism.music.ui.tour.TourAnchors.running) {
+        com.prism.music.ui.tour.TourSignals.Player(lyricsOpen, lyricsState.forTour, queueOpen, showActions) // the coach (1.8.8)
+        val dismissSeq = com.prism.music.ui.tour.TourSignals.dismissOverlaysSeq
+        LaunchedEffect(dismissSeq) {
+            if (dismissSeq > 0) {
+                lyricsOpen = false
+                queueOpen = false
+                showActions = false
+            }
+        }
+    }
     LaunchedEffect(playing.id, hasLyrics, layout) {
         if (layout == com.prism.music.data.prefs.PlayerLayout.LYRICS && hasLyrics && !queueOpen && !statsOpen && !lyricsOpen) openLyrics()
     }
@@ -1938,7 +1948,9 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 NoctHeaderActionGlyph(
                                     icon = PrismIcons.More,
                                     description = tr(R.string.song_options),
-                                    modifier = Modifier.testTag("player_more_button"),
+                                    modifier = Modifier
+                                        .testTag("player_more_button")
+                                        .then(com.prism.music.ui.tour.TourAnchor.PLAYER_MORE.mark),
                                 ) {
                                     showActions = true
                                 }

@@ -128,7 +128,6 @@ fun BringHistoryScreen(bottomPadding: Dp) {
     val statuses by imports.statuses.collectAsState(emptyList())
     val reading by imports.reading.collectAsState()
     val mobile by imports.matchOnMobile.collectAsState()
-    val lastFmUser by c.lastFm.user.collectAsState()
     val lastImports by imports.lastImports.collectAsState()
     val remind by imports.remindMonths.collectAsState()
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
@@ -139,7 +138,6 @@ fun BringHistoryScreen(bottomPadding: Dp) {
     var looking by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<ImportSource?>(null) }
-    var lastFmPeek by remember { mutableStateOf<com.prism.music.data.imports.LastFmPeek.Peek?>(null) }
     var history by remember { mutableStateOf(true) }
     var liked by remember { mutableStateOf(true) }
     var playlists by remember { mutableStateOf(true) }
@@ -162,7 +160,7 @@ fun BringHistoryScreen(bottomPadding: Dp) {
         val (s, picked) = pickedNow ?: return@LaunchedEffect
         // Taken off at once; the look goes on in the page's scope (clearing it restarts this effect).
         imports.picked.value = null
-        uris = picked; preview = null; lastFmPeek = null; message = null; looking = true
+        uris = picked; preview = null; message = null; looking = true
         scope.launch {
             val p = runCatching { imports.preview(s, picked) }.getOrNull()
             looking = false
@@ -213,30 +211,6 @@ fun BringHistoryScreen(bottomPadding: Dp) {
             Group(tr(R.string.imp_bring_from), info = tr(R.string.imp_bring_from_info)) {
                 Item(ImportSource.SPOTIFY.label, tr(R.string.imp_spotify_detail), onClick = { source = ImportSource.SPOTIFY; picker.launch(arrayOf("*/*")) }, icon = PrismIcons.Library)
                 Item(ImportSource.TAKEOUT.label, tr(R.string.imp_takeout_detail), onClick = { source = ImportSource.TAKEOUT; picker.launch(arrayOf("*/*")) }, icon = PrismIcons.History)
-                Item(
-                    ImportSource.LASTFM.label,
-                    lastFmUser?.let { u ->
-                        // Again: only what was scrobbled since.
-                        lastImports[ImportSource.LASTFM]?.let { tr(R.string.imp_lastfm_detail_since, u, day(it)) } ?: tr(R.string.imp_lastfm_detail, u)
-                    } ?: tr(R.string.imp_lastfm_connect),
-                    onClick = {
-                        if (lastFmUser == null) nav.go(Routes.settings(SettingsSection.LASTFM.key))
-                        // 1.8.1: a look first (how many scrobbles, from when to when), then Bring them.
-                        else if (reading == null && !looking) {
-                            message = null; preview = null; lastFmPeek = null; looking = true
-                            scope.launch {
-                                val peek = imports.previewLastFm()
-                                looking = false
-                                when {
-                                    peek == null -> message = tr(R.string.imp_cant_read)
-                                    peek.isEmpty -> message = peek.since?.let { tr(R.string.imp_lastfm_nothing_new, day(it)) } ?: tr(R.string.imp_lastfm_none)
-                                    else -> lastFmPeek = peek
-                                }
-                            }
-                        }
-                    },
-                    icon = PrismIcons.Replay,
-                )
             }
         }
         // 1.8.1: YouTube Music (live), the account's History page every few hours (off unless turned on here).
@@ -245,7 +219,7 @@ fun BringHistoryScreen(bottomPadding: Dp) {
             item(key = "reading") {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        r.pages?.let { (done, all) -> tr(R.string.imp_reading_lastfm, count(done), count(all)) } ?: tr(R.string.imp_reading, count(r.plays)),
+                        tr(R.string.imp_reading, count(r.plays)),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     PrismProgressBar(r.pages?.let { (done, all) -> { done / all.coerceAtLeast(1).toFloat() } })
@@ -254,23 +228,6 @@ fun BringHistoryScreen(bottomPadding: Dp) {
         }
         if (looking) item(key = "looking") { com.prism.music.ui.components.LoadingState() }
         message?.let { m -> item(key = "message") { Text(m, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 8.dp)) } }
-        lastFmPeek?.let { p ->
-            item(key = "lastfm") {
-                Group(tr(R.string.imp_whats_in_it)) {
-                    Note(
-                        if (p.since != null) trp(R.plurals.imp_lastfm_new, p.total, count(p.total), day(p.since))
-                        else trp(R.plurals.imp_lastfm_range, p.total, count(p.total), day(p.oldestAt), day(p.newestAt)),
-                    )
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PrismButton(
-                            onClick = { lastFmPeek = null; c.scope.launch { done(imports.bringLastFm()) } },
-                            enabled = reading == null,
-                        ) { Text(tr(R.string.imp_bring_them)) }
-                        PrismTextButton(onClick = { lastFmPeek = null }) { Text(tr(R.string.cancel)) }
-                    }
-                }
-            }
-        }
         preview?.let { p ->
             item(key = "preview") {
                 Group(tr(R.string.imp_whats_in_it)) {
