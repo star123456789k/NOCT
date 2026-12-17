@@ -215,22 +215,32 @@ object NoctMotion {
         } + scaleOut(tween(PUSH_MS, easing = NoctSilkEasing), targetScale = PUSH_RETREAT_SCALE)
     }
 
-    fun popEnterTransition(reducedMotion: Boolean, rtl: Boolean): EnterTransition {
+    fun popEnterTransition(reducedMotion: Boolean, rtl: Boolean, predictiveBack: Boolean = false): EnterTransition {
         if (reducedMotion) return fadeIn(tween(REDUCED_FADE_MS))
         val side = if (rtl) -1 else 1
-        return slideInHorizontally(tween(POP_MS, easing = NoctSilkEasing)) { width ->
+        val easing = if (predictiveBack) androidx.compose.animation.core.LinearEasing else NoctSilkEasing
+        return slideInHorizontally(tween(POP_MS, easing = easing)) { width ->
             -(width * PUSH_EXIT_OFFSET_FRACTION).roundToInt() * side
-        } + scaleIn(tween(POP_MS, easing = NoctSilkEasing), initialScale = PUSH_RETREAT_SCALE)
+        } + scaleIn(tween(POP_MS, easing = easing), initialScale = PUSH_RETREAT_SCALE)
     }
 
     fun popExitTransition(reducedMotion: Boolean, rtl: Boolean, predictiveBack: Boolean = false): ExitTransition {
         if (reducedMotion) return fadeOut(tween(REDUCED_FADE_MS))
         val side = if (rtl) -1 else 1
+        val easing = if (predictiveBack) androidx.compose.animation.core.LinearEasing else NoctSilkEasing
         // Pure opaque horizontal slide off-screen (zero semi-transparent ghosting over underlying screen).
-        return slideOutHorizontally(tween(POP_MS, easing = NoctSilkEasing)) { width ->
+        return slideOutHorizontally(tween(POP_MS, easing = easing)) { width ->
             width * side
         }
     }
+
+    /**
+     * Maps `collapse` (`0f` = cover expanded, `1f` = lyrics/queue/stats open) to panel reveal (`0f..1f`).
+     * Keeps the panel invisible (`0f`) while the cover clears center, then glides cleanly `0f -> 1f`
+     * with zero abrupt cut when unmounted at `collapse <= 0.34f`.
+     */
+    fun playerPanelReveal(collapseProgress: Float): Float =
+        ((collapseProgress.coerceIn(0f, 1f) - 0.35f) / 0.65f).coerceIn(0f, 1f)
 }
 
 /**
@@ -266,23 +276,52 @@ enum class NoctNavTransitionKind {
 }
 
 /**
+ * Synchronous, non-Snapshot per-entry registry storing each `NavBackStackEntry`'s active
+ * [NoctNavTransitionKind] without mutating Compose `MutableState` inside `NavHost` transition lambdas.
+ *
+ * Guarantees Frame-0 accuracy for both exiting and entering destinations with zero extra recompositions
+ * and zero 1-frame scrim/shadow swaps across rapid Push, Pop, and Tab switches.
+ */
+class NoctNavTransitionRegistry {
+    private val kinds = HashMap<String, NoctNavTransitionKind>()
+
+    fun record(initialEntryId: String, targetEntryId: String, kind: NoctNavTransitionKind) {
+        kinds[initialEntryId] = kind
+        kinds[targetEntryId] = kind
+    }
+
+    fun kindOf(entryId: String): NoctNavTransitionKind =
+        kinds[entryId] ?: NoctNavTransitionKind.TAB
+
+    fun forget(entryId: String) {
+        kinds.remove(entryId)
+    }
+}
+
+/**
  * Wraps every `NavHost` destination so hierarchical pushes guarantee:
- * 1. A 100% opaque `#09090B` Obsidian canvas floor (zero underlying text bleed-through).
+ * 1. A 100% opaque theme background floor (zero underlying text bleed-through).
  * 2. A `#000000 @ 0.50f` retreating depth scrim over the recessed underlying screen during Push (`0 -> 0.50f`) and Pop (`0.50f -> 0`).
- * 3. A subtle start-edge drop shadow on the foreground card during horizontal Push/Pop transit.
+ * 3. A subtle exterior start-edge drop shadow cast onto the retreating screen during horizontal Push/Pop transit.
  *
  * All dynamic alphas and brushes are evaluated/cached strictly in Draw phase (`drawWithCache`).
  */
 @Composable
 fun AnimatedContentScope.NoctNavDestinationFrame(
-    transitionKind: () -> NoctNavTransitionKind,
+    entryId: String,
+    registry: NoctNavTransitionRegistry,
     rtl: Boolean,
     reducedMotion: Boolean,
     content: @Composable () -> Unit,
 ) {
+    DisposableEffect(entryId, registry) {
+        onDispose { registry.forget(entryId) }
+    }
+    val floorColor = androidx.compose.material3.MaterialTheme.colorScheme.background
+
     val depthScrimAlphaState = transition.animateFloat(
         transitionSpec = {
-            val kind = transitionKind()
+            val kind = registry.kindOf(entryId)
             when {
                 reducedMotion || kind == NoctNavTransitionKind.TAB -> tween(0)
                 kind == NoctNavTransitionKind.PUSH -> tween(NoctMotion.PUSH_MS, easing = NoctMotion.NoctSilkEasing)
@@ -291,7 +330,7 @@ fun AnimatedContentScope.NoctNavDestinationFrame(
         },
         label = "noctDepthScrim",
     ) { state ->
-        val kind = transitionKind()
+        val kind = registry.kindOf(entryId)
         when {
             reducedMotion || kind == NoctNavTransitionKind.TAB -> 0f
             state == EnterExitState.PostExit && kind == NoctNavTransitionKind.PUSH -> NoctMotion.PUSH_RETREAT_SCRIM_ALPHA
@@ -302,16 +341,18 @@ fun AnimatedContentScope.NoctNavDestinationFrame(
 
     val edgeShadowAlphaState = transition.animateFloat(
         transitionSpec = {
-            val kind = transitionKind()
+            val kind = registry.kindOf(entryId)
             when {
                 reducedMotion || kind == NoctNavTransitionKind.TAB -> tween(0)
-                kind == NoctNavTransitionKind.PUSH -> tween(NoctMotion.PUSH_MS, easing = NoctMotion.NoctSilkEasing)
+                // Keep exterior shadow crisp while sliding in, fading cleanly right as it docks at x = 0.
+                kind == NoctNavTransitionKind.PUSH -> tween(NoctMotion.PUSH_MS, easing = FastOutLinearInEasing)
+                // Appear immediately as the foreground page lifts and slides off on Pop.
                 else -> tween(NoctMotion.POP_MS, easing = NoctMotion.NoctSilkEasing)
             }
         },
         label = "noctEdgeShadow",
     ) { state ->
-        val kind = transitionKind()
+        val kind = registry.kindOf(entryId)
         when {
             reducedMotion || kind == NoctNavTransitionKind.TAB -> 0f
             state == EnterExitState.PreEnter && kind == NoctNavTransitionKind.PUSH -> 1f
@@ -323,10 +364,10 @@ fun AnimatedContentScope.NoctNavDestinationFrame(
     Box(
         Modifier
             .fillMaxSize()
-            .background(ObsidianColors.Canvas)
+            .background(floorColor)
             .drawWithCache {
                 val shadowW = NoctMotion.PUSH_EDGE_SHADOW_WIDTH_DP.toPx()
-                // Exterior drop shadow cast outside the incoming page's leading edge onto the underlying retreating screen.
+                // Exterior drop shadow cast outside the foreground page's leading edge onto the retreating screen.
                 val leadingShadowBrush = if (rtl) {
                     Brush.horizontalGradient(
                         0f to Color.Black.copy(alpha = 0.45f),
@@ -376,10 +417,10 @@ fun AnimatedContentScope.NoctNavDestinationFrame(
 
 /**
  * Dynamic top-rounded clip shape driven by a deferred [fraction] lambda (0f = sharp screen edges,
- * 1f = [maxTopCornerDp] rounded top corners) for the Z-axis recessed main host behind the Full Player.
+ * 1f = [maxTopCornerDp] rounded top corners) for Z-axis recessed host and lifting modal sheets.
  */
 @Immutable
-private class DynamicTopRoundedShape(
+internal class DynamicTopRoundedShape(
     private val maxTopCornerDp: Dp,
     private val fraction: () -> Float,
 ) : Shape {
@@ -398,6 +439,33 @@ private class DynamicTopRoundedShape(
                 topRightCornerRadius = topCorner,
                 bottomRightCornerRadius = CornerRadius.Zero,
                 bottomLeftCornerRadius = CornerRadius.Zero,
+            ),
+        )
+    }
+}
+
+/** Creates a dynamic rounded-corner [Shape] interpolating between [startCorner] and [endCorner] in Draw phase. */
+@Immutable
+internal class DynamicRoundedCornerShape(
+    private val startCorner: Dp,
+    private val endCorner: Dp,
+    private val fraction: () -> Float,
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val f = fraction().coerceIn(0f, 1f)
+        val radiusPx = with(density) { lerp(startCorner.toPx(), endCorner.toPx(), f) }
+        if (radiusPx <= 0.5f) return Outline.Rectangle(androidx.compose.ui.geometry.Rect(Offset.Zero, size))
+        val corner = CornerRadius(radiusPx, radiusPx)
+        return Outline.Rounded(
+            RoundRect(
+                left = 0f,
+                top = 0f,
+                right = size.width,
+                bottom = size.height,
+                topLeftCornerRadius = corner,
+                topRightCornerRadius = corner,
+                bottomRightCornerRadius = corner,
+                bottomLeftCornerRadius = corner,
             ),
         )
     }

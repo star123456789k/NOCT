@@ -181,27 +181,38 @@ private fun ArtistHeroLoadingSkeleton() {
             label = "artistShimmerPulse",
         )
     }
-    val surface = com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val heroHeight = minOf(config.screenWidthDp.dp * 1.1f, config.screenHeightDp.dp * 0.6f)
+    val bg = MaterialTheme.colorScheme.background
+    val surface = if (LocalIsDark.current) {
+        com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
     Column(
         Modifier
             .fillMaxSize()
-            .background(com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas),
+            .background(bg),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(340.dp)
-                .graphicsLayer { alpha = shimmerAlpha.value }
-                .background(
-                    Brush.verticalGradient(
-                        0f to surface,
-                        0.72f to surface.copy(alpha = 0.72f),
-                        1f to com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas,
-                    ),
-                ),
+                .height(heroHeight),
             contentAlignment = Alignment.Center,
         ) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer { alpha = shimmerAlpha.value }
+                    .background(
+                        Brush.verticalGradient(
+                            0f to surface,
+                            0.72f to surface.copy(alpha = 0.72f),
+                            1f to bg,
+                        ),
+                    ),
+            )
             com.prism.music.ui.theme.obsidian.NoctLoadingRing(
                 modifier = Modifier.padding(top = 36.dp).size(30.dp),
             )

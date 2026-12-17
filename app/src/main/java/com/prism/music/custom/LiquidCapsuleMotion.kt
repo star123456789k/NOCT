@@ -207,7 +207,9 @@ fun rememberLiquidCapsuleState(
             state.targetX = target.xPx
             state.hasPlaced = true
             launch { state.offsetX.animateTo(target.xPx, spec) }
-            launch { state.widthPx.animateTo(target.widthPx, spec) }
+            if (abs(state.widthPx.value - target.widthPx) > 0.5f) {
+                launch { state.widthPx.animateTo(target.widthPx, spec) }
+            }
         }
     }
 

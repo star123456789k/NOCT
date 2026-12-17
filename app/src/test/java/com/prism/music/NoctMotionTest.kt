@@ -165,6 +165,7 @@ class NoctMotionTest {
         assertNotNull(NoctMotion.pushEnterTransition(reducedMotion = false, rtl = false))
         assertNotNull(NoctMotion.pushExitTransition(reducedMotion = false, rtl = true))
         assertNotNull(NoctMotion.popEnterTransition(reducedMotion = false, rtl = false))
+        assertNotNull(NoctMotion.popEnterTransition(reducedMotion = false, rtl = false, predictiveBack = true))
         assertNotNull(NoctMotion.popExitTransition(reducedMotion = false, rtl = false, predictiveBack = true))
         assertNotNull(NoctMotion.popExitTransition(reducedMotion = true, rtl = false, predictiveBack = true))
     }
@@ -174,10 +175,12 @@ class NoctMotionTest {
         com.prism.music.ui.player.CoverFlight.dismissFraction = 0.45f
         com.prism.music.ui.player.CoverFlight.clearMorph()
         assertEquals(0f, com.prism.music.ui.player.CoverFlight.dismissFraction, 1e-4f)
+        assertFalse(com.prism.music.ui.player.CoverFlight.openedFromDrag)
 
         com.prism.music.ui.player.CoverFlight.dismissFraction = 0.72f
         com.prism.music.ui.player.CoverFlight.resetForTest()
         assertEquals(0f, com.prism.music.ui.player.CoverFlight.dismissFraction, 1e-4f)
+        assertFalse(com.prism.music.ui.player.CoverFlight.openedFromDrag)
 
         val screenChangeReduced = NoctMotion.isMotionReduced(
             reduceMotionSetting = false,
@@ -192,5 +195,31 @@ class NoctMotionTest {
                 reduceMotion = screenChangeReduced,
             ),
         )
+    }
+
+    @Test
+    fun navTransitionRegistryTracksEntriesIndependentlyWithoutSnapshotWrites() {
+        val registry = com.prism.music.ui.theme.obsidian.NoctNavTransitionRegistry()
+        registry.record(initialEntryId = "home-1", targetEntryId = "artist-1", kind = com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.PUSH)
+        assertEquals(com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.PUSH, registry.kindOf("home-1"))
+        assertEquals(com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.PUSH, registry.kindOf("artist-1"))
+
+        registry.record(initialEntryId = "artist-1", targetEntryId = "home-1", kind = com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.POP)
+        assertEquals(com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.POP, registry.kindOf("artist-1"))
+        assertEquals(com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.POP, registry.kindOf("home-1"))
+
+        registry.forget("artist-1")
+        assertEquals(com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.TAB, registry.kindOf("artist-1"))
+        assertEquals(com.prism.music.ui.theme.obsidian.NoctNavTransitionKind.POP, registry.kindOf("home-1"))
+    }
+
+    @Test
+    fun playerPanelRevealStaysClearWhileCoverShrinksThenRisesMonotonically() {
+        assertEquals(0f, NoctMotion.playerPanelReveal(0f), 1e-4f)
+        assertEquals(0f, NoctMotion.playerPanelReveal(0.20f), 1e-4f)
+        assertEquals(0f, NoctMotion.playerPanelReveal(0.35f), 1e-4f)
+        val mid = NoctMotion.playerPanelReveal(0.675f)
+        assertTrue("Expected mid reveal near 0.5, got $mid", mid in 0.45f..0.55f)
+        assertEquals(1f, NoctMotion.playerPanelReveal(1.0f), 1e-4f)
     }
 }

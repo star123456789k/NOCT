@@ -97,9 +97,15 @@ fun ArtistSignature(
     )
     var scale by remember(name, type) { mutableFloatStateOf(1f) }
     var fits by remember(name, type) { mutableStateOf(false) }
-    val reveal = remember(name, type.key) { Animatable(0f) }
-    LaunchedEffect(ready, fits, type.key, reduceMotion, revealDelayMs) {
-        if (!ready || !fits) return@LaunchedEffect
+    val reveal = remember(name) { Animatable(0f) }
+    var revealedOnce by remember(name) { mutableStateOf(false) }
+    LaunchedEffect(ready, fits, name, reduceMotion, revealDelayMs) {
+        if (!ready || (!fits && !revealedOnce)) return@LaunchedEffect
+        if (revealedOnce) {
+            reveal.snapTo(1f)
+            return@LaunchedEffect
+        }
+        revealedOnce = true
         if (reduceMotion) {
             reveal.animateTo(1f, tween(NoctMotion.REDUCED_FADE_MS))
         } else {
@@ -119,7 +125,7 @@ fun ArtistSignature(
         modifier
             .then(if (onLongPress != null) Modifier.pointerInput(onLongPress) { detectTapGestures(onLongPress = { onLongPress() }) } else Modifier)
             .graphicsLayer {
-                val r = if (fits) reveal.value else 0f
+                val r = if (fits || revealedOnce) reveal.value else 0f
                 alpha = r
                 translationY = if (reduceMotion) 0f else (1f - r) * NoctMotion.HERO_TITLE_RISE_DP.toPx()
             },

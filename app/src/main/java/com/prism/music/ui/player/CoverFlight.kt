@@ -91,6 +91,10 @@ object CoverFlight {
     /** Live swipe-down dismiss progress (`0f` = resting full player, `1f` = dragged off screen). */
     var dismissFraction by mutableFloatStateOf(0f)
 
+    /** True when the current open morph originated from an interactive upward drag on the mini player. */
+    var openedFromDrag: Boolean = false
+        private set
+
     /** Zero-recomposition expansion lambda read strictly inside draw/layout/graphicsLayer phases. */
     val expansionFraction: () -> Float = {
         (pendingStartFraction ?: progress.value).coerceIn(0f, 1f)
@@ -183,6 +187,7 @@ object CoverFlight {
         frozenMini = origin
         if (frozenMiniBar == null) frozenMiniBar = miniBar
         returning = false
+        openedFromDrag = draggingFromMini
         if (!draggingFromMini) {
             pendingStartFraction = 0f
         }
@@ -294,6 +299,7 @@ object CoverFlight {
         flying = false
         draggingFromMini = false
         returning = false
+        openedFromDrag = false
         pendingStartFraction = null
         dismissFraction = 0f
         frozenMini = null
@@ -334,8 +340,11 @@ fun CoverFlightLayer(thumbnail: String?) {
     val gutterPx = with(density) { 22.dp.toPx() }
 
     Box(Modifier.fillMaxSize()) {
-        // Layer 1: Smoked Glass Bar melting continuously into Pitch-Black Obsidian Canvas (Draw-phase only)
-        if (barFrom != null) {
+        // Layer 1: Smoked Glass Bar expanding veil — ONLY rendered while the user is actively dragging
+        // upward from the mini bar BEFORE NowPlayingScreen has mounted. Once NowPlayingScreen is mounted
+        // (during tap-open or flyBack close), NowPlayingScreen itself renders the rounded Z-axis sheet so
+        // this veil NEVER blacks out controls or covers the recessed host corners.
+        if (barFrom != null && CoverFlight.draggingFromMini) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -344,22 +353,13 @@ fun CoverFlightLayer(thumbnail: String?) {
                         if (f <= 0.002f) return@drawBehind
                         val fullRect = Rect(0f, 0f, size.width, size.height)
                         val rect = NoctMotionPhysics.interpolateRect(barFrom, fullRect, f)
-                        val corner = lerp(barStartCornerPx, 0f, (f * 1.35f).coerceIn(0f, 1f))
+                        val corner = lerp(barStartCornerPx, 24.dp.toPx(), f)
                         val surfaceColor = lerpColor(
                             ObsidianColors.SurfaceLevel2.copy(alpha = 0.96f),
                             ObsidianColors.Canvas.copy(alpha = 1.0f),
                             (f * 1.15f).coerceIn(0f, 1f),
                         )
-                        // Stay opaque through the physical expansion, then dissolve cleanly at the endpoints
-                        val veilAlpha = when {
-                            CoverFlight.draggingFromMini -> (f * 1.65f).coerceIn(0f, 0.98f)
-                            CoverFlight.returning -> (f * 1.8f).coerceIn(0f, 0.98f)
-                            else -> {
-                                val fadeIn = (f / 0.12f).coerceIn(0f, 1f)
-                                val fadeOut = ((1f - f) / 0.24f).coerceIn(0f, 1f)
-                                (fadeIn * fadeOut).coerceIn(0f, 0.98f)
-                            }
-                        }
+                        val veilAlpha = (f * 1.65f).coerceIn(0f, 0.96f)
                         if (veilAlpha > 0.004f) {
                             drawRoundRect(
                                 color = surfaceColor.copy(alpha = surfaceColor.alpha * veilAlpha),
