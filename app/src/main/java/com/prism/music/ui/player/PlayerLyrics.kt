@@ -614,11 +614,11 @@ internal fun List<LyricLine>.activeAt(ms: Long): List<Int> {
 
 /** NOCT final optical tokens for the main player mini-lyrics preview (`CurrentLyricStrip`). */
 internal const val NOCT_STRIP_ORIG_BASE_SP: Float = 18.0f // +12.5% vs 16.sp (~17.1.sp at default scale)
-internal const val NOCT_STRIP_ORIG_LINE_HEIGHT_MULT: Float = 1.18f
-internal const val NOCT_STRIP_TRANS_LINE_HEIGHT_MULT: Float = 1.18f
+internal const val NOCT_STRIP_ORIG_LINE_HEIGHT_MULT: Float = 1.22f
+internal const val NOCT_STRIP_TRANS_LINE_HEIGHT_MULT: Float = 1.22f
 internal val NOCT_STRIP_TRANS_TOP_GAP: androidx.compose.ui.unit.Dp = 0.dp // Tightens orig↔trans block by ~2.5–3.dp with includeFontPadding=false
-internal val NOCT_STRIP_TOP_PAD: androidx.compose.ui.unit.Dp = 14.dp
-internal val NOCT_STRIP_BOTTOM_PAD: androidx.compose.ui.unit.Dp = 9.dp
+internal val NOCT_STRIP_TOP_PAD: androidx.compose.ui.unit.Dp = 7.dp
+internal val NOCT_STRIP_BOTTOM_PAD: androidx.compose.ui.unit.Dp = 4.dp
 internal const val NOCT_STRIP_TRANS_SILVER_SCALE: Float = 0.76f
 internal const val NOCT_STRIP_TRANS_SILVER_MAX: Float = 0.72f
 
@@ -680,11 +680,11 @@ fun CurrentLyricStrip(
             !l.isGap && readingLine(customTranslation, idx, l.text, fallbackRoman?.getOrNull(idx)?.text) != null
         }
     }
-    val origHeight = with(density) { baseLineHeight.toDp() }
-    val readingHeight = if (songHasPronunciation) with(density) { readingLineHeight.toDp() } + 1.dp else 0.dp
-    val transHeight = if (showStripTranslation) with(density) { transLineHeight.toDp() } + NOCT_STRIP_TRANS_TOP_GAP else 0.dp
+    val origHeight = with(density) { (baseFontSize * 1.32f).toDp() }
+    val readingHeight = if (songHasPronunciation) with(density) { (readingFontSize * 1.30f).toDp() } + 1.dp else 0.dp
+    val transHeight = if (showStripTranslation) with(density) { (transFontSize * 1.32f).toDp() } + NOCT_STRIP_TRANS_TOP_GAP else 0.dp
     val fixedStripHeight by animateDpAsState(
-        targetValue = origHeight + readingHeight + transHeight + NOCT_STRIP_TOP_PAD + NOCT_STRIP_BOTTOM_PAD,
+        targetValue = (origHeight + readingHeight + transHeight + NOCT_STRIP_TOP_PAD + NOCT_STRIP_BOTTOM_PAD).coerceAtLeast(48.dp),
         animationSpec = tween(220),
         label = "stripHeight",
     )
@@ -692,8 +692,8 @@ fun CurrentLyricStrip(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(fixedStripHeight)
-            .padding(top = NOCT_STRIP_TOP_PAD - 1.dp, bottom = NOCT_STRIP_BOTTOM_PAD - 1.dp),
+            .heightIn(min = fixedStripHeight)
+            .padding(top = NOCT_STRIP_TOP_PAD, bottom = NOCT_STRIP_BOTTOM_PAD),
         contentAlignment = place,
     ) {
         when {
@@ -729,7 +729,7 @@ fun CurrentLyricStrip(
                 StripRow(onClick, note = instrumental, rtl = rtl, centered = centered) {
                     AnimatedContent(
                         index to text,
-                        transitionSpec = { noctSequentialLyricTransition(clipSize = true) },
+                        transitionSpec = { noctSequentialLyricTransition(clipSize = false) },
                         label = "strip",
                     ) { (i, t) ->
                         val line = lines.getOrNull(i)
@@ -901,7 +901,7 @@ fun CurrentLyricStrip(
                 LaunchedEffect(state.song.id) { delay(4000); visible = false }
                 val a by animateFloatAsState(if (visible) 1f else 0f, tween(900), label = "na")
                 Box(
-                    modifier = Modifier.fillMaxWidth().fillMaxHeight().graphicsLayer { alpha = a },
+                    modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = a },
                     contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
                 ) {
                     Text(
@@ -910,12 +910,12 @@ fun CurrentLyricStrip(
                         color = Color.White.copy(alpha = 0.56f),
                         maxLines = 1,
                         textAlign = if (centered) TextAlign.Center else null,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     )
                 }
             }
             else -> Box(
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+                modifier = Modifier.fillMaxWidth(),
                 contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
             ) {
                 Text(
@@ -924,7 +924,7 @@ fun CurrentLyricStrip(
                     color = Color.White.copy(alpha = 0.56f),
                     maxLines = 1,
                     textAlign = if (centered) TextAlign.Center else null,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 )
             }
         }
@@ -1367,7 +1367,6 @@ private fun StripRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight()
             .graphicsLayer { alpha = pressAlpha },
         contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
     ) {
@@ -1376,12 +1375,12 @@ private fun StripRow(
         CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
             Row(
                 Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .clickable(interaction, indication = null, onClickLabel = tr(R.string.open_lyrics)) {
                         haptics.click()
                         onClick()
                     }
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(horizontal = 4.dp),
                 horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically,
             ) {

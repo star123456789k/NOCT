@@ -243,8 +243,7 @@ fun PlayerOptionsSheet(
     // music video or speed (a Prism playlist is fine).
     val items = linkedMapOf<MenuAction, List<ActionItem>>()
     fun put(a: MenuAction, item: ActionItem?) { if (item != null) items[a] = listOf(item) }
-    // This song
-    put(MenuAction.ADD_TO_PLAYLIST, ActionItem(PrismIcons.PlaylistAdd, tr(R.string.add_to_playlist), keepOpen = true) { pickPlaylist = true })
+    // This song (Add to playlist is now directly accessible via the [+] glyph in the main player header)
     put(MenuAction.TAGS, ActionItem(PrismIcons.Tag, tr(R.string.add_a_tag), value = com.prism.music.ui.components.tagsValue(songTags), active = songTags.isNotEmpty(), keepOpen = true) { tagging = true })
     if (!local) put(MenuAction.RADIO, ActionItem(PrismIcons.Radio, tr(R.string.start_radio)) { c.player.playRadio(song, announce = true) })
     if (!local) put(MenuAction.DOWNLOAD, downloadItem)
@@ -382,7 +381,6 @@ fun PlayerOptionsSheet(
     put(MenuAction.STATS, statsItem)
 
     val layout = settings.view.parts.menuLayout(items.keys, settings.menuFolds())
-    var moreOpen by remember { mutableStateOf(false) }
     var activeTab by remember { mutableStateOf(0) } // 0: 현재 곡, 1: 화면 · 효과
     com.prism.music.custom.PauseBackgroundEffectsWhileOpen()
     ActionSheet(com.prism.music.data.PlaylistCovers.artOf(song), onDismiss) { close ->
@@ -403,35 +401,11 @@ fun PlayerOptionsSheet(
                 else { onCollapse(); nav.go(Routes.settings(com.prism.music.ui.screens.SettingsSection.PLAYER.key)) }
             }
             if (activeTab == 0) {
-                val quickSaveItem = items[MenuAction.ADD_TO_PLAYLIST]?.firstOrNull()
-                if (quickSaveItem != null) {
-                    NoctQuickSaveRow(
-                        item = quickSaveItem,
-                        onClick = { runAction(quickSaveItem, close) },
-                    )
-                }
-                if (onOpenComments != null && !local && !song.isEpisode && !song.isLive && !song.isRss) {
-                    NoctQuickCommentsRow(
-                        onClick = { close(onOpenComments) },
-                    )
-                }
                 QuickActions(
                     layout.tiles
-                        .filter { it != MenuAction.ADD_TO_PLAYLIST || quickSaveItem == null }
+                        .filter { it != MenuAction.ADD_TO_PLAYLIST }
                         .mapNotNull { a -> items[a]?.firstOrNull()?.tile(a) },
                 ) { runAction(it, close) }
-                layout.groups.forEach { (group, actions) ->
-                    val filtered = if (quickSaveItem != null) actions.filter { it != MenuAction.ADD_TO_PLAYLIST } else actions
-                    if (filtered.isNotEmpty()) {
-                        val groupLabel = if (group == MenuGroup.HELP) com.prism.music.trBi("정보 및 진단", "Info & Diagnostics") else group.label
-                        ActionGroup(groupLabel, filtered.flatMap { items[it].orEmpty() }) { runAction(it, close) }
-                    }
-                }
-                // Hidden with Edit this menu: folded here, a tap away.
-                if (layout.more.isNotEmpty()) {
-                    val fold = ActionItem(if (moreOpen) PrismIcons.ChevronUp else PrismIcons.ChevronDown, tr(R.string.more), value = if (moreOpen) null else "${layout.more.size}", keepOpen = true) { moreOpen = !moreOpen }
-                    ActionGroup(null, listOf(fold) + if (moreOpen) layout.more.flatMap { items[it].orEmpty() } else emptyList()) { runAction(it, close) }
-                }
                 val sortArtistRow = if (song.isEpisode) null else ActionItem(
                     PrismIcons.Person,
                     com.prism.music.trBi("정렬 아티스트명 변경", "Edit sort artist name"),
@@ -460,7 +434,20 @@ fun PlayerOptionsSheet(
                     com.prism.music.custom.CustomTitleTranslator.launchSongRetranslate(context, c.http, c.translator, song, titleTargetLang)
                 }
                 val editRow = ActionItem(PrismIcons.Edit, tr(R.string.edit_this_menu), keepOpen = true) { editing = true }
-                ActionGroup(com.prism.music.trBi("표시 및 번역", "Display & Translation"), listOfNotNull(editTranslatedTitleRow, retranslateTitleRow, sortArtistRow, editRow)) { runAction(it, close) }
+                val unifiedRows = buildList {
+                    layout.groups.forEach { (_, actions) ->
+                        actions
+                            .filter { it != MenuAction.ADD_TO_PLAYLIST }
+                            .forEach { action -> addAll(items[action].orEmpty()) }
+                    }
+                    editTranslatedTitleRow?.let(::add)
+                    retranslateTitleRow?.let(::add)
+                    sortArtistRow?.let(::add)
+                    add(editRow)
+                }
+                if (unifiedRows.isNotEmpty()) {
+                    ActionGroup(null, unifiedRows) { runAction(it, close) }
+                }
             } else {
                 // 비주얼라이저 · 서브우퍼 햅틱 · 분위기 자동 이펙트 (화면·효과 전용 탭)
                 val storedViz = c.settings.stored.collectAsState().value.visualizer
@@ -495,116 +482,10 @@ fun PlayerOptionsSheet(
                         com.prism.music.custom.CustomSettings.setMoodEffectOverride(context, themeKey)
                     },
                 )
-                ActionGroup(com.prism.music.trBi("플레이어", "Player"), listOf(settingsRow)) { runAction(it, close) }
+                ActionGroup(null, listOf(settingsRow)) { runAction(it, close) }
             }
         }
     }
-
-/** NOCT 2/5: 1-tap Save (Add to playlist) primary surface pinned at the very top of the `...` options sheet. */
-@Composable
-private fun NoctQuickSaveRow(
-    item: ActionItem,
-    onClick: () -> Unit,
-) {
-    val haptics = com.prism.music.ui.theme.rememberHaptics()
-    val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(16.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .let { m ->
-                with(com.prism.music.custom.CustomLiquidGlass) {
-                    m.liquidGlassPress(interaction, scaleDown = 0.97f)
-                }
-            }
-            .clip(shape)
-            .background(ObsidianColors.SurfaceLevel2, shape)
-            .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level2)
-            .testTag("player_options_quick_save")
-            .clickable(interactionSource = interaction, indication = null, onClickLabel = item.label) {
-                haptics.click()
-                onClick()
-            }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(
-            imageVector = item.icon,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(22.dp),
-        )
-        Text(
-            text = item.label,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = "SAVE",
-            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
-            color = ObsidianColors.TechnicalMicroInk,
-            maxLines = 1,
-        )
-    }
-}
-
-/** Direct 1-tap YouTube Comments row pinned right beneath Save in the `...` options sheet. */
-@Composable
-private fun NoctQuickCommentsRow(
-    onClick: () -> Unit,
-) {
-    val haptics = com.prism.music.ui.theme.rememberHaptics()
-    val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(16.dp)
-    val label = com.prism.music.trBi("유튜브 댓글", "YouTube comments")
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .let { m ->
-                with(com.prism.music.custom.CustomLiquidGlass) {
-                    m.liquidGlassPress(interaction, scaleDown = 0.97f)
-                }
-            }
-            .clip(shape)
-            .background(ObsidianColors.SurfaceLevel1, shape)
-            .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
-            .testTag("player_options_quick_comments")
-            .clickable(interactionSource = interaction, indication = null, onClickLabel = label) {
-                haptics.click()
-                onClick()
-            }
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(
-            imageVector = com.prism.music.custom.CustomCommentIcons.Comment,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(22.dp),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = "COMMENTS",
-            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
-            color = ObsidianColors.TechnicalMicroInk,
-            maxLines = 1,
-        )
-    }
-}
 
 @Composable
 private fun PlayerOptionsTabBar(

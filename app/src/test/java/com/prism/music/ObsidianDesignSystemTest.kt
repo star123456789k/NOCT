@@ -1349,16 +1349,27 @@ class ObsidianDesignSystemTest {
         assertTrue("Translation font size must remain untouched (16.sp * transScale)", lyricsSrc.contains("val transFontSize = 16.sp * transScale"))
         assertTrue("includeFontPadding = false must be applied to mini-lyric strip", lyricsSrc.contains("includeFontPadding = false"))
 
-        // 4. Optical 57:43 golden ratio & enlarged album artwork (+16.dp extra) synchronized with CoverFlight
+        // 4. Optical 57:43 golden ratio, zero-clipping mini-lyrics layout & enlarged album artwork (+16.dp extra)
         val defaultArtBoxBottom = com.prism.music.ui.player.noctStripTopPadding(com.prism.music.custom.CustomSettings.DEFAULT_STRIP_TOP_GAP.dp)
         assertEquals(16.dp, defaultArtBoxBottom)
-        // Visual gaps: above = 4dp (header tail) + 16dp (artBox bottom) + 14dp (strip top) = 34dp;
-        // below = 9dp (strip bottom) + 16.5dp (ThinSlider upper half) = 25.5dp -> 34 / 59.5 = 57.1% : 42.9%
+        // Visual gaps: above = 4dp (header tail) + 16dp (artBox bottom) + 7dp (strip top) = 27dp;
+        // below = 4dp (strip bottom) + 16.5dp (ThinSlider upper half) = 20.5dp -> 27 / 47.5 = 56.8% : 43.2%
         val visualAbove = 4f + defaultArtBoxBottom.value + com.prism.music.ui.player.NOCT_STRIP_TOP_PAD.value
         val visualBelow = com.prism.music.ui.player.NOCT_STRIP_BOTTOM_PAD.value + 16.5f
         val topRatio = visualAbove / (visualAbove + visualBelow)
         assertTrue("Mini-lyric optical top ratio ($topRatio) must lie within 0.56..0.58", topRatio in 0.56f..0.58f)
+        assertTrue("Mini-lyrics strip must use heightIn so translation never clips", lyricsSrc.contains(".heightIn(min = fixedStripHeight)"))
+        assertTrue("Mini-lyrics transition must disable clipSize to protect descenders/translations", lyricsSrc.contains("noctSequentialLyricTransition(clipSize = false)"))
         val coverFlightSrc = java.io.File(srcRoot, "ui/player/CoverFlight.kt").readText()
         assertTrue(coverFlightSrc.contains("PLAYER_GUTTER - NOCT_GALLERY_ART_EXTRA_DP"))
+
+        // 5. Streamlined PlayerOptionsSheet: no comments, no add-to-playlist, no More fold, no category titles, unified ActionGroup
+        assertFalse("Comments quick row must be removed from PlayerOptionsSheet", optionsSrc.contains("NoctQuickCommentsRow"))
+        assertFalse("Add-to-playlist quick row must be removed from PlayerOptionsSheet", optionsSrc.contains("NoctQuickSaveRow"))
+        assertFalse("Add-to-playlist action must be excluded from PlayerOptionsSheet items", optionsSrc.contains("put(MenuAction.ADD_TO_PLAYLIST"))
+        assertFalse("More foldable section must be removed from PlayerOptionsSheet", optionsSrc.contains("layout.more.isNotEmpty()"))
+        assertFalse("Display & Translation section header must be removed", optionsSrc.contains("표시 및 번역"))
+        assertFalse("Info & Diagnostics section header must be removed", optionsSrc.contains("정보 및 진단"))
+        assertTrue("All song options rows must render inside a single untitled ActionGroup", optionsSrc.contains("ActionGroup(null, unifiedRows)"))
     }
 }
