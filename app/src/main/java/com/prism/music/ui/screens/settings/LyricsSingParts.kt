@@ -153,7 +153,10 @@ internal fun LsStyleRows(d: AppSettings) {
 
     PickCardsRow(
         tr(R.string.the_line_on_the_player), STRIP_LINES, stripLineToMerged(s.lyrics.stripAlign, s.lyrics.stripTwoLines), ::stripLineLabel,
-        info = tr(R.string.the_lyric_over_the_progress_bar) + " " + tr(R.string.the_line_keeps_room_for_two),
+        info = com.prism.music.trBi(
+            "기본 1줄 모드에서는 긴 가사가 재생에 맞춰 옆으로 부드럽게 이동하며, 2줄 옵션을 고르면 두 줄로 줄바꿈됩니다",
+            "In 1-line mode long lyrics scroll sideways in sync with playback; choose a 2-line option to wrap instead",
+        ),
         changed = s.lyrics.stripAlign != d.lyrics.stripAlign || s.lyrics.stripTwoLines != d.lyrics.stripTwoLines,
         onPick = { stripLineToStored(it).let { (align, two) -> prefs.setLyricsStripAlign(align); prefs.setLyricsStripTwoLines(two) } },
     ) { StripSample(it.align == LyricsAlign.CENTER, if (it.twoLines) 2 else 1) }

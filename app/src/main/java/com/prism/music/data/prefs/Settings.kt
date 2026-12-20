@@ -621,9 +621,9 @@ data class LyricsPrefs(
     /** Lyrics are looked up on mobile data as each song starts; off, only once the lyrics are opened (#95). */
     val onMobileData: Boolean = true,
     val align: LyricsAlign = LyricsAlign.START,
-    /** The current-lyric line on the player (#121): where it sits, and whether a long line may take two lines. */
+    /** The current-lyric line on the player (#121): single-line progress scroll by default, or two-line wrap when enabled. */
     val stripAlign: LyricsAlign = LyricsAlign.START,
-    val stripTwoLines: Boolean = true,
+    val stripTwoLines: Boolean = false,
     /** The lyrics' font: "" = the app's, else a [FontChoice] name (CUSTOM = its own imported file, [fontName]). */
     val font: String = FontChoice.SYSTEM.name,
     val fontName: String = "",

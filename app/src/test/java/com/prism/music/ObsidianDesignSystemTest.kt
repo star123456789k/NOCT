@@ -1156,12 +1156,14 @@ class ObsidianDesignSystemTest {
         assertTrue(scrollMid > 0f && scrollMid < 340f)
         assertEquals(340f, scrollEnd, 0.001f)
 
-        // CurrentLyricStrip uses ProgressScrollingLyricRow for original, reading & translated synced lines
+        // CurrentLyricStrip uses ProgressScrollingLyricRow by default (stripTwoLines = false) and shows the right chevron arrow
+        assertFalse(com.prism.music.data.prefs.LyricsPrefs().stripTwoLines)
         val root = java.io.File("app/src/main/java/com/prism/music").let {
             if (it.exists()) it else java.io.File("src/main/java/com/prism/music")
         }
         val playerLyrics = java.io.File(root, "ui/player/PlayerLyrics.kt").readText()
         assertTrue(playerLyrics.contains("ProgressScrollingLyricRow("))
+        assertTrue(playerLyrics.contains("StripRow(onClick, note = instrumental, rtl = rtl, centered = centered, showArrow = true)"))
 
         // 2. Home Replay preview can be toggled ON/OFF & rendered in HomeScreen
         assertTrue(com.prism.music.data.prefs.HomeSections.defaults.any { it.key == com.prism.music.data.prefs.HomeSections.REPLAY })

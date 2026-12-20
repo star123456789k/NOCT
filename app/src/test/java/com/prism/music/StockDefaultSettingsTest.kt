@@ -105,7 +105,7 @@ class StockDefaultSettingsTest {
         assertFalse(d.lyrics.blur)
         assertFalse(d.lyrics.progressLine)
         assertEquals(1.0036397f, d.lyrics.scale, 1e-5f)
-        assertTrue(d.lyrics.stripTwoLines)
+        assertFalse(d.lyrics.stripTwoLines)
         assertEquals(0f, d.lyricsLook.blurAmount, 1e-5f)
         assertEquals(0.9989734f, d.lyricsLook.spacing, 1e-5f)
         assertEquals(LyricsWeight.BOLD, d.lyricsLook.weight)

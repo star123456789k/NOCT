@@ -253,7 +253,7 @@ internal fun noctSequentialLyricTransition(clipSize: Boolean = true): ContentTra
     )
 }
 
-private val STRIP_ARROW = 14.dp + OBSIDIAN_LYRIC_STRIP_ARROW_GAP
+private val STRIP_ARROW = 16.dp + OBSIDIAN_LYRIC_STRIP_ARROW_GAP
 private val STRIP_NOTE = 22.dp
 
 /**
@@ -743,7 +743,7 @@ fun CurrentLyricStrip(
                 // A right-to-left line (Arabic, Hebrew…) runs from the right of the strip, its arrow at its end on the left.
                 val rtl = !instrumental && isRtl(text)
                 val stripStyle = baseStyle.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content).withLyricsFont()
-                StripRow(onClick, note = instrumental, rtl = rtl, centered = centered, showArrow = false) {
+                StripRow(onClick, note = instrumental, rtl = rtl, centered = centered, showArrow = true) {
                     AnimatedContent(
                         index to text,
                         transitionSpec = { noctSequentialLyricTransition(clipSize = false) },
@@ -1449,6 +1449,7 @@ private fun StripRow(
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .clickable(interaction, indication = null, onClickLabel = tr(R.string.open_lyrics)) {
                         haptics.click()
                         onClick()
@@ -1472,8 +1473,8 @@ private fun StripRow(
                     Icon(
                         PrismIcons.ChevronRight,
                         null,
-                        tint = Color.White.copy(alpha = 0.48f),
-                        modifier = Modifier.size(14.dp),
+                        tint = Color.White.copy(alpha = 0.54f),
+                        modifier = Modifier.size(16.dp),
                     )
                 }
                 if (centered && before > after) Spacer(Modifier.width(before - after))
