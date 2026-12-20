@@ -619,12 +619,28 @@ internal const val NOCT_STRIP_TRANS_LINE_HEIGHT_MULT: Float = 1.22f
 internal val NOCT_STRIP_TRANS_TOP_GAP: androidx.compose.ui.unit.Dp = 0.dp // Tightens orig↔trans block by ~2.5–3.dp with includeFontPadding=false
 internal val NOCT_STRIP_TOP_PAD: androidx.compose.ui.unit.Dp = 7.dp
 internal val NOCT_STRIP_BOTTOM_PAD: androidx.compose.ui.unit.Dp = 4.dp
-internal const val NOCT_STRIP_TRANS_SILVER_SCALE: Float = 0.76f
-internal const val NOCT_STRIP_TRANS_SILVER_MAX: Float = 0.72f
+internal const val NOCT_STRIP_TRANS_MIN_ALPHA: Float = 0.40f
+internal const val NOCT_STRIP_TRANS_DEFAULT_ALPHA: Float = 0.70f
+internal const val NOCT_STRIP_TRANS_MAX_ALPHA: Float = 1.00f
 
-/** Calms mini-lyrics translation brightness into an understated silver tone (~0.70f at stock default). */
-internal fun noctStripTranslationAlpha(rawBrightness: Float): Float =
-    (rawBrightness * NOCT_STRIP_TRANS_SILVER_SCALE).coerceIn(0.45f, NOCT_STRIP_TRANS_SILVER_MAX)
+/**
+ * Piecewise-linear translation alpha for the mini-lyrics strip:
+ * preserves NOCT's calm silver tone (0.70f) at stock default while scaling smoothly
+ * down to 0.40f at minimum and all the way up to 1.00f (matching original brightness) at 100%.
+ */
+internal fun noctStripTranslationAlpha(rawBrightness: Float): Float {
+    val minB = com.prism.music.custom.CustomSettings.MIN_LYRICS_TRANS_BRIGHTNESS
+    val defB = com.prism.music.custom.CustomSettings.DEFAULT_LYRICS_TRANS_BRIGHTNESS
+    val maxB = com.prism.music.custom.CustomSettings.MAX_LYRICS_TRANS_BRIGHTNESS
+    val clamped = rawBrightness.coerceIn(minB, maxB)
+    return if (clamped <= defB) {
+        val t = ((clamped - minB) / (defB - minB)).coerceIn(0f, 1f)
+        NOCT_STRIP_TRANS_MIN_ALPHA + t * (NOCT_STRIP_TRANS_DEFAULT_ALPHA - NOCT_STRIP_TRANS_MIN_ALPHA)
+    } else {
+        val t = ((clamped - defB) / (maxB - defB)).coerceIn(0f, 1f)
+        NOCT_STRIP_TRANS_DEFAULT_ALPHA + t * (NOCT_STRIP_TRANS_MAX_ALPHA - NOCT_STRIP_TRANS_DEFAULT_ALPHA)
+    }
+}
 
 /**
  * Current lyric, one line, directly above the scrubber. [overScrubber] false: the listener moved it elsewhere in the
@@ -654,8 +670,8 @@ fun CurrentLyricStrip(
         state.lines.map(look::shown)
     }
     val synced = lines.any { it.timeMs >= 0 }
-    // Centered and single-line auto-fit: fixed strip height prevents album cover jumping during intro/empty/long lines.
     val centered = settings.lyrics.stripAlign == com.prism.music.data.prefs.LyricsAlign.CENTER
+    val twoLines = settings.lyrics.stripTwoLines
     val stripScale = com.prism.music.custom.CustomSettings.rememberStripLyricsScale().coerceIn(0.65f, 1.60f)
     val transScale = com.prism.music.custom.CustomSettings.rememberStripTransScale().coerceIn(0.55f, 1.50f)
     val transBrightness = com.prism.music.custom.CustomSettings.rememberLyricsTransBrightness()
@@ -693,13 +709,14 @@ fun CurrentLyricStrip(
         Modifier
             .fillMaxWidth()
             .heightIn(min = fixedStripHeight)
+            .animateContentSize(animationSpec = tween(180))
             .padding(top = NOCT_STRIP_TOP_PAD, bottom = NOCT_STRIP_BOTTOM_PAD),
         contentAlignment = place,
     ) {
         when {
             // A podcast episode has no lyrics to look for: keeps the exact fixed room, empty.
             state.song.isEpisode -> Spacer(Modifier.fillMaxWidth())
-            lines.isNotEmpty() && !synced -> StripRow(onClick, note = true, centered = centered) {
+            lines.isNotEmpty() && !synced -> StripRow(onClick, note = true, centered = centered, showArrow = true) {
                 var openOverflow by remember { mutableStateOf(false) }
                 Text(
                     tr(R.string.open_lyrics),
@@ -726,7 +743,7 @@ fun CurrentLyricStrip(
                 // A right-to-left line (Arabic, Hebrew…) runs from the right of the strip, its arrow at its end on the left.
                 val rtl = !instrumental && isRtl(text)
                 val stripStyle = baseStyle.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content).withLyricsFont()
-                StripRow(onClick, note = instrumental, rtl = rtl, centered = centered) {
+                StripRow(onClick, note = instrumental, rtl = rtl, centered = centered, showArrow = false) {
                     AnimatedContent(
                         index to text,
                         transitionSpec = { noctSequentialLyricTransition(clipSize = false) },
@@ -794,35 +811,66 @@ fun CurrentLyricStrip(
                                 },
                             horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
                         ) {
-                            ProgressScrollingLyricRow(
-                                lineKey = i to t,
-                                progressProvider = progressProvider,
-                                isPlaying = isPlaying,
-                                centered = centered,
-                                rtl = rtl,
-                            ) {
+                            if (twoLines) {
+                                val wrappedOrigStyle = stripStyle.copy(
+                                    textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+                                )
                                 if (line != null && !line.isGap && (line.isWordSynced || !look.plainWhenLineTimed)) {
                                     SungLine(
                                         line = line,
                                         clock = clock,
-                                        style = origScrollStyle.copy(shadow = look.shadow),
+                                        style = wrappedOrigStyle.copy(shadow = look.shadow),
                                         look = look,
                                         axis = null,
-                                        maxLines = 1,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        maxLines = 2,
                                         strip = true,
-                                        fillWidth = false,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Visible,
+                                        fillWidth = true,
+                                        softWrap = true,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 } else {
                                     Text(
                                         t,
-                                        style = origScrollStyle,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        style = wrappedOrigStyle,
                                         color = if (instrumental) Color.White.copy(alpha = 0.56f) else Color.White,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Visible,
+                                        maxLines = 2,
+                                        softWrap = true,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
+                                }
+                            } else {
+                                ProgressScrollingLyricRow(
+                                    lineKey = i to t,
+                                    progressProvider = progressProvider,
+                                    isPlaying = isPlaying,
+                                    centered = centered,
+                                    rtl = rtl,
+                                ) {
+                                    if (line != null && !line.isGap && (line.isWordSynced || !look.plainWhenLineTimed)) {
+                                        SungLine(
+                                            line = line,
+                                            clock = clock,
+                                            style = origScrollStyle.copy(shadow = look.shadow),
+                                            look = look,
+                                            axis = null,
+                                            maxLines = 1,
+                                            strip = true,
+                                            fillWidth = false,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Visible,
+                                        )
+                                    } else {
+                                        Text(
+                                            t,
+                                            style = origScrollStyle,
+                                            color = if (instrumental) Color.White.copy(alpha = 0.56f) else Color.White,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Visible,
+                                        )
+                                    }
                                 }
                             }
                             if (reading != null) {
@@ -831,25 +879,37 @@ fun CurrentLyricStrip(
                                     lineHeight = readingLineHeight,
                                     fontWeight = FontWeight.Normal,
                                     letterSpacing = 0.2.sp,
-                                    textAlign = TextAlign.Unspecified,
+                                    textAlign = if (twoLines) (if (centered) TextAlign.Center else TextAlign.Start) else TextAlign.Unspecified,
                                     shadow = look.shadow,
                                 )
-                                ProgressScrollingLyricRow(
-                                    lineKey = "r_$i" to reading,
-                                    progressProvider = progressProvider,
-                                    isPlaying = isPlaying,
-                                    centered = centered,
-                                    rtl = false,
-                                    modifier = Modifier.padding(top = 1.dp),
-                                ) {
+                                if (twoLines) {
                                     Text(
                                         reading,
+                                        modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
                                         style = rawReadingStyle,
                                         color = Color.White.copy(alpha = 0.68f),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Visible,
+                                        maxLines = 2,
+                                        softWrap = true,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
+                                } else {
+                                    ProgressScrollingLyricRow(
+                                        lineKey = "r_$i" to reading,
+                                        progressProvider = progressProvider,
+                                        isPlaying = isPlaying,
+                                        centered = centered,
+                                        rtl = false,
+                                        modifier = Modifier.padding(top = 1.dp),
+                                    ) {
+                                        Text(
+                                            reading,
+                                            style = rawReadingStyle,
+                                            color = Color.White.copy(alpha = 0.68f),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Visible,
+                                        )
+                                    }
                                 }
                             }
                             if (trans != null) {
@@ -857,25 +917,37 @@ fun CurrentLyricStrip(
                                     fontSize = transFontSize,
                                     lineHeight = transLineHeight,
                                     fontWeight = FontWeight.Normal,
-                                    textAlign = TextAlign.Unspecified,
+                                    textAlign = if (twoLines) (if (centered) TextAlign.Center else TextAlign.Start) else TextAlign.Unspecified,
                                     shadow = look.shadow,
                                 )
-                                ProgressScrollingLyricRow(
-                                    lineKey = i to trans,
-                                    progressProvider = progressProvider,
-                                    isPlaying = isPlaying,
-                                    centered = centered,
-                                    rtl = isRtl(trans),
-                                    modifier = Modifier.padding(top = if (reading != null) 1.dp else NOCT_STRIP_TRANS_TOP_GAP),
-                                ) {
+                                if (twoLines) {
                                     Text(
                                         trans,
+                                        modifier = Modifier.fillMaxWidth().padding(top = if (reading != null) 1.dp else NOCT_STRIP_TRANS_TOP_GAP),
                                         style = rawTransStyle,
                                         color = Color.White.copy(alpha = stripTransAlpha),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Visible,
+                                        maxLines = 2,
+                                        softWrap = true,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
+                                } else {
+                                    ProgressScrollingLyricRow(
+                                        lineKey = i to trans,
+                                        progressProvider = progressProvider,
+                                        isPlaying = isPlaying,
+                                        centered = centered,
+                                        rtl = isRtl(trans),
+                                        modifier = Modifier.padding(top = if (reading != null) 1.dp else NOCT_STRIP_TRANS_TOP_GAP),
+                                    ) {
+                                        Text(
+                                            trans,
+                                            style = rawTransStyle,
+                                            color = Color.White.copy(alpha = stripTransAlpha),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Visible,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -883,7 +955,7 @@ fun CurrentLyricStrip(
                 }
             }
             // On mobile data with "Lyrics on mobile data" off (#95): opening them looks them up.
-            state.waiting -> StripRow(onClick, note = false, centered = centered) {
+            state.waiting -> StripRow(onClick, note = false, centered = centered, showArrow = true) {
                 var waitingOverflow by remember { mutableStateOf(false) }
                 Text(
                     tr(R.string.tap_to_load_lyrics),
@@ -910,7 +982,7 @@ fun CurrentLyricStrip(
                         color = Color.White.copy(alpha = 0.56f),
                         maxLines = 1,
                         textAlign = if (centered) TextAlign.Center else null,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -924,7 +996,7 @@ fun CurrentLyricStrip(
                     color = Color.White.copy(alpha = 0.56f),
                     maxLines = 1,
                     textAlign = if (centered) TextAlign.Center else null,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -1357,21 +1429,22 @@ private fun StripRow(
     note: Boolean,
     rtl: Boolean = false,
     centered: Boolean = false,
+    showArrow: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val haptics = rememberHaptics()
     val interaction = remember { MutableInteractionSource() }
     val isPressed by interaction.collectIsPressedAsState()
     val pressAlpha by animateFloatAsState(if (isPressed) 0.72f else 1f, tween(120), label = "stripPress")
-    // Frameless floating lyrics preview: zero box border, zero card background, open airy layout.
+    // Frameless floating lyrics preview: zero box border, zero outer horizontal padding so text spans
+    // edge-to-edge flush with the Title row & Seekbar (PLAYER_GUTTER).
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = pressAlpha },
         contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
     ) {
-        // The strip follows the line's own direction, not the phone's: a right-to-left line starts at the right and
-        // its arrow (mirrored) follows it on the left.
+        // The strip follows the line's own direction, not the phone's: a right-to-left line starts at the right.
         CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
             Row(
                 Modifier
@@ -1379,28 +1452,28 @@ private fun StripRow(
                     .clickable(interaction, indication = null, onClickLabel = tr(R.string.open_lyrics)) {
                         haptics.click()
                         onClick()
-                    }
-                    .padding(horizontal = 4.dp),
+                    },
                 horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Centered, the words sit in the middle on their own (#164: the arrow after them pushed them left): the side
-                // with less beside the words gets the difference as empty room.
                 val before = if (note) STRIP_NOTE else 0.dp
-                if (centered && STRIP_ARROW > before) Spacer(Modifier.width(STRIP_ARROW - before))
+                val after = if (showArrow) STRIP_ARROW else 0.dp
+                if (centered && after > before) Spacer(Modifier.width(after - before))
                 if (note) {
                     Icon(PrismIcons.Song, null, tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                 }
-                Box(Modifier.weight(1f, fill = !centered)) { content() }
-                Spacer(Modifier.width(OBSIDIAN_LYRIC_STRIP_ARROW_GAP))
-                Icon(
-                    PrismIcons.ChevronRight,
-                    null,
-                    tint = Color.White.copy(alpha = 0.48f),
-                    modifier = Modifier.size(14.dp),
-                )
-                if (centered && before > STRIP_ARROW) Spacer(Modifier.width(before - STRIP_ARROW))
+                Box(Modifier.weight(1f, fill = true)) { content() }
+                if (showArrow) {
+                    Spacer(Modifier.width(OBSIDIAN_LYRIC_STRIP_ARROW_GAP))
+                    Icon(
+                        PrismIcons.ChevronRight,
+                        null,
+                        tint = Color.White.copy(alpha = 0.48f),
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                if (centered && before > after) Spacer(Modifier.width(before - after))
             }
         }
     }

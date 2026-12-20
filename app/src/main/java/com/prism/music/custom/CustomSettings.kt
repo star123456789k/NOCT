@@ -53,19 +53,12 @@ object CustomSettings {
     private const val KEY_TITLE_TRANSLATION_ENABLED = "title_translation_enabled"
     private const val KEY_TITLE_TRANSLATE_ENGLISH = "title_translate_english"
     private const val KEY_TITLE_TRANSLATION_SCALE = "title_translation_scale"
-    private const val KEY_BASS_STAR_SPEED_LEVEL = "bass_star_speed_level"
-    private const val KEY_BASS_SPECTRUM_OFFSET_DP = "bass_spectrum_offset_dp"
-    private const val KEY_MELODY_VARIANT = "melody_visualizer_variant"
     private const val KEY_BASS_HAPTIC_LEVEL = "bass_haptic_level"
     private const val KEY_BASS_HAPTIC_SYNC_MS = "bass_haptic_sync_ms"
     private const val KEY_BASS_HAPTIC_BT_AUTO = "bass_haptic_bt_auto_delay"
     private const val KEY_BASS_HAPTIC_BT_DELAY_MS = "bass_haptic_bt_delay_ms"
     private const val KEY_VOCAL_REACTIVE_LYRICS = "vocal_reactive_lyrics"
-    private const val KEY_SCRUBBER_HEATMAP_ENABLED = "scrubber_heatmap_enabled"
-    private const val KEY_SCRUBBER_HIGHLIGHT_ENABLED = "scrubber_highlight_enabled"
     private const val KEY_MOOD_EFFECT_ENABLED = "mood_effect_enabled"
-    private const val KEY_MOOD_EFFECT_GLOBAL = "mood_effect_global"
-    private const val KEY_MOOD_EFFECT_INTENSITY = "mood_effect_intensity"
     private const val KEY_MOOD_EFFECT_OVERRIDE = "mood_effect_override"
     private const val KEY_LYRICS_TRANS_BRIGHTNESS = "lyrics_trans_brightness"
     private const val KEY_DISABLE_DRC = "disable_drc"
@@ -73,33 +66,6 @@ object CustomSettings {
     const val MIN_LYRICS_TRANS_BRIGHTNESS = 0.45f
     const val MAX_LYRICS_TRANS_BRIGHTNESS = 1.00f
     const val DEFAULT_LYRICS_TRANS_BRIGHTNESS = 0.91927946f
-
-    const val DEFAULT_BASS_STAR_SPEED_LEVEL = 1 // Fixed: slow (0.65x)
-    val BASS_STAR_SPEED_LABELS: List<String>
-        get() = listOf(
-            com.prism.music.trBi("매우 느림", "Very slow"),
-            com.prism.music.trBi("느림", "Slow"),
-            com.prism.music.trBi("보통", "Normal"),
-            com.prism.music.trBi("빠름", "Fast"),
-            com.prism.music.trBi("초고속", "Hyper"),
-        )
-    val BASS_STAR_SPEED_MULTIPLIERS = floatArrayOf(0.35f, 0.65f, 1.0f, 1.55f, 2.25f)
-
-    fun bassStarSpeedMultiplier(level: Int): Float =
-        BASS_STAR_SPEED_MULTIPLIERS[DEFAULT_BASS_STAR_SPEED_LEVEL]
-
-    const val MIN_BASS_SPECTRUM_OFFSET_DP = -16f
-    const val MAX_BASS_SPECTRUM_OFFSET_DP = 16f
-    const val DEFAULT_BASS_SPECTRUM_OFFSET_DP = 0f
-
-    const val MELODY_VARIANT_CURRENT = 0
-    const val MELODY_VARIANT_BUILD42 = 1
-    const val DEFAULT_MELODY_VARIANT = MELODY_VARIANT_BUILD42
-    val MELODY_VARIANT_LABELS: List<String>
-        get() = listOf(
-            com.prism.music.trBi("와이드 오로라", "Wide Aurora"),
-            com.prism.music.trBi("간결한 클래식", "Clean Classic"),
-        )
 
     const val DEFAULT_BASS_HAPTIC_LEVEL = 0 // 0: Off, 1: Ultra light, 2: Light, 3: Medium, 4: Strong
     val BASS_HAPTIC_LABELS: List<String>
@@ -115,23 +81,24 @@ object CustomSettings {
     const val MAX_BASS_HAPTIC_SYNC_MS = 250
     const val DEFAULT_BASS_HAPTIC_SYNC_MS = 0
 
+    const val DEFAULT_BASS_HAPTIC_BT_AUTO = true
     const val MIN_BASS_HAPTIC_BT_DELAY_MS = 0
     const val MAX_BASS_HAPTIC_BT_DELAY_MS = 350
     const val DEFAULT_BASS_HAPTIC_BT_DELAY_MS = 180
 
-    const val DEFAULT_MOOD_EFFECT_INTENSITY = 1 // 0: Subtle, 1: Balanced, 2: Vivid
-    val MOOD_EFFECT_INTENSITY_LABELS: List<String>
-        get() = listOf(
-            com.prism.music.trBi("은은하게", "Subtle"),
-            com.prism.music.trBi("보통", "Balanced"),
-            com.prism.music.trBi("화려하게", "Vivid"),
-        )
+    const val DEFAULT_VOCAL_REACTIVE_LYRICS = false
+    const val DEFAULT_MOOD_EFFECT_ENABLED = true
+    const val DEFAULT_MOOD_EFFECT_INTENSITY = 1 // Fixed balanced intensity
+    const val DEFAULT_MOOD_EFFECT_OVERRIDE = ""
 
+    const val DEFAULT_STRIP_TRANSLATION = true
     const val DEFAULT_STRIP_SCALE = 0.9494966f
     const val DEFAULT_STRIP_TRANS_SCALE = 1.2181402f
     const val DEFAULT_STRIP_TOP_GAP = 23.87476f
     const val DEFAULT_FS_VIDEO_ORIG_SCALE = 1.0f
     const val DEFAULT_FS_VIDEO_TRANS_SCALE = 0.85f
+    const val DEFAULT_TITLE_TRANSLATION_ENABLED = true
+    const val DEFAULT_TITLE_TRANSLATE_ENGLISH = false
     const val DEFAULT_TITLE_TRANS_SCALE = 1.0f
 
     private var _stripTranslationFlow: MutableStateFlow<Boolean>? = null
@@ -146,19 +113,12 @@ object CustomSettings {
     private var _titleTranslationFlow: MutableStateFlow<Boolean>? = null
     private var _titleTranslateEnglishFlow: MutableStateFlow<Boolean>? = null
     private var _titleTranslationScaleFlow: MutableStateFlow<Float>? = null
-    private var _bassStarSpeedLevelFlow: MutableStateFlow<Int>? = null
-    private var _bassSpectrumOffsetDpFlow: MutableStateFlow<Float>? = null
-    private var _melodyVariantFlow: MutableStateFlow<Int>? = null
     private var _bassHapticLevelFlow: MutableStateFlow<Int>? = null
     private var _bassHapticSyncMsFlow: MutableStateFlow<Int>? = null
     private var _bassHapticBtAutoFlow: MutableStateFlow<Boolean>? = null
     private var _bassHapticBtDelayMsFlow: MutableStateFlow<Int>? = null
     private var _vocalReactiveLyricsFlow: MutableStateFlow<Boolean>? = null
-    private var _scrubberHeatmapFlow: MutableStateFlow<Boolean>? = null
-    private var _scrubberHighlightFlow: MutableStateFlow<Boolean>? = null
     private var _moodEffectEnabledFlow: MutableStateFlow<Boolean>? = null
-    private var _moodEffectGlobalFlow: MutableStateFlow<Boolean>? = null
-    private var _moodEffectIntensityFlow: MutableStateFlow<Int>? = null
     private var _moodEffectOverrideFlow: MutableStateFlow<String>? = null
     private var _lyricsTransBrightnessFlow: MutableStateFlow<Float>? = null
     private var _disableDrcFlow: MutableStateFlow<Boolean>? = null
@@ -506,51 +466,6 @@ object CustomSettings {
         getTitleTranslationScaleFlow(context).value = clamped
     }
 
-    private fun getBassStarSpeedLevelFlow(context: Context): MutableStateFlow<Int> {
-        return _bassStarSpeedLevelFlow ?: synchronized(this) {
-            _bassStarSpeedLevelFlow ?: MutableStateFlow(getBassStarSpeedLevel(context)).also {
-                _bassStarSpeedLevelFlow = it
-            }
-        }
-    }
-
-    fun getBassStarSpeedLevel(context: Context): Int = DEFAULT_BASS_STAR_SPEED_LEVEL
-
-    fun setBassStarSpeedLevel(context: Context, level: Int) {
-        getBassStarSpeedLevelFlow(context).value = DEFAULT_BASS_STAR_SPEED_LEVEL
-    }
-
-    private fun getBassSpectrumOffsetDpFlow(context: Context): MutableStateFlow<Float> {
-        return _bassSpectrumOffsetDpFlow ?: synchronized(this) {
-            _bassSpectrumOffsetDpFlow ?: MutableStateFlow(getBassSpectrumOffsetDp(context)).also {
-                _bassSpectrumOffsetDpFlow = it
-            }
-        }
-    }
-
-    fun getBassSpectrumOffsetDp(context: Context): Float = DEFAULT_BASS_SPECTRUM_OFFSET_DP
-
-    fun setBassSpectrumOffsetDp(context: Context, offsetDp: Float) {
-        getBassSpectrumOffsetDpFlow(context).value = DEFAULT_BASS_SPECTRUM_OFFSET_DP
-    }
-
-    private fun getMelodyVariantFlow(context: Context): MutableStateFlow<Int> {
-        return _melodyVariantFlow ?: synchronized(this) {
-            _melodyVariantFlow ?: MutableStateFlow(getMelodyVariant(context)).also {
-                _melodyVariantFlow = it
-            }
-        }
-    }
-
-    fun observeMelodyVariant(context: Context): kotlinx.coroutines.flow.StateFlow<Int> =
-        getMelodyVariantFlow(context.applicationContext)
-
-    fun getMelodyVariant(context: Context): Int = MELODY_VARIANT_BUILD42
-
-    fun setMelodyVariant(context: Context, variant: Int) {
-        getMelodyVariantFlow(context).value = MELODY_VARIANT_BUILD42
-    }
-
     private fun getBassHapticLevelFlow(context: Context): MutableStateFlow<Int> {
         return _bassHapticLevelFlow ?: synchronized(this) {
             _bassHapticLevelFlow ?: MutableStateFlow(getBassHapticLevel(context)).also {
@@ -599,34 +514,6 @@ object CustomSettings {
         getBassHapticSyncMsFlow(context).value = clamped
     }
 
-    private fun getScrubberHeatmapFlow(context: Context): MutableStateFlow<Boolean> {
-        return _scrubberHeatmapFlow ?: synchronized(this) {
-            _scrubberHeatmapFlow ?: MutableStateFlow(isScrubberHeatmapEnabled(context)).also {
-                _scrubberHeatmapFlow = it
-            }
-        }
-    }
-
-    fun isScrubberHeatmapEnabled(context: Context): Boolean = false
-
-    fun setScrubberHeatmapEnabled(context: Context, enabled: Boolean) {
-        getScrubberHeatmapFlow(context).value = false
-    }
-
-    private fun getScrubberHighlightFlow(context: Context): MutableStateFlow<Boolean> {
-        return _scrubberHighlightFlow ?: synchronized(this) {
-            _scrubberHighlightFlow ?: MutableStateFlow(false).also {
-                _scrubberHighlightFlow = it
-            }
-        }
-    }
-
-    fun isScrubberHighlightEnabled(context: Context): Boolean = false
-
-    fun setScrubberHighlightEnabled(context: Context, enabled: Boolean) {
-        getScrubberHighlightFlow(context).value = false
-    }
-
     private fun getVocalReactiveLyricsFlow(context: Context): MutableStateFlow<Boolean> {
         return _vocalReactiveLyricsFlow ?: synchronized(this) {
             _vocalReactiveLyricsFlow ?: MutableStateFlow(isVocalReactiveLyricsEnabled(context)).also {
@@ -637,7 +524,7 @@ object CustomSettings {
 
     fun isVocalReactiveLyricsEnabled(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getBoolean(KEY_VOCAL_REACTIVE_LYRICS, false)
+        return prefs.getBoolean(KEY_VOCAL_REACTIVE_LYRICS, DEFAULT_VOCAL_REACTIVE_LYRICS)
     }
 
     fun setVocalReactiveLyricsEnabled(context: Context, enabled: Boolean) {
@@ -659,45 +546,13 @@ object CustomSettings {
 
     fun isMoodEffectEnabled(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getBoolean(KEY_MOOD_EFFECT_ENABLED, true)
+        return prefs.getBoolean(KEY_MOOD_EFFECT_ENABLED, DEFAULT_MOOD_EFFECT_ENABLED)
     }
 
     fun setMoodEffectEnabled(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putBoolean(KEY_MOOD_EFFECT_ENABLED, enabled).apply()
         getMoodEffectEnabledFlow(context).value = enabled
-    }
-
-    private fun getMoodEffectGlobalFlow(context: Context): MutableStateFlow<Boolean> {
-        return _moodEffectGlobalFlow ?: synchronized(this) {
-            _moodEffectGlobalFlow ?: MutableStateFlow(isMoodEffectGlobal(context)).also {
-                _moodEffectGlobalFlow = it
-            }
-        }
-    }
-
-    /** 시네마틱 옵시디언 정책: 곡 분위기 이펙트는 재생 화면(플레이어)에만 표시되며, 홈·보관함·설정은 #09090B로 고정됩니다. */
-    fun isMoodEffectGlobal(context: Context): Boolean = false
-
-    fun setMoodEffectGlobal(context: Context, enabled: Boolean) {
-        _moodEffectGlobalFlow?.value = false
-    }
-
-    @Composable
-    fun rememberMoodEffectGlobal(): Boolean = false
-
-    private fun getMoodEffectIntensityFlow(context: Context): MutableStateFlow<Int> {
-        return _moodEffectIntensityFlow ?: synchronized(this) {
-            _moodEffectIntensityFlow ?: MutableStateFlow(getMoodEffectIntensity(context)).also {
-                _moodEffectIntensityFlow = it
-            }
-        }
-    }
-
-    fun getMoodEffectIntensity(context: Context): Int = DEFAULT_MOOD_EFFECT_INTENSITY
-
-    fun setMoodEffectIntensity(context: Context, level: Int) {
-        getMoodEffectIntensityFlow(context).value = DEFAULT_MOOD_EFFECT_INTENSITY
     }
 
     private fun getMoodEffectOverrideFlow(context: Context): MutableStateFlow<String> {
@@ -713,7 +568,7 @@ object CustomSettings {
 
     fun getMoodEffectOverride(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_MOOD_EFFECT_OVERRIDE, "") ?: ""
+        return prefs.getString(KEY_MOOD_EFFECT_OVERRIDE, DEFAULT_MOOD_EFFECT_OVERRIDE) ?: DEFAULT_MOOD_EFFECT_OVERRIDE
     }
 
     fun setMoodEffectOverride(context: Context, themeName: String) {
@@ -721,6 +576,32 @@ object CustomSettings {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putString(KEY_MOOD_EFFECT_OVERRIDE, clean).apply()
         getMoodEffectOverrideFlow(context).value = clean
+    }
+
+    /** Resets all custom settings displayed on Settings → Lyrics & Sing back to NOCT defaults. */
+    fun resetLyricsCustomSettings(context: Context) {
+        setLyricsDisplayMode(context, LyricsDisplayMode.DEFAULT)
+        setTitleTranslationEnabled(context, DEFAULT_TITLE_TRANSLATION_ENABLED)
+        setTitleTranslateEnglishEnabled(context, DEFAULT_TITLE_TRANSLATE_ENGLISH)
+        setTitleTranslationScale(context, DEFAULT_TITLE_TRANS_SCALE)
+        setStripTranslationEnabled(context, DEFAULT_STRIP_TRANSLATION)
+        setStripLyricsScale(context, DEFAULT_STRIP_SCALE)
+        setStripTransScale(context, DEFAULT_STRIP_TRANS_SCALE)
+        setStripTopGap(context, DEFAULT_STRIP_TOP_GAP)
+        setFullscreenVideoOrigScale(context, DEFAULT_FS_VIDEO_ORIG_SCALE)
+        setFullscreenVideoTransScale(context, DEFAULT_FS_VIDEO_TRANS_SCALE)
+        setLyricsTransBrightness(context, DEFAULT_LYRICS_TRANS_BRIGHTNESS)
+    }
+
+    /** Resets all custom settings displayed on Settings → Player back to NOCT defaults. */
+    fun resetPlayerCustomSettings(context: Context) {
+        setBassHapticLevel(context, DEFAULT_BASS_HAPTIC_LEVEL)
+        setBassHapticSyncMs(context, DEFAULT_BASS_HAPTIC_SYNC_MS)
+        setBassHapticBtAutoDelayEnabled(context, DEFAULT_BASS_HAPTIC_BT_AUTO)
+        setBassHapticBtDelayMs(context, DEFAULT_BASS_HAPTIC_BT_DELAY_MS)
+        setVocalReactiveLyricsEnabled(context, DEFAULT_VOCAL_REACTIVE_LYRICS)
+        setMoodEffectEnabled(context, DEFAULT_MOOD_EFFECT_ENABLED)
+        setMoodEffectOverride(context, DEFAULT_MOOD_EFFECT_OVERRIDE)
     }
 
     fun reload(context: Context) {
@@ -736,19 +617,12 @@ object CustomSettings {
         _titleTranslationFlow?.value = isTitleTranslationEnabled(context)
         _titleTranslateEnglishFlow?.value = isTitleTranslateEnglishEnabled(context)
         _titleTranslationScaleFlow?.value = getTitleTranslationScale(context)
-        _bassStarSpeedLevelFlow?.value = getBassStarSpeedLevel(context)
-        _bassSpectrumOffsetDpFlow?.value = getBassSpectrumOffsetDp(context)
-        _melodyVariantFlow?.value = getMelodyVariant(context)
         _bassHapticLevelFlow?.value = getBassHapticLevel(context)
         _bassHapticSyncMsFlow?.value = getBassHapticSyncMs(context)
         _bassHapticBtAutoFlow?.value = isBassHapticBtAutoDelayEnabled(context)
         _bassHapticBtDelayMsFlow?.value = getBassHapticBtDelayMs(context)
         _vocalReactiveLyricsFlow?.value = isVocalReactiveLyricsEnabled(context)
-        _scrubberHeatmapFlow?.value = isScrubberHeatmapEnabled(context)
-        _scrubberHighlightFlow?.value = isScrubberHighlightEnabled(context)
         _moodEffectEnabledFlow?.value = isMoodEffectEnabled(context)
-        _moodEffectGlobalFlow?.value = isMoodEffectGlobal(context)
-        _moodEffectIntensityFlow?.value = getMoodEffectIntensity(context)
         _moodEffectOverrideFlow?.value = getMoodEffectOverride(context)
         _lyricsTransBrightnessFlow?.value = getLyricsTransBrightness(context)
         _disableDrcFlow?.value = isDisableDrcEnabled(context)
@@ -868,30 +742,6 @@ object CustomSettings {
     }
 
     @Composable
-    fun rememberBassStarSpeedLevel(): Int {
-        val context = LocalContext.current
-        val flow = remember(context) { getBassStarSpeedLevelFlow(context) }
-        val state by flow.collectAsState()
-        return state
-    }
-
-    @Composable
-    fun rememberBassSpectrumOffsetDp(): Float {
-        val context = LocalContext.current
-        val flow = remember(context) { getBassSpectrumOffsetDpFlow(context) }
-        val state by flow.collectAsState()
-        return state
-    }
-
-    @Composable
-    fun rememberMelodyVariant(): Int {
-        val context = LocalContext.current
-        val flow = remember(context) { getMelodyVariantFlow(context) }
-        val state by flow.collectAsState()
-        return state
-    }
-
-    @Composable
     fun rememberBassHapticLevel(): Int {
         val context = LocalContext.current
         val flow = remember(context) { getBassHapticLevelFlow(context) }
@@ -908,22 +758,6 @@ object CustomSettings {
     }
 
     @Composable
-    fun rememberScrubberHeatmapEnabled(): Boolean {
-        val context = LocalContext.current
-        val flow = remember(context) { getScrubberHeatmapFlow(context) }
-        val state by flow.collectAsState()
-        return state
-    }
-
-    @Composable
-    fun rememberScrubberHighlightEnabled(): Boolean {
-        val context = LocalContext.current
-        val flow = remember(context) { getScrubberHighlightFlow(context) }
-        val state by flow.collectAsState()
-        return state
-    }
-
-    @Composable
     fun rememberVocalReactiveLyricsEnabled(): Boolean {
         val context = LocalContext.current
         val flow = remember(context) { getVocalReactiveLyricsFlow(context) }
@@ -935,14 +769,6 @@ object CustomSettings {
     fun rememberMoodEffectEnabled(): Boolean {
         val context = LocalContext.current
         val flow = remember(context) { getMoodEffectEnabledFlow(context) }
-        val state by flow.collectAsState()
-        return state
-    }
-
-    @Composable
-    fun rememberMoodEffectIntensity(): Int {
-        val context = LocalContext.current
-        val flow = remember(context) { getMoodEffectIntensityFlow(context) }
         val state by flow.collectAsState()
         return state
     }

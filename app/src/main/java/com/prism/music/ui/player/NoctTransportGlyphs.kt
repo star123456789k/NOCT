@@ -64,7 +64,7 @@ val NOCT_PLAY_GLYPH_SIZE_COMPACT: Dp = 26.dp // +18.2% over 22.dp
 val NOCT_TRANSPORT_CORNER_RADIUS: Dp = 2.dp
 const val NOCT_PLAY_PAD_PRESS_SCALE: Float = 0.90f
 val NOCT_HEADER_ACTION_ICON_SIZE: Dp = 22.dp
-val NOCT_GALLERY_ART_EXTRA_DP: Dp = 16.dp // +10.dp cover width/height vs prior 11.dp extra
+val NOCT_GALLERY_ART_EXTRA_DP: Dp = 0.dp // Flush with PLAYER_GUTTER (Title row & Seekbar reference width)
 val NOCT_LYRIC_BREATHING_TOP: Dp = 16.dp
 const val NOCT_LYRIC_GOLDEN_TOP_RATIO: Float = 0.57f
 

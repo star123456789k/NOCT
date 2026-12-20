@@ -203,6 +203,32 @@ internal fun noctStripTopPadding(stripTopGapDp: Dp): Dp {
 }
 
 /**
+ * Resolves whether the bottom player deck and the video corner overlay chips should be visible
+ * over a playing music video for all four [com.prism.music.ui.screens.settings.VideoControls] modes:
+ * - ALWAYS (`false, false`): deck always shown; video chips follow [chipsToggled] (starts shown, never auto-hides).
+ * - HIDE_CONTROLS (`true, false`): deck follows [deckRevealed] (auto-hides after 5s); video chips follow [chipsToggled] (starts shown, never auto-hides).
+ * - HIDE_CONTROLS_AND_BUTTONS (`true, true`): both deck and video chips follow [deckRevealed] and hide together while playing.
+ * - BUTTONS_WAIT (`false, true`): deck always shown; video chips start hidden and wait for tap ([chipsToggled], auto-hides after 3s).
+ */
+internal fun resolveVideoOverlayVisibility(
+    controlsHide: Boolean,
+    buttonsHide: Boolean,
+    videoMode: Boolean,
+    isPlaying: Boolean,
+    deckRevealed: Boolean,
+    chipsToggled: Boolean,
+): Pair<Boolean, Boolean> {
+    if (!videoMode) return true to false
+    val deckVisible = !controlsHide || deckRevealed || !isPlaying
+    val chipsVisible = when {
+        controlsHide && buttonsHide -> deckRevealed || !isPlaying
+        !controlsHide && buttonsHide -> chipsToggled || !isPlaying
+        else -> chipsToggled
+    }
+    return deckVisible to chipsVisible
+}
+
+/**
  * Reactively reports whether [song] is already included in any editable local Prism playlist or known
  * YouTube Music playlist, driving the pure geometric `+` → `✓` (`1.8.dp`) transition in the player title row.
  */
@@ -568,15 +594,20 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     // A playing music video does the same when "Controls hide over videos" is on (#166): they show as the video starts,
     // go after a few seconds, and a tap on the video brings them; they stay away from song to song.
     val videoHidesDeck = settings.view.videoControlsHide && videoMode
+    val videoHidesButtons = settings.view.videoButtonsHide && videoMode
     val deckOnTap = layout == com.prism.music.data.prefs.PlayerLayout.COVER || videoHidesDeck
     LaunchedEffect(videoHidesDeck) { if (videoHidesDeck) coverDeck = true }
     LaunchedEffect(coverDeck, isPlaying, volume.dragging, deckOnTap) {
         if (coverDeck && isPlaying && !volume.dragging && deckOnTap) { delay(5000); coverDeck = false }
     }
-    // Vertical MV controls: show briefly on entering video mode or tapping the video, then auto-hide after 3 seconds.
+    // Vertical MV overlay chips: obey videoControlsHide + videoButtonsHide faithfully across all 4 VideoControls modes.
     var videoChips by remember { mutableStateOf(false) }
-    LaunchedEffect(videoMode) { if (videoMode) videoChips = true }
-    LaunchedEffect(videoChips) { if (videoChips) { delay(3000); videoChips = false } }
+    LaunchedEffect(videoMode, settings.view.videoControlsHide, settings.view.videoButtonsHide) {
+        videoChips = videoMode && !(settings.view.videoButtonsHide && !settings.view.videoControlsHide)
+    }
+    LaunchedEffect(videoChips, isPlaying, videoHidesDeck, videoHidesButtons) {
+        if (videoChips && videoHidesButtons && !videoHidesDeck && isPlaying) { delay(3000); videoChips = false }
+    }
     // Lyrics layout: each song opens on its lyrics once they're in (a song without any stays on the cover).
     val hasLyrics = lyricsState.lyrics != null
     if (com.prism.music.ui.tour.TourAnchors.running) {
@@ -991,14 +1022,10 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     val artShape = dynamicArtShape
     val roomyCover = settings.coverSize != com.prism.music.data.prefs.CoverSize.STANDARD
 
-    // ---------------------------------------------------------------- Reactive Visualizer (Off / 오토 / 멜로디 / 베이스) + 보컬 연동
+    // ---------------------------------------------------------------- Reactive Visualizer (NOCT Auto · Clean Classic) + 보컬 연동
     val vizStyle = settings.visualizer
     val reactiveAccent = onDark(MaterialTheme.colorScheme.primary)
     val reactiveVisible = !covered && !videoMode && (wide || (!lyricsOpen && !queueOpen && !statsOpen))
-    val bassStarSpeedLevel = com.prism.music.custom.CustomSettings.rememberBassStarSpeedLevel()
-    val bassSpectrumOffsetDp = com.prism.music.custom.CustomSettings.rememberBassSpectrumOffsetDp()
-    val melodyVariant = com.prism.music.custom.CustomSettings.rememberMelodyVariant()
-    val melodyClassicBuild42 = melodyVariant == com.prism.music.custom.CustomSettings.MELODY_VARIANT_BUILD42
     val vocalReactiveLyricsOn = com.prism.music.custom.CustomSettings.rememberVocalReactiveLyricsEnabled()
     val moodOnPanel = (lyricsOpen || queueOpen) && !statsOpen
     val moodEffectEnabled = com.prism.music.custom.CustomSettings.rememberMoodEffectEnabled()
@@ -1013,9 +1040,9 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         isPlaying = isPlaying,
         visible = reactiveVisible,
         reduceMotion = settings.reduceMotion,
-        bassStarSpeedMultiplier = com.prism.music.custom.CustomSettings.bassStarSpeedMultiplier(bassStarSpeedLevel),
-        bassSpectrumOffsetDp = bassSpectrumOffsetDp,
-        melodyClassicBuild42 = melodyClassicBuild42,
+        bassStarSpeedMultiplier = 0.65f,
+        bassSpectrumOffsetDp = 0f,
+        melodyClassicBuild42 = true,
         emotionTracker = emotionTracker,
     )
     // 비주얼라이저가 꺼져 있거나 가사·큐 화면이 열려 있을 때도 보컬 연동 가사 및 자동 분위기 이펙트를 끊김 없이 유지
@@ -1324,7 +1351,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 obsidianPalette = obsidianMood,
                 albumColors = moodAlbumColors,
                 coverCenterYFraction = if (wide) 0.42f else 0.34f,
-                bassSpeedMultiplier = com.prism.music.custom.CustomSettings.bassStarSpeedMultiplier(bassStarSpeedLevel),
+                bassSpeedMultiplier = 1.0f,
                 bassWeightProvider = { 0f },
                 bassBounceProvider = { reactiveState?.bassBounce ?: 0f },
                 kickImpulseProvider = { reactiveState?.kickImpulse ?: 0f },
@@ -1518,16 +1545,13 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             bottom = effectiveStripTopGap,
                         ),
                 ) {
-                    // NOCT Final Optical Gallery Scale: enlarged standard artwork (+16.dp extra per side vs 11.dp)
-                    // reinvests reclaimed mini-lyric headroom into grand exhibition proportions while staying synchronized
-                    // with CoverFlight target bounds and 0.86f ↔ 1.00f pause scale.
-                    val baseExtra = if (layout == com.prism.music.data.prefs.PlayerLayout.COVER) {
+                    // NOCT Optical Column Alignment: keep album artwork strictly flush with the Title row & Seekbar
+                    // horizontal bounds (PLAYER_GUTTER) so CoverFlight, title, mini-lyrics, and scrubber share one edge.
+                    val extra = if (layout == com.prism.music.data.prefs.PlayerLayout.COVER) {
                         maxOf(settings.coverSize.extra, com.prism.music.data.prefs.CoverSize.LARGE.extra)
                     } else {
-                        settings.coverSize.extra
+                        NOCT_GALLERY_ART_EXTRA_DP.value
                     }
-                    val galleryBoost = if (settings.coverSize == com.prism.music.data.prefs.CoverSize.STANDARD) NOCT_GALLERY_ART_EXTRA_DP.value else 0f
-                    val extra = maxOf(baseExtra, galleryBoost)
                     val fullWidth = false
                     // The title and the artist under the cover, and the room they take (#464: more than HEADER_HEIGHT
                     // in a tall font or a large text size, so the artist line isn't squeezed and cut off).
@@ -1563,7 +1587,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             val rawRatio = pc.videoAspectRatio.value
                             val dynRatio = com.prism.music.playback.clampPortraitVideoAspectRatio(rawRatio)
                             val videoSlotHeight = fullArt + ART_TITLE_GAP / 2
-                            val videoDynHeight = ((sleeveMaxWidth + PLAYER_GUTTER * 2 - 24.dp).coerceAtLeast(160.dp) / dynRatio)
+                            val videoDynHeight = (sleeveMaxWidth.coerceAtLeast(160.dp) / dynRatio)
                                 .coerceAtMost(videoSlotHeight)
                             val centeredBottom = (videoSlotHeight + videoDynHeight) / 2f
                             statusTop + DISMISS_STRIP + ART_BOX_TOP_PAD + groupTop + centeredBottom + 6.dp
@@ -1585,7 +1609,14 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         val rawVideoRatio by pc.videoAspectRatio.collectAsState()
                         val portraitVideoRatio = com.prism.music.playback.clampPortraitVideoAspectRatio(rawVideoRatio)
                         val videoShape = RoundedCornerShape(20.dp)
-                        val chipsShown = if (videoHidesDeck) coverDeck else videoChips
+                        val (_, chipsShown) = resolveVideoOverlayVisibility(
+                            controlsHide = settings.view.videoControlsHide,
+                            buttonsHide = settings.view.videoButtonsHide,
+                            videoMode = videoMode,
+                            isPlaying = isPlaying,
+                            deckRevealed = coverDeck,
+                            chipsToggled = videoChips,
+                        )
                         val chipsAlpha by animateFloatAsState(if (chipsShown) 1f else 0f, tween(200), label = "videoChips")
                         val renderOverlayChips: @Composable (Modifier) -> Unit = { chipsModifier ->
                             if (chipsShown || chipsAlpha > 0f) {
@@ -1620,11 +1651,16 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                     alpha = 1f - 2f * p()
                                 }
                                 .then(sleeveGesture)
-                                // Tap the vertical MV area to reveal or hide the 4 video control chips (auto-hides after 3s).
-                                .pointerInput(videoHidesDeck) {
+                                // Tap the vertical MV area to reveal or hide video controls & overlay chips per VideoControls mode.
+                                .pointerInput(videoHidesDeck, videoHidesButtons) {
                                     detectTapGestures(onTap = {
-                                        if (videoHidesDeck) coverDeck = !coverDeck
-                                        videoChips = !videoChips
+                                        if (videoHidesDeck) {
+                                            val next = !coverDeck
+                                            coverDeck = next
+                                            if (videoHidesButtons) videoChips = next
+                                        } else {
+                                            videoChips = !videoChips
+                                        }
                                     })
                                 },
                         ) {
@@ -1635,12 +1671,12 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 val frameModifier = if (videoFill) {
                                     Modifier
                                         .fillMaxSize()
-                                        .padding(horizontal = 12.dp)
+                                        .padding(horizontal = PLAYER_GUTTER)
                                 } else {
                                     Modifier
                                         .align(Alignment.Center)
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp)
+                                        .padding(horizontal = PLAYER_GUTTER)
                                         .aspectRatio(portraitVideoRatio)
                                 }
                                 Box(frameModifier) {

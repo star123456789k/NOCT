@@ -1018,7 +1018,7 @@ fun MenuEditorContent(
     /** Of those, the ones that may go under "More" now ([menuFolds]); the others stay, as the player's only way there. */
     folds: Set<MenuAction> = emptySet(),
 ) {
-    val tiles = parts.menuTiles
+    val tiles = parts.menuTiles.filter { it != MenuAction.ADD_TO_PLAYLIST }
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().testTag("menuEditor")) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1026,37 +1026,54 @@ fun MenuEditorContent(
             com.prism.music.ui.components.PrismTextButton(onDone) { Text(tr(R.string.done)) }
         }
         // The tiles as the menu will show them; a tap takes one off.
-        com.prism.music.ui.screens.Label(tr(R.string.quick_tiles), info = tr(R.string.up_to_four_actions_as_tiles_at_the_top))
+        com.prism.music.ui.screens.Label(
+            tr(R.string.quick_tiles),
+            info = com.prism.music.trBi(
+                "최대 4개 항목을 상단 빠른 타일로 고정하거나, 아래 목록에서 각 항목의 표시 여부를 전환할 수 있습니다.",
+                "Pin up to four actions as quick tiles at the top, or toggle any action below to show or hide it in the menu.",
+            ),
+        )
         if (tiles.isEmpty()) Text(
             tr(R.string.no_quick_tiles), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         ) else QuickActions(tiles.map { a -> ActionItem(menuIcon(a), menuLabel(a)) { onTiles(tiles - a) } }) { it.onClick() }
         MenuGroup.entries.forEach { g ->
-            val actions = MenuAction.entries.filter { it != MenuAction.SING && it != MenuAction.EQUALIZER && it != MenuAction.BEST_PART && it != MenuAction.ROMANIZE && it.group == g && (!it.fromPlayer || (it.foldable && it in fromPlayer)) }
-            Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
-                Eyebrow(g.label, Modifier.padding(start = 8.dp, bottom = 8.dp))
-                val groupShape = RoundedCornerShape(com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_SHEET_GROUP_RADIUS)
-                Column(Modifier.fillMaxWidth().pane(groupShape)) {
-                    actions.forEachIndexed { i, a ->
-                        if (i > 0) {
-                            HorizontalDivider(Modifier.padding(start = 54.dp), color = scheme.onSurface.copy(alpha = 0.07f))
+            val actions = MenuAction.entries.filter {
+                it != MenuAction.ADD_TO_PLAYLIST &&
+                    it != MenuAction.SING &&
+                    it != MenuAction.EQUALIZER &&
+                    it != MenuAction.BEST_PART &&
+                    it != MenuAction.ROMANIZE &&
+                    it.group == g &&
+                    (!it.fromPlayer || (it.foldable && it in fromPlayer))
+            }
+            if (actions.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
+                    Eyebrow(g.label, Modifier.padding(start = 8.dp, bottom = 8.dp))
+                    val groupShape = RoundedCornerShape(com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_SHEET_GROUP_RADIUS)
+                    Column(Modifier.fillMaxWidth().pane(groupShape)) {
+                        actions.forEachIndexed { i, a ->
+                            if (i > 0) {
+                                HorizontalDivider(Modifier.padding(start = 54.dp), color = scheme.onSurface.copy(alpha = 0.07f))
+                            }
+                            val tile = a in tiles
+                            // From the player (#345): never a tile; while it's the player's only way there, it stays.
+                            val stays = a.fromPlayer && a !in folds
+                            MenuEditRow(
+                                a, shown = tile || stays || a !in parts.menuHidden, tile = tile,
+                                canTile = !a.fromPlayer && (tile || tiles.size < MenuAction.MAX_TILES),
+                                onShown = { onShown(a, it) },
+                                onTile = { on -> onTiles(if (on) tiles + a else tiles - a); if (on) onShown(a, true) },
+                                stays = stays,
+                            )
                         }
-                        val tile = a in tiles
-                        // From the player (#345): never a tile; while it's the player's only way there, it stays.
-                        val stays = a.fromPlayer && a !in folds
-                        MenuEditRow(
-                            a, shown = tile || stays || a !in parts.menuHidden, tile = tile,
-                            canTile = !a.fromPlayer && (tile || tiles.size < MenuAction.MAX_TILES),
-                            onShown = { onShown(a, it) },
-                            onTile = { on -> onTiles(if (on) tiles + a else tiles - a); if (on) onShown(a, true) },
-                            stays = stays,
-                        )
                     }
                 }
             }
         }
-        // Player settings and this row always stay: said once, under the ⓘ of the tiles' heading.
-        if (parts.menuTiles != MenuAction.DEFAULT_TILES || parts.menuHidden != MenuAction.DEFAULT_HIDDEN) com.prism.music.ui.components.PrismTextButton(
+        val effectiveHidden = parts.menuHidden - MenuAction.ADD_TO_PLAYLIST
+        val defaultHidden = MenuAction.DEFAULT_HIDDEN - MenuAction.ADD_TO_PLAYLIST
+        if (tiles != MenuAction.DEFAULT_TILES || effectiveHidden != defaultHidden) com.prism.music.ui.components.PrismTextButton(
             onReset, Modifier.padding(start = 20.dp, top = 10.dp),
         ) { Text(tr(R.string.back_to_prism_s_menu)) }
     }
@@ -1081,16 +1098,16 @@ private fun MenuEditRow(
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyLarge, color = if (shown) scheme.onSurface else scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!shown) Text(tr(R.string.under_more), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            if (!shown) Text(com.prism.music.trBi("메뉴에서 숨김", "Hidden from menu"), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
             else if (stays) Text(tr(R.string.menu_lyrics_only_way), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
         val pinLabel = tr(R.string.quick_tile_s, label)
         Icon(
             if (tile) PrismIcons.PinFilled else PrismIcons.Pin, null,
-            Modifier.size(44.dp)
+            Modifier.size(48.dp)
                 .toggleable(tile, enabled = canTile, role = Role.Checkbox, onValueChange = onTile)
                 .semantics { contentDescription = pinLabel }
-                .padding(11.dp),
+                .padding(13.dp),
             tint = when { tile -> scheme.onSurface; canTile -> scheme.onSurfaceVariant; else -> scheme.onSurfaceVariant.copy(alpha = 0.3f) },
         )
         com.prism.music.ui.components.PrismSwitch(shown, null)

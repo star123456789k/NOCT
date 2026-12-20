@@ -174,7 +174,6 @@ internal fun LsTextRows(d: AppSettings) {
     val q = d.lyricsLook
     val prefs = LocalContainer.current.settings
     SliderRow(tr(R.string.lyrics_size), s.lyrics.scale, 0.65f..1.60f, ::lsPercent, info = com.prism.music.trBi("번역문과 독립적으로 원문 가사 글자 크기를 조절합니다", "Adjusts original lyric font size independently from translations"), changed = s.lyrics.scale != d.lyrics.scale) { prefs.setLyricsScale(it) }
-    SliderRow(tr(R.string.translation_size), s.lyricsExtraSize, 0.55f..1.80f, ::lsPercent, info = com.prism.music.trBi("원문과 독립적으로 번역 가사 글자 크기를 조절합니다", "Adjusts translated lyric font size independently from original lyrics"), changed = s.lyricsExtraSize != d.lyricsExtraSize) { prefs.setLyricsExtraSize(it) }
     ChoiceRow(tr(R.string.alignment), LyricsAlign.entries, s.lyrics.align, { it.label }, changed = s.lyrics.align != d.lyrics.align) { prefs.setLyricsAlign(it) }
     ChoiceRow(tr(R.string.weight), LyricsWeight.entries, p.weightNow, { it.label }, changed = p.weightNow != q.weightNow) { prefs.setLyricsWeight(it) }
     SliderRow(tr(R.string.line_spacing), p.spacing, 0.6f..1.8f, ::lsSpacingText, changed = p.spacing != q.spacing) { prefs.setLyricsSpacing(it) }

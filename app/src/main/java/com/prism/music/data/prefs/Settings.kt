@@ -1729,8 +1729,6 @@ data class AppSettings(
     val skipCensored: Boolean = true,
     /** Romanized lyrics (Lyrics → Display). */
     val romanize: RomanizeMode = RomanizeMode.OFF,
-    /** Also scripts of the phone's own language (off: a Korean phone isn't shown Korean in Latin letters). */
-    val romanizeAll: Boolean = false,
     /** DJ mode's energy curve (picked in the queue, where DJ mode is switched on for the queue playing). */
     val djFlow: com.prism.music.playback.DjFlow = com.prism.music.playback.DjFlow.STEADY,
     /** A notification when an artist the listener starred puts something out (Release Radar). */
@@ -2104,7 +2102,6 @@ class SettingsRepository(
         val lyricsFileWords = booleanPreferencesKey("lyrics_file_words")
         val lyricsFileTranslation = booleanPreferencesKey("lyrics_file_translation")
         val romanize = stringPreferencesKey("romanize_lyrics")
-        val romanizeAll = booleanPreferencesKey("romanize_all")
         val djFlow = stringPreferencesKey("dj_flow")
         val releaseNotifications = booleanPreferencesKey("release_notifications")
         val rewindNotification = booleanPreferencesKey("rewind_notification")
@@ -2559,7 +2556,7 @@ class SettingsRepository(
                 "onboarded", "new_install_look", "cookie", "visitor_data", "data_sync_id", "auth_user", "discord_presence", "account_name", "account_email",
                 "account_avatar", "haptics", "preload", "preload_cellular", "canvas_enabled", "canvas_on_cellular",
                 "soft_spatial", "soft_spatial_amount", "lyrics_on_player", "lyrics_order", "lyrics_off", "prefer_synced", "skip_censored",
-                "lyrics_translate", "lyrics_translate_to", "romanize_lyrics", "romanize_all", "sing_cellular", "sing_always_ready",
+                "lyrics_translate", "lyrics_translate_to", "romanize_lyrics", "sing_cellular", "sing_always_ready",
                 "sing_cache_mb", "dj_flow", "release_notifications", "rewind_notification", "web_remote", "handoff_available",
                 "car_lyrics", "car_lyrics_style", "car_lyrics_on_phone", "car_lyrics_keep_title", "auto_grid", "nerd_stats",
                 "show_quality", "square_video_covers", "lyrics_on_mobile_data", "best_part_button", "show_video_switch",
@@ -2740,7 +2737,6 @@ class SettingsRepository(
             preferSynced = p[K.preferSynced] ?: d.preferSynced,
             skipCensored = p[K.skipCensored] ?: d.skipCensored,
             romanize = p.enum(K.romanize, d.romanize),
-            romanizeAll = p[K.romanizeAll] ?: d.romanizeAll,
             djFlow = p.enum(K.djFlow, d.djFlow),
             releaseNotifications = p[K.releaseNotifications] ?: d.releaseNotifications,
             rewindNotification = p[K.rewindNotification] ?: d.rewindNotification,
@@ -3510,7 +3506,6 @@ class SettingsRepository(
     fun setLyricsFileWords(v: Boolean) = edit { it[K.lyricsFileWords] = v }
     fun setLyricsFileTranslation(v: Boolean) = edit { it[K.lyricsFileTranslation] = v }
     fun setRomanize(v: RomanizeMode) = edit { it[K.romanize] = v.name }
-    fun setRomanizeAll(v: Boolean) = edit { it[K.romanizeAll] = v }
     fun setDjFlow(v: com.prism.music.playback.DjFlow) = edit { it[K.djFlow] = v.name }
     fun setReleaseNotifications(v: Boolean) = edit { it[K.releaseNotifications] = v }
     fun setRewindNotification(v: Boolean) = edit { it[K.rewindNotification] = v }

@@ -92,8 +92,15 @@ class PrismApp : Application(), coil3.SingletonImageLoader.Factory {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         // Menus' labels and other text read once would stay in the old language (seen after a change in the phone's
-        // Settings → Apps → Prism → Language): Prism starts again in the new one, as its own Language page does.
-        if (AppLanguage.changed(this, language, newConfig)) AppLanguage.restart(this)
+        // Settings → Apps → NOCT → Language): only restart while an activity is actually visible so a background or
+        // Recents-removal configuration change can never reopen a closed app.
+        if (AppLanguage.changed(this, language, newConfig)) {
+            language = newConfig.locales[0].toLanguageTag()
+            Strings.resources = resources
+            if (::container.isInitialized && container.visible.value) {
+                AppLanguage.restart(this)
+            }
+        }
     }
 
     /**

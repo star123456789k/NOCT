@@ -41,10 +41,19 @@ private val page = SettingsPageId.PLAYER
 fun PlayerPage(bottomPadding: Dp, find: String? = null, showBack: Boolean = true, onSearch: (() -> Unit)? = null) {
     val s = LocalAppSettings.current
     val prefs = LocalContainer.current.settings
-    val changed = playerSettings.filter { it.changed(s) }
+    val context = LocalContext.current
+    // Subscribe to custom settings displayed on this page so PageReset reacts immediately to changes.
+    com.prism.music.custom.CustomSettings.rememberBassHapticLevel()
+    com.prism.music.custom.CustomSettings.rememberBassHapticSyncMs()
+    com.prism.music.custom.CustomSettings.rememberBassHapticBtAutoDelayEnabled()
+    com.prism.music.custom.CustomSettings.rememberBassHapticBtDelayMs()
+    com.prism.music.custom.CustomSettings.rememberVocalReactiveLyricsEnabled()
+    com.prism.music.custom.CustomSettings.rememberMoodEffectEnabled()
+    com.prism.music.custom.CustomSettings.rememberMoodEffectOverride()
+    val changed = playerSettings.filter { it.changed(s) }.map { it.line(s) } + playerCustomChanges(context)
     SettingsPageScaffold(
         page.title, bottomPadding, showBack = showBack, onSearch = onSearch,
-        reset = PageReset(changed.map { it.line(s) }) { resetPlayerPage(prefs, s) },
+        reset = PageReset(changed) { resetPlayerPage(prefs, s, context) },
         find = find?.let { playerOldGroups[it] ?: it },
         preview = { strip -> PlayerPagePreview(strip) },
     ) {
@@ -245,7 +254,20 @@ internal fun PlayerOnItRows() {
         ),
         changed = ch("queue_headings"),
     )
-    if (s.shows(PlayerPart.VOLUME)) ChoiceRow(
+    val volumeBarShown = s.shows(PlayerPart.VOLUME)
+    val prismVolume = s.volumeControl == VolumeControl.PRISM
+    SwitchRow(
+        trBi("플레이어 볼륨 바 표시", "Show volume slider on player"),
+        volumeBarShown,
+        value = if (prismVolume) trBi("앱 자체 볼륨 사용 중 항상 표시", "Always shown for independent app volume") else null,
+        info = trBi(
+            "재생 화면 하단에 볼륨 조절 슬라이더를 표시합니다. 켜면 기기 미디어 볼륨 대신 NOCT 앱 자체 볼륨만 조절하도록 전환할 수 있습니다.",
+            "Shows a volume slider on the player deck. Once enabled, you can switch it between device media volume and independent NOCT app volume.",
+        ),
+        changed = ch("hide_volume_bar"),
+        enabled = !prismVolume,
+    ) { prefs.setHideVolumeBar(!it) }
+    if (volumeBarShown) ChoiceRow(
         tr(R.string.the_volume_slider_changes), VolumeControl.entries, s.volumeControl, { it.label },
         info = words(tr(R.string.like_the_phone_s_volume_buttons), tr(R.string.only_prism_gets_quieter_or_louder)), changed = ch("volume_control"),
     ) { prefs.setVolumeControl(it) }
@@ -326,6 +348,9 @@ internal fun PlayerVisualizerRows() {
     }
     val context = LocalContext.current
     val hapticLevel = com.prism.music.custom.CustomSettings.rememberBassHapticLevel()
+    val hapticSyncMs = com.prism.music.custom.CustomSettings.rememberBassHapticSyncMs()
+    val hapticBtAuto = com.prism.music.custom.CustomSettings.rememberBassHapticBtAutoDelayEnabled()
+    val hapticBtDelayMs = com.prism.music.custom.CustomSettings.rememberBassHapticBtDelayMs()
     val hapticPreview = remember(context) { com.prism.music.ui.player.BassHapticEngine(context.applicationContext) }
     ChoiceRow(
         trBi("서브우퍼 저음 햅틱 (전역)", "Subwoofer bass haptics (global)"),
@@ -341,6 +366,52 @@ internal fun PlayerVisualizerRows() {
         com.prism.music.custom.CustomSettings.setBassHapticLevel(context, lvl)
         if (lvl > 0) hapticPreview.preview(lvl)
     }
+    if (hapticLevel > 0) {
+        SliderRow(
+            trBi("저음 햅틱 싱크 미세 조정", "Bass haptic sync offset"),
+            hapticSyncMs.toFloat(),
+            com.prism.music.custom.CustomSettings.MIN_BASS_HAPTIC_SYNC_MS.toFloat()..com.prism.music.custom.CustomSettings.MAX_BASS_HAPTIC_SYNC_MS.toFloat(),
+            valueText = { v ->
+                val snapped = (kotlin.math.round(v / 5f) * 5f).toInt()
+                "${if (snapped > 0) "+" else ""}${snapped}ms"
+            },
+            steps = ((com.prism.music.custom.CustomSettings.MAX_BASS_HAPTIC_SYNC_MS - com.prism.music.custom.CustomSettings.MIN_BASS_HAPTIC_SYNC_MS) / 5) - 1,
+            info = trBi(
+                "진동이 소리보다 빠르면 +(양수), 느리면 -(음수)로 조절해 킥 드럼 타격 시점을 정확히 맞춥니다.",
+                "Adjust positive (+) if haptics feel early or negative (-) if they feel late to align with kick-drum transients.",
+            ),
+            changed = hapticSyncMs != com.prism.music.custom.CustomSettings.DEFAULT_BASS_HAPTIC_SYNC_MS,
+        ) { v ->
+            val snapped = (kotlin.math.round(v / 5f) * 5f).toInt()
+            com.prism.music.custom.CustomSettings.setBassHapticSyncMs(context, snapped)
+        }
+        SwitchRow(
+            trBi("블루투스 햅틱 자동 지연 보정", "Bluetooth auto haptic delay"),
+            hapticBtAuto,
+            info = trBi(
+                "기기별 오디오 싱크 프리셋이 없을 때 블루투스 오디오 지연을 자동으로 보정합니다. 저지연 코덱 사용 시 끄거나 지연 시간을 줄일 수 있습니다.",
+                "Automatically delays bass haptics over Bluetooth when no per-device Audio Sync preset is calibrated. Disable or lower for low-latency codecs.",
+            ),
+            changed = hapticBtAuto != com.prism.music.custom.CustomSettings.DEFAULT_BASS_HAPTIC_BT_AUTO,
+        ) { com.prism.music.custom.CustomSettings.setBassHapticBtAutoDelayEnabled(context, it) }
+        if (hapticBtAuto) {
+            SliderRow(
+                trBi("블루투스 기본 지연 시간", "Bluetooth fallback haptic delay"),
+                hapticBtDelayMs.toFloat(),
+                com.prism.music.custom.CustomSettings.MIN_BASS_HAPTIC_BT_DELAY_MS.toFloat()..com.prism.music.custom.CustomSettings.MAX_BASS_HAPTIC_BT_DELAY_MS.toFloat(),
+                valueText = { v -> "${(kotlin.math.round(v / 10f) * 10f).toInt()}ms" },
+                steps = ((com.prism.music.custom.CustomSettings.MAX_BASS_HAPTIC_BT_DELAY_MS - com.prism.music.custom.CustomSettings.MIN_BASS_HAPTIC_BT_DELAY_MS) / 10) - 1,
+                info = trBi(
+                    "오디오 싱크 미보정 블루투스 연결 시 적용되는 기본 지연(기본 180ms)을 조절합니다.",
+                    "Sets the fallback Bluetooth haptic delay (default 180 ms) used when no Audio Sync preset is calibrated.",
+                ),
+                changed = hapticBtDelayMs != com.prism.music.custom.CustomSettings.DEFAULT_BASS_HAPTIC_BT_DELAY_MS,
+            ) { v ->
+                val snapped = (kotlin.math.round(v / 10f) * 10f).toInt()
+                com.prism.music.custom.CustomSettings.setBassHapticBtDelayMs(context, snapped)
+            }
+        }
+    }
     val vocalLyrics = com.prism.music.custom.CustomSettings.rememberVocalReactiveLyricsEnabled()
     SwitchRow(
         trBi("보컬 성량 연동 가사 타이포", "Vocal-reactive lyrics typography"),
@@ -349,7 +420,7 @@ internal fun PlayerVisualizerRows() {
             "보컬이 고조되는 구간에서 재생 화면 및 가사 화면의 현재 줄에 은은한 광채와 미세 호흡을 더합니다.",
             "Adds a soft glow and subtle breathing motion to the active lyric line as vocals swell.",
         ),
-        changed = !vocalLyrics,
+        changed = vocalLyrics != com.prism.music.custom.CustomSettings.DEFAULT_VOCAL_REACTIVE_LYRICS,
     ) { com.prism.music.custom.CustomSettings.setVocalReactiveLyricsEnabled(context, it) }
     val moodEffectOn = com.prism.music.custom.CustomSettings.rememberMoodEffectEnabled()
     SwitchRow(
@@ -359,7 +430,7 @@ internal fun PlayerVisualizerRows() {
             "AI와 가사·감성 키워드(비, 눈, 벚꽃, 유성우, 눈보라, 윤슬, 촛불, 도시비, 은하수, 크리스탈, 골든아워, 등나무 등 60종)를 분석해 배경과 아일랜드 링에 전용 이펙트를 자동 매칭합니다. 가사가 없는 곡은 앱 강조 색상으로 배경과 아일랜드 링을 연출합니다.",
             "Analyzes AI insights and lyrics to match 60 ambient effects (rain, snow, cherry blossoms, meteor shower, ocean sparkle, candlelight, galaxy, crystal, golden hour, wisteria, and more) on the backdrop and island ring. Songs without lyrics follow your accent color.",
         ),
-        changed = !moodEffectOn,
+        changed = moodEffectOn != com.prism.music.custom.CustomSettings.DEFAULT_MOOD_EFFECT_ENABLED,
     ) { com.prism.music.custom.CustomSettings.setMoodEffectEnabled(context, it) }
 }
 
@@ -456,7 +527,7 @@ val playerOldGroups: Map<String, String> by lazy {
 val playerIndex: List<SettingEntry> by lazy {
     with(SettingNeeds) {
         val g = PlayerGroups
-        val volumeShown = turnOn(tr(R.string.volume)) { it.shows(PlayerPart.VOLUME) }
+        val volumeShown = turnOn(trBi("플레이어 볼륨 바 표시", "Show volume slider on player")) { it.shows(PlayerPart.VOLUME) }
         val canvasVideos = turnOn(tr(R.string.canvas)) { CanvasKinds.shown(it).videos }
         val canvasBoth = Needs(tr(R.string.turn_on_first, tr(R.string.animated_covers) + " · " + tr(R.string.canvas))) {
             CanvasKinds.shown(it).let { k -> k.covers && k.videos }
@@ -517,10 +588,11 @@ val playerIndex: List<SettingEntry> by lazy {
                     R.string.song_lengths_in_the_queue_keywords, R.string.move_songs_you_have_played, R.string.move_songs_you_have_played_keywords, R.string.tidier_queue, R.string.tidier_queue_keywords,
                 ).joinToString(" ") { tr(it) },
             ),
+            SettingEntry(page, g.onIt, trBi("플레이어 볼륨 바 표시", "Show volume slider on player"), "볼륨 바 슬라이더 표시 숨김 앱 볼륨 volume slider bar show hide"),
             SettingEntry(page, g.onIt, tr(R.string.the_volume_slider_changes), tr(R.string.volume_independent_app_volume_prism_s), needs = volumeShown),
             // Modes
             SettingEntry(page, g.modes, tr(R.string.visualizer), "비주얼라이저 클래식 Auto 오디오 반응형 스펙트럼 강조 색상 visualizer spectrum"),
-            SettingEntry(page, g.modes, trBi("서브우퍼 저음 햅틱 (전역)", "Subwoofer bass haptics (global)"), "서브우퍼 저음 베이스 진동 햅틱 타격 킥 드럼 전역 bass subwoofer haptic vibration"),
+            SettingEntry(page, g.modes, trBi("서브우퍼 저음 햅틱 (전역)", "Subwoofer bass haptics (global)"), "서브우퍼 저음 베이스 진동 햅틱 타격 킥 드럼 전역 싱크 블루투스 지연 bass subwoofer haptic vibration sync bluetooth delay"),
             SettingEntry(page, g.modes, trBi("보컬 성량 연동 가사 타이포", "Vocal-reactive lyrics typography"), "보컬 반응 가사 성량 광채 호흡 타이포 vocal reactive lyrics glow"),
             SettingEntry(page, g.modes, trBi("곡 분위기 자동 이펙트 (AI · 가사)", "Auto song mood effects (AI · lyrics)"), "곡 분위기 자동 이펙트 60종 비 눈 벚꽃 불꽃 사랑 밤하늘 유성우 윤슬 촛불 크리스탈 파티클 자동 매칭 AI 가사 mood effect particles"),
             SettingEntry(

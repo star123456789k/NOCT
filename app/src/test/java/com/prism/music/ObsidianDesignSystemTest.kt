@@ -558,9 +558,11 @@ class ObsidianDesignSystemTest {
         assertEquals(ObsidianColors.SurfaceLevel2, colors.scheme.surfaceContainerHigh)
         assertEquals(ObsidianColors.SurfaceLevel3, colors.scheme.surfaceContainerHighest)
 
-        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
-        com.prism.music.custom.CustomSettings.setMoodEffectGlobal(ctx, true)
-        assertFalse(com.prism.music.custom.CustomSettings.isMoodEffectGlobal(ctx))
+        val customMoodSrc = java.io.File(
+            java.io.File(System.getProperty("user.dir") ?: ".").let { if (java.io.File(it, "app/src/main").isDirectory) java.io.File(it, "app/src/main/java/com/prism/music") else java.io.File(it, "src/main/java/com/prism/music") },
+            "custom/CustomMoodEffects.kt",
+        ).readText()
+        assertTrue(customMoodSrc.contains("fun GlobalAppMoodBackdrop") && customMoodSrc.contains("pure Obsidian canvas (#09090B)"))
     }
 
     @Test
@@ -586,8 +588,8 @@ class ObsidianDesignSystemTest {
         assertEquals(2.dp, com.prism.music.ui.player.NOCT_TRANSPORT_CORNER_RADIUS)
         assertEquals(0.90f, com.prism.music.ui.player.NOCT_PLAY_PAD_PRESS_SCALE, 0.001f)
 
-        // 2. Gallery artwork expansion (+16.dp extra per side) & floating lyric breathing room
-        assertEquals(16.dp, com.prism.music.ui.player.NOCT_GALLERY_ART_EXTRA_DP)
+        // 2. Album artwork aligned flush with Title row & Seekbar (0.dp extra) & floating lyric breathing room
+        assertEquals(0.dp, com.prism.music.ui.player.NOCT_GALLERY_ART_EXTRA_DP)
         assertTrue(com.prism.music.ui.player.NOCT_LYRIC_BREATHING_TOP >= 14.dp)
         assertEquals(22.dp, com.prism.music.ui.player.NOCT_HEADER_ACTION_ICON_SIZE)
 

@@ -744,7 +744,10 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
      * plain notification of its own (never the playing one's id), and leaves.
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!standby) return super.onStartCommand(intent, flags, startId)
+        if (!standby) {
+            super.onStartCommand(intent, flags, startId)
+            return START_NOT_STICKY
+        }
         runCatching { standbyForeground() }.onFailure {
             AudioDiagnostics.log("control", "a second playback service could not go to the foreground: ${it.javaClass.simpleName}")
         }
@@ -779,11 +782,21 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         if (rootIntent?.component?.className == com.prism.music.ui.lockscreen.LockScreenActivity::class.java.name) return
         android.util.Log.i("PrismControl", "swiped away: wants to play ${player.playWhenReady}, ${player.mediaItemCount} songs, stop on swipe ${c.settings.current.stopOnSwipeAway}")
         saveQueue(now = true)
-        // Settings → Playback → "Stop when swiped away" (#45): closing Prism from Recents ends the music too (some
+        // Settings → Playback → "Stop when swiped away" (#45): closing NOCT from Recents ends the music too (some
         // phones, Samsung's among them, otherwise keep it playing with no app on screen).
         if (c.settings.current.stopOnSwipeAway) {
             flushPlayTime()
             saveEpisodePosition()
+            setNotificationClosed(true)
+            lockScreen.stop()
+            if (::floatingLyrics.isInitialized) floatingLyrics.stop()
+            c.player.detach()
+            runCatching {
+                androidx.core.app.ServiceCompat.stopForeground(
+                    this,
+                    androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE,
+                )
+            }
             pauseAllPlayersAndStopSelf()
             return
         }
@@ -797,6 +810,15 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             android.util.Log.i("PrismControl", "swiped away while paused: stopping, notification closed until something plays")
             AudioDiagnostics.log("control", "swiped away while paused: Prism stops until something plays")
             setNotificationClosed(true)
+            lockScreen.stop()
+            if (::floatingLyrics.isInitialized) floatingLyrics.stop()
+            c.player.detach()
+            runCatching {
+                androidx.core.app.ServiceCompat.stopForeground(
+                    this,
+                    androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE,
+                )
+            }
             player.stop()
             stopSelf()
         }

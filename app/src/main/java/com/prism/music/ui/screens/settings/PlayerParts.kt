@@ -225,6 +225,7 @@ internal val playerSettings: List<PlayerSetting<*>> by lazy {
         flag(listOf("canvas_lyrics"), g.cover, R.string.canvas_lyrics, { it.behavior.canvas.lyrics }, canvasSheet) { p, v -> p.setCanvasLyrics(v) },
         flag(listOf("canvas_moves_in_saver"), g.cover, R.string.canvas_moves_in_saver, { it.behavior.canvas.movesInSaver }, canvasSheet) { p, v -> p.setCanvasMovesInSaver(v) },
         // On it
+        flag(listOf("hide_volume_bar"), g.onIt, R.string.volume, { !it.hideVolumeBar }) { p, v -> p.setHideVolumeBar(!v) },
         ps(listOf("volume_control"), g.onIt, R.string.the_volume_slider_changes, { it.volumeControl }, { it.label }) { p, v -> p.setVolumeControl(v) },
         ps(
             listOf("player_menu_hidden", "player_menu_tiles"), g.onIt, R.string.settings_player_edit_menu,
@@ -272,10 +273,44 @@ internal fun artistLinksWords(separate: Boolean) = if (separate) tr(R.string.eac
 
 internal fun lockShowLabels() = listOf(tr(R.string.volume), tr(R.string.lock_screen_show_like), tr(R.string.lock_screen_show_output), tr(R.string.repeat), tr(R.string.up_next))
 
-internal fun resetPlayerPage(prefs: SettingsRepository, s: AppSettings) {
+internal fun playerCustomChanges(context: android.content.Context): List<String> = buildList {
+    val cs = com.prism.music.custom.CustomSettings
+    val hapticLvl = cs.getBassHapticLevel(context)
+    if (hapticLvl != cs.DEFAULT_BASS_HAPTIC_LEVEL) {
+        add(resetLine(com.prism.music.trBi("서브우퍼 저음 햅틱 (전역)", "Subwoofer bass haptics (global)"), cs.BASS_HAPTIC_LABELS[hapticLvl], cs.BASS_HAPTIC_LABELS[cs.DEFAULT_BASS_HAPTIC_LEVEL]))
+    }
+    val syncMs = cs.getBassHapticSyncMs(context)
+    if (syncMs != cs.DEFAULT_BASS_HAPTIC_SYNC_MS) {
+        add(resetLine(com.prism.music.trBi("저음 햅틱 싱크 미세 조정", "Bass haptic sync offset"), "${if (syncMs > 0) "+" else ""}${syncMs}ms", "0ms"))
+    }
+    val btAuto = cs.isBassHapticBtAutoDelayEnabled(context)
+    if (btAuto != cs.DEFAULT_BASS_HAPTIC_BT_AUTO) {
+        add(resetLine(com.prism.music.trBi("블루투스 햅틱 자동 지연 보정", "Bluetooth auto haptic delay"), onOff(btAuto), onOff(cs.DEFAULT_BASS_HAPTIC_BT_AUTO)))
+    }
+    val btDelay = cs.getBassHapticBtDelayMs(context)
+    if (btDelay != cs.DEFAULT_BASS_HAPTIC_BT_DELAY_MS) {
+        add(resetLine(com.prism.music.trBi("블루투스 기본 지연 시간", "Bluetooth fallback haptic delay"), "${btDelay}ms", "${cs.DEFAULT_BASS_HAPTIC_BT_DELAY_MS}ms"))
+    }
+    val vocal = cs.isVocalReactiveLyricsEnabled(context)
+    if (vocal != cs.DEFAULT_VOCAL_REACTIVE_LYRICS) {
+        add(resetLine(com.prism.music.trBi("보컬 성량 연동 가사 타이포", "Vocal-reactive lyrics typography"), onOff(vocal), onOff(cs.DEFAULT_VOCAL_REACTIVE_LYRICS)))
+    }
+    val moodOn = cs.isMoodEffectEnabled(context)
+    if (moodOn != cs.DEFAULT_MOOD_EFFECT_ENABLED) {
+        add(resetLine(com.prism.music.trBi("곡 분위기 자동 이펙트 (AI · 가사)", "Auto song mood effects (AI · lyrics)"), onOff(moodOn), onOff(cs.DEFAULT_MOOD_EFFECT_ENABLED)))
+    }
+    val moodOverride = cs.getMoodEffectOverride(context)
+    if (moodOverride != cs.DEFAULT_MOOD_EFFECT_OVERRIDE) {
+        val label = com.prism.music.custom.MoodEffectTheme.fromKey(moodOverride)?.label ?: moodOverride
+        add(resetLine(com.prism.music.trBi("분위기 테마 고정", "Pinned mood theme"), label, com.prism.music.trBi("자동", "Auto")))
+    }
+}
+
+internal fun resetPlayerPage(prefs: SettingsRepository, s: AppSettings, context: android.content.Context? = null) {
     val rest = playerSettings.filter { it.changed(s) && !playerLookKeys.containsAll(it.keys) }
     prefs.resetLookKeys(playerLookKeys)
     rest.forEach { it.reset(prefs, s) }
+    context?.let { com.prism.music.custom.CustomSettings.resetPlayerCustomSettings(it) }
 }
 
 // ---------------------------------------------------------------------------- Sheets

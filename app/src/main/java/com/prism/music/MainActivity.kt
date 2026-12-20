@@ -242,6 +242,14 @@ open class MainActivity : ComponentActivity() {
         quietGraphicsLayers()
     }
 
+    override fun onDestroy() {
+        if (!isChangingConfigurations) {
+            setPipEligible(false)
+            container.player.disconnectController()
+        }
+        super.onDestroy()
+    }
+
     // ---------------------------------------------------------------- Picture-in-picture
 
     /** True while Prism is shown as a picture-in-picture window (a music video floating over other apps). */

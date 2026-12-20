@@ -1675,7 +1675,7 @@ fun MoodEffectOverlayLayer(
     val rmsProviderRef = rememberUpdatedState(rmsProvider)
     val midHighProviderRef = rememberUpdatedState(midHighProvider)
     val enabled = CustomSettings.rememberMoodEffectEnabled()
-    val intensityLevel = CustomSettings.rememberMoodEffectIntensity()
+    val intensityLevel = CustomSettings.DEFAULT_MOOD_EFFECT_INTENSITY
     val overrideName = CustomSettings.rememberMoodEffectOverride()
 
     if (!enabled || inkLight || reduceMotion) {
@@ -1999,7 +1999,6 @@ fun GlobalAppMoodDriver(
     val context = LocalContext.current
     val settings = LocalAppSettings.current
     val enabled = CustomSettings.rememberMoodEffectEnabled()
-    val globalEnabled = CustomSettings.rememberMoodEffectGlobal()
     val overrideName = CustomSettings.rememberMoodEffectOverride()
     val song by c.player.currentSong.collectAsState()
     val isPlaying by c.player.isPlaying.collectAsState()
@@ -2134,7 +2133,7 @@ fun GlobalAppMoodDriver(
         state.anim.prevAccentActive
 
     val overlayPaused by CustomMoodEffects.overlayPausedFlow.collectAsState()
-    val offHard = !enabled || !globalEnabled || perfPaused || song == null
+    val offHard = true
     val activeAnim = !offHard && !hidden && !overlayPaused && lifecycleStarted && hasEffect
 
     LaunchedEffect(offHard, hidden, overlayPaused, lifecycleStarted, activeAnim) {
@@ -2201,105 +2200,9 @@ fun GlobalAppMoodBackdrop(
     modifier: Modifier = Modifier,
     darkSurface: Boolean = LocalIsDark.current,
 ) {
-    val state = LocalGlobalAppMoodState.current ?: return
-    if (!state.mounted) return
-    val settings = LocalAppSettings.current
-    val moodEnabled = CustomSettings.rememberMoodEffectEnabled()
-    val moodGlobal = CustomSettings.rememberMoodEffectGlobal()
-    if (!moodEnabled ||
-        !moodGlobal ||
-        settings.reduceMotion ||
-        settings.performancePauses(PerformancePart.VISUALIZER)
-    ) {
-        return
-    }
-
-    val intensityLevel = CustomSettings.rememberMoodEffectIntensity()
-    val intensityMul = when (intensityLevel) {
-        0 -> 0.56f
-        2 -> 1.05f
-        else -> 0.80f
-    }
-    val surfaceScale = if (darkSurface) 0.92f else 0.72f
-
-    val palette = rememberArtPalette(state.currentSongThumbnail)
-    val scheme = MaterialTheme.colorScheme
-    val accentRaw = palette?.accent(darkSurface) ?: scheme.primary
-    val accentA = if (darkSurface) onDark(accentRaw) else accentRaw
-    val songSeed = state.currentSongId.orEmpty()
-    val accentFallbackRecipe = remember(accentA, songSeed) {
-        MoodVfxRecipeRegistry.resolveNoLyricsAccentFallback(
-            palette = null,
-            fallbackAccent = accentA,
-            songSeed = songSeed,
-        ).recipe
-    }
-    val opticalPool = state.opticalPool
-    val timeProvider = remember(state) { { state.anim.timeSec } }
-
-    Box(
-        modifier
-            .fillMaxSize()
-            .drawWithCache {
-                onDrawBehind {
-                    @Suppress("UNUSED_VARIABLE")
-                    val tick = state.frameTick.longValue
-                    val pEase = MoodTransitionPhysics.smoothEase(state.anim.presence)
-                    val vis = (pEase * state.anim.pauseAlphaScale * intensityMul * surfaceScale).coerceIn(0f, 1.15f)
-                    if (vis <= 0.005f) return@onDrawBehind
-
-                    val pT = state.anim.transitionProgress.coerceIn(0f, 1f)
-                    val outWeight = MoodTransitionPhysics.outgoingDissolveWeight(pT)
-                    val inWeight = MoodTransitionPhysics.incomingDissolveWeight(pT)
-                    val oldT = state.anim.prevTheme
-                    val newT = state.anim.currentTheme
-                    val prevAcc = state.anim.prevAccentActive
-                    val currAcc = state.anim.currentAccentActive
-
-                    val oldRecipe = when {
-                        state.anim.prevRecipe != null -> state.anim.prevRecipe
-                        oldT != null -> MoodVfxRecipeRegistry.recipeFor(oldT)
-                        prevAcc -> accentFallbackRecipe
-                        else -> null
-                    }
-                    val newRecipe = when {
-                        state.anim.currentRecipe != null -> state.anim.currentRecipe
-                        newT != null -> MoodVfxRecipeRegistry.recipeFor(newT)
-                        currAcc -> accentFallbackRecipe
-                        else -> null
-                    }
-
-                    if (outWeight > 0.005f && oldRecipe != null) {
-                        with(OpticalVfxCoordinator) {
-                            drawOpticalRecipe(
-                                recipe = oldRecipe,
-                                pool = opticalPool,
-                                timeProvider = timeProvider,
-                                vis = vis * outWeight,
-                                rms = 0.14f * state.anim.speedScale,
-                                midHigh = 0.12f * state.anim.speedScale,
-                                bassBounce = 0f,
-                                lightSurface = !darkSurface,
-                            )
-                        }
-                    }
-                    if (inWeight > 0.005f && newRecipe != null) {
-                        with(OpticalVfxCoordinator) {
-                            drawOpticalRecipe(
-                                recipe = newRecipe,
-                                pool = opticalPool,
-                                timeProvider = timeProvider,
-                                vis = vis * inWeight,
-                                rms = 0.14f * state.anim.speedScale,
-                                midHigh = 0.12f * state.anim.speedScale,
-                                bassBounce = 0f,
-                                lightSurface = !darkSurface,
-                            )
-                        }
-                    }
-                }
-            },
-    )
+    // NOCT Obsidian policy: mood VFX render exclusively on the Now Playing screen;
+    // home, library, and settings stay grounded on pure Obsidian canvas (#09090B).
+    return
 }
 
 /**

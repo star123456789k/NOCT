@@ -40,12 +40,25 @@ private val page = SettingsPageId.LYRICS_SING
 fun LyricsSingPage(bottomPadding: Dp, find: String? = null, showBack: Boolean = true, onSearch: (() -> Unit)? = null) {
     val s = LocalAppSettings.current
     val prefs = LocalContainer.current.settings
+    val context = androidx.compose.ui.platform.LocalContext.current
     val d = remember { AppSettings() }
+    // Subscribe to custom lyrics settings on this page so PageReset reflects changes immediately.
+    com.prism.music.custom.CustomSettings.rememberLyricsDisplayMode()
+    com.prism.music.custom.CustomSettings.rememberTitleTranslationEnabled()
+    com.prism.music.custom.CustomSettings.rememberTitleTranslateEnglishEnabled()
+    com.prism.music.custom.CustomSettings.rememberTitleTranslationScale()
+    com.prism.music.custom.CustomSettings.rememberStripTranslationEnabled()
+    com.prism.music.custom.CustomSettings.rememberStripLyricsScale()
+    com.prism.music.custom.CustomSettings.rememberStripTransScale()
+    com.prism.music.custom.CustomSettings.rememberStripTopGap()
+    com.prism.music.custom.CustomSettings.rememberFullscreenVideoOrigScale()
+    com.prism.music.custom.CustomSettings.rememberFullscreenVideoTransScale()
+    com.prism.music.custom.CustomSettings.rememberLyricsTransBrightness()
     // The sample's lines grow with the text size; never past what a preview may take.
     val previewHeight = (150 * LocalDensity.current.fontScale).dp.coerceAtMost(PreviewMaxHeight)
     SettingsPageScaffold(
         page.title, bottomPadding, showBack = showBack, onSearch = onSearch, find = find,
-        reset = PageReset(lyricsSingChanges(s, d)) { resetLyricsSing(prefs, d) },
+        reset = PageReset(lyricsSingChanges(s, d, context)) { resetLyricsSing(prefs, d, context) },
         preview = { strip -> LsPreview(strip) }, previewHeight = previewHeight,
     ) {
         group(LsGroups.style) { LsStyleRows(d) }
@@ -141,8 +154,7 @@ val lyricsSingIndex: List<SettingEntry> by lazy {
             SettingEntry(page, g.language, com.prism.music.trBi("재생바 위 가사 번역 표시", "Translate mini lyrics above seek bar"), "재생바 위 스트립 가사 번역 표시 플레이어 가사 strip lyrics translation"),
             SettingEntry(page, g.language, com.prism.music.trBi("재생바 원문 · 번역 가사 크기 및 간격", "Mini lyrics size & spacing"), "재생바 스트립 원문 가사 크기 번역 가사 크기 앨범 표지 가사 간격 strip lyrics size gap"),
             SettingEntry(page, g.language, com.prism.music.trBi("전체화면 영상 원문 · 번역 가사 크기", "Fullscreen video lyrics size"), "전체화면 뮤직비디오 영상 가사 크기 원문 번역 fullscreen video lyrics size"),
-            SettingEntry(page, g.language, com.prism.music.trBi("다이나믹 아일랜드 플로팅 가사", "Dynamic Island floating lyrics"), "플로팅 가사 다이나믹 아일랜드 오버레이 다른 앱 위에 표시 미니 가사 파형 투명도 크기 가로 너비 위치 잠금 터치 통과 자동 숨김 알림창 버튼 floating lyrics dynamic island overlay"),
-            SettingEntry(page, g.language, com.prism.music.trBi("전역 화면 가장자리 분위기 링", "Global screen edge mood ring"), "엣지 비주얼라이저 화면 가장자리 테두리 분위기 링 밝기 두께 edge visualizer ring"),
+            SettingEntry(page, g.language, com.prism.music.trBi("NOCT 플로팅 가사", "NOCT floating lyrics"), "플로팅 가사 NOCT 다이나믹 아일랜드 오버레이 다른 앱 위에 표시 미니 가사 파형 투명도 크기 가로 너비 위치 잠금 터치 통과 자동 숨김 알림창 버튼 floating lyrics dynamic island overlay"),
             SettingEntry(page, g.language, tr(R.string.translation_place), tr(R.string.translation_look) + " " + tr(R.string.translation_romanization_size_color_italic_above)),
             SettingEntry(page, g.language, tr(R.string.translation_size), tr(R.string.translation_romanization_size_color_italic_above)),
             SettingEntry(page, g.language, com.prism.music.trBi("번역 가사 명도", "Translated lyrics brightness"), "번역 가사 명도 밝기 투명도 translation brightness opacity alpha"),
@@ -285,7 +297,7 @@ internal fun translateLabel(code: String): String =
 // ---------------------------------------------------------------------------- Reset this page
 
 /** One line per row of the page that isn't as Prism comes ([d]), as the reset's confirm lists them. */
-internal fun lyricsSingChanges(s: AppSettings, d: AppSettings): List<String> = buildList {
+internal fun lyricsSingChanges(s: AppSettings, d: AppSettings, context: android.content.Context? = null): List<String> = buildList {
     fun line(title: String, now: String, default: String) { if (now != default) add(resetLine(title, now, default)) }
     fun line(id: Int, now: String, default: String) = line(tr(id), now, default)
     val p = s.lyricsLook
@@ -318,6 +330,33 @@ internal fun lyricsSingChanges(s: AppSettings, d: AppSettings): List<String> = b
     line(R.string.background_vocals, lsBackingText(p.backingSize), lsBackingText(q.backingSize))
     // Language and translations
     line(R.string.translate_into, translateLabel(translateToMerged(s.lyrics.translate, s.lyrics.translateTo)), translateLabel(translateToMerged(d.lyrics.translate, d.lyrics.translateTo)))
+    if (context != null) {
+        val cs = com.prism.music.custom.CustomSettings
+        val displayMode = cs.getLyricsDisplayMode(context)
+        line(com.prism.music.trBi("가사 표시 모드", "Lyrics display mode"), displayMode.label, com.prism.music.custom.LyricsDisplayMode.DEFAULT.label)
+        line(com.prism.music.trBi("곡명 번역 표시", "Translate song titles"), lsOnOff(cs.isTitleTranslationEnabled(context)), lsOnOff(cs.DEFAULT_TITLE_TRANSLATION_ENABLED))
+        line(com.prism.music.trBi("영어 곡명도 번역", "Also translate English titles"), lsOnOff(cs.isTitleTranslateEnglishEnabled(context)), lsOnOff(cs.DEFAULT_TITLE_TRANSLATE_ENGLISH))
+        line(com.prism.music.trBi("곡명 번역 글자 크기", "Translated title size"), lsPercent(cs.getTitleTranslationScale(context)), lsPercent(cs.DEFAULT_TITLE_TRANS_SCALE))
+        line(com.prism.music.trBi("재생바 위 가사 번역 표시", "Translate mini lyrics above seek bar"), lsOnOff(cs.isStripTranslationEnabled(context)), lsOnOff(cs.DEFAULT_STRIP_TRANSLATION))
+        if (kotlin.math.abs(cs.getStripLyricsScale(context) - cs.DEFAULT_STRIP_SCALE) > 0.01f) {
+            line(com.prism.music.trBi("재생바 원문 가사 크기", "Mini lyrics original size"), lsPercent(cs.getStripLyricsScale(context)), lsPercent(cs.DEFAULT_STRIP_SCALE))
+        }
+        if (kotlin.math.abs(cs.getStripTransScale(context) - cs.DEFAULT_STRIP_TRANS_SCALE) > 0.01f) {
+            line(com.prism.music.trBi("재생바 번역 가사 크기", "Mini lyrics translation size"), lsPercent(cs.getStripTransScale(context)), lsPercent(cs.DEFAULT_STRIP_TRANS_SCALE))
+        }
+        if (kotlin.math.abs(cs.getStripTopGap(context) - cs.DEFAULT_STRIP_TOP_GAP) > 0.5f) {
+            line(com.prism.music.trBi("앨범 표지-가사 간격", "Cover-to-lyrics spacing"), "${cs.getStripTopGap(context).roundToInt()}dp", "${cs.DEFAULT_STRIP_TOP_GAP.roundToInt()}dp")
+        }
+        if (kotlin.math.abs(cs.getFullscreenVideoOrigScale(context) - cs.DEFAULT_FS_VIDEO_ORIG_SCALE) > 0.01f) {
+            line(com.prism.music.trBi("전체화면 영상 원문 가사 크기", "Fullscreen video original lyrics size"), lsPercent(cs.getFullscreenVideoOrigScale(context)), lsPercent(cs.DEFAULT_FS_VIDEO_ORIG_SCALE))
+        }
+        if (kotlin.math.abs(cs.getFullscreenVideoTransScale(context) - cs.DEFAULT_FS_VIDEO_TRANS_SCALE) > 0.01f) {
+            line(com.prism.music.trBi("전체화면 영상 번역 가사 크기", "Fullscreen video translated lyrics size"), lsPercent(cs.getFullscreenVideoTransScale(context)), lsPercent(cs.DEFAULT_FS_VIDEO_TRANS_SCALE))
+        }
+        if (kotlin.math.abs(cs.getLyricsTransBrightness(context) - cs.DEFAULT_LYRICS_TRANS_BRIGHTNESS) > 0.01f) {
+            line(com.prism.music.trBi("번역 가사 명도", "Translated lyrics brightness"), lsPercent(cs.getLyricsTransBrightness(context)), lsPercent(cs.DEFAULT_LYRICS_TRANS_BRIGHTNESS))
+        }
+    }
     line(R.string.translation_place, p.extraPlace.label, q.extraPlace.label)
     line(R.string.translation_size, lsPercent(p.extraSize), lsPercent(q.extraSize))
     line(R.string.translation_color, p.extraColor.label, q.extraColor.label)
@@ -334,15 +373,14 @@ internal fun lyricsSingChanges(s: AppSettings, d: AppSettings): List<String> = b
 }
 
 /**
- * Reset this page: the lyrics' look by its keys ([lyricsSingLookKeys]), and the page's other rows through their own
- * setters. Downloads (Sing's voice separation, the kanji dictionary) and the lyrics font's file stay on the phone.
+ * Reset this page: the lyrics' look by its keys ([lyricsSingLookKeys]), the page's other rows through their own
+ * setters, and all custom lyrics settings displayed on this page.
  */
-internal fun resetLyricsSing(prefs: SettingsRepository, d: AppSettings) {
+internal fun resetLyricsSing(prefs: SettingsRepository, d: AppSettings, context: android.content.Context? = null) {
     prefs.resetLookKeys(lyricsSingLookKeys)
     prefs.setLyricsTranslate(d.lyrics.translate)
     prefs.setLyricsTranslateTo(d.lyrics.translateTo)
     prefs.setRomanize(d.romanize)
-    prefs.setRomanizeAll(d.romanizeAll)
     prefs.setPreferSynced(d.preferSynced)
     prefs.setSkipCensored(d.skipCensored)
     prefs.setLyricsOrder(d.lyrics.order)
@@ -352,4 +390,5 @@ internal fun resetLyricsSing(prefs: SettingsRepository, d: AppSettings) {
     prefs.setLyricsOffsetMs(d.behavior.lyricsOffsetMs)
     prefs.setLyricsFileWords(d.lyrics.fileWords)
     prefs.setLyricsFileTranslation(d.lyrics.fileTranslation)
+    context?.let { com.prism.music.custom.CustomSettings.resetLyricsCustomSettings(it) }
 }

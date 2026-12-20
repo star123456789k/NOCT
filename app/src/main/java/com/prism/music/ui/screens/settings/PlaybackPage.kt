@@ -20,8 +20,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prism.music.R
-import com.prism.music.custom.AudioSyncCalibrationSheet
-import com.prism.music.custom.AudioSyncPresetStore
 import com.prism.music.custom.SponsorBlockCategory
 import com.prism.music.custom.SponsorBlockManager
 import com.prism.music.data.AutoplayLength
@@ -71,9 +69,6 @@ fun PlaybackPage(bottomPadding: Dp, find: String? = null, showBack: Boolean = tr
     val prefs = c.settings
     val d = remember { AppSettings() }
     val reset = ListeningResets()
-    val activeAudioDevice = AudioSyncPresetStore.rememberActiveDevice()
-    val activeAudioSyncOffsetMs = AudioSyncPresetStore.rememberActiveOffsetMs()
-    var showAudioSyncSheet by rememberSaveable { mutableStateOf(false) }
     // #493: why the last two songs didn't blend, when they didn't (until one does): a last line in Crossfade's ⓘ.
     val lastWhy = c.mixState.why.collectAsState().value
 
@@ -327,22 +322,6 @@ fun PlaybackPage(bottomPadding: Dp, find: String? = null, showBack: Boolean = tr
             // 1.8.5: the accelerometer, only while this is on and music plays (playback/FaceDown.kt).
             SwitchRow(tr(R.string.playback_face_down_pause), s.behavior.faceDownPause, info = tr(R.string.playback_face_down_pause_info), changed = faceDownChanged) { prefs.setFaceDownPause(it) }
         }
-        group(com.prism.music.trBi("오디오 싱크", "Audio sync")) {
-            LinkRow(
-                title = com.prism.music.trBi("오디오 싱크 맞추기", "Calibrate audio sync"),
-                value = AudioSyncPresetStore.formatDeviceSummary(activeAudioDevice, activeAudioSyncOffsetMs),
-                info = com.prism.music.trBi(
-                    "출력 기기별 오디오 지연(0~1200ms)을 120 BPM 클릭음으로 측정하고, 기기가 바뀔 때마다 자동으로 전환해요.",
-                    "Measure per-device audio latency (0–1200 ms) using a 120 BPM click track and switch presets automatically whenever your output device changes.",
-                ),
-                changed = activeAudioSyncOffsetMs > 0,
-            ) {
-                showAudioSyncSheet = true
-            }
-        }
-    }
-    if (showAudioSyncSheet) {
-        AudioSyncCalibrationSheet(onDismiss = { showAudioSyncSheet = false })
     }
 }
 
@@ -486,7 +465,6 @@ val playbackIndex: List<SettingEntry> by lazy {
             SettingEntry(page, stopping, tr(R.string.stop_when_swiped_away), tr(R.string.recents_background)),
             SettingEntry(page, stopping, tr(R.string.pause_when_muted), tr(R.string.volume_zero_mute_pause_resume)),
             SettingEntry(page, stopping, tr(R.string.playback_face_down_pause), tr(R.string.playback_face_down_keywords)),
-            SettingEntry(page, com.prism.music.trBi("오디오 싱크", "Audio sync"), com.prism.music.trBi("오디오 싱크 맞추기", "Calibrate audio sync"), "오디오 싱크 캘리브레이션 블루투스 지연 오프셋 프리셋 가사 햅틱 비주얼라이저 audio sync calibration"),
         )
     }
 }

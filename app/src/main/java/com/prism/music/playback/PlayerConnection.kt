@@ -387,6 +387,16 @@ class PlayerConnection(private val context: Context, private val c: AppContainer
         controllerFuture = MediaController.Builder(context, token).buildAsync()
     }
 
+    /**
+     * Releases the UI's bound [MediaController] without detaching an actively playing foreground service.
+     * Called when [com.prism.music.MainActivity] is destroyed so swiping the app from Recents does not
+     * keep [PlaybackService] bound via the application context.
+     */
+    fun disconnectController() {
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
+    }
+
     internal fun attach(s: PlaybackService) {
         service = s
         s.episodeSpeed = _episodeSpeed.value
