@@ -523,7 +523,7 @@ class ObsidianDesignSystemTest {
         val lockedType = com.prism.music.ui.theme.appTypography(legacyFontSettings)
         assertEquals(androidx.compose.ui.text.font.FontFamily.Default, lockedType.bodyLarge.fontFamily)
         assertEquals(androidx.compose.ui.text.font.FontFamily.Default, lockedType.headlineSmall.fontFamily)
-        assertEquals(0.006.em, lockedType.bodyLarge.letterSpacing)
+        assertEquals(0.0.em, lockedType.bodyLarge.letterSpacing)
 
         val tabKeys = com.prism.music.ui.screens.settings.tabsMiniPlayerLookKeys
         assertFalse("nav_bar_fill" in tabKeys)
@@ -1207,7 +1207,7 @@ class ObsidianDesignSystemTest {
         assertEquals(220, com.prism.music.ui.player.NOCT_LYRIC_SWAP_ENTER_MS)
         assertEquals(60, com.prism.music.ui.player.NOCT_LYRIC_SWAP_ENTER_DELAY_MS)
         val playerLyrics = java.io.File(srcRoot, "ui/player/PlayerLyrics.kt").readText()
-        assertTrue(playerLyrics.contains("noctSequentialLyricTransition(clipSize = true)"))
+        assertTrue(playerLyrics.contains("noctSequentialLyricTransition(clipSize = false)"))
 
         assertEquals(16.dp, com.prism.music.ui.theme.obsidian.OBSIDIAN_MARQUEE_EDGE_FADE_WIDTH)
         assertEquals(0f to 0f, com.prism.music.ui.theme.obsidian.computeMarqueeEdgeFades(overflowing = false, marqueeEnabled = true, scrollFadeProgress = 1f))

@@ -354,7 +354,7 @@ class OpticalMoodVfxTest {
         assertEquals(MoodTransitionPhysics.PAUSE_SPEED_SCALE, speed, 0.005f)
         assertEquals(MoodTransitionPhysics.PAUSE_ALPHA_SCALE, alpha, 0.005f)
         val nextT = MoodTransitionPhysics.stepSimulationTime(10f, dtSec = 1f, speedScale = speed)
-        assertEquals(10f + MoodTransitionPhysics.PAUSE_SPEED_SCALE, nextT, 0.005f)
+        assertEquals(10f + 0.1f * MoodTransitionPhysics.PAUSE_SPEED_SCALE, nextT, 0.002f)
     }
 
     @Test

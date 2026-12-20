@@ -1463,7 +1463,10 @@ private fun StripRow(
                     Icon(PrismIcons.Song, null, tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                 }
-                Box(Modifier.weight(1f, fill = true)) { content() }
+                Box(
+                    Modifier.weight(1f, fill = true),
+                    contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
+                ) { content() }
                 if (showArrow) {
                     Spacer(Modifier.width(OBSIDIAN_LYRIC_STRIP_ARROW_GAP))
                     Icon(
