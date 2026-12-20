@@ -784,7 +784,7 @@ object AiGateway {
             } else {
                 put("Authorization", "Bearer $trimmedKey")
                 if (slot.providerType == AiProviderType.OPENROUTER) {
-                    put("X-Title", "Prism Music")
+                    put("X-Title", "NOCT")
                 }
             }
         }
@@ -1135,7 +1135,7 @@ object AiGateway {
             put("Authorization", "Bearer $apiKey")
             put("Content-Type", "application/json")
             if (slot.providerType == AiProviderType.OPENROUTER) {
-                put("X-Title", "Prism Music")
+                put("X-Title", "NOCT")
             }
         }
 

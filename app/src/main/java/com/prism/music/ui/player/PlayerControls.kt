@@ -633,7 +633,7 @@ private fun PlayerScrubberInternal(
     val progressProvider: () -> Float = remember(positionState, duration) {
         { scrubState.value ?: (positionState.value.toFloat() / duration).coerceIn(0f, 1f) }
     }
-    val style = LocalAppSettings.current.scrubberStyle
+    val style = ScrubberStyle.HAIRLINE
     val showLength = LocalAppSettings.current.showTrackLength
     val c = LocalContainer.current
     val streamedId = current?.let { c.versions.streamedOf(it.id) ?: it.id }

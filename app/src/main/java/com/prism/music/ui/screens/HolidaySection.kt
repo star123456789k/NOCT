@@ -4,16 +4,20 @@ import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -143,4 +147,30 @@ private fun copyHolidayMix(c: AppContainer, context: android.content.Context, mi
         c.prismLibrary.create(name, songs)
         Toast.makeText(context, tr(R.string.saved_as_a_prism_playlist, name, com.prism.music.data.model.songCount(songs.size)), Toast.LENGTH_SHORT).show()
     }
+}
+
+/**
+ * Holiday Mode prompt: asked once a season, the first time NOCT opens in its month.
+ */
+@Composable
+fun HolidayModeDialog(season: com.prism.music.data.looks.Season, onAnswer: (Boolean) -> Unit) {
+    val s = com.prism.music.ui.theme.LocalAppSettings.current
+    val style = com.prism.music.ui.theme.Backdrop.entries.first { it.name == season.backdrop }
+    AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        title = { Text(tr(R.string.holiday_mode)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(16.dp))) {
+                    com.prism.music.ui.theme.BackdropLayer(style, null, 0f, s.backdropMotion && !s.reduceMotion, Modifier.fillMaxSize())
+                }
+                Text(
+                    tr(if (season == com.prism.music.data.looks.Season.HARVEST) R.string.holiday_mode_harvest else R.string.holiday_mode_holiday),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        },
+        confirmButton = { com.prism.music.ui.components.PrismTextButton({ onAnswer(true) }) { Text(tr(R.string.turn_on)) } },
+        dismissButton = { com.prism.music.ui.components.PrismTextButton({ onAnswer(false) }) { Text(tr(R.string.no_thanks)) } },
+    )
 }

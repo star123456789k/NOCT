@@ -497,7 +497,7 @@ private fun BlendCardDialog(blend: Blend, me: TasteCode, friend: TasteCode, onDi
         confirmButton = {
             PrismTextButton({
                 scope.launch {
-                    val ok = shareLayer(context, layer, "prism-blend.png", tr(R.string.our_blend_on_prism_taste_match, blend.match), tr(R.string.share_your_blend))
+                    val ok = shareLayer(context, layer, "noct-blend.png", tr(R.string.our_blend_on_prism_taste_match, blend.match), tr(R.string.share_your_blend))
                     if (!ok) Toast.makeText(context, tr(R.string.couldn_t_make_the_picture), Toast.LENGTH_SHORT).show()
                     onDismiss()
                 }
@@ -507,7 +507,7 @@ private fun BlendCardDialog(blend: Blend, me: TasteCode, friend: TasteCode, onDi
         text = {
             Column(
                 Modifier.fillMaxWidth().aspectRatio(9f / 16f).recordInto(layer).clip(RoundedCornerShape(16.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF2D1B69), Color(0xFF6C5CE7), Color(0xFFE84393))))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF0A0A0D), Color(0xFF16161C), Color(0xFF262630))))
                     .padding(20.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {

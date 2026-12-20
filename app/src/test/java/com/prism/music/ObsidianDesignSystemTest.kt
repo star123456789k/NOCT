@@ -489,11 +489,6 @@ class ObsidianDesignSystemTest {
             listOf(
                 "contrast_level",
                 "text_scale",
-                "corners",
-                "corner_scale",
-                "cover_shape_songs",
-                "cover_shape_albums",
-                "cover_shape_artists",
             ),
             com.prism.music.ui.screens.settings.themeColorsLookKeys,
         )
@@ -936,11 +931,10 @@ class ObsidianDesignSystemTest {
             obsidianComponents.contains("BasicTextField(\n                    value = value,\n                    onValueChange = onValueChange,\n                    modifier = Modifier.fillMaxWidth(),"),
         )
 
-        // 3. PlayerPart.QUALITY hidden from PlayerParts & PlayerYourWay preview while Nerd Stats remains in options
+        // 3. Legacy PlayerYourWay removed and PlayerPart.QUALITY not exposed in PlayerParts
         val playerParts = java.io.File(root, "ui/screens/settings/PlayerParts.kt").readText()
-        assertTrue(playerParts.contains("it != PlayerPart.QUALITY"))
-        val playerYourWay = java.io.File(root, "ui/screens/PlayerYourWay.kt").readText()
-        assertFalse(playerYourWay.contains("Spot(PlayerPart.QUALITY)"))
+        assertFalse(playerParts.contains("PlayerPart.QUALITY"))
+        assertFalse(java.io.File(root, "ui/screens/PlayerYourWay.kt").exists())
 
         // 4. API < 33 obsidianBackdropLegacy evaluates paletteProvider strictly in Draw phase (0 recompositions)
         val backdropRenderer = java.io.File(root, "ui/theme/obsidian/ObsidianBackdropRenderer.kt").readText()
@@ -1130,7 +1124,7 @@ class ObsidianDesignSystemTest {
 
         // 6. Pitch-black album cover 0.5dp top pin-light rim placed outside/before clip & enabled in heroMode
         val nowPlaying = java.io.File(root, "ui/player/NowPlaying.kt").readText()
-        assertTrue(nowPlaying.contains(".obsidianArtworkTopRim(shape = artShape)\n                                        .clip(artShape)"))
+        assertTrue(nowPlaying.contains(".obsidianArtworkTopRim(shape = artShape)\n                                .clip(artShape)"))
         assertTrue(nowPlaying.contains(".obsidianHeroTopPinRim("))
         assertEquals(0.12f, com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA, 0.001f)
     }

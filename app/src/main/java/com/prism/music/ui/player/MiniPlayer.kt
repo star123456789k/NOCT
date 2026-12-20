@@ -94,7 +94,7 @@ fun MiniPlayer(
     val scope = rememberCoroutineScope()
     val scheme = MaterialTheme.colorScheme
     val haptics = com.prism.music.ui.theme.rememberHaptics()
-    val style = settings.miniPlayerStyle
+    val style = MiniPlayerStyle.CARD
     var menu by remember { mutableStateOf(false) }
     if (menu) com.prism.music.ui.components.SongActionsSheet(s) { menu = false }
     val container = LocalContainer.current

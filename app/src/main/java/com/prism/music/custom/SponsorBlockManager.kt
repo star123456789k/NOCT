@@ -452,7 +452,7 @@ object SponsorBlockManager {
                 val req = Request.Builder()
                     .url(url)
                     .header("Accept", "application/json")
-                    .header("User-Agent", "PrismMusic-SponsorBlock/1.0")
+                    .header("User-Agent", "NOCT-SponsorBlock/1.0")
                     .get()
                     .build()
                 client.newCall(req).execute().use { resp ->

@@ -36,13 +36,14 @@ import com.prism.music.data.prefs.PipMode
 import com.prism.music.data.prefs.PlayerGesture
 import com.prism.music.data.prefs.SessionButton
 import com.prism.music.tr
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.prism.music.ui.screens.PrismCheck
 import com.prism.music.ui.components.ReorderList
 import com.prism.music.ui.screens.InfoMark
 import com.prism.music.ui.screens.InfoText
 import com.prism.music.ui.screens.Needs
-import com.prism.music.ui.screens.OrderRow
 import com.prism.music.ui.screens.SettingEntry
-import com.prism.music.ui.screens.sessionIcon
 import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.PrismIcons
@@ -276,6 +277,38 @@ private fun GbSessionButtons(changed: Boolean) {
         }
         Spacer(Modifier.heightIn(min = 6.dp))
     }
+}
+
+@Composable
+private fun OrderRow(
+    label: String,
+    icon: ImageVector,
+    on: Boolean,
+    canCheck: Boolean,
+    onCheck: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    grip: Modifier? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        PrismCheck(on, enabled = canCheck, label = label, onChange = onCheck)
+        Icon(icon, null, Modifier.size(20.dp), tint = if (on) scheme.onSurface else scheme.onSurfaceVariant)
+        Spacer(Modifier.width(12.dp))
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = if (on) scheme.onSurface else scheme.onSurfaceVariant)
+        if (grip != null) com.prism.music.ui.components.DragGrip(grip.padding(start = 4.dp, end = 8.dp), tr(R.string.drag, label))
+    }
+}
+
+private fun sessionIcon(b: SessionButton): ImageVector = when (b) {
+    SessionButton.LIKE -> PrismIcons.Heart
+    SessionButton.SHUFFLE -> PrismIcons.Shuffle
+    SessionButton.REPEAT -> PrismIcons.Repeat
+    SessionButton.CAR_LYRICS -> PrismIcons.Lyrics
+    SessionButton.RADIO -> PrismIcons.Radio
+    SessionButton.DISLIKE -> PrismIcons.ThumbDown
+    SessionButton.BACK_10 -> PrismIcons.Backward
+    SessionButton.AHEAD_30 -> PrismIcons.Forward
+    SessionButton.FLOATING_LYRICS -> PrismIcons.Lyrics
 }
 
 /** The root's line for Gestures & buttons: what a double tap on the cover does, and haptics when on ("Double tap: Seek by side · Haptics"). */

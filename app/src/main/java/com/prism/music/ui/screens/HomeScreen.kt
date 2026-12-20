@@ -16,7 +16,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import com.prism.music.ui.components.customizable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -479,8 +478,7 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
                 // A section renamed in Customize Home (1.7.6) goes by its new name, also where it reads its own title.
                 val cfg = if (raw.name != null) raw.copy(title = raw.name) else raw
                 item(key = cfg.key) {
-                    // "Customize this" (1.7.3): a section opens its own style and Home's look.
-                    Column(Modifier.customizable(com.prism.music.ui.components.CustomizeTarget.HOME_SECTION, cfg.key)) {
+                    Column {
                     when (cfg.key) {
                         HomeSections.GREETING -> GreetingSection(cfg, recent)
                         HomeSections.QUICK_PICKS -> {

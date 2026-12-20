@@ -475,9 +475,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     val covered = showActions || showProviders || showSleep || showOutputs || showPlaylists || showShare || showSpeed || showAnalysis
     // Where the lyrics are on show (the lyrics view, immersive mode, the source sheet): with "Lyrics on mobile data"
     // off, that's when they're looked up on mobile data (#95).
-    // Settings → Player → Layout (1.7.4); a wide player (tablet, landscape) keeps its own.
-    val wideNow = com.prism.music.ui.theme.LocalWindowLayout.current.let { it.twoPanePlayer || it.shortLandscape || it.tabletop }
-    val layout = if (wideNow) com.prism.music.data.prefs.PlayerLayout.STANDARD else settings.player.layout
+    // NOCT single Obsidian player layout.
+    val layout = com.prism.music.data.prefs.PlayerLayout.STANDARD
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val sidewaysFull = SidewaysVideo.fills(landscape, settings.behavior.sidewaysVideoFull, SidewaysVideo.stayInPlayer)
     val inPip = LocalPip.current
@@ -882,11 +881,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     LaunchedEffect(artUrl, artFailed, artTry) {
         if (artFailed && artUrl != null && artTry < COVER_RETRIES) { delay(COVER_RETRY_MS); artFailed = false; artTry++ }
     }
-    // Vinyl: the cover is a record (its own shape, no edge-to-edge banner).
-    val vinyl = layout == com.prism.music.data.prefs.PlayerLayout.VINYL && !videoMode
-    // Cassette (1.7.4): the cover on a tape, its reels turning.
-    val cassette = layout == com.prism.music.data.prefs.PlayerLayout.CASSETTE && !videoMode
-    val heroMode = settings.fullBleedArtwork && !videoMode && !wide && !vinyl && !cassette
+    val heroMode = settings.fullBleedArtwork && !videoMode && !wide
     // Canvas, Full screen: the loop plays behind the whole player instead of in the cover, over the edge-to-edge
     // banner too (which stays as the cover until the loop is up).
     val canvasBehind = canvasFullScreen(settings.behavior.canvas.fillsBackground, videoMode, wide, loop = canvasFillsPlayer(canvas, settings.behavior.canvas.enabled))
@@ -993,12 +988,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     val dynamicArtShape = remember(artCorners) {
         com.prism.music.ui.theme.obsidian.DynamicRoundedCornerShape(artCorners, 8.dp, p)
     }
-    val artShape = when {
-        vinyl -> CircleShape
-        settings.shapes.player != com.prism.music.data.prefs.CoverShape.ROUNDED && !cassette ->
-            com.prism.music.ui.theme.CoverShapes.of(settings.shapes.player, artCorners)
-        else -> dynamicArtShape
-    }
+    val artShape = dynamicArtShape
     val roomyCover = settings.coverSize != com.prism.music.data.prefs.CoverSize.STANDARD
 
     // ---------------------------------------------------------------- Reactive Visualizer (Off / 오토 / 멜로디 / 베이스) + 보컬 연동
@@ -1538,9 +1528,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     }
                     val galleryBoost = if (settings.coverSize == com.prism.music.data.prefs.CoverSize.STANDARD) NOCT_GALLERY_ART_EXTRA_DP.value else 0f
                     val extra = maxOf(baseExtra, galleryBoost)
-                    // Full width meets the screen's sides whatever the player's height (#276); a record, a tape and a
-                    // shaped cover stay whole.
-                    val fullWidth = settings.coverSize == com.prism.music.data.prefs.CoverSize.FULL && !vinyl && !cassette && settings.shapes.player == com.prism.music.data.prefs.CoverShape.ROUNDED
+                    val fullWidth = false
                     // The title and the artist under the cover, and the room they take (#464: more than HEADER_HEIGHT
                     // in a tall font or a large text size, so the artist line isn't squeezed and cut off).
                     val shownSong = com.prism.music.data.SongVersions.shownOf(song)
@@ -1767,7 +1755,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         // The cover flying in from the mini player lands here (#199): where it is, and unseen until then.
                         // #562: nor over a canvas that is up (it is what shows there), unless the cover is already on its way.
                         // Also exclude coverAway (lyrics/queue/stats open) so closing from a panel fades cleanly without cover-size jumps.
-                        val flightTarget = !coverAway && !vinyl && !cassette && !heroMode && !videoMode && !(canvasUp && !CoverFlight.flying)
+                        val flightTarget = !coverAway && !heroMode && !videoMode && !(canvasUp && !CoverFlight.flying)
                         // #223: nothing to fly back from when it isn't this cover that's showing (preserve heroMode when cover is visible).
                         LaunchedEffect(flightTarget, heroMode, coverAway) {
                             if (coverAway || (!flightTarget && !heroMode)) CoverFlight.player = null
@@ -1777,7 +1765,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 .fillMaxSize()
                                 .then(if (flightTarget) with(CoverFlight) { Modifier.playerCover(cornerDp = artCorners) } else Modifier)
                                 .coverHolographicTilt(
-                                    enabled = !vinyl && !cassette && !videoMode && !heroMode && !coverAway,
+                                    enabled = !videoMode && !heroMode && !coverAway,
                                     weightProvider = {
                                         if (CoverFlight.flying) 0f
                                         else (1f - 2f * p()).coerceIn(0f, 1f) * ctl()
@@ -1794,39 +1782,26 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                     }
                                 }
                                 .reactiveCoverChroma(
-                                    state = if (heroMode || videoMode || canvasBehind || vinyl || cassette) null else reactiveState,
+                                    state = if (heroMode || videoMode || canvasBehind) null else reactiveState,
                                     style = vizStyle,
                                     visibility = coverReactiveVis,
                                 )
                                 // NOCT 3/5 + 4/5 3D Gallery Lighting: deep ambient LP sleeve shadow (#000000 @ 0.65f, blur 36dp, offsetY 16dp)
                                 // dynamically contracting on Pause via Draw-phase intensityProvider (0 recompositions) + 0.5dp top pin-spotlight rim.
                                 .then(
-                                    if (vinyl || cassette) Modifier
-                                    else Modifier
-                                        .then(
-                                            if (artLoaded) Modifier.obsidianDropShadow(
-                                                shape = artShape,
-                                                color = Color(0xFF000000).copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_ALPHA),
-                                                blurRadius = com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_BLUR,
-                                                offsetY = com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_OFFSET_Y,
-                                                intensityProvider = { shadowIntensityState.value },
-                                            ) else Modifier,
-                                        )
-                                        .obsidianArtworkTopRim(shape = artShape)
-                                        .clip(artShape)
-                                        .background(ObsidianColors.SurfaceLevel1),
-                                ),
+                                    if (artLoaded) Modifier.obsidianDropShadow(
+                                        shape = artShape,
+                                        color = Color(0xFF000000).copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_ALPHA),
+                                        blurRadius = com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_BLUR,
+                                        offsetY = com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_OFFSET_Y,
+                                        intensityProvider = { shadowIntensityState.value },
+                                    ) else Modifier,
+                                )
+                                .obsidianArtworkTopRim(shape = artShape)
+                                .clip(artShape)
+                                .background(ObsidianColors.SurfaceLevel1),
                             contentAlignment = Alignment.Center,
                         ) {
-                            // Vinyl: the cover as a record's label, turning while it plays (the animated cover isn't used).
-                            if (vinyl) VinylRecord(
-                                artRequest, isPlaying, settings.vinylTonearm, Modifier.fillMaxSize(), hold = covered || coverAway,
-                                collapsed = p, onArtLoaded = { artLoaded = true },
-                                turntable = settings.player.tonearm == com.prism.music.data.prefs.TonearmStyle.TURNTABLE,
-                            ) else if (cassette) CassetteTape(
-                                artRequest, isPlaying, Modifier.fillMaxSize(), hold = covered || coverAway,
-                                collapsed = p, onArtLoaded = { artLoaded = true },
-                            ) else {
                             // A file on the phone with no artwork gets a cover of its own rather than a bare note.
                             if (!artLoaded) {
                                 if (song.isLocal) com.prism.music.ui.components.LocalCoverFill(song)
@@ -1838,8 +1813,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 modifier = Modifier.fillMaxSize(),
                             )
                             if (!videoMode && !coverAway) BlendingCover(song.id, Modifier.fillMaxSize())
-                            }
-                            if (!heroMode && !videoMode && !canvasBehind && !vinyl && !cassette && !coverAway) canvas?.takeIf { !collapsePastHalf }?.let { clip ->
+                            if (!heroMode && !videoMode && !canvasBehind && !coverAway) canvas?.takeIf { !collapsePastHalf }?.let { clip ->
                                 CanvasPlayer(clip, canvasSaved, isPlaying, Modifier.fillMaxSize(), presentationAlpha = { canvasBlendAlpha(blendState.value, song.id) }, onCoverChanged = { canvasCover = it })
                             }
                         }

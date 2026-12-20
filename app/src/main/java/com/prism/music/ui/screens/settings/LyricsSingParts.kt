@@ -122,8 +122,9 @@ internal fun LsStyleRows(d: AppSettings) {
         if (st == p.style && p.changedFromStart) p.style.label + " · " + tr(R.string.with_your_changes) else st?.label.orEmpty()
     }
     PickRow(tr(R.string.start_from), startLabel(p.style), info = tr(R.string.start_from_info), changed = p.style != q.style || p.changedFromStart) { starting = true }
+    val obsidianStyles = remember { LyricsStyle.entries.filter { it != LyricsStyle.CARD } }
     if (starting) PickSheet<LyricsStyle?>(
-        tr(R.string.start_from), LyricsStyle.entries, p.style.takeUnless { p.changedFromStart }, startLabel,
+        tr(R.string.start_from), obsidianStyles, p.style.takeUnless { p.changedFromStart || it == LyricsStyle.CARD }, startLabel,
         onPick = { it?.let(prefs::setLyricsStartFrom) }, onDismiss = { starting = false }, info = tr(R.string.start_from_info),
     ) { st -> if (st != null) LyricsSample(lookFor(p.startFrom(st)), Modifier.fillMaxWidth(), size = 0.7f, lines = 2) }
 
@@ -137,19 +138,18 @@ internal fun LsStyleRows(d: AppSettings) {
         changed = p.wordByWordNow != q.wordByWordNow,
     ) { prefs.setLyricsWordByWord(it) }
 
-    val behind = if (p.onCard) LsBehind(LyricsBackground.PLAYER, true) else LsBehind(p.background, false)
-    val behindDefault = if (q.onCard) LsBehind(LyricsBackground.PLAYER, true) else LsBehind(q.background, false)
+    val behind = LsBehind(p.background.takeIf { it != LyricsBackground.COLOR } ?: LyricsBackground.PLAYER, false)
+    val behindDefault = LsBehind(q.background.takeIf { it != LyricsBackground.COLOR } ?: LyricsBackground.PLAYER, false)
     PickCardsRow(
         tr(R.string.background), LS_BEHIND, behind, ::behindLabel,
         info = if (p.background == LyricsBackground.CANVAS) tr(R.string.animated_cover_songs_without_a_moving) else null,
         changed = behind != behindDefault,
         thumbnail = { Box(Modifier.fillMaxSize().background(lsGround(lsLook()))) },
-        onPick = { prefs.setLyricsBehind(it.ground, it.card) },
+        onPick = { prefs.setLyricsBehind(it.ground, false) },
     ) { b ->
-        val look = lookFor(p.copy(background = b.ground, card = b.card))
-        LyricsSample(look, Modifier.fillMaxWidth(), ground = if (b.card) null else backgroundSample(b.ground), size = 0.7f, lines = 2)
+        val look = lookFor(p.copy(background = b.ground, card = false))
+        LyricsSample(look, Modifier.fillMaxWidth(), ground = backgroundSample(b.ground), size = 0.7f, lines = 2)
     }
-    if (s.lyricsBackground == LyricsBackground.COLOR) LsYourColorsRow(d)
 
     PickCardsRow(
         tr(R.string.the_line_on_the_player), STRIP_LINES, stripLineToMerged(s.lyrics.stripAlign, s.lyrics.stripTwoLines), ::stripLineLabel,
@@ -164,40 +164,6 @@ internal fun LsStyleRows(d: AppSettings) {
     ) { GapSample(it == LyricsGapMark.NOTE, s.lyrics.align == LyricsAlign.CENTER) }
 }
 
-/** Your colors behind the lyrics: the row opens "Top color / Bottom color (/ One color)", and those the color picker. */
-@Composable
-private fun LsYourColorsRow(d: AppSettings) {
-    val s = LocalAppSettings.current
-    val prefs = LocalContainer.current.settings
-    var choosing by rememberSaveable { mutableStateOf(false) }
-    // 1 the top color, 2 the bottom one.
-    var picking by remember { mutableStateOf<Int?>(null) }
-    PickRow(
-        tr(R.string.your_colors), if (s.lyricsBgColor2 == 0) tr(R.string.one_color) else tr(R.string.ls_top_and_bottom),
-        info = tr(R.string.kept_dark_enough_for_white_words),
-        changed = s.lyricsBgColor != d.lyricsBgColor || s.lyricsBgColor2 != d.lyricsBgColor2,
-        thumbnail = { Box(Modifier.fillMaxSize().background(backgroundSample(LyricsBackground.COLOR))) },
-    ) { choosing = true }
-    if (choosing) PickListSheet(
-        tr(R.string.your_colors), listOf(1, 2) + if (s.lyricsBgColor2 != 0) listOf(0) else emptyList(), -1,
-        label = { when (it) { 1 -> tr(R.string.top_color); 2 -> tr(R.string.bottom_color); else -> tr(R.string.one_color) } },
-        onPick = { if (it == 0) prefs.setLyricsBgColors(s.lyricsBgColor, 0) else picking = it },
-        onDismiss = { choosing = false }, info = tr(R.string.kept_dark_enough_for_white_words), searchable = false,
-    )
-    picking?.let { which ->
-        ColorPickerSheet(
-            if (which == 1) tr(R.string.top_color) else tr(R.string.bottom_color),
-            if (which == 1) s.lyricsBgColor else s.lyricsBgColor2.takeIf { it != 0 } ?: s.lyricsBgColor,
-            onDismiss = { picking = null },
-            reset = if (which == 2 && s.lyricsBgColor2 != 0) tr(R.string.one_color) to { prefs.setLyricsBgColors(s.lyricsBgColor, 0) } else null,
-            preview = { col ->
-                val top = cardColor(Color(if (which == 1) col else s.lyricsBgColor))
-                val bottom = if (which == 2) cardColor(Color(col)) else if (s.lyricsBgColor2 == 0) androidx.compose.ui.graphics.lerp(top, Color.Black, 0.3f) else cardColor(Color(s.lyricsBgColor2))
-                LyricsSample(lsLook(), Modifier.fillMaxWidth(), ground = Brush.verticalGradient(listOf(top, bottom)), lines = 2)
-            },
-        ) { col -> if (which == 1) prefs.setLyricsBgColors(col, s.lyricsBgColor2) else prefs.setLyricsBgColors(s.lyricsBgColor, col) }
-    }
-}
 
 // ---------------------------------------------------------------------------- Text
 
@@ -231,14 +197,14 @@ internal fun LsColorRows(d: AppSettings) {
     // Whose "Your color" is being picked: the sung line's (true) or the other lines' (false).
     var picking by remember { mutableStateOf<Boolean?>(null) }
 
+    val obsidianColors = remember { LyricsColor.entries.filter { it != LyricsColor.SPECTRUM } }
     ChoiceRow(
-        tr(R.string.the_line_being_sung), LyricsColor.entries, p.sungColor, { it.label },
+        tr(R.string.the_line_being_sung), obsidianColors, p.sungColor.takeIf { it != LyricsColor.SPECTRUM } ?: LyricsColor.WHITE, { it.label },
         info = if (p.motionNow == LyricsMotion.FILL && p.sungColor == LyricsColor.WHITE) tr(R.string.with_color_fills_white_fills_with_your_light) else null,
         changed = p.sungColor != q.sungColor || (p.sungColor == LyricsColor.CUSTOM && p.sungCustom != q.sungCustom),
     ) { if (it == LyricsColor.CUSTOM) picking = true else prefs.setLyricsSungColor(it) }
     ChoiceRow(
-        tr(R.string.the_other_lines), LyricsColor.entries.filter { it != LyricsColor.SPECTRUM }, p.otherColor, { it.label },
-        info = if (p.onCard) tr(R.string.on_bold_card_s_color_the) else null,
+        tr(R.string.the_other_lines), obsidianColors, p.otherColor.takeIf { it != LyricsColor.SPECTRUM } ?: LyricsColor.WHITE, { it.label },
         changed = p.otherColor != q.otherColor || (p.otherColor == LyricsColor.CUSTOM && p.otherCustom != q.otherCustom),
     ) { if (it == LyricsColor.CUSTOM) picking = false else prefs.setLyricsOtherColor(it) }
     SliderRow(tr(R.string.other_lines_brightness), p.othersAlpha, 0.2f..1f, ::lsAlphaText, changed = p.othersAlpha != q.othersAlpha) { prefs.setLyricsOthersAlpha(it) }
@@ -322,7 +288,7 @@ internal fun LsLanguageRows(d: AppSettings) {
     SliderRow(tr(R.string.translation_size), s.lyricsExtraSize, 0.55f..1.80f, ::lsPercent, info = com.prism.music.trBi("원문과 독립적으로 전체 가사·몰입형 화면의 번역 글자 크기를 조절합니다", "Adjusts translated lyric size independently in full and immersive lyrics views"), changed = s.lyricsExtraSize != d.lyricsExtraSize) { prefs.setLyricsExtraSize(it) }
     com.prism.music.custom.CustomSettingsUi.LyricsTranslationBrightnessRow()
     ChoiceRow(
-        tr(R.string.translation_color), LyricsColor.entries, s.lyricsExtraColor, { it.label },
+        tr(R.string.translation_color), LyricsColor.entries.filter { it != LyricsColor.SPECTRUM }, s.lyricsExtraColor.takeIf { it != LyricsColor.SPECTRUM } ?: LyricsColor.WHITE, { it.label },
         info = if (s.lyricsExtraColor == LyricsColor.CUSTOM) tr(R.string.your_color_here_is_the_one) else null,
         changed = s.lyricsExtraColor != d.lyricsExtraColor,
     ) { prefs.setLyricsExtraColor(it) }

@@ -395,10 +395,8 @@ fun PlayerOptionsSheet(
             selectedTab = activeTab,
             onSelectTab = { activeTab = it },
         )
-            val customize = com.prism.music.ui.components.LocalCustomize.current
             val settingsRow = ActionItem(PrismIcons.Settings, tr(R.string.player_settings)) {
-                if (customize != null) customize(com.prism.music.ui.components.CustomizeTarget.PLAYER, null)
-                else { onCollapse(); nav.go(Routes.settings(com.prism.music.ui.screens.SettingsSection.PLAYER.key)) }
+                onCollapse(); nav.go(Routes.settings(com.prism.music.ui.screens.SettingsSection.PLAYER.key))
             }
             if (activeTab == 0) {
                 QuickActions(

@@ -100,9 +100,7 @@ val lyricsSingOldGroups: Map<String, String> by lazy {
     )
 }
 
-/** Word by word on every line shows with an animation picked; Your colors with that background. */
 private val needsAnimation = Needs(tr(R.string.ls_pick_an_animation_first)) { it.lyricsLook.motionNow != LyricsMotion.NONE }
-private val needsYourColors = Needs(tr(R.string.ls_pick_your_colors_first)) { it.lyricsBackground == LyricsBackground.COLOR }
 
 /** The page's lines in Settings' search: one per row, in the page's order, each naming its group. */
 val lyricsSingIndex: List<SettingEntry> by lazy {
@@ -113,8 +111,7 @@ val lyricsSingIndex: List<SettingEntry> by lazy {
             SettingEntry(page, g.style, tr(R.string.start_from), tr(R.string.lyrics_style) + " " + tr(R.string.prism_classic_karaoke_bold_card_glow) + " " + tr(R.string.lyrics_start_from_keywords)),
             SettingEntry(page, g.style, tr(R.string.animation), tr(R.string.lyrics_animation_keywords)),
             SettingEntry(page, g.style, tr(R.string.word_by_word_on_every_line), tr(R.string.lyrics_word_by_word_keywords), needs = needsAnimation),
-            SettingEntry(page, g.style, tr(R.string.background), tr(R.string.behind_the_lyrics) + " " + tr(R.string.lyrics_background_dark_blurred_animated_cover) + " " + tr(R.string.bold_card)),
-            SettingEntry(page, g.style, tr(R.string.your_colors), tr(R.string.top_color) + " " + tr(R.string.bottom_color), needs = needsYourColors),
+            SettingEntry(page, g.style, tr(R.string.background), tr(R.string.behind_the_lyrics) + " " + tr(R.string.lyrics_background_dark_blurred_animated_cover)),
             SettingEntry(page, g.style, tr(R.string.the_line_on_the_player), tr(R.string.current_lyric_strip_center_centered_left) + " " + tr(R.string.up_to_two_lines) + " " + tr(R.string.current_lyric_strip_wrap_two_lines)),
             SettingEntry(page, g.style, tr(R.string.instrumental_breaks), tr(R.string.instrumental_gap_dots_music_note_break)),
             // Text
@@ -227,13 +224,14 @@ fun savedWithToMerged(words: Boolean, translation: Boolean): Set<SavedWith> =
 /** Word timings, translation. */
 fun savedWithToStored(with: Set<SavedWith>): Pair<Boolean, Boolean> = (SavedWith.WORD_TIMINGS in with) to (SavedWith.TRANSLATION in with)
 
-/** Behind the lyrics: the six backgrounds and Bold card (already one control over `lyrics_background` + `lyrics_card`). */
+/** Behind the lyrics: Obsidian-compatible backgrounds (excluding legacy Bold Card & custom gradient colors). */
 data class LsBehind(val ground: LyricsBackground, val card: Boolean)
 
-val LS_BEHIND: List<LsBehind> = listOf(LsBehind(LyricsBackground.PLAYER, false), LsBehind(LyricsBackground.PLAYER, true)) +
-    LyricsBackground.entries.filter { it != LyricsBackground.PLAYER }.map { LsBehind(it, false) }
+val LS_BEHIND: List<LsBehind> = LyricsBackground.entries
+    .filter { it != LyricsBackground.COLOR }
+    .map { LsBehind(it, false) }
 
-fun behindLabel(b: LsBehind): String = if (b.card) tr(R.string.bold_card) else b.ground.label
+fun behindLabel(b: LsBehind): String = b.ground.label
 
 // ---------------------------------------------------------------------------- Lyrics earlier / later (#404)
 
@@ -295,14 +293,12 @@ internal fun lyricsSingChanges(s: AppSettings, d: AppSettings): List<String> = b
     fun effects(a: AppSettings) = effectsToMerged(a.lyricsLook.haloNow, a.lyricsLook.shadow, a.lyrics.progressLine).joinToString(" · ") { effectLabel(it) }.ifBlank { tr(R.string.none) }
     fun saved(a: AppSettings) = savedWithToMerged(a.lyrics.fileWords, a.lyrics.fileTranslation)
         .joinToString(" · ") { if (it == SavedWith.WORD_TIMINGS) tr(R.string.ls_word_timings) else tr(R.string.ls_translation) }.ifBlank { tr(R.string.none) }
-    fun behind(l: com.prism.music.data.prefs.LyricsLookPrefs) = behindLabel(if (l.onCard) LsBehind(LyricsBackground.PLAYER, true) else LsBehind(l.background, false))
-    fun colors(l: com.prism.music.data.prefs.LyricsLookPrefs) = com.prism.music.ui.theme.ColorMath.toHex(l.bgColor) + if (l.bgColor2 == 0) "" else " · " + com.prism.music.ui.theme.ColorMath.toHex(l.bgColor2)
+    fun behind(l: com.prism.music.data.prefs.LyricsLookPrefs) = behindLabel(LsBehind(l.background.takeIf { it != LyricsBackground.COLOR } ?: LyricsBackground.PLAYER, false))
     // Style
     line(R.string.start_from, p.style.label + if (p.changedFromStart) " · " + tr(R.string.with_your_changes) else "", q.style.label)
     line(R.string.animation, p.motionNow.label, q.motionNow.label)
     line(R.string.word_by_word_on_every_line, lsOnOff(p.wordByWordNow), lsOnOff(q.wordByWordNow))
     line(R.string.background, behind(p), behind(q))
-    line(R.string.your_colors, colors(p), colors(q))
     line(R.string.the_line_on_the_player, stripLineLabel(stripLineToMerged(s.lyrics.stripAlign, s.lyrics.stripTwoLines)), stripLineLabel(stripLineToMerged(d.lyrics.stripAlign, d.lyrics.stripTwoLines)))
     line(R.string.instrumental_breaks, p.gapMark.label, q.gapMark.label)
     // Text

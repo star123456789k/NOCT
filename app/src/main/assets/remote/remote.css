@@ -1,18 +1,17 @@
-/* Prism Remote, in Prism's own look (Aura × Spectrum): the cover's color behind frosted glass, Outfit set light, and
-   the split light where something is happening (progress, what's playing, the tab you're on, the Play ring). */
+/* NOCT Remote — Matte Obsidian monochrome palette. */
 @font-face { font-family: Outfit; src: url(outfit.ttf) format("truetype"); font-weight: 100 900; font-display: swap; }
 
 :root {
-  --bg: #08070c;
-  --glass: rgba(255, 255, 255, 0.075);
-  --glass-strong: rgba(255, 255, 255, 0.14);
-  --edge: rgba(255, 255, 255, 0.12);
-  --ink: #f5f5f7;
-  --ink-2: rgba(245, 245, 247, 0.64);
-  --ink-3: rgba(245, 245, 247, 0.40);
-  --spectrum: linear-gradient(90deg, #ff4d5e, #ff9f43 20%, #ffd84d 38%, #3ddc97 56%, #36b8ff 76%, #7c5cff);
-  --ring: conic-gradient(#ff4d5e, #ff9f43, #ffd84d, #3ddc97, #36b8ff, #7c5cff, #ff4d5e);
-  --danger: #ff8a8a;
+  --bg: #0A0A0D;
+  --glass: rgba(255, 255, 255, 0.06);
+  --glass-strong: rgba(255, 255, 255, 0.13);
+  --edge: rgba(255, 255, 255, 0.10);
+  --ink: #FFFFFF;
+  --ink-2: rgba(255, 255, 255, 0.64);
+  --ink-3: rgba(255, 255, 255, 0.40);
+  --spectrum: linear-gradient(90deg, rgba(255, 255, 255, 0.88), #FFFFFF);
+  --ring: linear-gradient(180deg, rgba(255, 255, 255, 0.50), rgba(255, 255, 255, 0.16));
+  --danger: #FF8A8A;
   --radius: 22px;
   color-scheme: dark;
 }
@@ -64,7 +63,7 @@ h1 { margin: 0 0 8px; font-size: 34px; font-weight: 200; letter-spacing: -0.01em
   background: rgba(0, 0, 0, 0.25); color: var(--ink); font-size: 26px; font-weight: 300; letter-spacing: 0.22em; text-align: center;
   font-variant-numeric: tabular-nums;
 }
-#code:focus { outline: none; border-color: transparent; box-shadow: 0 0 0 2px #08070c, 0 0 0 3.5px #7c5cff; }
+#code:focus { outline: none; border-color: rgba(255, 255, 255, 0.48); box-shadow: 0 0 0 2px #0A0A0D, 0 0 0 3.5px rgba(255, 255, 255, 0.36); }
 .primary { padding: 0 24px; border: 0; border-radius: 999px; background: var(--ink); color: #0b0910; font-weight: 500; cursor: pointer; }
 .primary:disabled { opacity: 0.5; cursor: default; }
 .error { min-height: 1.4em; margin: 14px 0 0; color: var(--danger); font-size: 14px; }
@@ -168,8 +167,8 @@ input[type=range]:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); o
 .row { position: relative; display: flex; align-items: center; gap: 12px; padding: 7px 8px; border-radius: 14px; cursor: pointer; }
 .row:hover { background: rgba(255, 255, 255, 0.06); }
 .row.now { background: rgba(255, 255, 255, 0.10); }
-.row.now::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 3px; background: linear-gradient(180deg, #ff4d5e, #ffd84d, #3ddc97, #36b8ff, #7c5cff); }
-.row.now .t { display: inline-block; max-width: 100%; vertical-align: top; background: var(--spectrum); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.row.now::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 3px; background: #FFFFFF; }
+.row.now .t { display: inline-block; max-width: 100%; vertical-align: top; color: #FFFFFF; font-weight: 500; }
 .row.played { opacity: 0.55; }
 .thumb { width: 46px; height: 46px; border-radius: 10px; object-fit: cover; flex: none; background: rgba(255, 255, 255, 0.06); }
 .row .text { flex: 1; min-width: 0; }
