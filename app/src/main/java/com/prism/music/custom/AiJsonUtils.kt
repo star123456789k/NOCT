@@ -18,9 +18,21 @@ object AiJsonUtils {
 
     private val leadingFenceRegex = Regex("^```(?:json|JSON)?\\s*")
     private val trailingFenceRegex = Regex("\\s*```\\s*$")
+    private val closedThinkBlockRegex = Regex("<think>[\\s\\S]*?</think>\\s*", RegexOption.IGNORE_CASE)
+    private val unclosedThinkPrefixRegex = Regex("^\\s*<think>[\\s\\S]*$", RegexOption.IGNORE_CASE)
+
+    fun stripThinkingBlocks(raw: String): String {
+        val withoutClosed = closedThinkBlockRegex.replace(raw, "").trim()
+        if (withoutClosed.isEmpty()) return ""
+        return if (withoutClosed.startsWith("<think>", ignoreCase = true) && !withoutClosed.contains("</think>", ignoreCase = true)) {
+            unclosedThinkPrefixRegex.replace(withoutClosed, "").trim()
+        } else {
+            withoutClosed
+        }
+    }
 
     fun stripCodeFences(raw: String): String {
-        val trimmed = raw.trim()
+        val trimmed = stripThinkingBlocks(raw)
         if (!trimmed.contains("```")) return trimmed
         val fenceStart = trimmed.indexOf("```")
         val afterStart = trimmed.substring(fenceStart)

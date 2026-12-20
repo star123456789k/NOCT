@@ -98,9 +98,11 @@ object AiTranslationSettingsUi {
         val slots by AiTranslationConfigStore.slotsFlow.collectAsState()
         val policy by AiTranslationConfigStore.routingPolicyFlow.collectAsState()
         val healthMap by AiCircuitBreaker.healthFlow.collectAsState()
+        val secretsVersion by AiSecretStore.secretsVersionFlow.collectAsState()
 
         // 키 저장 시 대시보드 미설정/정상 상태 즉시 갱신용 버전 카운터
         var secretRevision by remember { mutableIntStateOf(0) }
+        val effectiveSecretRevision = secretRevision + secretsVersion
         var expandedSlotId by remember { mutableStateOf<String?>(null) }
         var promptExpanded by remember { mutableStateOf(false) }
 
@@ -147,7 +149,7 @@ object AiTranslationSettingsUi {
                 nowMs = nowMs,
                 hasKey = { slotId ->
                     @Suppress("UNUSED_EXPRESSION")
-                    secretRevision
+                    effectiveSecretRevision
                     AiSecretStore.hasApiKey(context, slotId)
                 },
                 anyCooling = anyCooling,
@@ -169,7 +171,7 @@ object AiTranslationSettingsUi {
             // 3. 다중 프로바이더 슬롯 카드 (1순위 Gemini / 2순위 Groq / 3순위 OpenRouter·커스텀)
             slots.forEachIndexed { index, slot ->
                 val health = healthMap[slot.id] ?: AiSlotHealth(slotId = slot.id)
-                val storedKey = remember(slot.id, secretRevision) {
+                val storedKey = remember(slot.id, effectiveSecretRevision) {
                     AiTranslationConfigStore.getSlotApiKey(context, slot.id)
                 }
                 AiProviderSlotCard(
@@ -178,6 +180,7 @@ object AiTranslationSettingsUi {
                     storedApiKey = storedKey,
                     health = health,
                     nowMs = nowMs,
+                    isGoogleLyricsEngine = engine == TranslationEngine.GOOGLE,
                     expanded = expandedSlotId == slot.id,
                     onToggleExpand = {
                         expandedSlotId = if (expandedSlotId == slot.id) null else slot.id
@@ -217,10 +220,10 @@ object AiTranslationSettingsUi {
                     expanded = promptExpanded,
                     onToggleExpand = { promptExpanded = !promptExpanded },
                     onPromptChange = { newPrompt ->
-                        AiTranslationConfigStore.saveConfig(context, config.copy(prompt = newPrompt))
+                        AiTranslationConfigStore.saveCustomPrompt(context, newPrompt)
                     },
                     onResetDefault = {
-                        AiTranslationConfigStore.saveConfig(context, config.copy(prompt = AiConfig.DEFAULT_PROMPT))
+                        AiTranslationConfigStore.saveCustomPrompt(context, AiConfig.DEFAULT_PROMPT)
                     },
                 )
             }
@@ -361,7 +364,14 @@ object AiTranslationSettingsUi {
                             val latencySuffix = health.lastLatencyMs?.let { " · ${it}ms" }.orEmpty()
                             trBi("쿨다운 · %s", "Cooldown · %s", formatRemainingCooldown(remainingSec)) + latencySuffix
                         }
-                        SlotVisualState.KEY_ERROR -> trBi("키 오류", "Key error")
+                        SlotVisualState.KEY_ERROR -> {
+                            val detail = health.lastError?.trim()?.takeIf { it.isNotEmpty() }
+                            if (detail != null) {
+                                "${trBi("키 오류", "Key error")} · $detail"
+                            } else {
+                                trBi("키 오류", "Key error")
+                            }
+                        }
                         SlotVisualState.UNCONFIGURED -> {
                             if (!slot.enabled && configured) trBi("비활성", "Disabled")
                             else trBi("미설정", "Not set")
@@ -407,7 +417,7 @@ object AiTranslationSettingsUi {
                                     SlotVisualState.HEALTHY -> MaterialTheme.colorScheme.onSurfaceVariant
                                     SlotVisualState.UNCONFIGURED -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                                 },
-                                maxLines = 1,
+                                maxLines = if (visual == SlotVisualState.KEY_ERROR) 2 else 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -481,6 +491,7 @@ object AiTranslationSettingsUi {
         storedApiKey: String,
         health: AiSlotHealth,
         nowMs: Long,
+        isGoogleLyricsEngine: Boolean,
         expanded: Boolean,
         onToggleExpand: () -> Unit,
         onToggleEnabled: (Boolean) -> Unit,
@@ -679,6 +690,14 @@ object AiTranslationSettingsUi {
                             .testTag("ai_slot_tier2_input_${slot.id}"),
                     )
 
+                    val normalizedEndpoint = draftEndpoint.trim().ifBlank { defaultUrl }
+                    val normalizedTier1 = draftTier1.trim().ifBlank { defaultTier1ModelForSlot(slot) }
+                    val normalizedTier2 = draftTier2.trim().ifBlank { defaultTier2ModelForSlot(slot) }
+                    val hasUnsavedChanges = draftKey.trim() != storedApiKey.trim() ||
+                        normalizedEndpoint != slot.endpoint ||
+                        normalizedTier1 != slot.tier1Model ||
+                        normalizedTier2 != slot.tier2Model
+
                     // 저장 & 무소모 연결 테스트 버튼 행 (모두 >= 48dp 터치 영역)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -687,13 +706,19 @@ object AiTranslationSettingsUi {
                     ) {
                         Button(
                             onClick = {
+                                val trimmedKey = draftKey.trim()
                                 val updated = slot.copy(
-                                    endpoint = draftEndpoint.trim().ifBlank { defaultUrl },
-                                    tier1Model = draftTier1.trim().ifBlank { defaultTier1ModelForSlot(slot) },
-                                    tier2Model = draftTier2.trim().ifBlank { defaultTier2ModelForSlot(slot) },
+                                    endpoint = normalizedEndpoint,
+                                    tier1Model = normalizedTier1,
+                                    tier2Model = normalizedTier2,
                                 )
-                                onSave(updated, draftKey.trim())
-                                statusFeedback = true to trBi("저장 완료 · 슬롯 상태 초기화됨", "Saved · slot health reset")
+                                onSave(updated, trimmedKey)
+                                val engineHint = if (trimmedKey.isNotEmpty() && isGoogleLyricsEngine) {
+                                    trBi(" · 가사 번역에도 쓰려면 위에서 'AI 번역'을 선택하세요", " · Select 'AI Translate' above to use for lyrics")
+                                } else {
+                                    ""
+                                }
+                                statusFeedback = true to (trBi("저장 완료 · 슬롯 상태 초기화됨", "Saved · slot health reset") + engineHint)
                             },
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -707,26 +732,43 @@ object AiTranslationSettingsUi {
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(trBi("저장", "Save"), fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = if (hasUnsavedChanges) trBi("저장*", "Save*") else trBi("저장", "Save"),
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
 
                         OutlinedButton(
                             onClick = {
-                                if (draftKey.isBlank()) {
+                                val trimmedKey = draftKey.trim()
+                                if (trimmedKey.isEmpty()) {
                                     statusFeedback = false to trBi("API 키를 먼저 입력해 주세요.", "Enter an API key first.")
                                     return@OutlinedButton
                                 }
                                 probing = true
                                 statusFeedback = null
                                 val probeSlot = slot.copy(
-                                    endpoint = draftEndpoint.trim().ifBlank { defaultUrl },
-                                    tier1Model = draftTier1.trim().ifBlank { defaultTier1ModelForSlot(slot) },
-                                    tier2Model = draftTier2.trim().ifBlank { defaultTier2ModelForSlot(slot) },
+                                    enabled = if (!hasKey && !slot.enabled) true else slot.enabled,
+                                    endpoint = normalizedEndpoint,
+                                    tier1Model = normalizedTier1,
+                                    tier2Model = normalizedTier2,
                                 )
+                                val shouldAutoSave = hasUnsavedChanges || (!hasKey && !slot.enabled)
                                 scope.launch {
-                                    val res = onProbe(probeSlot, draftKey.trim())
+                                    val res = onProbe(probeSlot, trimmedKey)
                                     probing = false
-                                    val extra = if (res.usedFallbackPost) trBi(" (초단문 폴백)", " (1-token fallback)") else ""
+                                    if (res.success && shouldAutoSave) {
+                                        onSave(probeSlot, trimmedKey)
+                                    }
+                                    val extra = buildString {
+                                        if (res.usedFallbackPost) append(trBi(" (초단문 폴백)", " (1-token fallback)"))
+                                        if (res.success && shouldAutoSave) {
+                                            append(trBi(" · 자동 저장됨", " · Auto-saved"))
+                                            if (isGoogleLyricsEngine) {
+                                                append(trBi(" (가사 적용은 위 'AI 번역' 선택)", " (select 'AI Translate' above for lyrics)"))
+                                            }
+                                        }
+                                    }
                                     statusFeedback = res.success to (res.message + extra)
                                 }
                             },

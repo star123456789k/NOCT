@@ -360,7 +360,8 @@ object CustomTranslationManager {
         val config by AiTranslationConfigStore.configFlow.collectAsState()
         val slots by AiTranslationConfigStore.slotsFlow.collectAsState()
         val policy by AiTranslationConfigStore.routingPolicyFlow.collectAsState()
-        return "${engine.name}_${config.provider.name}_${config.model}_${config.endpoint}_${config.apiKey.hashCode()}_${slots.hashCode()}_${policy.hashCode()}"
+        val secretsVer by AiSecretStore.secretsVersionFlow.collectAsState()
+        return "${engine.name}_${config.provider.name}_${config.model}_${config.endpoint}_${config.apiKey.hashCode()}_${slots.hashCode()}_${policy.hashCode()}_$secretsVer"
     }
 
     /**
@@ -382,16 +383,19 @@ object CustomTranslationManager {
         val translated = try {
             Tier0GoogleTranslator.translateSingle(http, trimmed, targetLang)
                 ?.takeIf { it.isNotBlank() }
-                ?: trimmed
         } catch (ex: CancellationException) {
             throw ex
         } catch (_: Exception) {
-            trimmed
+            null
         }
 
-        commentCache[commentId] = translated
-        schedulePersistTranslations(context)
-        translated
+        if (translated != null) {
+            commentCache[commentId] = translated
+            schedulePersistTranslations(context)
+            translated
+        } else {
+            trimmed
+        }
     }
 
     /**
@@ -428,10 +432,14 @@ object CustomTranslationManager {
             )
             var dirty = false
             missingIds.forEachIndexed { idx, id ->
-                val text = translated.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: missingTexts[idx]
-                result[id] = text
-                commentCache[id] = text
-                dirty = true
+                val translatedItem = translated.getOrNull(idx)?.takeIf { it.isNotBlank() }
+                if (translatedItem != null) {
+                    result[id] = translatedItem
+                    commentCache[id] = translatedItem
+                    dirty = true
+                } else {
+                    result[id] = missingTexts[idx]
+                }
             }
             if (dirty) schedulePersistTranslations(context)
         }
@@ -565,7 +573,7 @@ object CustomTranslationManager {
             if (now - lastErrorToastAt >= 30_000L) {
                 lastErrorToastAt = now
                 withContext(Dispatchers.Main) {
-                    val msg = e.message?.take(60) ?: trBi("오류", "Error")
+                    val msg = e.message?.take(90) ?: trBi("오류", "Error")
                     Toast.makeText(
                         context,
                         trBi("AI 번역 실패: Google 번역으로 대체합니다 (%s)", "AI translation failed: falling back to Google Translate (%s)", msg),

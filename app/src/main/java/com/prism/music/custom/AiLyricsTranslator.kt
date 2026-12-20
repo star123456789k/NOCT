@@ -439,6 +439,7 @@ object AiLyricsTranslator {
                     targetLang = targetLang,
                     includeReading = prepared.includeReading,
                     isJapanese = prepared.isJapanese,
+                    customPrompt = config.prompt,
                     outMap = parsedMap,
                 )
             } else {
@@ -454,6 +455,7 @@ object AiLyricsTranslator {
                                     targetLang = targetLang,
                                     includeReading = prepared.includeReading,
                                     isJapanese = prepared.isJapanese,
+                                    customPrompt = config.prompt,
                                     outMap = parsedMap,
                                 )
                             }
@@ -479,6 +481,7 @@ object AiLyricsTranslator {
                         langName = langName,
                         includeReading = prepared.includeReading,
                         isRepair = true,
+                        customPrompt = config.prompt,
                     )
                     val repairResp = AiGateway.generate(
                         context = appCtx,
@@ -552,6 +555,7 @@ object AiLyricsTranslator {
         targetLang: String,
         includeReading: Boolean,
         isJapanese: Boolean,
+        customPrompt: String = "",
         outMap: ConcurrentHashMap<Int, TranslatedLineEntry>,
     ): AiGatewayResponse {
         val inputJson = buildJsonObject {
@@ -564,6 +568,7 @@ object AiLyricsTranslator {
             langName = getReadableLang(targetLang),
             includeReading = includeReading,
             isRepair = false,
+            customPrompt = customPrompt,
         )
 
         val response = AiGateway.generate(
@@ -599,15 +604,21 @@ object AiLyricsTranslator {
         langName: String,
         includeReading: Boolean,
         isRepair: Boolean,
+        customPrompt: String = "",
     ): String {
         val repairHeader = if (isRepair) {
             "IMPORTANT: Every input line contains untranslated foreign text. Translate ALL of them completely into natural $langName; NEVER copy foreign text unchanged.\n"
         } else {
             ""
         }
+        val customGuidance = customPrompt.trim()
+            .takeIf { it.isNotEmpty() && it != AiConfig.DEFAULT_PROMPT.trim() }
+            ?.replace("{target_lang}", langName)
+            ?.let { "\nUSER STYLE INSTRUCTIONS (follow tone/nuance while strictly obeying the JSON output format below):\n$it\n" }
+            .orEmpty()
         return if (includeReading) {
             """You are a music lyric translator and phonetic transcriber.
-${repairHeader}Translate every numbered input line into natural, emotional $langName AND provide natural Korean Hangul pronunciation (reading_ko) of how non-Korean lyrics are sung.
+${repairHeader}Translate every numbered input line into natural, emotional $langName AND provide natural Korean Hangul pronunciation (reading_ko) of how non-Korean lyrics are sung.${customGuidance}
 RULES:
 1. Keep exact integer string keys ("0", "1", ...). Never skip or merge lines.
 2. Mixed-language lines (e.g. Korean + English): translate the ENTIRE line smoothly into $langName.
@@ -616,7 +627,7 @@ RULES:
 No markdown fences, no commentary."""
         } else {
             """You are a music lyric translator.
-${repairHeader}Translate every numbered input line into natural, emotional $langName.
+${repairHeader}Translate every numbered input line into natural, emotional $langName.${customGuidance}
 RULES:
 1. Keep exact integer string keys ("0", "1", ...). Never skip or merge lines.
 2. Mixed-language lines (e.g. Korean + English): translate the ENTIRE line smoothly into $langName.

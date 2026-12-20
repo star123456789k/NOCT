@@ -3,6 +3,9 @@ package com.prism.music.custom
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -24,6 +27,10 @@ object AiSecretStore {
 
     /** Keystore / SharedPreferences 장애 시에도 동작을 유지하는 인메모리 캐시 */
     private val memoryCache = ConcurrentHashMap<String, String>()
+
+    /** 슬롯별 API 키 추가·수정·삭제 시 UI와 번역 트리거를 즉시 갱신하기 위한 반응형 버전 카운터 */
+    private val _secretsVersionFlow = MutableStateFlow(0)
+    val secretsVersionFlow: StateFlow<Int> = _secretsVersionFlow.asStateFlow()
 
     internal interface KeyValueBackend {
         fun getString(key: String): String?
@@ -69,8 +76,11 @@ object AiSecretStore {
         if (slotId.isBlank()) return
         val trimmed = apiKey.trim()
         memoryCache[slotId] = trimmed
-        val backend = openSecretsBackend(context) ?: return
-        writeKeyToBackend(backend, slotId, trimmed)
+        val backend = openSecretsBackend(context)
+        if (backend != null) {
+            writeKeyToBackend(backend, slotId, trimmed)
+        }
+        _secretsVersionFlow.value += 1
     }
 
     fun hasApiKey(context: Context, slotId: String): Boolean = getApiKey(context, slotId).isNotBlank()
@@ -81,6 +91,7 @@ object AiSecretStore {
 
     fun clearMemoryCache() {
         memoryCache.clear()
+        _secretsVersionFlow.value += 1
     }
 
     private val PORTABLE_SECRETS_MAP = MapSerializer(String.serializer(), String.serializer())
@@ -137,6 +148,7 @@ object AiSecretStore {
         if (editor != null) {
             if (commitSync) editor.commit() else editor.apply()
         }
+        _secretsVersionFlow.value += 1
     }
 
     internal fun serializePortableSecrets(secrets: Map<String, String>, passphrase: String): String {

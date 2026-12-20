@@ -92,7 +92,7 @@ data class AiProviderSlot(
         const val DEFAULT_GROQ_TIER1_MODEL = "llama-3.1-8b-instant"
         const val DEFAULT_GROQ_TIER2_MODEL = "llama-3.3-70b-versatile"
 
-        const val DEFAULT_OPENROUTER_TIER1_MODEL = "google/gemini-2.0-flash-lite-001"
+        const val DEFAULT_OPENROUTER_TIER1_MODEL = "google/gemini-2.5-flash-lite"
         const val DEFAULT_OPENROUTER_TIER2_MODEL = "google/gemini-2.5-flash"
 
         fun defaultSlots(): List<AiProviderSlot> = listOf(
@@ -511,6 +511,20 @@ object AiTranslationConfigStore {
         AiGateway.resetSlotHealth(updatedPrimary.id)
     }
 
+    /**
+     * 커스텀 가사 번역 프롬프트만 경량 저장합니다.
+     * 입력 도중 매 글자마다 API 키 재암호화나 1순위 슬롯 헬스 초기화를 유발하지 않도록 분리합니다.
+     */
+    fun saveCustomPrompt(context: Context, prompt: String) {
+        val appCtx = context.applicationContext
+        if (!initialized) init(appCtx)
+        runCatching {
+            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putString(KEY_PROMPT, prompt).apply()
+        }
+        configFlow.value = configFlow.value.copy(prompt = prompt)
+    }
+
     fun getSlots(context: Context): List<AiProviderSlot> {
         if (!initialized) init(context)
         return slotsFlow.value
@@ -571,8 +585,11 @@ object AiTranslationConfigStore {
     fun hasAnyConfiguredAiKey(context: Context): Boolean {
         if (!initialized) init(context)
         val appCtx = context.applicationContext
-        if (configFlow.value.apiKey.isNotBlank()) return true
-        return slotsFlow.value.any { slot ->
+        val currentSlots = slotsFlow.value
+        if (currentSlots.isEmpty()) {
+            return configFlow.value.apiKey.isNotBlank()
+        }
+        return currentSlots.any { slot ->
             slot.enabled && AiSecretStore.hasApiKey(appCtx, slot.id)
         }
     }

@@ -689,4 +689,189 @@ class AiGatewayCoreTest {
         assertEquals(listOf("번역_A", "번역_B", "번역_C", "번역_D"), result)
         assertEquals(listOf(4, 2, 2), gtxBatchCalls)
     }
+
+    @Test
+    fun gateway_endpointNormalization_openAiBaseUrl_openRouterAuthProbe_andGeminiModelsPrefix() {
+        assertEquals(
+            "https://api.openai.com/v1/chat/completions",
+            AiGateway.buildOpenAiChatEndpointUrl("https://api.openai.com/v1"),
+        )
+        assertEquals(
+            "https://api.groq.com/openai/v1/chat/completions",
+            AiGateway.buildOpenAiChatEndpointUrl("https://api.groq.com/openai/v1/"),
+        )
+        assertEquals(
+            "https://api.openai.com/v1/chat/completions",
+            AiGateway.buildOpenAiChatEndpointUrl("https://api.openai.com/v1/models"),
+        )
+        assertEquals(
+            "https://openrouter.ai/api/v1/auth/key",
+            AiGateway.buildOpenAiModelsProbeUrl("https://openrouter.ai/api/v1/chat/completions"),
+        )
+        assertEquals(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
+            AiGateway.buildGeminiEndpointUrl(
+                "https://generativelanguage.googleapis.com/v1beta/models",
+                "models/gemini-2.5-flash-lite",
+            ),
+        )
+        assertEquals(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash",
+            AiGateway.buildGeminiModelProbeUrl(
+                "https://generativelanguage.googleapis.com/v1beta/models",
+                "models/gemini-2.5-flash",
+            ),
+        )
+    }
+
+    @Test
+    fun gateway_gemini400ApiKeyInvalid_marksKeyErrorAndFailsOverWithoutPoisoningThinkingCache() = runBlocking {
+        val slots = AiProviderSlot.defaultSlots().take(2)
+        val keys = mapOf(
+            AiProviderSlot.SLOT_ID_GEMINI to "bad-gemini-key",
+            AiProviderSlot.SLOT_ID_GROQ to "good-groq-key",
+        )
+        val policy = AiRoutingPolicy(tier1PreferredSlotId = AiProviderSlot.SLOT_ID_GEMINI)
+        val geminiCalls = AtomicInteger(0)
+
+        val geminiInvalidBody = """{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID"}]}}"""
+
+        val resp = AiGateway.execute(
+            request = AiGatewayRequest(AiTaskType.LYRICS_TRANSLATE, "sys", "usr"),
+            slots = slots,
+            apiKeysBySlotId = keys,
+            policy = policy,
+            transport = AiGateway.HttpTransport { req ->
+                if (req.url.contains("googleapis")) {
+                    geminiCalls.incrementAndGet()
+                    AiGateway.TransportResponse(400, geminiInvalidBody)
+                } else {
+                    AiGateway.TransportResponse(200, openAiResponseJson("""{"0":"성공"}"""))
+                }
+            },
+        )
+
+        assertEquals(AiProviderSlot.SLOT_ID_GROQ, resp.slotId)
+        assertEquals(1, geminiCalls.get())
+        val gemHealth = AiGateway.slotHealthFlow.value[AiProviderSlot.SLOT_ID_GEMINI]!!
+        assertEquals(AiSlotStatus.KEY_ERROR, gemHealth.status)
+        assertTrue(gemHealth.lastError.orEmpty().contains("API key not valid"))
+        assertTrue(
+            "Invalid key 400 must not mark gemini-2.5-flash-lite as thinking-unsupported",
+            AiGateway.supportsThinkingBudget("gemini-2.5-flash-lite"),
+        )
+
+        // Probe must also classify Gemini 400 API_KEY_INVALID as KEY_ERROR
+        AiGateway.resetSlotHealth(AiProviderSlot.SLOT_ID_GEMINI)
+        val probe = AiGateway.probeSlotConnectionInternal(
+            slot = slots[0],
+            apiKey = "bad-gemini-key",
+            transport = AiGateway.HttpTransport {
+                AiGateway.TransportResponse(400, geminiInvalidBody)
+            },
+        )
+        assertFalse(probe.success)
+        assertEquals(AiSlotStatus.KEY_ERROR, AiGateway.slotHealthFlow.value[AiProviderSlot.SLOT_ID_GEMINI]!!.status)
+    }
+
+    @Test
+    fun gateway_openAiCompatibilityRetry_jsonArrayContent_andThinkingBlockStripping() = runBlocking {
+        val openAiSlot = AiProviderSlot(
+            id = "slot_custom_oai",
+            label = "Custom OpenAI",
+            providerType = AiProviderType.OPENAI_COMPATIBLE,
+            enabled = true,
+            endpoint = "https://api.example.com/v1",
+            tier1Model = "o3-mini",
+            tier2Model = "o3-mini",
+        )
+        val seenRequests = mutableListOf<AiGateway.TransportRequest>()
+        val resp = AiGateway.execute(
+            request = AiGatewayRequest(
+                taskType = AiTaskType.LYRICS_TRANSLATE,
+                systemPrompt = "sys",
+                userPrompt = "usr",
+                expectJsonObject = true,
+                responseMimeType = "application/json",
+            ),
+            slots = listOf(openAiSlot),
+            apiKeysBySlotId = mapOf(openAiSlot.id to "sk-test"),
+            policy = AiRoutingPolicy(tier1PreferredSlotId = openAiSlot.id),
+            transport = AiGateway.HttpTransport { req ->
+                seenRequests += req
+                when (seenRequests.size) {
+                    1 -> AiGateway.TransportResponse(
+                        400,
+                        """{"error":{"message":"Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead."}}""",
+                    )
+                    2 -> AiGateway.TransportResponse(
+                        400,
+                        """{"error":{"message":"Unsupported value: 'temperature' does not support 0.25 with this model."}}""",
+                    )
+                    else -> AiGateway.TransportResponse(
+                        200,
+                        """{"choices":[{"message":{"content":[{"type":"text","text":"<think>reasoning draft</think>\n{\"0\":\"달빛 아래\"}"}]}}]}""",
+                    )
+                }
+            },
+        )
+
+        assertEquals(3, seenRequests.size)
+        assertEquals("https://api.example.com/v1/chat/completions", seenRequests[0].url)
+        assertTrue(seenRequests[0].bodyJson.contains("\"max_tokens\""))
+        assertTrue(seenRequests[1].bodyJson.contains("\"max_completion_tokens\""))
+        assertFalse(seenRequests[2].bodyJson.contains("\"temperature\""))
+        assertEquals("""{"0":"달빛 아래"}""", resp.text)
+
+        val parsed = AiJsonAdapter.parseIndexedTranslations("<think>internal thoughts</think>\n{\"0\":\"안녕\"}", 1)
+        assertEquals("안녕", parsed[0]?.translation)
+    }
+
+    @Test
+    fun gateway_emptyCandidateFallsBackToNextModelInSameSlot() = runBlocking {
+        val geminiSlot = AiProviderSlot.defaultSlots().first()
+        val triedUrls = mutableListOf<String>()
+
+        val resp = AiGateway.execute(
+            request = AiGatewayRequest(AiTaskType.LYRICS_TRANSLATE, "sys", "usr"),
+            slots = listOf(geminiSlot),
+            apiKeysBySlotId = mapOf(geminiSlot.id to "k-gem"),
+            policy = AiRoutingPolicy(tier1PreferredSlotId = geminiSlot.id),
+            transport = AiGateway.HttpTransport { req ->
+                triedUrls += req.url
+                if (triedUrls.size == 1) {
+                    AiGateway.TransportResponse(200, """{"candidates":[{"finishReason":"SAFETY"}]}""")
+                } else {
+                    AiGateway.TransportResponse(200, geminiResponseJson("""{"0":"폴백 성공"}"""))
+                }
+            },
+        )
+
+        assertEquals(2, triedUrls.size)
+        assertTrue(triedUrls[0].contains(AiProviderSlot.DEFAULT_GEMINI_TIER1_MODEL))
+        assertTrue(triedUrls[1].contains(AiProviderSlot.DEFAULT_GEMINI_TIER2_MODEL))
+        assertEquals("""{"0":"폴백 성공"}""", resp.text)
+    }
+
+    @Test
+    fun lyricsPromptBuilder_includesCustomStyleInstructionsWithTargetLangSubstitution() {
+        val defaultPrompt = AiLyricsTranslator.buildCompactLyricsSystemPrompt(
+            langName = "Korean (한국어)",
+            includeReading = false,
+            isRepair = false,
+            customPrompt = AiConfig.DEFAULT_PROMPT,
+        )
+        assertFalse(defaultPrompt.contains("USER STYLE INSTRUCTIONS"))
+
+        val customPrompt = AiLyricsTranslator.buildCompactLyricsSystemPrompt(
+            langName = "Korean (한국어)",
+            includeReading = false,
+            isRepair = false,
+            customPrompt = "Translate into poetic {target_lang} using gentle polite tone.",
+        )
+        assertTrue(customPrompt.contains("USER STYLE INSTRUCTIONS"))
+        assertTrue(customPrompt.contains("poetic Korean (한국어) using gentle polite tone."))
+        assertTrue(customPrompt.contains("Output ONLY a JSON object"))
+    }
 }
+

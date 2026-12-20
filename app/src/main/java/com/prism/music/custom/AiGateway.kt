@@ -157,8 +157,17 @@ object AiGateway {
     /** `thinkingConfig` 400 미지원으로 확인된 모델 캐시 */
     private val thinkingUnsupportedModels = ConcurrentHashMap.newKeySet<String>()
 
+    /** `responseMimeType` 400 미지원으로 확인된 Gemini 모델 캐시 */
+    private val geminiResponseMimeUnsupportedModels = ConcurrentHashMap.newKeySet<String>()
+
     /** `response_format` 400 미지원으로 확인된 OpenAI 호환 모델 캐시 */
     private val responseFormatUnsupportedModels = ConcurrentHashMap.newKeySet<String>()
+
+    /** `max_tokens` 대신 `max_completion_tokens`를 요구하는 OpenAI 호환 모델 캐시 */
+    private val maxCompletionTokensModels = ConcurrentHashMap.newKeySet<String>()
+
+    /** 커스텀 `temperature` 400 미지원으로 확인된 OpenAI 호환 모델 캐시 */
+    private val temperatureUnsupportedModels = ConcurrentHashMap.newKeySet<String>()
 
     /** 테스트용 시계 및 HTTP 전송 후크 */
     @Volatile
@@ -325,7 +334,10 @@ object AiGateway {
     internal fun resetAllHealthForTest() {
         _slotHealthFlow.value = emptyMap()
         thinkingUnsupportedModels.clear()
+        geminiResponseMimeUnsupportedModels.clear()
         responseFormatUnsupportedModels.clear()
+        maxCompletionTokensModels.clear()
+        temperatureUnsupportedModels.clear()
         testTransportOverride = null
         clockMs = { System.currentTimeMillis() }
     }
@@ -564,8 +576,9 @@ object AiGateway {
                 } catch (e: HttpStatusException) {
                     lastError = e
                     val now = clockMs()
-                    when (e.code) {
-                        429 -> {
+                    val detail = extractProviderErrorMessage(e.responseBody)
+                    when {
+                        e.code == 429 -> {
                             val cooldownMs = computeRateLimitCooldownMs(e.retryAfterHeader, e.responseBody, now)
                             updateSlotHealth(slot.id) {
                                 it.copy(
@@ -578,40 +591,52 @@ object AiGateway {
                             Log.w(TAG, "Slot ${slot.id} rate-limited (429), cooldown ${cooldownMs / 1000}s -> failover")
                             continue@slotLoop
                         }
-                        401, 403 -> {
+                        isApiKeyAuthError(e.code, e.responseBody) -> {
+                            val errLabel = detail?.take(72)?.let { "HTTP ${e.code} · $it" }
+                                ?: trBi("HTTP ${e.code} 인증 오류", "HTTP ${e.code} auth error")
                             updateSlotHealth(slot.id) {
                                 it.copy(
                                     status = AiSlotStatus.KEY_ERROR,
                                     cooldownUntilMs = 0L,
-                                    lastError = trBi("HTTP ${e.code} 인증 오류", "HTTP ${e.code} auth error"),
+                                    lastError = errLabel,
                                     updatedAtMs = now,
                                 )
                             }
-                            Log.w(TAG, "Slot ${slot.id} marked KEY_ERROR (HTTP ${e.code}) -> failover")
+                            Log.w(TAG, "Slot ${slot.id} marked KEY_ERROR (HTTP ${e.code}: ${detail ?: "auth"}) -> failover")
                             continue@slotLoop
                         }
-                        404 -> {
+                        e.code == 404 -> {
                             updateSlotHealth(slot.id) {
                                 it.copy(
                                     skippedModels = it.skippedModels + attempt.model,
-                                    lastError = "HTTP 404 model=${attempt.model}",
+                                    lastError = detail?.take(72) ?: "HTTP 404 model=${attempt.model}",
                                     updatedAtMs = now,
                                 )
                             }
                             Log.w(TAG, "Model ${attempt.model} on ${slot.id} returned 404 -> skipping model")
                             continue@modelLoop
                         }
-                        in 500..599 -> {
-                            recordTransientFailure(slot.id, "HTTP ${e.code}", now)
+                        e.code in 500..599 -> {
+                            recordTransientFailure(slot.id, detail?.take(72) ?: "HTTP ${e.code}", now)
                             Log.w(TAG, "Slot ${slot.id} server error HTTP ${e.code} -> failover")
                             continue@slotLoop
                         }
                         else -> {
-                            // 기타 4xx (예: 400): 다음 모델 시도 후 슬롯 이동
+                            // 기타 4xx (예: 400 모델/파라미터 오류): 다음 모델 시도 후 슬롯 이동
+                            updateSlotHealth(slot.id) {
+                                it.copy(
+                                    lastError = detail?.take(72) ?: "HTTP ${e.code} (${attempt.model})",
+                                    updatedAtMs = now,
+                                )
+                            }
                             Log.w(TAG, "Slot ${slot.id} model=${attempt.model} returned HTTP ${e.code}: ${e.responseBody.take(160)}")
                             continue@modelLoop
                         }
                     }
+                } catch (e: ResponseContentException) {
+                    lastError = e
+                    Log.w(TAG, "Slot ${slot.id} model=${attempt.model} returned unusable content (${e.message}) -> next model")
+                    continue@modelLoop
                 } catch (e: SocketTimeoutException) {
                     lastError = e
                     recordTransientFailure(slot.id, "Timeout", clockMs())
@@ -622,6 +647,16 @@ object AiGateway {
                     recordTransientFailure(slot.id, e.message ?: "IO error", clockMs())
                     Log.w(TAG, "Slot ${slot.id} IO error (${e.message}) -> failover")
                     continue@slotLoop
+                }
+            }
+            if (candidate.isHalfOpenProbe && getSlotHealth(slot.id).status == AiSlotStatus.HALF_OPEN) {
+                val now = clockMs()
+                updateSlotHealth(slot.id) {
+                    it.copy(
+                        status = AiSlotStatus.COOLDOWN,
+                        cooldownUntilMs = maxOf(it.cooldownUntilMs, now + COOLDOWN_SERVER_2X_MS),
+                        updatedAtMs = now,
+                    )
                 }
             }
         }
@@ -677,15 +712,22 @@ object AiGateway {
         }.getOrNull()
     }
 
+    internal fun normalizeGeminiModelName(model: String): String =
+        model.trim().removePrefix("models/").trim()
+
     /**
      * Gemini 요청 URL 생성: 쿼리 파라미터(`?key=...`)를 절대 포함하지 않습니다.
      */
     internal fun buildGeminiEndpointUrl(endpoint: String, model: String): String {
+        val cleanModel = normalizeGeminiModelName(model).ifBlank { AiProviderSlot.DEFAULT_GEMINI_TIER1_MODEL }
         val base = endpoint.trim().ifBlank { AiConfig.DEFAULT_GEMINI_ENDPOINT }
+        val trimmedBase = base.trimEnd('/')
         val resolved = when {
-            base.contains("{model}") -> base.replace("{model}", model)
+            base.contains("{model}") -> base.replace("{model}", cleanModel)
             base.contains(":generateContent") -> base
-            else -> base.trimEnd('/') + "/models/$model:generateContent"
+            trimmedBase.endsWith("/models") -> "$trimmedBase/$cleanModel:generateContent"
+            trimmedBase.endsWith("/models/$cleanModel") -> "$trimmedBase:generateContent"
+            else -> "$trimmedBase/models/$cleanModel:generateContent"
         }
         // 혹시 사용자가 과거 ?key=... 가 포함된 URL을 입력했더라도 쿼리에서 key 제거
         return stripKeyQueryParam(resolved)
@@ -708,7 +750,7 @@ object AiGateway {
      * URL 쿼리에 `?key=`를 절대 포함하지 않습니다.
      */
     internal fun buildGeminiModelProbeUrl(endpoint: String, model: String): String {
-        val cleanModel = model.trim().ifBlank { AiProviderSlot.DEFAULT_GEMINI_TIER1_MODEL }
+        val cleanModel = normalizeGeminiModelName(model).ifBlank { AiProviderSlot.DEFAULT_GEMINI_TIER1_MODEL }
         val base = stripKeyQueryParam(endpoint.trim().ifBlank { AiConfig.DEFAULT_GEMINI_ENDPOINT })
             .substringBefore('?')
         val resolved = when {
@@ -726,18 +768,84 @@ object AiGateway {
     }
 
     /**
+     * OpenAI 호환 Chat Completions POST URL 정규화.
+     * 사용자가 `https://api.openai.com/v1`, `https://api.groq.com/openai/v1`,
+     * `https://openrouter.ai/api/v1` 같은 베이스 URL만 입력해도 자동으로 `/chat/completions`를 보완합니다.
+     */
+    internal fun buildOpenAiChatEndpointUrl(endpoint: String): String {
+        val base = stripKeyQueryParam(endpoint.trim().ifBlank { AiConfig.DEFAULT_OPENAI_ENDPOINT })
+            .trimEnd('/')
+        val pathOnly = base.substringBefore('?')
+        val querySuffix = if (base.contains('?')) "?" + base.substringAfter('?') else ""
+        return when {
+            pathOnly.endsWith("/chat/completions", ignoreCase = true) -> base
+            pathOnly.endsWith("/completions", ignoreCase = true) -> base
+            pathOnly.endsWith("/models", ignoreCase = true) ->
+                pathOnly.dropLast("/models".length) + "/chat/completions$querySuffix"
+            else -> "$pathOnly/chat/completions$querySuffix"
+        }
+    }
+
+    /**
      * 무소모 연결 테스트용 OpenAI 호환 모델 목록 조회 URL (`GET .../models`).
      */
     internal fun buildOpenAiModelsProbeUrl(endpoint: String): String {
         val base = stripKeyQueryParam(endpoint.trim().ifBlank { AiConfig.DEFAULT_OPENAI_ENDPOINT })
             .substringBefore('?')
             .trimEnd('/')
-        return when {
-            base.endsWith("/chat/completions") -> base.removeSuffix("/chat/completions") + "/models"
-            base.endsWith("/completions") -> base.removeSuffix("/completions") + "/models"
-            base.endsWith("/models") -> base
-            else -> "$base/models"
+        val root = when {
+            base.endsWith("/chat/completions", ignoreCase = true) -> base.dropLast("/chat/completions".length)
+            base.endsWith("/completions", ignoreCase = true) -> base.dropLast("/completions".length)
+            base.endsWith("/models", ignoreCase = true) -> base.dropLast("/models".length)
+            base.endsWith("/auth/key", ignoreCase = true) -> base.dropLast("/auth/key".length)
+            else -> base
         }
+        // OpenRouter의 GET /models는 공개 엔드포인트라 잘못된 키에도 200을 반환하므로,
+        // 실제 Bearer 인증을 검증하는 무소모 엔드포인트(/auth/key)를 사용합니다.
+        if (root.contains("openrouter.ai", ignoreCase = true)) {
+            return "$root/auth/key"
+        }
+        return "$root/models"
+    }
+
+    /**
+     * 프로바이더 JSON 오류 응답에서 사람이 읽을 수 있는 핵심 에러 메시지를 추출합니다.
+     */
+    internal fun extractProviderErrorMessage(responseBody: String): String? {
+        val trimmed = responseBody.trim()
+        if (trimmed.isEmpty()) return null
+        val parsed = runCatching {
+            AiJsonAdapter.lenientJson.parseToJsonElement(trimmed) as? kotlinx.serialization.json.JsonObject
+        }.getOrNull()
+        if (parsed != null) {
+            val errObj = parsed["error"] as? kotlinx.serialization.json.JsonObject
+            val errMsg = (errObj?.get("message") as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()
+                ?: (parsed["error"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()
+                ?: (parsed["message"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()
+                ?: (parsed["detail"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()
+            if (!errMsg.isNullOrBlank()) {
+                return errMsg.replace(Regex("\\s+"), " ").take(140)
+            }
+        }
+        return trimmed.replace(Regex("\\s+"), " ").take(120)
+    }
+
+    /**
+     * HTTP 401/403 뿐 아니라 Gemini REST API가 잘못된 API 키에 반환하는 HTTP 400 (`API_KEY_INVALID`)까지
+     * 정확히 인증 오류(KEY_ERROR)로 판별합니다.
+     */
+    internal fun isApiKeyAuthError(httpCode: Int, responseBody: String): Boolean {
+        if (httpCode == 401 || httpCode == 403) return true
+        if (httpCode != 400) return false
+        val lower = responseBody.lowercase()
+        return lower.contains("api_key_invalid") ||
+            lower.contains("api key not valid") ||
+            lower.contains("invalid api key") ||
+            lower.contains("invalid_api_key") ||
+            lower.contains("api key expired") ||
+            lower.contains("api_key_expired") ||
+            lower.contains("incorrect api key") ||
+            lower.contains("unauthorized")
     }
 
     /**
@@ -784,6 +892,7 @@ object AiGateway {
             } else {
                 put("Authorization", "Bearer $trimmedKey")
                 if (slot.providerType == AiProviderType.OPENROUTER) {
+                    put("HTTP-Referer", "https://noct.app")
                     put("X-Title", "NOCT")
                 }
             }
@@ -817,8 +926,27 @@ object AiGateway {
                 val postUrl = if (slot.providerType.isGemini) {
                     buildGeminiEndpointUrl(slot.endpoint, targetModel)
                 } else {
-                    slot.endpoint.trim().ifBlank { AiConfig.DEFAULT_OPENAI_ENDPOINT }
+                    buildOpenAiChatEndpointUrl(slot.endpoint)
                 }
+                fun buildProbeOpenAiBody(useMaxCompletionTokens: Boolean): String = kotlinx.serialization.json.buildJsonObject {
+                    put("model", kotlinx.serialization.json.JsonPrimitive(targetModel))
+                    put(
+                        "messages",
+                        kotlinx.serialization.json.buildJsonArray {
+                            add(
+                                kotlinx.serialization.json.buildJsonObject {
+                                    put("role", kotlinx.serialization.json.JsonPrimitive("user"))
+                                    put("content", kotlinx.serialization.json.JsonPrimitive("hi"))
+                                },
+                            )
+                        },
+                    )
+                    put(
+                        if (useMaxCompletionTokens) "max_completion_tokens" else "max_tokens",
+                        kotlinx.serialization.json.JsonPrimitive(1),
+                    )
+                }.toString()
+
                 val postBody = if (slot.providerType.isGemini) {
                     buildGeminiPayloadJson(
                         model = targetModel,
@@ -831,21 +959,7 @@ object AiGateway {
                         includeThinkingBudgetZero = false,
                     )
                 } else {
-                    kotlinx.serialization.json.buildJsonObject {
-                        put("model", kotlinx.serialization.json.JsonPrimitive(targetModel))
-                        put(
-                            "messages",
-                            kotlinx.serialization.json.buildJsonArray {
-                                add(
-                                    kotlinx.serialization.json.buildJsonObject {
-                                        put("role", kotlinx.serialization.json.JsonPrimitive("user"))
-                                        put("content", kotlinx.serialization.json.JsonPrimitive("hi"))
-                                    },
-                                )
-                            },
-                        )
-                        put("max_tokens", kotlinx.serialization.json.JsonPrimitive(1))
-                    }.toString()
+                    buildProbeOpenAiBody(useMaxCompletionTokens = false)
                 }
                 response = transport.execute(
                     TransportRequest(
@@ -857,10 +971,26 @@ object AiGateway {
                         method = "POST",
                     ),
                 )
+                if (!slot.providerType.isGemini &&
+                    response.code == 400 &&
+                    response.body.contains("max_completion_tokens", ignoreCase = true)
+                ) {
+                    response = transport.execute(
+                        TransportRequest(
+                            url = postUrl,
+                            headers = postHeaders,
+                            bodyJson = buildProbeOpenAiBody(useMaxCompletionTokens = true),
+                            connectTimeoutSec = CONNECT_TIMEOUT_SEC,
+                            readTimeoutSec = TIER1_READ_TIMEOUT_SEC,
+                            method = "POST",
+                        ),
+                    )
+                }
             }
 
             val endMs = clockMs()
             val latencyMs = (endMs - startMs).coerceAtLeast(1L)
+            val errDetail = extractProviderErrorMessage(response.body)
 
             when {
                 response.code in 200..299 -> {
@@ -904,21 +1034,27 @@ object AiGateway {
                     )
                 }
 
-                response.code == 401 || response.code == 403 -> {
+                isApiKeyAuthError(response.code, response.body) -> {
+                    val lastErr = errDetail?.take(72)?.let { "HTTP ${response.code} · $it" }
+                        ?: trBi("HTTP ${response.code} 인증 오류", "HTTP ${response.code} auth error")
                     updateSlotHealth(slot.id) { current ->
                         current.copy(
                             status = AiSlotStatus.KEY_ERROR,
                             cooldownUntilMs = 0L,
-                            lastError = trBi("HTTP ${response.code} 인증 오류", "HTTP ${response.code} auth error"),
+                            lastError = lastErr,
                             updatedAtMs = endMs,
                         )
                     }
+                    val detailSuffix = errDetail?.take(80)?.let { " · $it" }.orEmpty()
                     AiConnectionProbeResult(
                         success = false,
                         latencyMs = latencyMs,
                         httpCode = response.code,
                         usedFallbackPost = usedFallbackPost,
-                        message = trBi("API 키 인증 실패 (HTTP ${response.code})", "API key authentication failed (HTTP ${response.code})"),
+                        message = trBi(
+                            "API 키 인증 실패 (HTTP ${response.code})",
+                            "API key authentication failed (HTTP ${response.code})",
+                        ) + detailSuffix,
                     )
                 }
 
@@ -945,12 +1081,13 @@ object AiGateway {
                 }
 
                 else -> {
+                    val detailSuffix = errDetail?.take(90)?.let { " · $it" }.orEmpty()
                     AiConnectionProbeResult(
                         success = false,
                         latencyMs = latencyMs,
                         httpCode = response.code,
                         usedFallbackPost = usedFallbackPost,
-                        message = trBi("연결 오류 (HTTP ${response.code})", "Connection error (HTTP ${response.code})"),
+                        message = trBi("연결 오류 (HTTP ${response.code})", "Connection error (HTTP ${response.code})") + detailSuffix,
                     )
                 }
             }
@@ -1064,55 +1201,59 @@ object AiGateway {
         readTimeoutSec: Long,
         transport: HttpTransport,
     ): String {
-        val url = buildGeminiEndpointUrl(slot.endpoint, attempt.model)
+        val cleanModel = normalizeGeminiModelName(attempt.model)
+        val url = buildGeminiEndpointUrl(slot.endpoint, cleanModel)
         val headers = mapOf(
             "x-goog-api-key" to apiKey,
             "Content-Type" to "application/json",
         )
-        val useThinkingZero = attempt.actualTier == AiTier.TIER_1 && supportsThinkingBudget(attempt.model)
-        val bodyJson = buildGeminiPayloadJson(
-            model = attempt.model,
-            systemPrompt = request.systemPrompt,
-            userPrompt = request.userPrompt,
-            actualTier = attempt.actualTier,
-            responseMimeType = request.responseMimeType,
-            temperature = request.temperature,
-            maxOutputTokens = request.maxOutputTokens,
-            includeThinkingBudgetZero = useThinkingZero,
-        )
+        val modelLower = cleanModel.lowercase()
+        var useThinkingZero = attempt.actualTier == AiTier.TIER_1 && supportsThinkingBudget(cleanModel)
+        var effectiveMimeType = request.responseMimeType?.takeIf { modelLower !in geminiResponseMimeUnsupportedModels }
 
-        var response = transport.execute(
-            TransportRequest(
-                url = url,
-                headers = headers,
-                bodyJson = bodyJson,
-                connectTimeoutSec = CONNECT_TIMEOUT_SEC,
-                readTimeoutSec = readTimeoutSec,
-            ),
-        )
-
-        // Tier 1 thinkingBudget=0 적용 시 400 응답이면 thinkingConfig 제거 후 1회 자동 재시도
-        if (response.code == 400 && useThinkingZero) {
-            thinkingUnsupportedModels.add(attempt.model.lowercase())
-            val retryBody = buildGeminiPayloadJson(
-                model = attempt.model,
+        fun send(): TransportResponse {
+            val bodyJson = buildGeminiPayloadJson(
+                model = cleanModel,
                 systemPrompt = request.systemPrompt,
                 userPrompt = request.userPrompt,
                 actualTier = attempt.actualTier,
-                responseMimeType = request.responseMimeType,
+                responseMimeType = effectiveMimeType,
                 temperature = request.temperature,
                 maxOutputTokens = request.maxOutputTokens,
-                includeThinkingBudgetZero = false,
+                includeThinkingBudgetZero = useThinkingZero,
             )
-            response = transport.execute(
+            return transport.execute(
                 TransportRequest(
                     url = url,
                     headers = headers,
-                    bodyJson = retryBody,
+                    bodyJson = bodyJson,
                     connectTimeoutSec = CONNECT_TIMEOUT_SEC,
                     readTimeoutSec = readTimeoutSec,
                 ),
             )
+        }
+
+        var response = send()
+
+        // HTTP 400이 API 키 인증 오류가 아닐 때만 호환성 파라미터(thinkingConfig / responseMimeType) 제거 후 재시도
+        if (response.code == 400 && !isApiKeyAuthError(response.code, response.body)) {
+            val lowerBody = response.body.lowercase()
+            if (useThinkingZero && !lowerBody.contains("response_mime_type") && !lowerBody.contains("responsemimetype") && !lowerBody.contains("json mode")) {
+                thinkingUnsupportedModels.add(modelLower)
+                useThinkingZero = false
+                response = send()
+            }
+            if (response.code == 400 &&
+                !isApiKeyAuthError(response.code, response.body) &&
+                !effectiveMimeType.isNullOrBlank() &&
+                (response.body.contains("response_mime_type", ignoreCase = true) ||
+                    response.body.contains("responseMimeType", ignoreCase = true) ||
+                    response.body.contains("json mode", ignoreCase = true))
+            ) {
+                geminiResponseMimeUnsupportedModels.add(modelLower)
+                effectiveMimeType = null
+                response = send()
+            }
         }
 
         if (response.code !in 200..299) {
@@ -1130,21 +1271,24 @@ object AiGateway {
         readTimeoutSec: Long,
         transport: HttpTransport,
     ): String {
-        val url = slot.endpoint.trim().ifBlank { AiConfig.DEFAULT_OPENAI_ENDPOINT }
+        val url = buildOpenAiChatEndpointUrl(slot.endpoint)
         val headers = LinkedHashMap<String, String>().apply {
             put("Authorization", "Bearer $apiKey")
             put("Content-Type", "application/json")
             if (slot.providerType == AiProviderType.OPENROUTER) {
+                put("HTTP-Referer", "https://noct.app")
                 put("X-Title", "NOCT")
             }
         }
 
         val modelKey = "${slot.id}|${attempt.model.lowercase()}"
-        val attachJsonFormat = request.expectJsonObject &&
+        var attachJsonFormat = request.expectJsonObject &&
             request.responseMimeType == "application/json" &&
             modelKey !in responseFormatUnsupportedModels
+        var useMaxCompletionTokens = modelKey in maxCompletionTokensModels
+        var includeTemperature = modelKey !in temperatureUnsupportedModels
 
-        fun buildBody(includeResponseFormat: Boolean): String = kotlinx.serialization.json.buildJsonObject {
+        fun buildBody(): String = kotlinx.serialization.json.buildJsonObject {
             put("model", kotlinx.serialization.json.JsonPrimitive(attempt.model))
             put(
                 "messages",
@@ -1165,9 +1309,14 @@ object AiGateway {
                     )
                 },
             )
-            put("temperature", kotlinx.serialization.json.JsonPrimitive(request.temperature))
-            put("max_tokens", kotlinx.serialization.json.JsonPrimitive(request.maxOutputTokens))
-            if (includeResponseFormat) {
+            if (includeTemperature) {
+                put("temperature", kotlinx.serialization.json.JsonPrimitive(request.temperature))
+            }
+            put(
+                if (useMaxCompletionTokens) "max_completion_tokens" else "max_tokens",
+                kotlinx.serialization.json.JsonPrimitive(request.maxOutputTokens),
+            )
+            if (attachJsonFormat) {
                 put(
                     "response_format",
                     kotlinx.serialization.json.buildJsonObject {
@@ -1181,19 +1330,38 @@ object AiGateway {
             TransportRequest(
                 url = url,
                 headers = headers,
-                bodyJson = buildBody(attachJsonFormat),
+                bodyJson = buildBody(),
                 connectTimeoutSec = CONNECT_TIMEOUT_SEC,
                 readTimeoutSec = readTimeoutSec,
             ),
         )
 
-        if (response.code == 400 && attachJsonFormat) {
-            responseFormatUnsupportedModels.add(modelKey)
+        var retries = 0
+        while (response.code == 400 && retries < 2 && !isApiKeyAuthError(response.code, response.body)) {
+            val lowerBody = response.body.lowercase()
+            var adjusted = false
+            if (!useMaxCompletionTokens && lowerBody.contains("max_completion_tokens")) {
+                maxCompletionTokensModels.add(modelKey)
+                useMaxCompletionTokens = true
+                adjusted = true
+            }
+            if (includeTemperature && lowerBody.contains("temperature")) {
+                temperatureUnsupportedModels.add(modelKey)
+                includeTemperature = false
+                adjusted = true
+            }
+            if (!adjusted && attachJsonFormat) {
+                responseFormatUnsupportedModels.add(modelKey)
+                attachJsonFormat = false
+                adjusted = true
+            }
+            if (!adjusted) break
+            retries++
             response = transport.execute(
                 TransportRequest(
                     url = url,
                     headers = headers,
-                    bodyJson = buildBody(includeResponseFormat = false),
+                    bodyJson = buildBody(),
                     connectTimeoutSec = CONNECT_TIMEOUT_SEC,
                     readTimeoutSec = readTimeoutSec,
                 ),
@@ -1207,19 +1375,36 @@ object AiGateway {
         return extractOpenAiText(response.body)
     }
 
-    private fun extractGeminiText(responseBody: String): String {
+    internal fun extractGeminiText(responseBody: String): String {
         val root = runCatching {
             AiJsonAdapter.lenientJson.parseToJsonElement(responseBody) as? kotlinx.serialization.json.JsonObject
-        }.getOrNull() ?: throw IOException(trBi("Gemini 응답이 올바른 JSON이 아닙니다.", "Gemini response is not valid JSON."))
+        }.getOrNull() ?: throw ResponseContentException(trBi("Gemini 응답이 올바른 JSON이 아닙니다.", "Gemini response is not valid JSON."))
+        val blockReason = (root["promptFeedback"] as? kotlinx.serialization.json.JsonObject)
+            ?.get("blockReason")
+            ?.let { it as? kotlinx.serialization.json.JsonPrimitive }
+            ?.content
         val candidates = root["candidates"] as? kotlinx.serialization.json.JsonArray
-            ?: throw IOException(trBi("Gemini 응답에 candidates가 없습니다.", "Gemini response is missing candidates."))
-        if (candidates.isEmpty()) throw IOException(trBi("Gemini 응답 candidates가 비어 있습니다.", "Gemini response candidates are empty."))
-        val parts = (candidates[0] as? kotlinx.serialization.json.JsonObject)
+            ?: throw ResponseContentException(
+                blockReason?.let { trBi("Gemini 응답 차단 ($it)", "Gemini response blocked ($it)") }
+                    ?: trBi("Gemini 응답에 candidates가 없습니다.", "Gemini response is missing candidates."),
+            )
+        if (candidates.isEmpty()) {
+            throw ResponseContentException(
+                blockReason?.let { trBi("Gemini 응답 차단 ($it)", "Gemini response blocked ($it)") }
+                    ?: trBi("Gemini 응답 candidates가 비어 있습니다.", "Gemini response candidates are empty."),
+            )
+        }
+        val firstCandidate = candidates[0] as? kotlinx.serialization.json.JsonObject
+        val finishReason = (firstCandidate?.get("finishReason") as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val parts = firstCandidate
             ?.get("content")
             ?.let { it as? kotlinx.serialization.json.JsonObject }
             ?.get("parts")
             ?.let { it as? kotlinx.serialization.json.JsonArray }
-            ?: throw IOException(trBi("Gemini 응답에 parts가 없습니다.", "Gemini response is missing parts."))
+            ?: throw ResponseContentException(
+                finishReason?.let { trBi("Gemini 응답이 비어 있습니다 ($it)", "Gemini response empty ($it)") }
+                    ?: trBi("Gemini 응답에 parts가 없습니다.", "Gemini response is missing parts."),
+            )
         val sb = StringBuilder()
         for (elem in parts) {
             val part = elem as? kotlinx.serialization.json.JsonObject ?: continue
@@ -1228,27 +1413,46 @@ object AiGateway {
             val text = (part["text"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
             sb.append(text)
         }
-        val text = sb.toString().trim()
-        if (text.isEmpty()) throw IOException(trBi("Gemini 응답 텍스트가 비어 있습니다.", "Gemini response text is empty."))
+        val text = AiJsonUtils.stripThinkingBlocks(sb.toString())
+        if (text.isEmpty()) {
+            throw ResponseContentException(
+                finishReason?.let { trBi("Gemini 응답 텍스트가 비어 있습니다 ($it)", "Gemini response text is empty ($it)") }
+                    ?: trBi("Gemini 응답 텍스트가 비어 있습니다.", "Gemini response text is empty."),
+            )
+        }
         return text
     }
 
-    private fun extractOpenAiText(responseBody: String): String {
+    internal fun extractOpenAiText(responseBody: String): String {
         val root = runCatching {
             AiJsonAdapter.lenientJson.parseToJsonElement(responseBody) as? kotlinx.serialization.json.JsonObject
-        }.getOrNull() ?: throw IOException(trBi("AI 응답이 올바른 JSON이 아닙니다.", "AI response is not valid JSON."))
+        }.getOrNull() ?: throw ResponseContentException(trBi("AI 응답이 올바른 JSON이 아닙니다.", "AI response is not valid JSON."))
         val choices = root["choices"] as? kotlinx.serialization.json.JsonArray
-            ?: throw IOException(trBi("AI 응답에 choices가 없습니다.", "AI response is missing choices."))
-        if (choices.isEmpty()) throw IOException(trBi("AI 응답 choices가 비어 있습니다.", "AI response choices are empty."))
-        val content = (choices[0] as? kotlinx.serialization.json.JsonObject)
-            ?.get("message")
-            ?.let { it as? kotlinx.serialization.json.JsonObject }
-            ?.get("content")
-            ?.let { it as? kotlinx.serialization.json.JsonPrimitive }
-            ?.content
-            ?.trim()
-            .orEmpty()
-        if (content.isEmpty()) throw IOException(trBi("AI 응답 텍스트가 비어 있습니다.", "AI response text is empty."))
+            ?: throw ResponseContentException(trBi("AI 응답에 choices가 없습니다.", "AI response is missing choices."))
+        if (choices.isEmpty()) throw ResponseContentException(trBi("AI 응답 choices가 비어 있습니다.", "AI response choices are empty."))
+        val firstChoice = choices[0] as? kotlinx.serialization.json.JsonObject
+        val message = firstChoice?.get("message") as? kotlinx.serialization.json.JsonObject
+        val rawContent = when (val contentElem = message?.get("content")) {
+            is kotlinx.serialization.json.JsonPrimitive -> contentElem.content
+            is kotlinx.serialization.json.JsonArray -> buildString {
+                for (part in contentElem) {
+                    val obj = part as? kotlinx.serialization.json.JsonObject ?: continue
+                    val type = (obj["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    if (type == "reasoning" || type == "thinking") continue
+                    val partText = (obj["text"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+                    append(partText)
+                }
+            }
+            else -> ""
+        }
+        val content = AiJsonUtils.stripThinkingBlocks(rawContent)
+        if (content.isEmpty()) {
+            val finishReason = (firstChoice?.get("finish_reason") as? kotlinx.serialization.json.JsonPrimitive)?.content
+            throw ResponseContentException(
+                finishReason?.let { trBi("AI 응답 텍스트가 비어 있습니다 ($it)", "AI response text is empty ($it)") }
+                    ?: trBi("AI 응답 텍스트가 비어 있습니다.", "AI response text is empty."),
+            )
+        }
         return content
     }
 
@@ -1276,9 +1480,15 @@ object AiGateway {
         }
     }
 
+    internal class ResponseContentException(message: String) : IOException(message)
+
     internal class HttpStatusException(
         val code: Int,
         val responseBody: String,
         val retryAfterHeader: String? = null,
-    ) : IOException("AI HTTP $code: ${responseBody.take(200)}")
+    ) : IOException(
+        extractProviderErrorMessage(responseBody)
+            ?.let { "HTTP $code: $it" }
+            ?: "AI HTTP $code",
+    )
 }

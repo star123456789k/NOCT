@@ -743,7 +743,7 @@ Strict rules:
                         expectJsonObject = true,
                         responseMimeType = "application/json",
                         temperature = 0.52,
-                        maxOutputTokens = 2048,
+                        maxOutputTokens = 4096,
                         tierOverride = AiTier.TIER_2,
                     ),
                 )
