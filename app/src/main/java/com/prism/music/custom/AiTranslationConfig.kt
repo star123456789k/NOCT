@@ -206,13 +206,15 @@ internal object AiSecretCipher {
 
     fun isEncrypted(value: String): Boolean = value.startsWith(PREFIX)
 
-    fun encrypt(plainText: String): String {
+    fun encryptOrNull(plainText: String): String? {
         if (plainText.isBlank()) return ""
-        val key = getOrCreateKey() ?: return plainText
+        val key = getOrCreateKey() ?: return null
         return runCatching { encryptWithKey(plainText, key) }
             .onFailure { Log.w(TAG, "API key encryption failed: ${it.message}") }
-            .getOrDefault(plainText)
+            .getOrNull()
     }
+
+    fun encrypt(plainText: String): String = encryptOrNull(plainText) ?: plainText
 
     fun decrypt(stored: String): String {
         if (stored.isBlank()) return ""

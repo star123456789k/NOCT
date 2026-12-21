@@ -144,6 +144,10 @@ class FloatingLyricsController(
 
     fun start() {
         if (TvDevice.isTv(context)) return
+        configJob?.cancel()
+        visibleJob?.cancel()
+        permissionJob?.cancel()
+        translateSettingJob?.cancel()
         screenInteractive = power?.isInteractive != false
         crossWindowBlurEnabled = queryCrossWindowBlurEnabled()
         registerScreenReceiver()
@@ -191,8 +195,9 @@ class FloatingLyricsController(
                 AiTranslationConfigStore.engineFlow,
                 AiTranslationConfigStore.configFlow,
                 CustomTranslationManager.lyricsRetranslateFlow,
-            ) { targetLang, engine, aiCfg, retranslateVer ->
-                arrayOf<Any>(targetLang, engine, aiCfg, retranslateVer).contentHashCode()
+                AiSecretStore.secretsVersionFlow,
+            ) { targetLang, engine, aiCfg, retranslateVer, secretsVer ->
+                arrayOf<Any>(targetLang, engine, aiCfg, retranslateVer, secretsVer).contentHashCode()
             }.distinctUntilChanged().drop(1).collectLatest {
                 delay(250L)
                 val song = currentSong
@@ -225,6 +230,13 @@ class FloatingLyricsController(
         currentLyrics = null
         currentTranslation = null
         currentArtwork = null
+    }
+
+    fun onConfigurationChanged() {
+        if (TvDevice.isTv(context)) return
+        if (overlayView != null) {
+            applyLayoutUpdate()
+        }
     }
 
     fun onSongChanged() {
@@ -836,7 +848,9 @@ class FloatingLyricsController(
             addAction(Intent.ACTION_USER_PRESENT)
         }
         runCatching {
-            ContextCompat.registerReceiver(context, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            // Exported on purpose: ACTION_USER_PRESENT is sent by System UI (protected broadcast),
+            // so RECEIVER_NOT_EXPORTED drops unlock events on Android 14+ (matching LockScreenActivity).
+            ContextCompat.registerReceiver(context, screenReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
             receiverRegistered = true
         }
     }

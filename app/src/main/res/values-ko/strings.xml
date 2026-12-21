@@ -3276,8 +3276,8 @@
     <string name="android_wouldn_t_install_it_over">Android가 지금 NOCT 위에 설치하지 않았어요(서명이 달라요)</string>
     <string name="not_enough_space_to_install_the">업데이트를 설치할 공간이 부족해요</string>
     <string name="the_update_didn_t_install">업데이트를 설치하지 못했어요</string>
-    <string name="settings_looks">설정 및 룩</string>
-    <string name="everything_you_ve_set_your_looks">내가 정한 모든 설정, 룩, 글꼴, 배경</string>
+    <string name="settings_looks">설정</string>
+    <string name="everything_you_ve_set_your_looks">내가 정한 모든 설정과 화면·재생 옵션</string>
     <string name="prism_playlists_folders_and_pins_starred">NOCT 재생목록, 폴더와 고정 항목, 별표한 아티스트, 내 커버, Blend, 다운로드한 곡 목록</string>
     <string name="listening_history_replay">감상 기록 및 Replay</string>
     <string name="what_you_ve_played_likes_replay">들은 곡, 좋아요, Replay와 Rewind, 저장된 가사, 최근 검색어</string>
@@ -4270,7 +4270,7 @@
     <string name="hist_title">기록</string>
     <string name="hist_info">재생하고 검색한 것 중 NOCT가 이 휴대전화에 보관하는 것과, 로그인했을 때 YouTube Music 기록에 알려 주는 것이에요.</string>
     <string name="hist_pause">기록 일시중지</string>
-    <string name="hist_pause_info">일시중지하는 동안에는 재생하거나 검색한 것이 아무것도 보관되지 않아요: Replay, Rewind, 기록에 재생이 남지 않고, 최근 검색도 없고, YouTube Music 기록에 보내거나 Last.fm에 스크로블하지도 않으며, 건너뛴 추천에서 배우지도 않아요. 이미 보관된 것은 남고, 좋아요는 그대로 반영돼요.</string>
+    <string name="hist_pause_info">일시중지하는 동안에는 재생하거나 검색한 것이 아무것도 보관되지 않아요: Replay, Rewind, 기록에 재생이 남지 않고, 최근 검색도 없고, YouTube Music 기록에 보내지도 않으며, 건너뛴 추천에서 배우지도 않아요. 이미 보관된 것은 남고, 좋아요는 그대로 반영돼요.</string>
     <string name="hist_pause_keywords">비공개 세션 시크릿 개인정보 기록 중지 감상 기록 검색 기록</string>
     <string name="hist_pause_hour">1시간</string>
     <string name="hist_pause_day">1일</string>
@@ -5478,7 +5478,7 @@
     <string name="first_steps_player">하단 미니플레이어를 탭하면 전체 플레이어가 열려요.</string>
     <string name="first_steps_lyrics">가사 버튼을 눌러 실시간 가사와 보컬 성량 반응을 확인해 보세요.</string>
     <string name="first_steps_like">하트를 누르면 좋아요 목록과 보관함에 바로 저장돼요.</string>
-    <string name="first_steps_looks">설정에서 테마, 리퀴드 글래스, 앱 이름·아이콘까지 취향대로 꾸며 보세요.</string>
+    <string name="first_steps_looks">설정에서 화면 글자 크기와 앱 이름·아이콘을 취향대로 꾸며 보세요.</string>
     <string name="first_steps_closing">첫걸음 안내가 끝났어요! 이제 나만의 음악 감상을 시작해 보세요. 더 자세한 사용법은 언제든 가이드에서 확인할 수 있어요.</string>
     <string name="first_steps_open_guide">전체 가이드 보기</string>
     <string name="welcome_badge">처음 오셨군요 · 환영합니다</string>

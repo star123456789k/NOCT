@@ -170,9 +170,6 @@ import kotlin.math.abs
  * The app's screen. Declared in the manifest as [PrismActivity], so that ".MainActivity" can be the classic app-icon
  * alias (#20) and home-screen icons made before stay valid.
  */
-/** How .prismlook files are sent (a zip: the Look's code and any photos or font it carries). */
-private const val LOOK_MIME = "application/zip"
-
 open class MainActivity : ComponentActivity() {
     // Prism's language, when picked in Prism (below Android 13; AppLanguage).
     override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(com.prism.music.AppLanguage.wrap(base))
@@ -346,13 +343,6 @@ open class MainActivity : ComponentActivity() {
             container.blends.pending.value = blendCode
             return Uri.parse("prism://blends")
         }
-        // A Look (1.7.3): a code in a message, or a .prismlook file sent or opened. Shown first, with Apply and Save.
-        val lookCode = if (intent?.action == Intent.ACTION_SEND) com.prism.music.data.looks.LookCode.findIn(intent.getStringExtra(Intent.EXTRA_TEXT)) else null
-        if (lookCode != null) {
-            container.looks.decode(lookCode)?.let { container.looks.pending.value = it }
-                ?: Toast.makeText(this, tr(R.string.that_look_code_couldn_t_be), Toast.LENGTH_SHORT).show()
-            return Uri.parse("prism://looks")
-        }
         // An audio file opened with Prism from a file manager (1.8.5): it plays on its own, from the file, and the
         // player opens. The opener's read grant comes with the intent; nothing is copied. Prism's own files and providers
         // are never opened this way (another app could name them).
@@ -368,29 +358,7 @@ open class MainActivity : ComponentActivity() {
             }
             return Uri.parse("prism://player")
         }
-        lookFile(intent)?.let { file ->
-            container.scope.launch(Dispatchers.Main) {
-                val look = runCatching { contentResolver.openInputStream(file)?.use { container.looks.readFile(it) } }
-                look.getOrNull()?.let { container.looks.pending.value = it }
-                    ?: Toast.makeText(this@MainActivity, look.exceptionOrNull()?.message ?: tr(R.string.that_file_isn_t_a_prism), Toast.LENGTH_SHORT).show()
-            }
-            return Uri.parse("prism://looks")
-        }
         return linkOf(intent)
-    }
-
-    /** A .prismlook file sent to Prism or opened with it. */
-    private fun lookFile(intent: Intent?): Uri? {
-        val uri = when (intent?.action) {
-            Intent.ACTION_SEND -> androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-            Intent.ACTION_VIEW -> intent.data?.takeIf { it.scheme == "content" || it.scheme == "file" }
-            else -> null
-        } ?: return null
-        val type = intent?.type ?: contentResolver.getType(uri)
-        val name = runCatching {
-            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-        }.getOrNull() ?: uri.lastPathSegment
-        return uri.takeIf { name?.endsWith("." + com.prism.music.data.looks.LookStore.FILE_EXTENSION, ignoreCase = true) == true || type == LOOK_MIME }
     }
 
     private fun linkOf(intent: Intent?): Uri? = when (intent?.action) {
@@ -1005,13 +973,6 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 c.blends.pending.value = code
                             }
                         }
-                        noctPage(Routes.LOOK_SCAN) {
-                            com.prism.music.ui.screens.BlendScanScreen(tr(R.string.point_at_a_prism_look_s), com.prism.music.data.looks.LookCode::findIn) { code ->
-                                navController.popBackStack()
-                                c.looks.decode(code)?.let { c.looks.pending.value = it }
-                                    ?: Toast.makeText(context, tr(R.string.that_look_code_couldn_t_be), Toast.LENGTH_SHORT).show()
-                            }
-                        }
                         noctPage("blend/{who}", listOf(navArgument("who") { type = NavType.StringType })) {
                             ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.BlendScreen(it.arguments?.getString("who")!!, bottomPadding) }
                         }
@@ -1285,17 +1246,6 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 }
                 com.prism.music.ui.player.CoverFlightLayer(song?.let { com.prism.music.data.PlaylistCovers.artOf(it) })
 
-                // Looks (1.7.3): "Undo" after each change to the look, and "Customize this" while it's on.
-                // Over the player it sits at the top, under "Customize this": lower down it covered the Play button.
-                com.prism.music.ui.components.LookUndoBar(
-                    if (playerOpen && song != null) Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp).statusBarsPadding().padding(top = 56.dp)
-                    else Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = bottomPadding + 8.dp),
-                    overPlayer = playerOpen && song != null,
-                )
-                if (!(playerOpen && song != null)) com.prism.music.ui.components.ScheduleKeptBar(
-                    Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = bottomPadding + 8.dp),
-                )
-
                 // The tour (1.7): the whole of it after setting up a new install or the first time a release with tours
                 // runs; later releases show only what's new since the last one seen. Settings → About takes it again.
                 var tour by remember { mutableStateOf<com.prism.music.ui.tour.TourPlan?>(null) }
@@ -1336,31 +1286,6 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 )
                 // What's new's "Show me" (1.8.8): the chip back to the next card, over the coach. Nothing otherwise.
                 com.prism.music.ui.tour.BackToWhatsNew { tour = it }
-
-                // Holiday Mode (1.8.0): once a season, the first time Prism opens in its month after setting up and the
-                // tour; never over the welcome screen, the tour, the player or another question.
-                var seasonAsk by remember { mutableStateOf<com.prism.music.data.looks.Season?>(null) }
-                val lookPending by c.looks.pending.collectAsState()
-                val blendPending by c.blends.pending.collectAsState()
-                // 1.8.8 (D11): not while First steps is to come or its card is up, nor in a new install's first session.
-                val clear = showChrome && tour == null && !playerOpen && lookPending == null && blendPending == null && com.prism.music.ui.tour.Coach.run == null && !com.prism.music.ui.tour.FirstSteps.holidayWaits(newInstallSession = c.returningUser == false)
-                LaunchedEffect(clear) {
-                    if (!clear || seasonAsk != null) return@LaunchedEffect
-                    kotlinx.coroutines.delay(1_500) // after the tour would have come up
-                    if (com.prism.music.ui.tour.pendingTour(context, c.returningUser == true) != null) return@LaunchedEffect
-                    val today = com.prism.music.data.looks.Seasons.today()
-                    val now = c.settings.current
-                    val onLook = com.prism.music.data.looks.Seasons.current(today)?.let { com.prism.music.data.looks.BuiltInLooks.of(it.lookId) }
-                        ?.takeIf { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { c.looks.isOn(it) } }?.id
-                    seasonAsk = com.prism.music.data.looks.SeasonPrompt.due(today, com.prism.music.data.looks.SeasonPrompt.asked(context), now.onboarded || now.isLoggedIn, onLook)
-                }
-                seasonAsk?.let { season ->
-                    com.prism.music.ui.screens.HolidayModeDialog(season) { yes ->
-                        com.prism.music.data.looks.SeasonPrompt.markAsked(context, season, com.prism.music.data.looks.Seasons.today())
-                        seasonAsk = null
-                        if (yes) com.prism.music.data.looks.BuiltInLooks.of(season.lookId)?.let { look -> c.scope.launch { c.looks.apply(look) } }
-                    }
-                }
                 com.prism.music.ui.theme.obsidian.NoctSplashOverlay(reduceMotion = settings.reduceMotion)
             }
         }

@@ -1163,7 +1163,8 @@ class ObsidianDesignSystemTest {
         }
         val playerLyrics = java.io.File(root, "ui/player/PlayerLyrics.kt").readText()
         assertTrue(playerLyrics.contains("ProgressScrollingLyricRow("))
-        assertTrue(playerLyrics.contains("StripRow(onClick, note = instrumental, rtl = rtl, centered = centered, showArrow = true)"))
+        assertTrue(playerLyrics.contains("showArrow: Boolean = true"))
+        assertTrue(playerLyrics.contains("StripRow(onClick, note = instrumental, rtl = rtl, centered = centered, showArrow = showArrow)"))
 
         // 2. Home Replay preview can be toggled ON/OFF & rendered in HomeScreen
         assertTrue(com.prism.music.data.prefs.HomeSections.defaults.any { it.key == com.prism.music.data.prefs.HomeSections.REPLAY })

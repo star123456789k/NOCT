@@ -189,6 +189,9 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
      */
     private var standby = false
 
+    /** Tracks whether [onTaskRemoved] stopped UI-adjacent controllers before [onDestroy] ran. */
+    private var controllersStoppedOnTaskRemoved = false
+
     override fun onCreate() {
         super.onCreate()
         val other = PlaybackServices.running
@@ -712,6 +715,22 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             }
     }
 
+    /**
+     * Re-attaches [PlayerConnection] and restarts UI-adjacent controllers if Android kept this service
+     * alive after [onTaskRemoved] (e.g., due to an external MediaSession client or rapid reopen).
+     */
+    private fun ensureAttachedAndStarted() {
+        if (standby) return
+        if (!c.player.isAttachedTo(this)) {
+            c.player.attach(this)
+        }
+        if (controllersStoppedOnTaskRemoved) {
+            controllersStoppedOnTaskRemoved = false
+            lockScreen.start()
+            if (::floatingLyrics.isInitialized) floatingLyrics.start()
+        }
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
         if (standby) {
             val other = PlaybackServices.running
@@ -723,6 +742,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             begin()
             AudioDiagnostics.log("control", "${this::class.java.simpleName} takes over: the other playback service has gone")
         }
+        ensureAttachedAndStarted()
         return session
     }
 
@@ -745,6 +765,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!standby) {
+            ensureAttachedAndStarted()
             super.onStartCommand(intent, flags, startId)
             return START_NOT_STICKY
         }
@@ -790,7 +811,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             setNotificationClosed(true)
             lockScreen.stop()
             if (::floatingLyrics.isInitialized) floatingLyrics.stop()
-            c.player.detach()
+            controllersStoppedOnTaskRemoved = true
             runCatching {
                 androidx.core.app.ServiceCompat.stopForeground(
                     this,
@@ -812,7 +833,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             setNotificationClosed(true)
             lockScreen.stop()
             if (::floatingLyrics.isInitialized) floatingLyrics.stop()
-            c.player.detach()
+            controllersStoppedOnTaskRemoved = true
             runCatching {
                 androidx.core.app.ServiceCompat.stopForeground(
                     this,
@@ -821,6 +842,13 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             }
             player.stop()
             stopSelf()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!standby && ::floatingLyrics.isInitialized) {
+            floatingLyrics.onConfigurationChanged()
         }
     }
 

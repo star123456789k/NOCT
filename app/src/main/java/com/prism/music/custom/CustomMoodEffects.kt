@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -52,6 +53,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -1792,6 +1794,7 @@ fun MoodEffectOverlayLayer(
 
     val opticalPool = remember { OpticalParticlePool() }
     val frameTick = remember { mutableLongStateOf(0L) }
+    val moodChangeTick = remember { mutableLongStateOf(0L) }
     val anim = remember { MoodAnimState() }
     val timeProvider = remember(anim) { { anim.timeSec } }
     var canvasMounted by remember { mutableStateOf(false) }
@@ -1810,6 +1813,7 @@ fun MoodEffectOverlayLayer(
             anim.currentRecipe = activeRecipe
             anim.currentAccentActive = resolvedAccentMode
             anim.transitionProgress = if (!hadPrevious) 1f else 0f
+            moodChangeTick.longValue++
         }
     }
 
@@ -1842,11 +1846,16 @@ fun MoodEffectOverlayLayer(
             return@LaunchedEffect
         }
         if (!canvasMounted) canvasMounted = true
+        val pausedFrameIntervalSec = 1f / 24f
+        val pausedIdleParkSec = 45f
         var lastNanos = -1L
         var smoothDt = 1f / 60f
         var firstFrame = true
+        var pausedAccumDt = 0f
+        var pausedIdleSec = 0f
         while (true) {
             var keepRunning = true
+            var parked = false
             withFrameNanos { nowNanos ->
                 val rawDt = if (lastNanos < 0L) (1f / 60f) else ((nowNanos - lastNanos) / 1_000_000_000f).coerceIn(0.002f, 0.035f)
                 lastNanos = nowNanos
@@ -1879,6 +1888,28 @@ fun MoodEffectOverlayLayer(
                     canvasMounted = false
                     keepRunning = false
                 } else {
+                    val pauseSettled = !playingNow &&
+                        anim.transitionProgress >= 1f &&
+                        anim.presence >= 0.999f &&
+                        anim.speedScale <= MoodTransitionPhysics.PAUSE_SPEED_SCALE + 0.002f &&
+                        anim.pauseAlphaScale <= MoodTransitionPhysics.PAUSE_ALPHA_SCALE + 0.002f
+
+                    if (playingNow) {
+                        pausedAccumDt = 0f
+                        pausedIdleSec = 0f
+                    } else if (pauseSettled) {
+                        pausedIdleSec += dt
+                        pausedAccumDt += dt
+                        if (pausedIdleSec >= pausedIdleParkSec) {
+                            parked = true
+                            return@withFrameNanos
+                        }
+                        if (pausedAccumDt < pausedFrameIntervalSec) {
+                            return@withFrameNanos
+                        }
+                    }
+
+                    val stepDt = if (pauseSettled) pausedAccumDt.also { pausedAccumDt = 0f } else dt
                     val syncedPosMs = AudioSyncPresetStore.applySyncedPosition(pc.position, audioSyncOffsetRef.value)
                     val fallbackEnergy = if (playingNow) {
                         (rmsProviderRef.value().coerceIn(0f, 1f) * 0.60f + midHighProviderRef.value().coerceIn(0f, 1f) * 0.40f).coerceIn(0f, 1f)
@@ -1887,13 +1918,13 @@ fun MoodEffectOverlayLayer(
                     }
                     val tracker = emotionTrackerRef.value
                     if (playingNow) {
-                        tracker?.stepAtFrame(nowNanos, syncedPosMs, dt, fallbackEnergy)
+                        tracker?.stepAtFrame(nowNanos, syncedPosMs, stepDt, fallbackEnergy)
                     }
                     val eSpeed = if (playingNow) (tracker?.speedMultiplier() ?: 1f) else 1f
 
                     anim.timeSec = MoodTransitionPhysics.stepSimulationTime(
                         currentTimeSec = anim.timeSec,
-                        dtSec = dt,
+                        dtSec = stepDt,
                         speedScale = anim.speedScale,
                         emotionSpeedMultiplier = eSpeed,
                     )
@@ -1902,6 +1933,14 @@ fun MoodEffectOverlayLayer(
                 }
             }
             if (!keepRunning) break
+            if (parked) {
+                val parkedMoodTick = moodChangeTick.longValue
+                snapshotFlow { isPlayingRef.value || !visibleRef.value || moodChangeTick.longValue != parkedMoodTick }.first { it }
+                lastNanos = -1L
+                firstFrame = true
+                pausedAccumDt = 0f
+                pausedIdleSec = 0f
+            }
         }
     }
 
@@ -2001,15 +2040,12 @@ fun GlobalAppMoodDriver(
     val enabled = CustomSettings.rememberMoodEffectEnabled()
     val overrideName = CustomSettings.rememberMoodEffectOverride()
     val song by c.player.currentSong.collectAsState()
-    val isPlaying by c.player.isPlaying.collectAsState()
-    val isPlayingRef = rememberUpdatedState(isPlaying)
-    val activeMood by CustomMoodEffects.activeMoodFlow.collectAsState()
-    val activeCustomRecipe by CustomMoodEffects.activeCustomRecipeFlow.collectAsState()
-    val noLyricsAccent by CustomMoodEffects.noLyricsAccentFlow.collectAsState()
 
     SideEffect {
         state.currentSongThumbnail = song?.thumbnail
         state.currentSongId = song?.id
+        state.anim.presence = 0f
+        state.mounted = false
     }
 
     val playerUsesWhite = settings.player.background == com.prism.music.data.prefs.PlayerBackground.WHITE
@@ -2085,109 +2121,6 @@ fun GlobalAppMoodDriver(
             CustomMoodEffects.updateActiveMood(null)
             CustomMoodEffects.setNoLyricsAccentMode(true)
             CustomMoodEffects.markResolved(curSong.id, overrideName)
-        }
-    }
-
-    val activeTheme = activeMood?.theme
-    LaunchedEffect(activeTheme, activeCustomRecipe?.id, noLyricsAccent) {
-        if (
-            activeTheme != state.anim.currentTheme ||
-            activeCustomRecipe?.id != state.anim.currentRecipe?.id ||
-            noLyricsAccent != state.anim.currentAccentActive
-        ) {
-            val hadPrevious = state.anim.currentRecipe != null ||
-                state.anim.currentTheme != null ||
-                state.anim.currentAccentActive
-            state.anim.prevTheme = state.anim.currentTheme
-            state.anim.prevRecipe = state.anim.currentRecipe
-            state.anim.prevAccentActive = state.anim.currentAccentActive
-            state.anim.currentTheme = activeTheme
-            state.anim.currentRecipe = activeCustomRecipe
-            state.anim.currentAccentActive = noLyricsAccent
-            state.anim.transitionProgress = if (!hadPrevious) 1f else 0f
-        }
-    }
-
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var lifecycleStarted by remember(lifecycle) {
-        mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
-    }
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, _ ->
-            lifecycleStarted = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-        }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
-
-    val perfPaused = settings.reduceMotion || settings.performancePauses(PerformancePart.VISUALIZER)
-    val hidden = hiddenByPlayer()
-    val hasEffect = activeCustomRecipe != null ||
-        activeTheme != null ||
-        noLyricsAccent ||
-        state.anim.currentRecipe != null ||
-        state.anim.prevRecipe != null ||
-        state.anim.currentTheme != null ||
-        state.anim.prevTheme != null ||
-        state.anim.currentAccentActive ||
-        state.anim.prevAccentActive
-
-    val overlayPaused by CustomMoodEffects.overlayPausedFlow.collectAsState()
-    val offHard = true
-    val activeAnim = !offHard && !hidden && !overlayPaused && lifecycleStarted && hasEffect
-
-    LaunchedEffect(offHard, hidden, overlayPaused, lifecycleStarted, activeAnim) {
-        if (offHard) {
-            state.anim.presence = 0f
-            state.mounted = false
-            return@LaunchedEffect
-        }
-        if (hidden || overlayPaused || !lifecycleStarted || !activeAnim) {
-            return@LaunchedEffect
-        }
-        if (!state.mounted) state.mounted = true
-        var lastNanos = -1L
-        var smoothDt = 1f / 60f
-        var firstFrame = true
-        while (true) {
-            var keepRunning = true
-            withFrameNanos { nowNanos ->
-                val rawDt = if (lastNanos < 0L) (1f / 60f) else ((nowNanos - lastNanos) / 1_000_000_000f).coerceIn(0.002f, 0.035f)
-                lastNanos = nowNanos
-                smoothDt = if (firstFrame) rawDt else (smoothDt * 0.72f + rawDt * 0.28f)
-                firstFrame = false
-                val dt = smoothDt.coerceIn(0.002f, 0.035f)
-
-                val hasMood = state.anim.currentRecipe != null || state.anim.currentTheme != null || state.anim.currentAccentActive
-                val playingNow = isPlayingRef.value
-
-                state.anim.presence = MoodTransitionPhysics.stepPresence(state.anim.presence, hasMood, dt)
-                state.anim.speedScale = MoodTransitionPhysics.stepSpeedScale(state.anim.speedScale, playingNow, dt)
-                state.anim.pauseAlphaScale = MoodTransitionPhysics.stepPauseAlphaScale(state.anim.pauseAlphaScale, playingNow, dt)
-
-                if (state.anim.transitionProgress < 1f) {
-                    state.anim.transitionProgress = MoodTransitionPhysics.advanceCrossfade(state.anim.transitionProgress, dt)
-                    if (state.anim.transitionProgress >= 1f) {
-                        state.anim.prevTheme = null
-                        state.anim.prevRecipe = null
-                        state.anim.prevAccentActive = false
-                    }
-                }
-
-                if (state.anim.presence <= 0.002f && !hasMood) {
-                    state.mounted = false
-                    keepRunning = false
-                } else {
-                    state.anim.timeSec = MoodTransitionPhysics.stepSimulationTime(
-                        currentTimeSec = state.anim.timeSec,
-                        dtSec = dt,
-                        speedScale = state.anim.speedScale,
-                    )
-                    state.frameTick.longValue++
-                    CustomMoodEffects.globalBackdropTick.longValue = state.frameTick.longValue
-                }
-            }
-            if (!keepRunning) break
         }
     }
 }

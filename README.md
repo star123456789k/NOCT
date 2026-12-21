@@ -24,7 +24,7 @@ In addition to upstream Prism features (word-by-word lyrics, offline downloads, 
 - **NOCT Brand Identity & Micro-Objects**: Sculpted obsidian glass disc adaptive icon (`NOCT Obsidian`) with Android 13+ monochrome support, a 0.4s non-blocking silver breathing ring splash, `NoctLoadingRing`, `NoctMiniEqualizer`, and `NoctLinearProgressBar`.
 - **120fps Phase-Skipping Choreography**: Continuous Mini Player ↔ Full Player `CoverFlight` morphing, Play/Pause weight & 35% standby backlight dimming, 3-beat staggered track transitions, and restrained `PRIMITIVE_LOW_TICK` hi-fi scrubber dial detents.
 - **Audio-Reactive Visualizer & 60 Automatic Mood Effects**: Accent-adaptive visualizers paired with 60 AI- and keyword-matched dynamic mood backdrops with soft center attenuation for readability.
-- **Dynamic Island Floating Lyrics & Edge Mood Ring**: System-wide floating capsule overlay with punch-hole/notch connection support, synced original + translated lines, audio-reactive border glow, and an optional screen-edge mood ring mode.
+- **Optical Lyrics Pill & Cinema HUD (Floating Lyrics)**: System-wide floating overlay featuring Android 12+ cross-window blur with Smoked Obsidian fallback, camera cutout/notch magnetic docking, touch-through lock, and synced original + translated lines.
 - **Aesthetic Graphic Cover Studio**: Create bespoke playlist covers locally using 12 graphic templates, 14 curated color palettes, 3 typography presets (`Grotesk`, `Editorial Serif`, `Technical Mono`), and split thumbnail/hero rendering (`CoverSpec`).
 - **Dual App & Notification Identity**: Switch app name and launcher icon between **NOCT** (`NOCT Obsidian`, signature default) and **YT Music** (optional legacy preset), paired with crisp status-bar notification icons.
 

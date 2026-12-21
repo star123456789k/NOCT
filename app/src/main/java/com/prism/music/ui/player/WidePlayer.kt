@@ -204,7 +204,7 @@ internal fun WidePlayerContent(
             Column(Modifier.fillMaxWidth().weight(1f).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 32.dp, vertical = 8.dp)) {
                 PlayerCredits(song, onMore, onCollapse, onComments, onAddToPlaylist = { onButton(com.prism.music.data.prefs.PlayerButton.ADD_TO_PLAYLIST) })
                 Spacer(Modifier.height(4.dp))
-                CurrentLyricStrip(lyricsState, isPlaying && !covered, vocalEnergy = vocalEnergy) { }
+                CurrentLyricStrip(lyricsState, isPlaying && !covered, vocalEnergy = vocalEnergy, showArrow = false) { }
                 deck(true)
             }
         }

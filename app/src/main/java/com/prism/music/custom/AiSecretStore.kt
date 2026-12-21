@@ -32,6 +32,19 @@ object AiSecretStore {
     private val _secretsVersionFlow = MutableStateFlow(0)
     val secretsVersionFlow: StateFlow<Int> = _secretsVersionFlow.asStateFlow()
 
+    /** Android Keystore 장애로 디스크 평문 저장을 차단하고 메모리 전용 폴백 중인지 여부 */
+    private val _keystoreFallbackActive = MutableStateFlow(false)
+    val keystoreFallbackActive: StateFlow<Boolean> = _keystoreFallbackActive.asStateFlow()
+
+    internal fun isRealAndroidDevice(): Boolean = runCatching {
+        val fp = android.os.Build.FINGERPRINT
+        !fp.isNullOrBlank() && fp != "robolectric"
+    }.getOrDefault(false)
+
+    internal fun setKeystoreFallbackForTest(active: Boolean) {
+        _keystoreFallbackActive.value = active
+    }
+
     internal interface KeyValueBackend {
         fun getString(key: String): String?
         fun getBoolean(key: String, defaultValue: Boolean): Boolean
@@ -136,16 +149,26 @@ object AiSecretStore {
             context.applicationContext.getSharedPreferences(SECRETS_PREFS_NAME, Context.MODE_PRIVATE)
         }.getOrNull()
         val editor = prefs?.edit()
+        val requireEncrypted = isRealAndroidDevice()
+        var wroteAny = false
+        var fallbackTriggered = false
         secrets.forEach { (slotId, rawValue) ->
             val cleanSlot = slotId.trim()
             val cleanVal = rawValue.trim()
             if (cleanSlot.isNotBlank() && cleanVal.isNotBlank()) {
                 memoryCache[cleanSlot] = cleanVal
                 val encrypted = runCatching { AiSecretCipher.encrypt(cleanVal) }.getOrDefault(cleanVal)
-                editor?.putString(KEY_SLOT_PREFIX + cleanSlot, encrypted)
+                if (requireEncrypted && !AiSecretCipher.isEncrypted(encrypted)) {
+                    fallbackTriggered = true
+                    Log.w(TAG, "Skipping plaintext disk write for slot=$cleanSlot (AndroidKeyStore unavailable)")
+                } else {
+                    editor?.putString(KEY_SLOT_PREFIX + cleanSlot, encrypted)
+                    wroteAny = true
+                }
             }
         }
-        if (editor != null) {
+        _keystoreFallbackActive.value = fallbackTriggered
+        if (editor != null && wroteAny) {
             if (commitSync) editor.commit() else editor.apply()
         }
         _secretsVersionFlow.value += 1
@@ -193,6 +216,7 @@ object AiSecretStore {
         encryptFn: (String) -> String = { AiSecretCipher.encrypt(it) },
         decryptFn: (String) -> String = { AiSecretCipher.decrypt(it) },
         isEncryptedFn: (String) -> Boolean = { AiSecretCipher.isEncrypted(it) },
+        requireEncryptedOnDisk: Boolean = isRealAndroidDevice(),
     ): String {
         return try {
             val existingSecretRaw = secretsBackend?.getString(KEY_SLOT_PREFIX + primarySlotId).orEmpty()
@@ -223,10 +247,16 @@ object AiSecretStore {
             val decryptedLegacy = runCatching { decryptFn(legacyRaw) }.getOrDefault("").trim()
             if (decryptedLegacy.isNotBlank() && secretsBackend != null) {
                 val encrypted = runCatching { encryptFn(decryptedLegacy) }.getOrDefault(decryptedLegacy)
-                secretsBackend.putString(KEY_SLOT_PREFIX + primarySlotId, encrypted)
-                secretsBackend.putBoolean(KEY_LEGACY_MIGRATED, true)
-                // 레거시 prefs의 평문/암호문 키 제거하여 분리 저장 보장
-                legacyBackend?.remove(LEGACY_API_KEY_FIELD)
+                if (requireEncryptedOnDisk && !isEncryptedFn(encrypted)) {
+                    _keystoreFallbackActive.value = true
+                    Log.w(TAG, "Keeping migrated key in memory only (AndroidKeyStore unavailable)")
+                } else {
+                    _keystoreFallbackActive.value = false
+                    secretsBackend.putString(KEY_SLOT_PREFIX + primarySlotId, encrypted)
+                    secretsBackend.putBoolean(KEY_LEGACY_MIGRATED, true)
+                    // 레거시 prefs의 평문/암호문 키 제거하여 분리 저장 보장
+                    legacyBackend?.remove(LEGACY_API_KEY_FIELD)
+                }
             }
             decryptedLegacy
         } catch (e: Throwable) {
@@ -264,12 +294,20 @@ object AiSecretStore {
         slotId: String,
         plainKey: String,
         encryptFn: (String) -> String = { AiSecretCipher.encrypt(it) },
+        isEncryptedFn: (String) -> Boolean = { AiSecretCipher.isEncrypted(it) },
+        requireEncryptedOnDisk: Boolean = isRealAndroidDevice(),
     ) {
         try {
             if (plainKey.isBlank()) {
                 backend.remove(KEY_SLOT_PREFIX + slotId)
             } else {
                 val encrypted = runCatching { encryptFn(plainKey) }.getOrDefault(plainKey)
+                if (requireEncryptedOnDisk && !isEncryptedFn(encrypted)) {
+                    _keystoreFallbackActive.value = true
+                    Log.w(TAG, "Refusing to persist unencrypted API key for slot=$slotId; keeping in memory only")
+                    return
+                }
+                _keystoreFallbackActive.value = false
                 backend.putString(KEY_SLOT_PREFIX + slotId, encrypted)
             }
         } catch (e: Throwable) {

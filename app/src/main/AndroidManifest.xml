@@ -115,13 +115,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <!-- Looks (1.7.3): a .prismlook file (a zip) sent to Prism or opened with it. -->
-            <intent-filter android:label="@string/open_in_prism">
-                <action android:name="android.intent.action.SEND" />
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="application/zip" />
-            </intent-filter>
             <!-- An audio file opened from a file manager ("Open with Prism", 1.8.5): it plays from the file (OpenedAudio). -->
             <intent-filter android:label="@string/open_in_prism">
                 <action android:name="android.intent.action.VIEW" />

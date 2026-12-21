@@ -30,8 +30,8 @@ enum class BackupPart(
         { trBi("커스텀 기능 및 AI 캐시", "Custom Features & AI Cache") },
         {
             trBi(
-                "정렬 아티스트명, 곡명·가사 번역·AI 종합 해석·댓글 요약, 좋아요·재생수·60종 곡 분위기 이펙트(분위기별 모음 포함) 캐시, 전역 햅틱·싱크, 다이나믹 아일랜드 링·리퀴드 글래스·앱 이름/아이콘 등 커스텀 설정",
-                "Sort artist names, title/lyrics translations, AI deep analysis & comment summaries, likes/play counts, 60 mood effects & collections cache, haptics/sync presets, Dynamic Island ring, Liquid Glass, and custom app/notification icons"
+                "정렬 아티스트명, 곡명·가사 번역·AI 종합 해석·댓글 요약, 좋아요·재생수·60종 곡 분위기 이펙트(분위기별 모음 포함) 캐시, 전역 햅틱·싱크, NOCT 플로팅 가사·리퀴드 글래스·앱 이름/아이콘 등 커스텀 설정",
+                "Sort artist names, title/lyrics translations, AI deep analysis & comment summaries, likes/play counts, 60 mood effects & collections cache, haptics/sync presets, NOCT Floating Lyrics, Liquid Glass, and custom app/notification icons"
             )
         },
     ),

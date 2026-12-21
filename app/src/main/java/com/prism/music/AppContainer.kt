@@ -89,6 +89,9 @@ class PrismApp : Application(), coil3.SingletonImageLoader.Factory {
     /** The language Prism started in: a change of it from outside Prism restarts Prism ([onConfigurationChanged]). */
     private var language = ""
 
+    /** Language changed while in the background (e.g. Android per-app language); restart once the user returns. */
+    @Volatile private var pendingLanguageRestart = false
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         // Menus' labels and other text read once would stay in the old language (seen after a change in the phone's
@@ -98,7 +101,10 @@ class PrismApp : Application(), coil3.SingletonImageLoader.Factory {
             language = newConfig.locales[0].toLanguageTag()
             Strings.resources = resources
             if (::container.isInitialized && container.visible.value) {
+                pendingLanguageRestart = false
                 AppLanguage.restart(this)
+            } else {
+                pendingLanguageRestart = true
             }
         }
     }
@@ -161,7 +167,15 @@ class PrismApp : Application(), coil3.SingletonImageLoader.Factory {
         // Whether any of Prism's screens is showing: what Android 12+ allows depends on it (DownloadRepository).
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var started = 0
-            override fun onActivityStarted(activity: android.app.Activity) { started++; container.visible.value = true }
+            override fun onActivityStarted(activity: android.app.Activity) {
+                val wasBackground = started == 0
+                started++
+                container.visible.value = true
+                if (wasBackground && pendingLanguageRestart && activity !is com.prism.music.ui.lockscreen.LockScreenActivity) {
+                    pendingLanguageRestart = false
+                    AppLanguage.restart(this@PrismApp)
+                }
+            }
             override fun onActivityStopped(activity: android.app.Activity) { started = (started - 1).coerceAtLeast(0); container.visible.value = started > 0 }
             override fun onActivityCreated(activity: android.app.Activity, state: android.os.Bundle?) {}
             override fun onActivityResumed(activity: android.app.Activity) {}

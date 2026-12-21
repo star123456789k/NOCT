@@ -642,6 +642,11 @@ object AiGateway {
                     recordTransientFailure(slot.id, "Timeout", clockMs())
                     Log.w(TAG, "Slot ${slot.id} timed out (${readTimeoutSec}s) -> failover")
                     continue@slotLoop
+                } catch (e: IllegalArgumentException) {
+                    lastError = e
+                    recordTransientFailure(slot.id, e.message?.take(72) ?: "Invalid endpoint URL", clockMs())
+                    Log.w(TAG, "Slot ${slot.id} invalid endpoint URL (${e.message}) -> failover")
+                    continue@slotLoop
                 } catch (e: IOException) {
                     lastError = e
                     recordTransientFailure(slot.id, e.message ?: "IO error", clockMs())
@@ -1107,6 +1112,17 @@ object AiGateway {
     internal fun isGemmaModel(model: String): Boolean =
         model.contains("gemma", ignoreCase = true)
 
+    internal fun isThinkingConfigUnsupportedError(responseBody: String): Boolean {
+        val lower = responseBody.lowercase()
+        if (lower.contains("response_mime_type") || lower.contains("responsemimetype") || lower.contains("json mode")) {
+            return false
+        }
+        return lower.contains("thinking") ||
+            lower.contains("budget") ||
+            lower.contains("unknown name") ||
+            lower.contains("cannot find field")
+    }
+
     internal fun supportsThinkingBudget(model: String): Boolean {
         if (isGemmaModel(model)) return false
         val lower = model.lowercase()
@@ -1238,10 +1254,14 @@ object AiGateway {
         // HTTP 400이 API 키 인증 오류가 아닐 때만 호환성 파라미터(thinkingConfig / responseMimeType) 제거 후 재시도
         if (response.code == 400 && !isApiKeyAuthError(response.code, response.body)) {
             val lowerBody = response.body.lowercase()
-            if (useThinkingZero && !lowerBody.contains("response_mime_type") && !lowerBody.contains("responsemimetype") && !lowerBody.contains("json mode")) {
-                thinkingUnsupportedModels.add(modelLower)
+            if (useThinkingZero && isThinkingConfigUnsupportedError(response.body)) {
+                val explicitThinkingErr = lowerBody.contains("thinking") || lowerBody.contains("budget")
                 useThinkingZero = false
-                response = send()
+                val retried = send()
+                if (explicitThinkingErr || retried.code in 200..299) {
+                    thinkingUnsupportedModels.add(modelLower)
+                }
+                response = retried
             }
             if (response.code == 400 &&
                 !isApiKeyAuthError(response.code, response.body) &&
@@ -1462,7 +1482,11 @@ object AiGateway {
             .readTimeout(req.readTimeoutSec, TimeUnit.SECONDS)
             .writeTimeout(WRITE_TIMEOUT_SEC, TimeUnit.SECONDS)
             .build()
-        val builder = Request.Builder().url(req.url)
+        val builder = try {
+            Request.Builder().url(req.url)
+        } catch (e: IllegalArgumentException) {
+            throw IOException("Invalid AI endpoint URL: ${e.message}", e)
+        }
         if (req.method.equals("GET", ignoreCase = true)) {
             builder.get()
         } else {

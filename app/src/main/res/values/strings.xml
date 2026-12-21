@@ -1986,7 +1986,7 @@
     <string name="hist_title">History</string>
     <string name="hist_info">What NOCT keeps of what you play and search, on this phone, and what it tells your YouTube Music history when you\'re signed in.</string>
     <string name="hist_pause">Pause history</string>
-    <string name="hist_pause_info">While it\'s paused, nothing you play or search is kept: no plays for Replay, Rewind and History, no recent searches, nothing sent to your YouTube Music history or scrobbled to Last.fm, and skipped suggestions aren\'t learned from. What\'s already kept stays, and likes still count.</string>
+    <string name="hist_pause_info">While it\'s paused, nothing you play or search is kept: no plays for Replay, Rewind and History, no recent searches, nothing sent to your YouTube Music history, and skipped suggestions aren\'t learned from. What\'s already kept stays, and likes still count.</string>
     <string name="hist_pause_keywords">private session incognito privacy stop recording listening history search history</string>
     <string name="hist_pause_hour">1 hour</string>
     <string name="hist_pause_day">1 day</string>
@@ -3559,8 +3559,8 @@
     <string name="android_wouldn_t_install_it_over">Android wouldn\'t install it over this NOCT (it\'s signed differently)</string>
     <string name="not_enough_space_to_install_the">Not enough space to install the update</string>
     <string name="the_update_didn_t_install">The update didn\'t install</string>
-    <string name="settings_looks">Settings &amp; Looks</string>
-    <string name="everything_you_ve_set_your_looks">Everything you\'ve set, your Looks, fonts and backgrounds</string>
+    <string name="settings_looks">Settings</string>
+    <string name="everything_you_ve_set_your_looks">Everything you\'ve set, display preferences, and custom options</string>
     <string name="prism_playlists_folders_and_pins_starred">NOCT playlists, folders and pins, starred artists, your covers, Blends, which songs are downloaded</string>
     <string name="listening_history_replay">Listening history &amp; Replay</string>
     <string name="what_you_ve_played_likes_replay">What you\'ve played, likes, Replay and Rewind, saved lyrics, recent searches</string>
@@ -5760,7 +5760,7 @@
     <string name="first_steps_player">Tap the mini player at the bottom to open the full player.</string>
     <string name="first_steps_lyrics">Open Lyrics to follow along with vocal-reactive motion.</string>
     <string name="first_steps_like">Tap the heart to save this track to your Library.</string>
-    <string name="first_steps_looks">Open Settings to personalize themes, Liquid Glass, app name &amp; icon.</string>
+    <string name="first_steps_looks">Open Settings to personalize display scaling, app name &amp; icon.</string>
     <string name="first_steps_closing">You\'re all set! Enjoy your music — and reopen the Guide anytime for deeper tips.</string>
     <string name="first_steps_open_guide">Open full Guide</string>
     <string name="welcome_badge">Welcome · First visit</string>

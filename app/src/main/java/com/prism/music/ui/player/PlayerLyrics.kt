@@ -652,6 +652,7 @@ fun CurrentLyricStrip(
     isPlaying: Boolean,
     overScrubber: Boolean = true,
     vocalEnergy: (() -> Float)? = null,
+    showArrow: Boolean = true,
     onClick: () -> Unit,
 ) {
     val displayMode = com.prism.music.custom.CustomSettings.rememberLyricsDisplayMode()
@@ -716,7 +717,7 @@ fun CurrentLyricStrip(
         when {
             // A podcast episode has no lyrics to look for: keeps the exact fixed room, empty.
             state.song.isEpisode -> Spacer(Modifier.fillMaxWidth())
-            lines.isNotEmpty() && !synced -> StripRow(onClick, note = true, centered = centered, showArrow = true) {
+            lines.isNotEmpty() && !synced -> StripRow(onClick, note = true, centered = centered, showArrow = showArrow) {
                 var openOverflow by remember { mutableStateOf(false) }
                 Text(
                     tr(R.string.open_lyrics),
@@ -743,7 +744,7 @@ fun CurrentLyricStrip(
                 // A right-to-left line (Arabic, Hebrew…) runs from the right of the strip, its arrow at its end on the left.
                 val rtl = !instrumental && isRtl(text)
                 val stripStyle = baseStyle.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content).withLyricsFont()
-                StripRow(onClick, note = instrumental, rtl = rtl, centered = centered, showArrow = true) {
+                StripRow(onClick, note = instrumental, rtl = rtl, centered = centered, showArrow = showArrow) {
                     AnimatedContent(
                         index to text,
                         transitionSpec = { noctSequentialLyricTransition(clipSize = false) },
@@ -1450,10 +1451,16 @@ private fun StripRow(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .clickable(interaction, indication = null, onClickLabel = tr(R.string.open_lyrics)) {
-                        haptics.click()
-                        onClick()
-                    },
+                    .then(
+                        if (showArrow) {
+                            Modifier.clickable(interaction, indication = null, onClickLabel = tr(R.string.open_lyrics)) {
+                                haptics.click()
+                                onClick()
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
                 horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically,
             ) {

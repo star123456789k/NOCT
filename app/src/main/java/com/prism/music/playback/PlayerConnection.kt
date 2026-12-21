@@ -397,6 +397,8 @@ class PlayerConnection(private val context: Context, private val c: AppContainer
         controllerFuture = null
     }
 
+    internal fun isAttachedTo(s: PlaybackService): Boolean = service === s
+
     internal fun attach(s: PlaybackService) {
         service = s
         s.episodeSpeed = _episodeSpeed.value

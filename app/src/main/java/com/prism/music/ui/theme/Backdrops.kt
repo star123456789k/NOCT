@@ -347,61 +347,41 @@ internal fun isMatteObsidianCanvasScreen(screen: BackdropScreen): Boolean =
 fun ScreenBackdrop(screen: BackdropScreen, content: @Composable BoxScope.() -> Unit) {
     val c = LocalContainer.current
     val s by c.settings.flow.collectAsState()
-    val (style, photo) = Backdrop.parse(s.backdrops[screen.name])
-    val solid = if (style == Backdrop.COLOR) Backdrop.solidColor(photo) else null
     val motion = s.backdropMotion && !s.reduceMotion
-    val frosted = ambientFrostShown(s, LocalIsDark.current)
     val glassOff = !s.liquidGlass && !s.frostedGlass
-    val isMatteTab = isMatteObsidianCanvasScreen(screen)
-    val isDefaultOrGlass = solid == null && (style == Backdrop.DEFAULT || style.kind == BackdropKind.LIQUID_GLASS)
-    val lockMatteCanvas = isMatteTab && isDefaultOrGlass
-    val useObsidianDefault = !lockMatteCanvas && isDefaultOrGlass
+    // NOCT Obsidian policy: always lock screens to matte Obsidian canvas or Volumetric Obsidian backdrop
+    // so legacy/migrated backdrop preferences (e.g. HOLIDAY) can never strand users on a non-Obsidian theme.
+    val lockMatteCanvas = isMatteObsidianCanvasScreen(screen)
+    val useObsidianDefault = !lockMatteCanvas
     val obsidianClock = if (useObsidianDefault) drift(motion, 28_000, 0.15f) else null
     val moodPalette = com.prism.music.ui.theme.obsidian.ObsidianTheme.mood
     val density = LocalDensity.current
     var height by remember { mutableStateOf(0.dp) }
-    val dark = LocalIsDark.current
     val draw: @Composable (Modifier) -> Unit = { m ->
         Box(m.fillMaxSize()) {
-            when {
-                lockMatteCanvas -> Box(Modifier.fillMaxSize().background(com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas))
-                useObsidianDefault -> com.prism.music.ui.theme.obsidian.ObsidianBackdrop(
+            if (lockMatteCanvas) {
+                Box(Modifier.fillMaxSize().background(com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas))
+            } else {
+                com.prism.music.ui.theme.obsidian.ObsidianBackdrop(
                     palette = moodPalette,
                     driftPhase = { obsidianClock?.value ?: 0.15f },
                     modifier = Modifier.fillMaxSize(),
                 )
-                solid != null -> Box(Modifier.fillMaxSize().drawBehind { drawSolid(solid) })
-                style != Backdrop.DEFAULT -> BackdropLayer(style, photo, s.backdropDim, motion, Modifier.fillMaxSize())
-                frosted -> AmbientFrost(Modifier.fillMaxSize())
-                else -> Box(Modifier.fillMaxSize().background(com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas))
             }
         }
     }
-    val page = remember(style, photo, frosted, height, s.backdropDim, motion, dark, lockMatteCanvas, useObsidianDefault, moodPalette) {
+    val page = remember(height, motion, lockMatteCanvas, useObsidianDefault, moodPalette) {
         PageBackdrop(height, draw)
     }
     Box(Modifier.fillMaxSize().onSizeChanged { height = with(density) { it.height.toDp() } }) {
         draw(Modifier.fillMaxSize())
-        if (!isMatteTab) {
-            com.prism.music.custom.GlobalAppMoodBackdrop(
-                modifier = Modifier.fillMaxSize().zIndex(0f),
-                darkSurface = when {
-                    useObsidianDefault -> true
-                    solid != null -> solidIsDark(solid)
-                    else -> dark
-                },
-            )
-        }
         Box(Modifier.fillMaxSize().zIndex(1f).padding(start = LocalChromeStart.current)) {
             CompositionLocalProvider(
-                LocalFrosted provides (!glassOff && !lockMatteCanvas && (frosted || style != Backdrop.DEFAULT || useObsidianDefault)),
+                LocalFrosted provides (!glassOff && !lockMatteCanvas && useObsidianDefault),
                 LocalPageBackdrop provides if (lockMatteCanvas) null else page,
                 LocalChromeStart provides 0.dp,
             ) {
-                when {
-                    solid != null -> SolidInk(solid, bars = true) { content() }
-                    else -> content()
-                }
+                content()
             }
         }
     }

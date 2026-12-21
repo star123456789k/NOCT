@@ -356,7 +356,9 @@ class GlobalBassHapticController(
             addAction(Intent.ACTION_USER_PRESENT)
         }
         runCatching {
-            ContextCompat.registerReceiver(context, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            // Exported on purpose: ACTION_USER_PRESENT is sent by System UI (protected broadcast),
+            // so RECEIVER_NOT_EXPORTED drops unlock events on Android 14+ (matching LockScreenActivity).
+            ContextCompat.registerReceiver(context, screenReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
             receiverRegistered = true
         }
     }
