@@ -977,9 +977,9 @@ object AiTranslationSettingsUi {
                     PrismTextField(
                         value = prompt,
                         onValueChange = onPromptChange,
-                        label = { Text(trBi("커스텀 프롬프트 ({target_lang} 치환)", "Custom prompt ({target_lang} placeholder)")) },
-                        minLines = 3,
-                        maxLines = 6,
+                        label = { Text(trBi("커스텀 번역 스타일 프롬프트 ({target_lang} 치환)", "Custom translation style prompt ({target_lang} placeholder)")) },
+                        minLines = 4,
+                        maxLines = 8,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )

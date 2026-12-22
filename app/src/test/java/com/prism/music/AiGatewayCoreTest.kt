@@ -889,6 +889,17 @@ class AiGatewayCoreTest {
 
     @Test
     fun lyricsPromptBuilder_includesCustomStyleInstructionsWithTargetLangSubstitution() {
+        assertFalse(AiConfig.DEFAULT_PROMPT.contains("""[{"id": 0"""))
+        assertFalse(AiConfig.DEFAULT_PROMPT.contains("{count}"))
+        assertFalse(AiConfig.isLegacyDefaultPrompt(AiConfig.DEFAULT_PROMPT))
+        assertFalse(AiConfig.isLegacyDefaultPrompt("Translate into poetic {target_lang} using gentle polite tone."))
+
+        val legacyArrayPrompt = """
+            You are a professional music lyric translator and phonetic transcriber.
+            Format: [{"id": 0, "t": "translation of line 0", "reading_ko": "한글 발음 또는 빈 문자열"}]
+        """.trimIndent()
+        assertTrue(AiConfig.isLegacyDefaultPrompt(legacyArrayPrompt))
+
         val defaultPrompt = AiLyricsTranslator.buildCompactLyricsSystemPrompt(
             langName = "Korean (한국어)",
             includeReading = false,
@@ -896,6 +907,18 @@ class AiGatewayCoreTest {
             customPrompt = AiConfig.DEFAULT_PROMPT,
         )
         assertFalse(defaultPrompt.contains("USER STYLE INSTRUCTIONS"))
+        assertTrue(defaultPrompt.contains("enjambment"))
+
+        val legacySuppressedPrompt = AiLyricsTranslator.buildCompactLyricsSystemPrompt(
+            langName = "Korean (한국어)",
+            includeReading = true,
+            isRepair = false,
+            customPrompt = legacyArrayPrompt,
+        )
+        assertFalse(legacySuppressedPrompt.contains("USER STYLE INSTRUCTIONS"))
+        assertTrue(legacySuppressedPrompt.contains("enjambment"))
+        assertTrue(legacySuppressedPrompt.contains("reading_ko"))
+        assertTrue(legacySuppressedPrompt.contains("Output ONLY a JSON object"))
 
         val customPrompt = AiLyricsTranslator.buildCompactLyricsSystemPrompt(
             langName = "Korean (한국어)",

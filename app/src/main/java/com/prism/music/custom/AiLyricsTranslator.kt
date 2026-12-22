@@ -612,26 +612,31 @@ object AiLyricsTranslator {
             ""
         }
         val customGuidance = customPrompt.trim()
-            .takeIf { it.isNotEmpty() && it != AiConfig.DEFAULT_PROMPT.trim() }
+            .takeIf { it.isNotEmpty() && it != AiConfig.DEFAULT_PROMPT.trim() && !AiConfig.isLegacyDefaultPrompt(it) }
             ?.replace("{target_lang}", langName)
             ?.let { "\nUSER STYLE INSTRUCTIONS (follow tone/nuance while strictly obeying the JSON output format below):\n$it\n" }
             .orEmpty()
         return if (includeReading) {
-            """You are a music lyric translator and phonetic transcriber.
-${repairHeader}Translate every numbered input line into natural, emotional $langName AND provide natural Korean Hangul pronunciation (reading_ko) of how non-Korean lyrics are sung.${customGuidance}
+            """You are an acclaimed song lyric translator and vocal phonetic specialist.
+${repairHeader}Translate every numbered input line into natural, emotionally resonant $langName AND provide natural Korean Hangul pronunciation (reading_ko) of how non-Korean lyrics are actually sung.${customGuidance}
 RULES:
-1. Keep exact integer string keys ("0", "1", ...). Never skip or merge lines.
-2. Mixed-language lines (e.g. Korean + English): translate the ENTIRE line smoothly into $langName.
-3. Output ONLY a JSON object mapping each key to a 2-element array ["translation", "reading_ko"]:
-{"0": ["번역문", "한글 독음"], "1": ["번역문", ""]}
+1. NATURAL LYRICISM: Write poetic, singable, concise lines—avoid stiff literal phrasing, translator notes, or parenthetical explanations. Adapt idioms and slang naturally into $langName.
+2. CONTEXT & CONSISTENCY: Use surrounding lines for context when a sentence spans multiple lines (enjambment), while keeping each key strictly 1-to-1 aligned. Keep a consistent speaker tone/register throughout the song and keep recurring hooks/choruses consistent.
+3. MULTILINGUAL LINES: Translate mixed-language and foreign lines completely into $langName (only keep proper nouns/names natural).
+4. SUNG PHONETICS (reading_ko): Transcribe how non-Korean lyrics are actually sung in natural Korean Hangul (use true sung Japanese kanji readings/ateji; never leave romaji or kana). Set reading_ko to "" for lines already in pure Korean.
+5. STRICT 1-TO-1 KEYS: Keep exact integer string keys ("0", "1", ...). Never skip, add, or merge lines.
+6. Output ONLY a JSON object mapping each key to a 2-element array ["translation", "reading_ko"]:
+{"0": ["번역문", "한글 발음"], "1": ["번역문", ""]}
 No markdown fences, no commentary."""
         } else {
-            """You are a music lyric translator.
-${repairHeader}Translate every numbered input line into natural, emotional $langName.${customGuidance}
+            """You are an acclaimed song lyric translator.
+${repairHeader}Translate every numbered input line into natural, emotionally resonant $langName.${customGuidance}
 RULES:
-1. Keep exact integer string keys ("0", "1", ...). Never skip or merge lines.
-2. Mixed-language lines (e.g. Korean + English): translate the ENTIRE line smoothly into $langName.
-3. Output ONLY a JSON object mapping each key directly to its translated string:
+1. NATURAL LYRICISM: Write poetic, singable, concise lines—avoid stiff literal phrasing, translator notes, or parenthetical explanations. Adapt idioms and slang naturally into $langName.
+2. CONTEXT & CONSISTENCY: Use surrounding lines for context when a sentence spans multiple lines (enjambment), while keeping each key strictly 1-to-1 aligned. Keep a consistent speaker tone/register throughout the song and keep recurring hooks/choruses consistent.
+3. MULTILINGUAL LINES: Translate mixed-language and foreign lines completely into $langName (only keep proper nouns/names natural).
+4. STRICT 1-TO-1 KEYS: Keep exact integer string keys ("0", "1", ...). Never skip, add, or merge lines.
+5. Output ONLY a JSON object mapping each key directly to its translated string:
 {"0": "번역문", "1": "번역문"}
 No markdown fences, no commentary."""
         }
