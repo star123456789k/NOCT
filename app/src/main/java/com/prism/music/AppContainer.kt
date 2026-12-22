@@ -510,6 +510,10 @@ class AppContainer(val app: Application) {
         val (source, s) = streamDetails[songId] ?: return null
         return com.prism.music.ui.player.streamQualityNote(source, s?.heldBack, copyFormats[songId])
     }
+
+    /** The recorded itag of the currently playing saved copy (Downloaded / Cached), or 0 if unknown. */
+    fun copyItag(songId: String): Int = copyFormats[songId]?.itag ?: 0
+
     @Volatile var onStreamResolved: ((String) -> Unit)? = null
 
     val databaseProvider by lazy { StandaloneDatabaseProvider(app) }

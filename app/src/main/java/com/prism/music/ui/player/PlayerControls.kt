@@ -5,6 +5,7 @@ import com.prism.music.ui.components.pane
 import com.prism.music.tr
 import com.prism.music.trp
 import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianFonts
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
 import com.prism.music.ui.theme.obsidian.ObsidianTheme
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
@@ -114,14 +115,18 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.compose.foundation.border
@@ -617,8 +622,8 @@ private fun PlayerScrubberInternal(
     if (current?.isLive == true) {
         Column(Modifier.fillMaxWidth()) {
             ThinSlider(value = 1f, onValueChange = {}, idleHeight = 4.dp, activeHeight = 4.dp)
-            Box(Modifier.fillMaxWidth().offset(y = (-8).dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.fillMaxWidth().offset(y = (-8).dp).heightIn(min = 16.dp).graphicsLayer { clip = false }, contentAlignment = Alignment.Center) {
+                Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).background(Color(0xFFFF4D4D), androidx.compose.foundation.shape.CircleShape))
                     Spacer(Modifier.width(6.dp))
                     Text("LIVE", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
@@ -805,10 +810,10 @@ private fun ScrubberTimeRow(
             (ms.coerceIn(0L, duration) / 1000L)
         }
     }
-    Box(Modifier.fillMaxWidth().offset(y = (-8).dp).heightIn(min = 16.dp)) {
+    Box(Modifier.fillMaxWidth().offset(y = (-8).dp).heightIn(min = 16.dp).graphicsLayer { clip = false }, contentAlignment = Alignment.Center) {
         val elapsed = timesMode == com.prism.music.data.prefs.PlayerTimes.BOTH || timesMode == com.prism.music.data.prefs.PlayerTimes.ELAPSED
         val left = timesMode == com.prism.music.data.prefs.PlayerTimes.BOTH || timesMode == com.prism.music.data.prefs.PlayerTimes.LEFT
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             if (elapsed) {
                 Text(
                     formatTime(currentSec * 1000L),
@@ -2349,56 +2354,239 @@ fun qualityText(stats: com.prism.music.playback.NerdStats): String {
     }
 }
 
-/**
- * Formats Hi-Fi DAC audio telemetry for the NOCT scrubber center label in crisp uppercase Technical Mono
- * (e.g. `48KHZ · OPUS`, `96KHZ · FLAC`, `256KBPS · OPUS`). Returns an empty string when no stream metadata is known yet.
- */
-fun formatNoctAudioTelemetry(stats: com.prism.music.playback.NerdStats): String {
-    val named = Regex("\\b(WAV|AIFF|FLAC|ALAC)\\b").find(stats.source)?.value
-    val codec = (named ?: stats.codec.takeIf { it.isNotBlank() }?.let(::codecName).orEmpty())
-        .trim()
-        .uppercase(java.util.Locale.ROOT)
-    val rateHz = stats.sampleRate.takeIf { it > 0 } ?: stats.outputSampleRate.takeIf { it > 0 } ?: 0
-    val rateText = if (rateHz > 0) {
-        if (rateHz % 1000 == 0) "${rateHz / 1000}KHZ"
-        else "%.1fKHZ".format(java.util.Locale.ROOT, rateHz / 1000f)
-    } else ""
+/** NOCT scrubber audio quality micro-readout design tokens. */
+val NOCT_QUALITY_TEXT_SIZE = 10.5.sp
+val NOCT_QUALITY_LETTER_SPACING = 0.08.em
+val NOCT_QUALITY_CODEC_COLOR = Color.White.copy(alpha = 0.60f)
+val NOCT_QUALITY_SEPARATOR_COLOR = Color.White.copy(alpha = 0.20f)
+val NOCT_QUALITY_DETAIL_COLOR = Color.White.copy(alpha = 0.36f)
+const val NOCT_QUALITY_SEPARATOR = " · "
+val NOCT_QUALITY_LOSSLESS_DOT_SIZE = 3.5.dp
+val NOCT_QUALITY_LOSSLESS_GLOW_RADIUS = 6.dp
+val NOCT_QUALITY_LOSSLESS_DOT_COLOR = Color(0xFFE2C08D)
+val NOCT_QUALITY_LOSSLESS_CODEC_COLOR = Color(0xFFEFE2CE).copy(alpha = 0.78f)
 
-    return when {
-        rateText.isNotEmpty() && codec.isNotEmpty() -> "$rateText · $codec"
-        stats.streamBitrateKbps > 0 && codec.isNotEmpty() -> "${stats.streamBitrateKbps}KBPS · $codec"
-        codec.isNotEmpty() -> codec
-        rateText.isNotEmpty() -> rateText
-        else -> ""
-    }
+private val LOSSLESS_CODECS = setOf("FLAC", "ALAC", "WAV", "AIFF", "PCM")
+private val LOSSY_CODECS = setOf("OPUS", "AAC", "MP3", "VORBIS", "EC3", "AC3")
+
+/** Structured audio quality readout rendered centered between the scrubber timestamps. */
+data class NoctAudioQualityInfo(
+    val codec: String,
+    val detail: String,
+    val bitrateText: String,
+    val isLosslessOrHiRes: Boolean,
+) {
+    val displayText: String
+        get() = buildString {
+            append(codec)
+            if (detail.isNotEmpty()) {
+                append(' ')
+                append(detail)
+            }
+            if (bitrateText.isNotEmpty()) {
+                append(NOCT_QUALITY_SEPARATOR)
+                append(bitrateText)
+            }
+        }
 }
 
+private fun normalizeTelemetryCodec(stats: com.prism.music.playback.NerdStats): String {
+    Regex("\\b(WAV|AIFF|FLAC|ALAC)\\b").find(stats.source)?.value?.let { return it }
+    val raw = stats.codec.trim()
+    if (raw.isNotEmpty()) {
+        val lower = raw.lowercase(java.util.Locale.ROOT)
+        return when {
+            lower.contains("opus") -> "OPUS"
+            lower.contains("mp4a") || lower.contains("aac") -> "AAC"
+            lower.contains("flac") -> "FLAC"
+            lower.contains("alac") -> "ALAC"
+            lower.contains("vorbis") -> "VORBIS"
+            lower.contains("mp3") || lower.contains("mpeg") -> "MP3"
+            lower.contains("raw") || lower.contains("pcm") || lower.contains("wav") -> "PCM"
+            else -> raw.substringAfter('/').substringBefore('.').uppercase(java.util.Locale.ROOT)
+        }
+    }
+    return com.prism.music.data.stream.CachedFormat.codecOf(stats.itag)?.uppercase(java.util.Locale.ROOT).orEmpty()
+}
+
+private fun formatKhzCompact(hz: Int): String =
+    if (hz % 1000 == 0) "${hz / 1000}" else "%.1f".format(java.util.Locale.ROOT, hz / 1000f)
+
 /**
- * Restrained NOCT Hi-Fi DAC telemetry micro-label (`48KHZ · OPUS`) centered cleanly between the scrubber timestamps
- * in `Technical Mono` (`tnum`). Tapping reveals the full signal-path diagnostics panel.
+ * Resolves the NOCT scrubber audio quality readout from [stats]:
+ * - Lossy streams: `OPUS 774 · 250 KBPS`, `OPUS 251 · 117 KBPS`, `AAC 140 · 129 KBPS`, `MP3 · 320 KBPS`
+ * - Lossless / Hi-Res: `FLAC 16/48 · 980 KBPS`, `FLAC 24/96 · 2840 KBPS`, `ALAC 16/44.1 · 910 KBPS`
+ * Returns null when no codec metadata is known yet.
+ */
+fun resolveNoctAudioQuality(stats: com.prism.music.playback.NerdStats): NoctAudioQualityInfo? {
+    val codec = normalizeTelemetryCodec(stats)
+    if (codec.isBlank()) return null
+
+    val isLosslessOrHiRes = codec !in LOSSY_CODECS && (
+        codec in LOSSLESS_CODECS ||
+            stats.source.startsWith("Lossless", ignoreCase = true) ||
+            stats.bitDepth >= 24
+        )
+    val rateHz = stats.sampleRate.takeIf { it > 0 } ?: stats.outputSampleRate.takeIf { it > 0 } ?: 0
+    val bitrateText = if (stats.streamBitrateKbps > 0) "${stats.streamBitrateKbps} KBPS" else ""
+
+    val detail = if (isLosslessOrHiRes) {
+        when {
+            stats.bitDepth > 0 && rateHz > 0 -> "${stats.bitDepth}/${formatKhzCompact(rateHz)}"
+            stats.bitDepth > 0 -> "${stats.bitDepth}-BIT"
+            rateHz > 0 -> "${formatKhzCompact(rateHz)} KHZ"
+            else -> ""
+        }
+    } else {
+        when {
+            stats.itag > 0 -> stats.itag.toString()
+            bitrateText.isEmpty() && rateHz > 0 -> "${formatKhzCompact(rateHz)} KHZ"
+            else -> ""
+        }
+    }
+
+    return NoctAudioQualityInfo(
+        codec = codec,
+        detail = detail,
+        bitrateText = bitrateText,
+        isLosslessOrHiRes = isLosslessOrHiRes,
+    )
+}
+
+/** Formats the NOCT scrubber audio telemetry string (e.g. `OPUS 774 · 250 KBPS`, `FLAC 16/48 · 980 KBPS`). */
+fun formatNoctAudioTelemetry(stats: com.prism.music.playback.NerdStats): String =
+    resolveNoctAudioQuality(stats)?.displayText.orEmpty()
+
+/**
+ * Pure-text NOCT Hi-Fi audio quality telemetry centered between the scrubber timestamps.
+ * Renders in `Geist Mono` (`+0.08em`, half-step smaller than timestamps) with zero border or pill:
+ * - Lossy (`OPUS`, `AAC`): achromatic cool silver (`Medium` `white@0.60f` codec, `white@0.20f` `·`, `Regular` `white@0.36f` values).
+ * - Lossless / Hi-Res (`FLAC`, `ALAC`, `24-BIT`): `3.5.dp` warm champagne-gold luminous dot (`#E2C08D` + subtle `6.dp` glow)
+ *   immediately left of the codec name, with only the codec text gently tinted warm platinum (`#EFE2CE @ 0.78f`).
  */
 @Composable
 fun QualityLabel(modifier: Modifier = Modifier, selected: Boolean = false, onClick: () -> Unit) {
     val stats by LocalContainer.current.nerdStats.collectAsState()
-    val telemetry = remember(stats.codec, stats.sampleRate, stats.outputSampleRate, stats.streamBitrateKbps, stats.source) {
-        formatNoctAudioTelemetry(stats)
-    }
-    if (telemetry.isBlank()) return
+    val info = remember(
+        stats.codec,
+        stats.itag,
+        stats.bitDepth,
+        stats.sampleRate,
+        stats.outputSampleRate,
+        stats.streamBitrateKbps,
+        stats.source,
+    ) {
+        resolveNoctAudioQuality(stats)
+    } ?: return
+
     val haptics = rememberHaptics()
-    val tint = if (selected) Color.White.copy(alpha = 0.90f) else ObsidianColors.TechnicalMicroInk
-    Text(
-        text = telemetry,
-        style = ObsidianTheme.typography.technicalMicro,
-        color = tint,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-            .testTag("noct_scrubber_audio_meta")
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
-            .clickable(onClickLabel = tr(R.string.stats_for_nerds)) {
-                haptics.tick()
-                onClick()
-            }
-            .padding(horizontal = 6.dp, vertical = 1.dp),
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressAlpha by animateFloatAsState(
+        targetValue = if (pressed) 0.65f else 1f,
+        animationSpec = tween(durationMillis = 90),
+        label = "qualityLabelPressAlpha",
     )
+
+    val qualityStyle = ObsidianTheme.typography.technicalMicro.copy(
+        fontFamily = ObsidianFonts.TechnicalMono,
+        fontSize = NOCT_QUALITY_TEXT_SIZE,
+        lineHeight = 14.sp,
+        letterSpacing = NOCT_QUALITY_LETTER_SPACING,
+        fontFeatureSettings = "tnum",
+    )
+
+    val annotated = remember(info, selected) {
+        buildAnnotatedString {
+            val codecColor = when {
+                info.isLosslessOrHiRes && selected -> NOCT_QUALITY_LOSSLESS_CODEC_COLOR.copy(alpha = 0.94f)
+                info.isLosslessOrHiRes -> NOCT_QUALITY_LOSSLESS_CODEC_COLOR
+                selected -> Color.White.copy(alpha = 0.88f)
+                else -> NOCT_QUALITY_CODEC_COLOR
+            }
+            val detailColor = if (selected) Color.White.copy(alpha = 0.56f) else NOCT_QUALITY_DETAIL_COLOR
+            val sepColor = if (selected) Color.White.copy(alpha = 0.32f) else NOCT_QUALITY_SEPARATOR_COLOR
+
+            withStyle(SpanStyle(color = codecColor, fontWeight = FontWeight.Medium)) {
+                append(info.codec)
+            }
+            if (info.detail.isNotEmpty()) {
+                withStyle(SpanStyle(color = detailColor, fontWeight = FontWeight.Normal)) {
+                    append(' ')
+                    append(info.detail)
+                }
+            }
+            if (info.bitrateText.isNotEmpty()) {
+                withStyle(SpanStyle(color = sepColor, fontWeight = FontWeight.Normal)) {
+                    append(NOCT_QUALITY_SEPARATOR)
+                }
+                withStyle(SpanStyle(color = detailColor, fontWeight = FontWeight.Normal)) {
+                    append(info.bitrateText)
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .padding(horizontal = 44.dp)
+            .graphicsLayer { clip = false },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .testTag("noct_scrubber_audio_meta")
+                .graphicsLayer {
+                    clip = false
+                    alpha = pressAlpha
+                }
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClickLabel = tr(R.string.stats_for_nerds),
+                ) {
+                    haptics.tick()
+                    onClick()
+                }
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (info.isLosslessOrHiRes) {
+                Box(
+                    modifier = Modifier
+                        .testTag("noct_scrubber_lossless_dot")
+                        .size(NOCT_QUALITY_LOSSLESS_DOT_SIZE)
+                        .drawBehind {
+                            val glowR = NOCT_QUALITY_LOSSLESS_GLOW_RADIUS.toPx()
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        0.00f to NOCT_QUALITY_LOSSLESS_DOT_COLOR.copy(alpha = 0.42f),
+                                        0.45f to NOCT_QUALITY_LOSSLESS_DOT_COLOR.copy(alpha = 0.16f),
+                                        1.00f to Color.Transparent,
+                                    ),
+                                    center = center,
+                                    radius = glowR,
+                                ),
+                                radius = glowR,
+                                center = center,
+                            )
+                            drawCircle(
+                                color = NOCT_QUALITY_LOSSLESS_DOT_COLOR,
+                                radius = size.minDimension / 2f,
+                                center = center,
+                            )
+                        },
+                )
+                Spacer(Modifier.width(5.dp))
+            }
+            Text(
+                text = annotated,
+                style = qualityStyle,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }

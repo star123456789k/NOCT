@@ -156,7 +156,15 @@ internal fun WidePlayerContent(
             // What's on the player (1.8.0) hides parts here too.
             if (settings.shows(PlayerPart.PROGRESS)) {
                 PlayheadScrubber(position, pc.shownDuration, lyricMarks = scrubberLyricMarks) {
-                    BestPartChip()
+                    if (!BestPartChip()) {
+                        QualityLabel(
+                            modifier = Modifier.align(Alignment.Center),
+                            selected = pane == PlayerPane.STATS,
+                            onClick = {
+                                onPane(if (pane == PlayerPane.STATS) PlayerPane.LYRICS else PlayerPane.STATS)
+                            },
+                        )
+                    }
                 }
                 Spacer(Modifier.height(if (short) 2.dp else 8.dp))
             }

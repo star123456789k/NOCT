@@ -16,6 +16,7 @@ import com.prism.music.ui.theme.obsidian.concentricRadius
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -600,35 +601,110 @@ class ObsidianDesignSystemTest {
         assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_ALPHA in 0.35f..0.55f)
         assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE > com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_IDLE)
 
-        // 4. Technical Mono DAC telemetry formatter below scrubber
-        assertEquals(
-            "48KHZ · OPUS",
-            com.prism.music.ui.player.formatNoctAudioTelemetry(
-                com.prism.music.playback.NerdStats(codec = "audio/opus", sampleRate = 48_000, streamBitrateKbps = 160),
-            ),
-        )
-        assertEquals(
-            "96KHZ · FLAC",
-            com.prism.music.ui.player.formatNoctAudioTelemetry(
-                com.prism.music.playback.NerdStats(source = "Lossless · FLAC", codec = "audio/flac", sampleRate = 96_000),
-            ),
-        )
-        assertEquals(
-            "44.1KHZ · AAC",
-            com.prism.music.ui.player.formatNoctAudioTelemetry(
-                com.prism.music.playback.NerdStats(codec = "audio/mp4a-latm", sampleRate = 44_100),
-            ),
-        )
-        assertEquals(
-            "256KBPS · OPUS",
-            com.prism.music.ui.player.formatNoctAudioTelemetry(
-                com.prism.music.playback.NerdStats(codec = "audio/opus", sampleRate = 0, streamBitrateKbps = 256),
-            ),
-        )
-        assertEquals(
-            "",
-            com.prism.music.ui.player.formatNoctAudioTelemetry(com.prism.music.playback.NerdStats()),
-        )
+        // 4. Pure-text Geist Mono audio quality telemetry below scrubber
+        assertEquals(10.5.sp, com.prism.music.ui.player.NOCT_QUALITY_TEXT_SIZE)
+        assertEquals(0.08.em, com.prism.music.ui.player.NOCT_QUALITY_LETTER_SPACING)
+        assertEquals(" · ", com.prism.music.ui.player.NOCT_QUALITY_SEPARATOR)
+        assertEquals(Color.White.copy(alpha = 0.60f), com.prism.music.ui.player.NOCT_QUALITY_CODEC_COLOR)
+        assertEquals(Color.White.copy(alpha = 0.20f), com.prism.music.ui.player.NOCT_QUALITY_SEPARATOR_COLOR)
+        assertEquals(Color.White.copy(alpha = 0.36f), com.prism.music.ui.player.NOCT_QUALITY_DETAIL_COLOR)
+        assertEquals(3.5.dp, com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_DOT_SIZE)
+        assertEquals(6.dp, com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_GLOW_RADIUS)
+        assertEquals(Color(0xFFE2C08D), com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_DOT_COLOR)
+        assertEquals(Color(0xFFEFE2CE).copy(alpha = 0.78f), com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_CODEC_COLOR)
+
+        val opus774 = com.prism.music.ui.player.resolveNoctAudioQuality(
+            com.prism.music.playback.NerdStats(codec = "audio/opus", itag = 774, sampleRate = 48_000, streamBitrateKbps = 250),
+        )!!
+        assertEquals("OPUS 774 · 250 KBPS", opus774.displayText)
+        assertFalse(opus774.isLosslessOrHiRes)
+
+        val opus251 = com.prism.music.ui.player.resolveNoctAudioQuality(
+            com.prism.music.playback.NerdStats(codec = "opus", itag = 251, sampleRate = 48_000, streamBitrateKbps = 117),
+        )!!
+        assertEquals("OPUS 251 · 117 KBPS", opus251.displayText)
+        assertFalse(opus251.isLosslessOrHiRes)
+
+        val aac140 = com.prism.music.ui.player.resolveNoctAudioQuality(
+            com.prism.music.playback.NerdStats(codec = "mp4a.40.2", itag = 140, sampleRate = 44_100, streamBitrateKbps = 129),
+        )!!
+        assertEquals("AAC 140 · 129 KBPS", aac140.displayText)
+        assertFalse(aac140.isLosslessOrHiRes)
+
+        val mp3Local = com.prism.music.ui.player.resolveNoctAudioQuality(
+            com.prism.music.playback.NerdStats(source = "On this phone · MP3", codec = "audio/mpeg", sampleRate = 44_100, streamBitrateKbps = 320),
+        )!!
+        assertEquals("MP3 · 320 KBPS", mp3Local.displayText)
+        assertFalse(mp3Local.isLosslessOrHiRes)
+
+        val flac16 = com.prism.music.ui.player.resolveNoctAudioQuality(
+            com.prism.music.playback.NerdStats(source = "Lossless · FLAC", codec = "audio/flac", bitDepth = 16, sampleRate = 48_000, streamBitrateKbps = 980),
+        )!!
+        assertEquals("FLAC 16/48 · 980 KBPS", flac16.displayText)
+        assertTrue(flac16.isLosslessOrHiRes)
+
+        val flac24 = com.prism.music.ui.player.resolveNoctAudioQuality(
+            com.prism.music.playback.NerdStats(source = "Lossless · FLAC", codec = "audio/flac", bitDepth = 24, sampleRate = 96_000, streamBitrateKbps = 2840),
+        )!!
+        assertEquals("FLAC 24/96 · 2840 KBPS", flac24.displayText)
+        assertTrue(flac24.isLosslessOrHiRes)
+
+        val alac16 = com.prism.music.ui.player.resolveNoctAudioQuality(
+            com.prism.music.playback.NerdStats(source = "Lossless · ALAC", codec = "alac", bitDepth = 16, sampleRate = 44_100, streamBitrateKbps = 910),
+        )!!
+        assertEquals("ALAC 16/44.1 · 910 KBPS", alac16.displayText)
+        assertTrue(alac16.isLosslessOrHiRes)
+
+        val wavNoBitrate = com.prism.music.ui.player.resolveNoctAudioQuality(
+            com.prism.music.playback.NerdStats(source = "Lossless · WAV", codec = "audio/raw", bitDepth = 24, sampleRate = 96_000),
+        )!!
+        assertEquals("WAV 24/96", wavNoBitrate.displayText)
+        assertEquals("", wavNoBitrate.bitrateText)
+        assertTrue(wavNoBitrate.isLosslessOrHiRes)
+
+        assertNull(com.prism.music.ui.player.resolveNoctAudioQuality(com.prism.music.playback.NerdStats()))
+        assertEquals("", com.prism.music.ui.player.formatNoctAudioTelemetry(com.prism.music.playback.NerdStats()))
+
+        // 5. FLAC STREAMINFO / ALAC magic cookie bit depth inference
+        val flacStreamInfo16 = ByteArray(34).also {
+            it[12] = 0x00
+            it[13] = 0xF0.toByte()
+        }
+        assertEquals(16, com.prism.music.playback.inferBitDepthFromInitData("audio/flac", listOf(flacStreamInfo16)))
+        val flacHeader24 = ByteArray(42).also {
+            it[0] = 'f'.code.toByte()
+            it[1] = 'L'.code.toByte()
+            it[2] = 'a'.code.toByte()
+            it[3] = 'C'.code.toByte()
+            it[20] = 0x01
+            it[21] = 0x70
+        }
+        assertEquals(24, com.prism.music.playback.inferBitDepthFromInitData("flac", listOf(flacHeader24)))
+        val alacCookie16 = ByteArray(24).also {
+            it[4] = 0
+            it[5] = 16
+        }
+        assertEquals(16, com.prism.music.playback.inferBitDepthFromInitData("audio/alac", listOf(alacCookie16)))
+        val alacAtom24 = ByteArray(36).also {
+            it[4] = 'a'.code.toByte()
+            it[5] = 'l'.code.toByte()
+            it[6] = 'a'.code.toByte()
+            it[7] = 'c'.code.toByte()
+            it[16] = 0
+            it[17] = 24
+        }
+        assertEquals(24, com.prism.music.playback.inferBitDepthFromInitData("alac", listOf(alacAtom24)))
+
+        // 6. Both portrait and wide players wire QualityLabel to Stats for nerds
+        val srcRoot = java.io.File("src/main/java/com/prism/music").let {
+            if (it.exists()) it else java.io.File("app/src/main/java/com/prism/music")
+        }
+        val nowPlaying = java.io.File(srcRoot, "ui/player/NowPlaying.kt").readText()
+        val widePlayer = java.io.File(srcRoot, "ui/player/WidePlayer.kt").readText()
+        assertTrue(nowPlaying.contains("QualityLabel("))
+        assertTrue(nowPlaying.contains("toggleStats()"))
+        assertTrue(widePlayer.contains("QualityLabel("))
+        assertTrue(widePlayer.contains("PlayerPane.STATS"))
     }
 
     @Test

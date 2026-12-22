@@ -2231,9 +2231,16 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                         durationMs = pc.shownDuration,
                                         lyricMarks = scrubberLyricMarks,
                                     ) {
-                                        // Audio codec/sample-rate badge (kHz · OPUS) intentionally hidden under scrubber;
-                                        // Nerd Stats remains accessible via the `...` options sheet.
-                                        BestPartChip()
+                                        if (!BestPartChip()) {
+                                            QualityLabel(
+                                                modifier = Modifier.align(Alignment.Center),
+                                                selected = statsOpen,
+                                                onClick = {
+                                                    showComments = false
+                                                    toggleStats()
+                                                },
+                                            )
+                                        }
                                     }
                                     com.prism.music.data.prefs.DeckPart.TRANSPORT ->
                                         TransportRow(

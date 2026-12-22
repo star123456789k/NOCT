@@ -48,3 +48,43 @@ fun fileFormatName(mime: String): String {
         else -> sub.uppercase()
     }
 }
+
+/**
+ * Extracts bit depth from FLAC STREAMINFO or ALAC magic cookie initialization data when Media3
+ * leaves [androidx.media3.common.Format.pcmEncoding] unset (e.g. MP4/MKA-wrapped lossless files).
+ */
+internal fun inferBitDepthFromInitData(mimeOrCodec: String, initData: List<ByteArray>): Int {
+    if (initData.isEmpty()) return 0
+    val lower = mimeOrCodec.lowercase(java.util.Locale.ROOT)
+    if (lower.contains("flac")) {
+        for (buf in initData) {
+            val base = when {
+                buf.size >= 42 && buf[0] == 'f'.code.toByte() && buf[1] == 'L'.code.toByte() &&
+                    buf[2] == 'a'.code.toByte() && buf[3] == 'C'.code.toByte() -> 8
+                buf.size == 34 -> 0
+                else -> -1
+            }
+            if (base >= 0 && buf.size >= base + 14) {
+                val bps = (((buf[base + 12].toInt() and 0x01) shl 4) or ((buf[base + 13].toInt() and 0xF0) ushr 4)) + 1
+                if (bps in 8..32) return bps
+            }
+        }
+    }
+    if (lower.contains("alac")) {
+        for (buf in initData) {
+            val configOffset = when {
+                buf.size >= 36 && buf[4] == 'a'.code.toByte() && buf[5] == 'l'.code.toByte() &&
+                    buf[6] == 'a'.code.toByte() && buf[7] == 'c'.code.toByte() -> 12
+                buf.size == 28 -> 4
+                buf.size == 24 -> 0
+                else -> -1
+            }
+            if (configOffset >= 0 && buf.size >= configOffset + 6) {
+                val compatibleVersion = buf[configOffset + 4].toInt() and 0xFF
+                val bps = buf[configOffset + 5].toInt() and 0xFF
+                if (compatibleVersion == 0 && bps in setOf(16, 20, 24, 32)) return bps
+            }
+        }
+    }
+    return 0
+}

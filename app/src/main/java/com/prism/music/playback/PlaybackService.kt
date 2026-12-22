@@ -2892,7 +2892,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         val savedKbps = if (savedBytes > 0 && durationMs > 0) (savedBytes * 8 / durationMs).toInt() else 0
         c.nerdStats.value = c.nerdStats.value.copy(
             source = source,
-            itag = s?.itag ?: 0,
+            itag = s?.itag ?: c.copyItag(id),
             container = s?.mimeType ?: c.nerdStats.value.container,
             codec = s?.codec ?: c.nerdStats.value.codec,
             streamBitrateKbps = s?.bitrate ?: savedKbps.takeIf { it > 0 } ?: c.nerdStats.value.streamBitrateKbps,
@@ -2941,11 +2941,15 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         return track.uri
     }
 
-    private fun savedLength(id: String): Long = c.localLossless.matched[id]?.size ?: runCatching {
-        listOf(c.downloadCache to id, c.playerCache to c.songCacheKey(id)).firstNotNullOfOrNull { (cache, key) ->
-            androidx.media3.datasource.cache.ContentMetadata.getContentLength(cache.getContentMetadata(key)).takeIf { it > 0 }
-        } ?: 0L
-    }.getOrDefault(0L)
+    private fun savedLength(id: String): Long =
+        c.localLossless.matched[id]?.size
+            ?: c.localMusic.track(id)?.size?.takeIf { it > 0 }
+            ?: c.versions.fileOf(id)?.let { c.localMusic.track(it)?.size }?.takeIf { it > 0 }
+            ?: runCatching {
+                listOf(c.downloadCache to id, c.playerCache to c.songCacheKey(id)).firstNotNullOfOrNull { (cache, key) ->
+                    androidx.media3.datasource.cache.ContentMetadata.getContentLength(cache.getContentMetadata(key)).takeIf { it > 0 }
+                } ?: 0L
+            }.getOrDefault(0L)
 
     // ------------------------------------------------------------ Queue persistence
 
@@ -3388,7 +3392,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                     C.ENCODING_PCM_16BIT, C.ENCODING_PCM_16BIT_BIG_ENDIAN -> 16
                     C.ENCODING_PCM_24BIT, C.ENCODING_PCM_24BIT_BIG_ENDIAN -> 24
                     C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN, C.ENCODING_PCM_FLOAT -> 32
-                    else -> 0
+                    else -> inferBitDepthFromInitData(format.codecs ?: format.sampleMimeType.orEmpty(), format.initializationData)
                 },
                 channels = format.channelCount.takeIf { it > 0 } ?: channels,
                 container = format.containerMimeType ?: container,
