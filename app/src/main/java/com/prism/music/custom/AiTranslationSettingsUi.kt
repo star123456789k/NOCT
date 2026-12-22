@@ -129,7 +129,7 @@ object AiTranslationSettingsUi {
             selected = engine,
             label = { it.label },
             info = if (engine == TranslationEngine.AI) {
-                trBi("다중 AI 슬롯(Gemini · Groq · OpenRouter)과 자동 Failover로 가사를 번역합니다", "Translates lyrics via multi-slot AI (Gemini · Groq · OpenRouter) with automatic failover")
+                trBi("다중 AI 슬롯(Gemini · OpenAI 호환)과 자동 Failover로 가사를 번역합니다", "Translates lyrics via 2-slot AI (Gemini · OpenAI-Compatible) with automatic failover")
             } else {
                 trBi("가사는 무료 Google 번역을 사용합니다 (아래 AI 슬롯은 심층 해석·댓글 요약·무드 분석에 공용 사용)", "Uses free Google Translate for lyrics (AI slots below also power song analysis, summaries & moods)")
             },
@@ -168,7 +168,7 @@ object AiTranslationSettingsUi {
                 },
             )
 
-            // 3. 다중 프로바이더 슬롯 카드 (1순위 Gemini / 2순위 Groq / 3순위 OpenRouter·커스텀)
+            // 3. 다중 프로바이더 슬롯 카드 (1순위 Google Gemini / 2순위 OpenAI 호환)
             slots.forEachIndexed { index, slot ->
                 val health = healthMap[slot.id] ?: AiSlotHealth(slotId = slot.id)
                 val storedKey = remember(slot.id, effectiveSecretRevision) {
@@ -456,31 +456,23 @@ object AiTranslationSettingsUi {
         }
     }
 
-    private fun slotDisplayTitle(slot: AiProviderSlot): String = when (slot.id) {
-        AiProviderSlot.SLOT_ID_GEMINI -> "Google Gemini"
-        AiProviderSlot.SLOT_ID_GROQ -> "Groq (OpenAI 호환)"
-        AiProviderSlot.SLOT_ID_OPENROUTER -> trBi("OpenRouter · 커스텀", "OpenRouter · Custom")
-        else -> slot.label.ifBlank { slot.providerType.label }
+    private fun slotDisplayTitle(slot: AiProviderSlot): String = when {
+        slot.id == AiProviderSlot.SLOT_ID_GEMINI || slot.providerType.isGemini -> "Google Gemini"
+        else -> trBi("OpenAI 호환", "OpenAI-Compatible")
     }
 
     private fun defaultEndpointForSlot(slot: AiProviderSlot): String = when (slot.providerType) {
         AiProviderType.GEMINI -> AiConfig.DEFAULT_GEMINI_ENDPOINT
-        AiProviderType.GROQ -> AiProviderSlot.DEFAULT_GROQ_ENDPOINT
-        AiProviderType.OPENROUTER -> AiProviderSlot.DEFAULT_OPENROUTER_ENDPOINT
         AiProviderType.OPENAI_COMPATIBLE -> AiConfig.DEFAULT_OPENAI_ENDPOINT
     }
 
     private fun defaultTier1ModelForSlot(slot: AiProviderSlot): String = when (slot.providerType) {
         AiProviderType.GEMINI -> AiProviderSlot.DEFAULT_GEMINI_TIER1_MODEL
-        AiProviderType.GROQ -> AiProviderSlot.DEFAULT_GROQ_TIER1_MODEL
-        AiProviderType.OPENROUTER -> AiProviderSlot.DEFAULT_OPENROUTER_TIER1_MODEL
         AiProviderType.OPENAI_COMPATIBLE -> AiConfig.DEFAULT_OPENAI_MODEL
     }
 
     private fun defaultTier2ModelForSlot(slot: AiProviderSlot): String = when (slot.providerType) {
         AiProviderType.GEMINI -> AiProviderSlot.DEFAULT_GEMINI_TIER2_MODEL
-        AiProviderType.GROQ -> AiProviderSlot.DEFAULT_GROQ_TIER2_MODEL
-        AiProviderType.OPENROUTER -> AiProviderSlot.DEFAULT_OPENROUTER_TIER2_MODEL
         AiProviderType.OPENAI_COMPATIBLE -> AiConfig.DEFAULT_OPENAI_MODEL
     }
 
@@ -612,8 +604,7 @@ object AiTranslationSettingsUi {
                             Text(
                                 when (slot.providerType) {
                                     AiProviderType.GEMINI -> "AIzaSy..."
-                                    AiProviderType.GROQ -> "gsk_..."
-                                    else -> "sk-or-... / sk-..."
+                                    AiProviderType.OPENAI_COMPATIBLE -> "sk-..."
                                 },
                             )
                         },
@@ -706,11 +697,21 @@ object AiTranslationSettingsUi {
                     ) {
                         Button(
                             onClick = {
-                                val trimmedKey = draftKey.trim()
+                                val trimmedKey = AiGateway.sanitizeApiKey(draftKey, stripBearerPrefix = !slot.providerType.isGemini)
+                                val updatedFallbacks = if (
+                                    slot.providerType.isGemini &&
+                                    normalizedEndpoint.contains("googleapis.com", ignoreCase = true) &&
+                                    !normalizedEndpoint.contains("/openai", ignoreCase = true)
+                                ) {
+                                    slot.fallbackModels
+                                } else {
+                                    emptyList()
+                                }
                                 val updated = slot.copy(
                                     endpoint = normalizedEndpoint,
                                     tier1Model = normalizedTier1,
                                     tier2Model = normalizedTier2,
+                                    fallbackModels = updatedFallbacks,
                                 )
                                 onSave(updated, trimmedKey)
                                 val engineHint = if (trimmedKey.isNotEmpty() && isGoogleLyricsEngine) {
@@ -740,18 +741,28 @@ object AiTranslationSettingsUi {
 
                         OutlinedButton(
                             onClick = {
-                                val trimmedKey = draftKey.trim()
+                                val trimmedKey = AiGateway.sanitizeApiKey(draftKey, stripBearerPrefix = !slot.providerType.isGemini)
                                 if (trimmedKey.isEmpty()) {
                                     statusFeedback = false to trBi("API 키를 먼저 입력해 주세요.", "Enter an API key first.")
                                     return@OutlinedButton
                                 }
                                 probing = true
                                 statusFeedback = null
+                                val probeFallbacks = if (
+                                    slot.providerType.isGemini &&
+                                    normalizedEndpoint.contains("googleapis.com", ignoreCase = true) &&
+                                    !normalizedEndpoint.contains("/openai", ignoreCase = true)
+                                ) {
+                                    slot.fallbackModels
+                                } else {
+                                    emptyList()
+                                }
                                 val probeSlot = slot.copy(
                                     enabled = if (!hasKey && !slot.enabled) true else slot.enabled,
                                     endpoint = normalizedEndpoint,
                                     tier1Model = normalizedTier1,
                                     tier2Model = normalizedTier2,
+                                    fallbackModels = probeFallbacks,
                                 )
                                 val shouldAutoSave = hasUnsavedChanges || (!hasKey && !slot.enabled)
                                 scope.launch {
@@ -894,11 +905,9 @@ object AiTranslationSettingsUi {
             ) {
                 slots.forEach { slot ->
                     val selected = slot.id == selectedSlotId
-                    val shortLabel = when (slot.id) {
-                        AiProviderSlot.SLOT_ID_GEMINI -> "Gemini"
-                        AiProviderSlot.SLOT_ID_GROQ -> "Groq"
-                        AiProviderSlot.SLOT_ID_OPENROUTER -> trBi("OpenRouter·커스텀", "OpenRouter")
-                        else -> slot.label
+                    val shortLabel = when {
+                        slot.id == AiProviderSlot.SLOT_ID_GEMINI || slot.providerType.isGemini -> "Gemini"
+                        else -> trBi("OpenAI 호환", "OpenAI-Compat")
                     }
                     FilterChip(
                         selected = selected,

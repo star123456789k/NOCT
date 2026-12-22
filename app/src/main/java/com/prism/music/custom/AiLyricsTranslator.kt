@@ -844,7 +844,7 @@ Do NOT include explanations or markdown fences."""
             return@withContext AiGateway.generate(context, http, request).text
         }
         val ephemeralSlot = configToEphemeralSlot(config)
-        val transport = AiGateway.testTransportOverride ?: directOkHttpTransport(http)
+        val transport = AiGateway.testTransportOverride ?: AiGateway.okHttpTransport(http)
         AiGateway.execute(
             request = request,
             slots = listOf(ephemeralSlot),
@@ -916,27 +916,5 @@ Do NOT include explanations or markdown fences."""
             tier2Model = model,
             fallbackModels = emptyList(),
         )
-    }
-
-    private fun directOkHttpTransport(http: OkHttpClient): AiGateway.HttpTransport = AiGateway.HttpTransport { req ->
-        val client = http.newBuilder()
-            .connectTimeout(req.connectTimeoutSec, java.util.concurrent.TimeUnit.SECONDS)
-            .readTimeout(req.readTimeoutSec, java.util.concurrent.TimeUnit.SECONDS)
-            .writeTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-            .build()
-        val mediaType = okhttp3.MediaType.Companion.run { "application/json; charset=utf-8".toMediaType() }
-        val builder = okhttp3.Request.Builder()
-            .url(req.url)
-            .post(okhttp3.RequestBody.Companion.run { req.bodyJson.toRequestBody(mediaType) })
-        for ((k, v) in req.headers) {
-            builder.header(k, v)
-        }
-        client.newCall(builder.build()).execute().use { res ->
-            AiGateway.TransportResponse(
-                code = res.code,
-                body = res.body?.string().orEmpty(),
-                retryAfterHeader = res.header("Retry-After"),
-            )
-        }
     }
 }

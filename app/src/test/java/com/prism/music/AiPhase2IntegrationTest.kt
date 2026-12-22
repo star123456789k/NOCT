@@ -83,14 +83,14 @@ class AiPhase2IntegrationTest {
     }
 
     @Test
-    fun probe_openAiUsesGetModelsAndFallsBackToMaxTokensOneOn404Or405() {
+    fun probe_openAiUsesGetModelsAndFallsBackToMaxTokensSixteenOn404Or405() {
         val slot = AiProviderSlot(
-            id = AiProviderSlot.SLOT_ID_GROQ,
-            label = "Groq",
-            providerType = AiProviderType.GROQ,
-            endpoint = AiProviderSlot.DEFAULT_GROQ_ENDPOINT,
-            tier1Model = "llama-3.1-8b-instant",
-            tier2Model = "llama-3.3-70b-versatile",
+            id = AiProviderSlot.SLOT_ID_OPENAI,
+            label = "OpenAI-Compatible",
+            providerType = AiProviderType.OPENAI_COMPATIBLE,
+            endpoint = AiConfig.DEFAULT_OPENAI_ENDPOINT,
+            tier1Model = AiConfig.DEFAULT_OPENAI_MODEL,
+            tier2Model = AiConfig.DEFAULT_OPENAI_MODEL,
         )
         var now = 1_700_000_000_000L
         AiGateway.clockMs = { now }
@@ -98,7 +98,7 @@ class AiPhase2IntegrationTest {
         val recorded = mutableListOf<AiGateway.TransportRequest>()
         val result = AiGateway.probeSlotConnectionInternal(
             slot = slot,
-            apiKey = "gsk_test_123",
+            apiKey = "sk_test_123",
             transport = AiGateway.HttpTransport { req ->
                 recorded += req
                 now += 40L
@@ -114,11 +114,11 @@ class AiPhase2IntegrationTest {
         assertTrue(result.usedFallbackPost)
         assertEquals(2, recorded.size)
         assertEquals("GET", recorded[0].method)
-        assertEquals("https://api.groq.com/openai/v1/models", recorded[0].url)
-        assertEquals("Bearer gsk_test_123", recorded[0].headers["Authorization"])
+        assertEquals("https://api.openai.com/v1/models", recorded[0].url)
+        assertEquals("Bearer sk_test_123", recorded[0].headers["Authorization"])
         assertEquals("POST", recorded[1].method)
-        assertEquals(AiProviderSlot.DEFAULT_GROQ_ENDPOINT, recorded[1].url)
-        assertTrue(recorded[1].bodyJson.contains("\"max_tokens\":1"))
+        assertEquals(AiConfig.DEFAULT_OPENAI_ENDPOINT, recorded[1].url)
+        assertTrue(recorded[1].bodyJson.contains("\"max_tokens\":16"))
     }
 
     @Test
@@ -131,26 +131,26 @@ class AiPhase2IntegrationTest {
             tier1Model = "gemini-2.5-flash-lite",
             tier2Model = "gemini-2.5-flash",
         )
-        val groq = AiProviderSlot(
-            id = AiProviderSlot.SLOT_ID_GROQ,
-            label = "Groq",
-            providerType = AiProviderType.GROQ,
-            endpoint = AiProviderSlot.DEFAULT_GROQ_ENDPOINT,
-            tier1Model = "llama-3.1-8b-instant",
-            tier2Model = "llama-3.3-70b-versatile",
+        val openAiSlot = AiProviderSlot(
+            id = AiProviderSlot.SLOT_ID_OPENAI,
+            label = "OpenAI-Compatible",
+            providerType = AiProviderType.OPENAI_COMPATIBLE,
+            endpoint = AiConfig.DEFAULT_OPENAI_ENDPOINT,
+            tier1Model = AiConfig.DEFAULT_OPENAI_MODEL,
+            tier2Model = AiConfig.DEFAULT_OPENAI_MODEL,
         )
         var now = 1_700_000_000_000L
         AiGateway.clockMs = { now }
 
-        // 1) Gemini가 429를 받아 90초 쿨다운 진입, Groq으로 Failover 성공
+        // 1) Gemini가 429를 받아 90초 쿨다운 진입, OpenAI 호환으로 Failover 성공
         AiGateway.execute(
             request = AiGatewayRequest(
                 taskType = AiTaskType.MOOD_CLASSIFY,
                 systemPrompt = "sys",
                 userPrompt = "user",
             ),
-            slots = listOf(gemini, groq),
-            apiKeysBySlotId = mapOf(gemini.id to "gem-key", groq.id to "groq-key"),
+            slots = listOf(gemini, openAiSlot),
+            apiKeysBySlotId = mapOf(gemini.id to "gem-key", openAiSlot.id to "openai-key"),
             policy = AiRoutingPolicy(tier1PreferredSlotId = gemini.id),
             transport = AiGateway.HttpTransport { req ->
                 now += 50L
@@ -272,7 +272,7 @@ class AiPhase2IntegrationTest {
     fun portableAiSecrets_roundTripWithPassphraseAndRejectsWrongPassphrase() {
         val secrets = mapOf(
             AiProviderSlot.SLOT_ID_GEMINI to "AIza-cross-device-123",
-            AiProviderSlot.SLOT_ID_GROQ to "gsk_cross_device_456",
+            AiProviderSlot.SLOT_ID_OPENAI to "sk-cross-device-456",
             "__proxy_password__" to "s3cr3t-proxy",
         )
         val blob1 = AiSecretStore.serializePortableSecrets(secrets, "StrongPass!23")

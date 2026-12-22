@@ -112,17 +112,51 @@ class AiGatewayCoreTest {
     @Test
     fun slotsAndRoutingPolicy_roundTripJsonSerialization() {
         val defaults = AiProviderSlot.defaultSlots()
-        assertEquals(3, defaults.size)
+        assertEquals(2, defaults.size)
+        assertEquals(AiProviderSlot.SLOT_ID_GEMINI, defaults[0].id)
+        assertEquals(AiProviderSlot.SLOT_ID_OPENAI, defaults[1].id)
+        assertEquals(AiProviderType.OPENAI_COMPATIBLE, defaults[1].providerType)
+        assertFalse(defaults[1].label.contains("Groq", ignoreCase = true))
+        assertFalse(defaults[1].label.contains("OpenRouter", ignoreCase = true))
+
         val encoded = AiTranslationConfigStore.serializeSlotsJson(defaults)
         val decoded = AiTranslationConfigStore.parseSlotsJson(encoded)
         assertEquals(defaults, decoded)
 
         val policy = AiRoutingPolicy(
-            tier1PreferredSlotId = AiProviderSlot.SLOT_ID_GROQ,
+            tier1PreferredSlotId = AiProviderSlot.SLOT_ID_OPENAI,
             tier2PreferredSlotId = AiProviderSlot.SLOT_ID_GEMINI,
             japaneseLyricsPreferredSlotId = AiProviderSlot.SLOT_ID_GEMINI,
         )
         assertEquals(policy, AiTranslationConfigStore.parseRoutingPolicyJson(AiTranslationConfigStore.serializeRoutingPolicyJson(policy)))
+
+        // Legacy 3-slot JSON consolidates cleanly into 2 slots preserving the keyed OpenAI-compatible slot
+        val legacyJson = """
+            [
+              {"id":"slot_gemini","label":"Google Gemini","providerType":"GEMINI","enabled":true,"endpoint":"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent","tier1Model":"gemini-2.5-flash-lite","tier2Model":"gemini-2.5-flash","fallbackModels":["gemini-2.5-flash"]},
+              {"id":"slot_groq","label":"Groq","providerType":"GROQ","enabled":true,"endpoint":"https://api.example.com/v1/chat/completions","tier1Model":"custom-fast","tier2Model":"custom-pro","fallbackModels":["custom-pro"]},
+              {"id":"slot_openrouter","label":"OpenRouter / Custom","providerType":"OPENROUTER","enabled":true,"endpoint":"https://openrouter.ai/api/v1/chat/completions","tier1Model":"google/gemini-2.5-flash-lite","tier2Model":"google/gemini-2.5-flash","fallbackModels":[]}
+            ]
+        """.trimIndent()
+        val parsedLegacy = AiTranslationConfigStore.parseSlotsJson(legacyJson)
+        val (consolidated, sourceKeyId) = AiTranslationConfigStore.consolidateLegacySlots(
+            slots = parsedLegacy,
+            hasKey = { it == "slot_groq" },
+            preferredSlotId = "slot_groq",
+        )
+        assertEquals(2, consolidated.size)
+        assertEquals(AiProviderSlot.SLOT_ID_OPENAI, consolidated[1].id)
+        assertEquals(AiProviderType.OPENAI_COMPATIBLE, consolidated[1].providerType)
+        assertEquals("https://api.example.com/v1/chat/completions", consolidated[1].endpoint)
+        assertEquals("custom-fast", consolidated[1].tier1Model)
+        assertEquals("slot_groq", sourceKeyId)
+
+        val remappedPolicy = AiTranslationConfigStore.normalizeRoutingPolicy(
+            AiRoutingPolicy(tier1PreferredSlotId = "slot_groq", tier2PreferredSlotId = "slot_openrouter"),
+            hasOpenAiKey = true,
+        )
+        assertEquals(AiProviderSlot.SLOT_ID_OPENAI, remappedPolicy.tier1PreferredSlotId)
+        assertEquals(AiProviderSlot.SLOT_ID_OPENAI, remappedPolicy.tier2PreferredSlotId)
     }
 
     @Test
@@ -370,18 +404,18 @@ class AiGatewayCoreTest {
 
     @Test
     fun gateway_languageRoutingAndTier2TimeoutAndDowngradeFlag() = runBlocking {
-        val slots = AiProviderSlot.defaultSlots().take(2) // Gemini + Groq
+        val slots = AiProviderSlot.defaultSlots() // Gemini + OpenAI-Compatible
         val keys = mapOf(
             AiProviderSlot.SLOT_ID_GEMINI to "k-gemini",
-            AiProviderSlot.SLOT_ID_GROQ to "k-groq",
+            AiProviderSlot.SLOT_ID_OPENAI to "k-openai",
         )
         val policy = AiRoutingPolicy(
-            tier1PreferredSlotId = AiProviderSlot.SLOT_ID_GROQ,
+            tier1PreferredSlotId = AiProviderSlot.SLOT_ID_OPENAI,
             tier2PreferredSlotId = AiProviderSlot.SLOT_ID_GEMINI,
             japaneseLyricsPreferredSlotId = AiProviderSlot.SLOT_ID_GEMINI,
         )
 
-        // 1) English lyrics (Tier 1) -> Groq first, 20s timeout
+        // 1) English lyrics (Tier 1) -> OpenAI-Compatible first, 20s timeout
         var seenReadTimeout = -1L
         val enResp = AiGateway.execute(
             request = AiGatewayRequest(
@@ -398,7 +432,7 @@ class AiGatewayCoreTest {
                 AiGateway.TransportResponse(200, openAiResponseJson("""{"0":"영어"}"""))
             },
         )
-        assertEquals(AiProviderSlot.SLOT_ID_GROQ, enResp.slotId)
+        assertEquals(AiProviderSlot.SLOT_ID_OPENAI, enResp.slotId)
         assertEquals(20L, seenReadTimeout)
 
         // 2) Japanese lyrics (Tier 1) -> Gemini first
@@ -453,14 +487,14 @@ class AiGatewayCoreTest {
         var now = 1_000_000L
         AiGateway.clockMs = { now }
 
-        val slots = AiProviderSlot.defaultSlots().take(2)
+        val slots = AiProviderSlot.defaultSlots()
         val keys = mapOf(
             AiProviderSlot.SLOT_ID_GEMINI to "k-gem",
-            AiProviderSlot.SLOT_ID_GROQ to "k-groq",
+            AiProviderSlot.SLOT_ID_OPENAI to "k-openai",
         )
         val policy = AiRoutingPolicy(tier1PreferredSlotId = AiProviderSlot.SLOT_ID_GEMINI)
 
-        // 429 with daily/quota -> 30 min cooldown + immediate failover to Groq
+        // 429 with daily/quota -> 30 min cooldown + immediate failover to OpenAI-Compatible
         val r1 = AiGateway.execute(
             request = AiGatewayRequest(AiTaskType.MOOD_CLASSIFY, "s", "u"),
             slots = slots,
@@ -474,7 +508,7 @@ class AiGatewayCoreTest {
                 }
             },
         )
-        assertEquals(AiProviderSlot.SLOT_ID_GROQ, r1.slotId)
+        assertEquals(AiProviderSlot.SLOT_ID_OPENAI, r1.slotId)
         val gemHealth = AiGateway.slotHealthFlow.value[AiProviderSlot.SLOT_ID_GEMINI]!!
         assertEquals(AiSlotStatus.COOLDOWN, gemHealth.status)
         assertEquals(now + AiGateway.COOLDOWN_RATE_LIMIT_DAILY_MS, gemHealth.cooldownUntilMs)
@@ -502,14 +536,14 @@ class AiGatewayCoreTest {
                 }
             },
         )
-        assertEquals(AiProviderSlot.SLOT_ID_GROQ, r2.slotId)
+        assertEquals(AiProviderSlot.SLOT_ID_OPENAI, r2.slotId)
         assertEquals(AiSlotStatus.KEY_ERROR, AiGateway.slotHealthFlow.value[AiProviderSlot.SLOT_ID_GEMINI]!!.status)
 
         // Reset Gemini & test 2 consecutive 5xx/timeouts triggering short cooldown + Half-Open probe when all cooling
         AiGateway.resetSlotHealth(AiProviderSlot.SLOT_ID_GEMINI)
-        AiGateway.resetSlotHealth(AiProviderSlot.SLOT_ID_GROQ)
+        AiGateway.resetSlotHealth(AiProviderSlot.SLOT_ID_OPENAI)
 
-        // Two consecutive timeouts on Gemini -> enters 30s cooldown while Groq succeeds
+        // Two consecutive timeouts on Gemini -> enters 30s cooldown while OpenAI-Compatible succeeds
         repeat(2) {
             AiGateway.execute(
                 request = AiGatewayRequest(AiTaskType.MOOD_CLASSIFY, "s", "u"),
@@ -538,7 +572,7 @@ class AiGatewayCoreTest {
                 },
             )
         }
-        assertEquals(AiSlotStatus.COOLDOWN, AiGateway.slotHealthFlow.value[AiProviderSlot.SLOT_ID_GROQ]!!.status)
+        assertEquals(AiSlotStatus.COOLDOWN, AiGateway.slotHealthFlow.value[AiProviderSlot.SLOT_ID_OPENAI]!!.status)
 
         val halfOpenResp = AiGateway.execute(
             request = AiGatewayRequest(AiTaskType.MOOD_CLASSIFY, "s", "u"),
@@ -726,10 +760,10 @@ class AiGatewayCoreTest {
 
     @Test
     fun gateway_gemini400ApiKeyInvalid_marksKeyErrorAndFailsOverWithoutPoisoningThinkingCache() = runBlocking {
-        val slots = AiProviderSlot.defaultSlots().take(2)
+        val slots = AiProviderSlot.defaultSlots()
         val keys = mapOf(
             AiProviderSlot.SLOT_ID_GEMINI to "bad-gemini-key",
-            AiProviderSlot.SLOT_ID_GROQ to "good-groq-key",
+            AiProviderSlot.SLOT_ID_OPENAI to "good-openai-key",
         )
         val policy = AiRoutingPolicy(tier1PreferredSlotId = AiProviderSlot.SLOT_ID_GEMINI)
         val geminiCalls = AtomicInteger(0)
@@ -751,7 +785,7 @@ class AiGatewayCoreTest {
             },
         )
 
-        assertEquals(AiProviderSlot.SLOT_ID_GROQ, resp.slotId)
+        assertEquals(AiProviderSlot.SLOT_ID_OPENAI, resp.slotId)
         assertEquals(1, geminiCalls.get())
         val gemHealth = AiGateway.slotHealthFlow.value[AiProviderSlot.SLOT_ID_GEMINI]!!
         assertEquals(AiSlotStatus.KEY_ERROR, gemHealth.status)
@@ -872,6 +906,119 @@ class AiGatewayCoreTest {
         assertTrue(customPrompt.contains("USER STYLE INSTRUCTIONS"))
         assertTrue(customPrompt.contains("poetic Korean (한국어) using gentle polite tone."))
         assertTrue(customPrompt.contains("Output ONLY a JSON object"))
+    }
+
+    @Test
+    fun gateway_http400Hardening_thinkingModels_urlNormalization_sanitization_andRetries() = runBlocking {
+        // 1) Thinking budget=0 only enabled on gemini-2.5-flash family (never pro or gemini-3)
+        assertTrue(AiGateway.supportsThinkingBudget("gemini-2.5-flash"))
+        assertTrue(AiGateway.supportsThinkingBudget("gemini-2.5-flash-lite"))
+        assertFalse(AiGateway.supportsThinkingBudget("gemini-2.5-pro"))
+        assertFalse(AiGateway.supportsThinkingBudget("gemini-3-flash"))
+
+        // 2) URL normalization handles baked-in Gemini models and bare OpenAI/Gemini hosts
+        assertEquals(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+            AiGateway.buildGeminiEndpointUrl(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+                "gemini-2.5-flash",
+            ),
+        )
+        assertEquals(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
+            AiGateway.buildGeminiEndpointUrl("https://generativelanguage.googleapis.com", "gemini-2.5-flash-lite"),
+        )
+        assertEquals(
+            "https://api.openai.com/v1/chat/completions",
+            AiGateway.buildOpenAiChatEndpointUrl("https://api.openai.com"),
+        )
+
+        // 3) Key sanitization & protocol auto-detection
+        assertEquals("sk-abc123", AiGateway.sanitizeApiKey("  Bearer sk-abc123\r\n", stripBearerPrefix = true))
+        val gemWithOpenAiUrl = AiProviderSlot.defaultSlots()[0].copy(
+            endpoint = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        )
+        assertFalse(AiGateway.shouldUseGeminiProtocol(gemWithOpenAiUrl))
+
+        // 4) Gemini 400 recovery: systemInstruction -> maxOutputTokens
+        val gemSlot = AiProviderSlot.defaultSlots()[0].copy(fallbackModels = emptyList())
+        val gemBodies = mutableListOf<String>()
+        val gemResp = AiGateway.execute(
+            request = AiGatewayRequest(
+                taskType = AiTaskType.LYRICS_TRANSLATE,
+                systemPrompt = "Translate to JSON",
+                userPrompt = "hello",
+                maxOutputTokens = 8192,
+            ),
+            slots = listOf(gemSlot),
+            apiKeysBySlotId = mapOf(gemSlot.id to "AIza-test"),
+            policy = AiRoutingPolicy(tier1PreferredSlotId = gemSlot.id),
+            transport = AiGateway.HttpTransport { req ->
+                gemBodies += req.bodyJson
+                when (gemBodies.size) {
+                    1 -> AiGateway.TransportResponse(400, """{"error":{"message":"Developer instruction is not enabled for this model"}}""")
+                    2 -> AiGateway.TransportResponse(400, """{"error":{"message":"maxOutputTokens exceeds maximum limit"}}""")
+                    else -> AiGateway.TransportResponse(200, geminiResponseJson("""{"0":"안녕"}"""))
+                }
+            },
+        )
+        assertEquals(3, gemBodies.size)
+        assertFalse(gemBodies[1].contains("systemInstruction"))
+        assertFalse(gemBodies[2].contains("maxOutputTokens"))
+        assertEquals("""{"0":"안녕"}""", gemResp.text)
+
+        // 5) OpenAI-Compatible 400 recovery across 3+ retries (max_tokens too large, system role, temperature, response_format)
+        val oaiSlot = AiProviderSlot.defaultSlots()[1].copy(tier1Model = "strict-model", tier2Model = "strict-model")
+        val oaiBodies = mutableListOf<String>()
+        val oaiResp = AiGateway.execute(
+            request = AiGatewayRequest(
+                taskType = AiTaskType.LYRICS_TRANSLATE,
+                systemPrompt = "Return valid JSON object.",
+                userPrompt = "hello",
+                expectJsonObject = true,
+                responseMimeType = "application/json",
+                maxOutputTokens = 8192,
+            ),
+            slots = listOf(oaiSlot),
+            apiKeysBySlotId = mapOf(oaiSlot.id to "sk-test"),
+            policy = AiRoutingPolicy(tier1PreferredSlotId = oaiSlot.id),
+            transport = AiGateway.HttpTransport { req ->
+                oaiBodies += req.bodyJson
+                when (oaiBodies.size) {
+                    1 -> AiGateway.TransportResponse(400, """{"error":{"message":"max_tokens is too large: maximum allowed is 4096"}}""")
+                    2 -> AiGateway.TransportResponse(400, """{"error":{"message":"system role is not supported"}}""")
+                    3 -> AiGateway.TransportResponse(400, """{"error":{"message":"temperature not supported"}}""")
+                    4 -> AiGateway.TransportResponse(400, """{"error":{"message":"Failed to generate JSON","code":"json_validate_failed"}}""")
+                    else -> AiGateway.TransportResponse(200, openAiResponseJson("""{"0":"완료"}"""))
+                }
+            },
+        )
+        assertEquals(5, oaiBodies.size)
+        assertFalse(oaiBodies[1].contains("max_tokens"))
+        assertFalse(oaiBodies[2].contains("\"role\":\"system\""))
+        assertFalse(oaiBodies[3].contains("\"temperature\""))
+        assertFalse(oaiBodies[4].contains("response_format"))
+        assertEquals("""{"0":"완료"}""", oaiResp.text)
+
+        // 6) response_format skipped when prompt does not mention JSON
+        val noJsonBodies = mutableListOf<String>()
+        AiGateway.execute(
+            request = AiGatewayRequest(
+                taskType = AiTaskType.LYRICS_TRANSLATE,
+                systemPrompt = "Translate lines",
+                userPrompt = "hello",
+                expectJsonObject = true,
+                responseMimeType = "application/json",
+            ),
+            slots = listOf(oaiSlot.copy(tier1Model = "fresh-model")),
+            apiKeysBySlotId = mapOf(oaiSlot.id to "sk-test"),
+            policy = AiRoutingPolicy(tier1PreferredSlotId = oaiSlot.id),
+            transport = AiGateway.HttpTransport { req ->
+                noJsonBodies += req.bodyJson
+                AiGateway.TransportResponse(200, openAiResponseJson("""{"0":"ok"}"""))
+            },
+        )
+        assertFalse(noJsonBodies[0].contains("response_format"))
     }
 }
 

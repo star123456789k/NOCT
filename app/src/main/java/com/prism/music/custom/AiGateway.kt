@@ -157,6 +157,9 @@ object AiGateway {
     /** `thinkingConfig` 400 미지원으로 확인된 모델 캐시 */
     private val thinkingUnsupportedModels = ConcurrentHashMap.newKeySet<String>()
 
+    /** `systemInstruction` 400 미지원으로 확인된 Gemini 모델 캐시 */
+    private val geminiSystemInstructionUnsupportedModels = ConcurrentHashMap.newKeySet<String>()
+
     /** `responseMimeType` 400 미지원으로 확인된 Gemini 모델 캐시 */
     private val geminiResponseMimeUnsupportedModels = ConcurrentHashMap.newKeySet<String>()
 
@@ -168,6 +171,9 @@ object AiGateway {
 
     /** 커스텀 `temperature` 400 미지원으로 확인된 OpenAI 호환 모델 캐시 */
     private val temperatureUnsupportedModels = ConcurrentHashMap.newKeySet<String>()
+
+    /** `role: "system"` 400 미지원으로 확인된 OpenAI 호환 모델 캐시 */
+    private val openAiSystemRoleUnsupportedModels = ConcurrentHashMap.newKeySet<String>()
 
     /** 테스트용 시계 및 HTTP 전송 후크 */
     @Volatile
@@ -291,6 +297,11 @@ object AiGateway {
      */
     fun resetSlotHealth(slotId: String) {
         if (slotId.isBlank()) return
+        val keyPrefix = "$slotId|"
+        responseFormatUnsupportedModels.removeIf { it.startsWith(keyPrefix) }
+        maxCompletionTokensModels.removeIf { it.startsWith(keyPrefix) }
+        temperatureUnsupportedModels.removeIf { it.startsWith(keyPrefix) }
+        openAiSystemRoleUnsupportedModels.removeIf { it.startsWith(keyPrefix) }
         val now = clockMs()
         val today = currentDayKey(now)
         _slotHealthFlow.update { current ->
@@ -334,10 +345,12 @@ object AiGateway {
     internal fun resetAllHealthForTest() {
         _slotHealthFlow.value = emptyMap()
         thinkingUnsupportedModels.clear()
+        geminiSystemInstructionUnsupportedModels.clear()
         geminiResponseMimeUnsupportedModels.clear()
         responseFormatUnsupportedModels.clear()
         maxCompletionTokensModels.clear()
         temperatureUnsupportedModels.clear()
+        openAiSystemRoleUnsupportedModels.clear()
         testTransportOverride = null
         clockMs = { System.currentTimeMillis() }
     }
@@ -529,10 +542,12 @@ object AiGateway {
                     )
                 }
                 try {
-                    val text = if (slot.providerType.isGemini) {
+                    val useGemini = shouldUseGeminiProtocol(slot)
+                    val cleanKey = sanitizeApiKey(candidate.apiKey, stripBearerPrefix = !useGemini)
+                    val text = if (useGemini) {
                         executeGeminiAttempt(
                             slot = slot,
-                            apiKey = candidate.apiKey,
+                            apiKey = cleanKey,
                             attempt = attempt,
                             request = request,
                             readTimeoutSec = readTimeoutSec,
@@ -541,7 +556,7 @@ object AiGateway {
                     } else {
                         executeOpenAiAttempt(
                             slot = slot,
-                            apiKey = candidate.apiKey,
+                            apiKey = cleanKey,
                             attempt = attempt,
                             request = request,
                             readTimeoutSec = readTimeoutSec,
@@ -717,25 +732,74 @@ object AiGateway {
         }.getOrNull()
     }
 
+    internal fun sanitizeApiKey(rawKey: String, stripBearerPrefix: Boolean = false): String {
+        var cleaned = rawKey
+            .replace(Regex("[\\u0000-\\u001F\\u007F\\u200B-\\u200D\\uFEFF]"), "")
+            .trim()
+            .trim('"', '\'')
+            .trim()
+        if (stripBearerPrefix && cleaned.startsWith("Bearer ", ignoreCase = true)) {
+            cleaned = cleaned.substring("Bearer ".length).trim()
+        }
+        return cleaned
+    }
+
+    internal fun shouldUseGeminiProtocol(slot: AiProviderSlot): Boolean {
+        val ep = slot.endpoint.trim().lowercase()
+        if (ep.contains("/chat/completions") || ep.contains("/v1beta/openai") || ep.contains("/openai/")) {
+            return false
+        }
+        if (ep.contains(":generatecontent") || ep.contains("{model}")) {
+            return true
+        }
+        return slot.providerType.isGemini
+    }
+
+    private val GEMINI_HARDCODED_MODEL_SEGMENT = Regex("/models/[^/]+$")
+
     internal fun normalizeGeminiModelName(model: String): String =
         model.trim().removePrefix("models/").trim()
 
     /**
      * Gemini 요청 URL 생성: 쿼리 파라미터(`?key=...`)를 절대 포함하지 않습니다.
+     * 하드코딩된 `/models/{oldModel}` 경로도 현재 시도 모델(`{cleanModel}`)로 교체해 Fallback/Tier2 오류를 방지합니다.
      */
     internal fun buildGeminiEndpointUrl(endpoint: String, model: String): String {
         val cleanModel = normalizeGeminiModelName(model).ifBlank { AiProviderSlot.DEFAULT_GEMINI_TIER1_MODEL }
-        val base = endpoint.trim().ifBlank { AiConfig.DEFAULT_GEMINI_ENDPOINT }
-        val trimmedBase = base.trimEnd('/')
-        val resolved = when {
-            base.contains("{model}") -> base.replace("{model}", cleanModel)
-            base.contains(":generateContent") -> base
-            trimmedBase.endsWith("/models") -> "$trimmedBase/$cleanModel:generateContent"
-            trimmedBase.endsWith("/models/$cleanModel") -> "$trimmedBase:generateContent"
-            else -> "$trimmedBase/models/$cleanModel:generateContent"
+        val stripped = stripKeyQueryParam(endpoint.trim().ifBlank { AiConfig.DEFAULT_GEMINI_ENDPOINT })
+        val rawPath = stripped.substringBefore('?').trimEnd('/')
+        val querySuffix = if (stripped.contains('?')) "?" + stripped.substringAfter('?') else ""
+        val resolvedPath = when {
+            rawPath.contains("{model}") -> {
+                val replaced = rawPath.replace("{model}", cleanModel)
+                if (replaced.contains(":generateContent", ignoreCase = true) ||
+                    replaced.contains(":streamGenerateContent", ignoreCase = true)
+                ) {
+                    replaced
+                } else {
+                    "$replaced:generateContent"
+                }
+            }
+            rawPath.contains(":generateContent", ignoreCase = true) ||
+                rawPath.contains(":streamGenerateContent", ignoreCase = true) -> {
+                val beforeAction = rawPath
+                    .substringBefore(":generateContent")
+                    .substringBefore(":streamGenerateContent")
+                    .trimEnd('/')
+                if (GEMINI_HARDCODED_MODEL_SEGMENT.containsMatchIn(beforeAction)) {
+                    GEMINI_HARDCODED_MODEL_SEGMENT.replace(beforeAction, "/models/$cleanModel") + ":generateContent"
+                } else {
+                    rawPath
+                }
+            }
+            rawPath.endsWith("/models", ignoreCase = true) -> "$rawPath/$cleanModel:generateContent"
+            GEMINI_HARDCODED_MODEL_SEGMENT.containsMatchIn(rawPath) ->
+                GEMINI_HARDCODED_MODEL_SEGMENT.replace(rawPath, "/models/$cleanModel") + ":generateContent"
+            rawPath.equals("https://generativelanguage.googleapis.com", ignoreCase = true) ->
+                "$rawPath/v1beta/models/$cleanModel:generateContent"
+            else -> "$rawPath/models/$cleanModel:generateContent"
         }
-        // 혹시 사용자가 과거 ?key=... 가 포함된 URL을 입력했더라도 쿼리에서 key 제거
-        return stripKeyQueryParam(resolved)
+        return "$resolvedPath$querySuffix"
     }
 
     internal fun stripKeyQueryParam(url: String): String {
@@ -756,35 +820,44 @@ object AiGateway {
      */
     internal fun buildGeminiModelProbeUrl(endpoint: String, model: String): String {
         val cleanModel = normalizeGeminiModelName(model).ifBlank { AiProviderSlot.DEFAULT_GEMINI_TIER1_MODEL }
-        val base = stripKeyQueryParam(endpoint.trim().ifBlank { AiConfig.DEFAULT_GEMINI_ENDPOINT })
+        val rawPath = stripKeyQueryParam(endpoint.trim().ifBlank { AiConfig.DEFAULT_GEMINI_ENDPOINT })
             .substringBefore('?')
-        val resolved = when {
-            base.contains("{model}") -> base.replace("{model}", cleanModel)
-            base.contains(":generateContent") -> base
-            base.contains(":streamGenerateContent") -> base
-            base.trimEnd('/').endsWith("/models/$cleanModel") -> base.trimEnd('/')
-            base.trimEnd('/').endsWith("/models") -> "${base.trimEnd('/')}/$cleanModel"
-            else -> "${base.trimEnd('/')}/models/$cleanModel"
-        }
-        return resolved
             .substringBefore(":generateContent")
             .substringBefore(":streamGenerateContent")
             .trimEnd('/')
+        return when {
+            rawPath.contains("{model}") -> rawPath.replace("{model}", cleanModel)
+            rawPath.endsWith("/models", ignoreCase = true) -> "$rawPath/$cleanModel"
+            GEMINI_HARDCODED_MODEL_SEGMENT.containsMatchIn(rawPath) ->
+                GEMINI_HARDCODED_MODEL_SEGMENT.replace(rawPath, "/models/$cleanModel")
+            rawPath.equals("https://generativelanguage.googleapis.com", ignoreCase = true) ->
+                "$rawPath/v1beta/models/$cleanModel"
+            else -> "$rawPath/models/$cleanModel"
+        }
+    }
+
+    private fun normalizeOpenAiBasePath(pathOnly: String): String {
+        val p = pathOnly.trimEnd('/')
+        return when {
+            p.equals("https://api.openai.com", ignoreCase = true) -> "$p/v1"
+            p.equals("https://api.groq.com/openai", ignoreCase = true) -> "$p/v1"
+            p.equals("https://openrouter.ai/api", ignoreCase = true) -> "$p/v1"
+            else -> p
+        }
     }
 
     /**
      * OpenAI 호환 Chat Completions POST URL 정규화.
-     * 사용자가 `https://api.openai.com/v1`, `https://api.groq.com/openai/v1`,
-     * `https://openrouter.ai/api/v1` 같은 베이스 URL만 입력해도 자동으로 `/chat/completions`를 보완합니다.
+     * 사용자가 호스트/베이스 URL만 입력해도 자동으로 `/chat/completions`를 보완합니다.
      */
     internal fun buildOpenAiChatEndpointUrl(endpoint: String): String {
         val base = stripKeyQueryParam(endpoint.trim().ifBlank { AiConfig.DEFAULT_OPENAI_ENDPOINT })
             .trimEnd('/')
-        val pathOnly = base.substringBefore('?')
+        val pathOnly = normalizeOpenAiBasePath(base.substringBefore('?'))
         val querySuffix = if (base.contains('?')) "?" + base.substringAfter('?') else ""
         return when {
-            pathOnly.endsWith("/chat/completions", ignoreCase = true) -> base
-            pathOnly.endsWith("/completions", ignoreCase = true) -> base
+            pathOnly.endsWith("/chat/completions", ignoreCase = true) -> "$pathOnly$querySuffix"
+            pathOnly.endsWith("/completions", ignoreCase = true) -> "$pathOnly$querySuffix"
             pathOnly.endsWith("/models", ignoreCase = true) ->
                 pathOnly.dropLast("/models".length) + "/chat/completions$querySuffix"
             else -> "$pathOnly/chat/completions$querySuffix"
@@ -795,9 +868,11 @@ object AiGateway {
      * 무소모 연결 테스트용 OpenAI 호환 모델 목록 조회 URL (`GET .../models`).
      */
     internal fun buildOpenAiModelsProbeUrl(endpoint: String): String {
-        val base = stripKeyQueryParam(endpoint.trim().ifBlank { AiConfig.DEFAULT_OPENAI_ENDPOINT })
-            .substringBefore('?')
-            .trimEnd('/')
+        val base = normalizeOpenAiBasePath(
+            stripKeyQueryParam(endpoint.trim().ifBlank { AiConfig.DEFAULT_OPENAI_ENDPOINT })
+                .substringBefore('?')
+                .trimEnd('/'),
+        )
         val root = when {
             base.endsWith("/chat/completions", ignoreCase = true) -> base.dropLast("/chat/completions".length)
             base.endsWith("/completions", ignoreCase = true) -> base.dropLast("/completions".length)
@@ -805,8 +880,7 @@ object AiGateway {
             base.endsWith("/auth/key", ignoreCase = true) -> base.dropLast("/auth/key".length)
             else -> base
         }
-        // OpenRouter의 GET /models는 공개 엔드포인트라 잘못된 키에도 200을 반환하므로,
-        // 실제 Bearer 인증을 검증하는 무소모 엔드포인트(/auth/key)를 사용합니다.
+        // 공개 /models 엔드포인트는 잘못된 키에도 200을 반환할 수 있는 호스트에서는 Bearer 인증 엔드포인트(/auth/key)를 사용
         if (root.contains("openrouter.ai", ignoreCase = true)) {
             return "$root/auth/key"
         }
@@ -876,7 +950,8 @@ object AiGateway {
         apiKey: String,
         transport: HttpTransport,
     ): AiConnectionProbeResult {
-        val trimmedKey = apiKey.trim()
+        val useGemini = shouldUseGeminiProtocol(slot)
+        val trimmedKey = sanitizeApiKey(apiKey, stripBearerPrefix = !useGemini)
         if (trimmedKey.isEmpty()) {
             return AiConnectionProbeResult(
                 success = false,
@@ -887,25 +962,25 @@ object AiGateway {
 
         val targetModel = slot.tier1Model.trim().ifBlank {
             slot.tier2Model.trim().ifBlank {
-                if (slot.providerType.isGemini) AiProviderSlot.DEFAULT_GEMINI_TIER1_MODEL
+                if (useGemini) AiProviderSlot.DEFAULT_GEMINI_TIER1_MODEL
                 else AiConfig.DEFAULT_OPENAI_MODEL
             }
         }
+        val getUrl = if (useGemini) {
+            buildGeminiModelProbeUrl(slot.endpoint, targetModel)
+        } else {
+            buildOpenAiModelsProbeUrl(slot.endpoint)
+        }
         val headers = LinkedHashMap<String, String>().apply {
-            if (slot.providerType.isGemini) {
+            if (useGemini) {
                 put("x-goog-api-key", trimmedKey)
             } else {
                 put("Authorization", "Bearer $trimmedKey")
-                if (slot.providerType == AiProviderType.OPENROUTER) {
+                if (getUrl.contains("openrouter.ai", ignoreCase = true)) {
                     put("HTTP-Referer", "https://noct.app")
                     put("X-Title", "NOCT")
                 }
             }
-        }
-        val getUrl = if (slot.providerType.isGemini) {
-            buildGeminiModelProbeUrl(slot.endpoint, targetModel)
-        } else {
-            buildOpenAiModelsProbeUrl(slot.endpoint)
         }
 
         val startMs = clockMs()
@@ -922,37 +997,40 @@ object AiGateway {
                 ),
             )
 
-            // 404 / 405 미지원 엔드포인트에서는 max_tokens = 1 초단문 POST 폴백
-            if (response.code == 404 || response.code == 405) {
+            // 400(비인증) / 404 / 405 미지원 엔드포인트에서는 경량 POST 폴백
+            if (response.code in setOf(400, 404, 405) && !isApiKeyAuthError(response.code, response.body)) {
                 usedFallbackPost = true
                 val postHeaders = LinkedHashMap(headers).apply {
                     put("Content-Type", "application/json")
                 }
-                val postUrl = if (slot.providerType.isGemini) {
+                val postUrl = if (useGemini) {
                     buildGeminiEndpointUrl(slot.endpoint, targetModel)
                 } else {
                     buildOpenAiChatEndpointUrl(slot.endpoint)
                 }
-                fun buildProbeOpenAiBody(useMaxCompletionTokens: Boolean): String = kotlinx.serialization.json.buildJsonObject {
-                    put("model", kotlinx.serialization.json.JsonPrimitive(targetModel))
-                    put(
-                        "messages",
-                        kotlinx.serialization.json.buildJsonArray {
-                            add(
-                                kotlinx.serialization.json.buildJsonObject {
-                                    put("role", kotlinx.serialization.json.JsonPrimitive("user"))
-                                    put("content", kotlinx.serialization.json.JsonPrimitive("hi"))
-                                },
+                fun buildProbeOpenAiBody(useMaxCompletionTokens: Boolean, includeLimit: Boolean = true): String =
+                    kotlinx.serialization.json.buildJsonObject {
+                        put("model", kotlinx.serialization.json.JsonPrimitive(targetModel))
+                        put(
+                            "messages",
+                            kotlinx.serialization.json.buildJsonArray {
+                                add(
+                                    kotlinx.serialization.json.buildJsonObject {
+                                        put("role", kotlinx.serialization.json.JsonPrimitive("user"))
+                                        put("content", kotlinx.serialization.json.JsonPrimitive("hi"))
+                                    },
+                                )
+                            },
+                        )
+                        if (includeLimit) {
+                            put(
+                                if (useMaxCompletionTokens) "max_completion_tokens" else "max_tokens",
+                                kotlinx.serialization.json.JsonPrimitive(16),
                             )
-                        },
-                    )
-                    put(
-                        if (useMaxCompletionTokens) "max_completion_tokens" else "max_tokens",
-                        kotlinx.serialization.json.JsonPrimitive(1),
-                    )
-                }.toString()
+                        }
+                    }.toString()
 
-                val postBody = if (slot.providerType.isGemini) {
+                val postBody = if (useGemini) {
                     buildGeminiPayloadJson(
                         model = targetModel,
                         systemPrompt = "",
@@ -960,11 +1038,11 @@ object AiGateway {
                         actualTier = AiTier.TIER_1,
                         responseMimeType = null,
                         temperature = 0.0,
-                        maxOutputTokens = 1,
+                        maxOutputTokens = 16,
                         includeThinkingBudgetZero = false,
                     )
                 } else {
-                    buildProbeOpenAiBody(useMaxCompletionTokens = false)
+                    buildProbeOpenAiBody(useMaxCompletionTokens = false, includeLimit = true)
                 }
                 response = transport.execute(
                     TransportRequest(
@@ -976,15 +1054,48 @@ object AiGateway {
                         method = "POST",
                     ),
                 )
-                if (!slot.providerType.isGemini &&
-                    response.code == 400 &&
-                    response.body.contains("max_completion_tokens", ignoreCase = true)
-                ) {
+                if (!useGemini && response.code == 400 && !isApiKeyAuthError(response.code, response.body)) {
+                    val lower = response.body.lowercase()
+                    if (lower.contains("max_completion_tokens") || lower.contains("max_tokens")) {
+                        response = transport.execute(
+                            TransportRequest(
+                                url = postUrl,
+                                headers = postHeaders,
+                                bodyJson = buildProbeOpenAiBody(useMaxCompletionTokens = true, includeLimit = true),
+                                connectTimeoutSec = CONNECT_TIMEOUT_SEC,
+                                readTimeoutSec = TIER1_READ_TIMEOUT_SEC,
+                                method = "POST",
+                            ),
+                        )
+                    }
+                    if (response.code == 400 && !isApiKeyAuthError(response.code, response.body)) {
+                        response = transport.execute(
+                            TransportRequest(
+                                url = postUrl,
+                                headers = postHeaders,
+                                bodyJson = buildProbeOpenAiBody(useMaxCompletionTokens = false, includeLimit = false),
+                                connectTimeoutSec = CONNECT_TIMEOUT_SEC,
+                                readTimeoutSec = TIER1_READ_TIMEOUT_SEC,
+                                method = "POST",
+                            ),
+                        )
+                    }
+                } else if (useGemini && response.code == 400 && !isApiKeyAuthError(response.code, response.body)) {
                     response = transport.execute(
                         TransportRequest(
                             url = postUrl,
                             headers = postHeaders,
-                            bodyJson = buildProbeOpenAiBody(useMaxCompletionTokens = true),
+                            bodyJson = buildGeminiPayloadJson(
+                                model = targetModel,
+                                systemPrompt = "",
+                                userPrompt = "hi",
+                                actualTier = AiTier.TIER_1,
+                                responseMimeType = null,
+                                temperature = 0.0,
+                                maxOutputTokens = null,
+                                includeThinkingBudgetZero = false,
+                                includeTemperature = false,
+                            ),
                             connectTimeoutSec = CONNECT_TIMEOUT_SEC,
                             readTimeoutSec = TIER1_READ_TIMEOUT_SEC,
                             method = "POST",
@@ -1123,11 +1234,51 @@ object AiGateway {
             lower.contains("cannot find field")
     }
 
+    internal fun isSystemInstructionUnsupportedError(responseBody: String): Boolean {
+        val lower = responseBody.lowercase()
+        return lower.contains("systeminstruction") ||
+            lower.contains("system_instruction") ||
+            lower.contains("developer instruction")
+    }
+
+    internal fun isResponseMimeUnsupportedError(responseBody: String): Boolean {
+        val lower = responseBody.lowercase()
+        return lower.contains("response_mime_type") ||
+            lower.contains("responsemimetype") ||
+            lower.contains("json mode") ||
+            lower.contains("controlled generation") ||
+            (lower.contains("unknown name") && lower.contains("mime"))
+    }
+
+    internal fun isMaxTokensError(responseBody: String): Boolean {
+        val lower = responseBody.lowercase()
+        val mentionsTokens = lower.contains("max_tokens") ||
+            lower.contains("max_completion_tokens") ||
+            lower.contains("maxoutputtokens") ||
+            lower.contains("max_output_tokens") ||
+            lower.contains("output tokens")
+        if (!mentionsTokens) return false
+        return lower.contains("maximum") ||
+            lower.contains("exceed") ||
+            lower.contains("too large") ||
+            lower.contains("at most") ||
+            lower.contains("invalid") ||
+            lower.contains("range") ||
+            lower.contains("limit") ||
+            lower.contains("unsupported") ||
+            lower.contains("unknown") ||
+            lower.contains("<=") ||
+            lower.contains("must be")
+    }
+
     internal fun supportsThinkingBudget(model: String): Boolean {
         if (isGemmaModel(model)) return false
         val lower = model.lowercase()
         if (lower in thinkingUnsupportedModels) return false
-        return lower.contains("gemini-2.5") || lower.contains("gemini-3") || lower.contains("thinking")
+        // gemini-2.5-pro and gemini-3-* reject thinkingBudget=0 with HTTP 400;
+        // only the gemini-2.5-flash family reliably supports disabling thinking via budget=0.
+        if (lower.contains("pro") || lower.contains("gemini-3") || lower.contains("thinking")) return false
+        return lower.contains("gemini-2.5-flash")
     }
 
     internal fun buildGeminiPayloadJson(
@@ -1137,19 +1288,23 @@ object AiGateway {
         actualTier: AiTier,
         responseMimeType: String?,
         temperature: Double,
-        maxOutputTokens: Int,
+        maxOutputTokens: Int?,
         includeThinkingBudgetZero: Boolean,
+        useSystemInstruction: Boolean = !isGemmaModel(model),
+        includeTemperature: Boolean = true,
     ): String {
         val isGemma = isGemmaModel(model)
-        val combinedUserText = if (isGemma && systemPrompt.isNotBlank()) {
-            // Gemma는 systemInstruction 미지원 -> contents[0] 유저 프롬프트 앞부분으로 평탄화
-            "$systemPrompt\n\n$userPrompt"
+        val effectiveUseSystem = !isGemma && useSystemInstruction && systemPrompt.isNotBlank()
+        val safeUserPrompt = userPrompt.ifBlank { " " }
+        val combinedUserText = if (!effectiveUseSystem && systemPrompt.isNotBlank()) {
+            // Gemma 또는 systemInstruction 미지원 모델 -> contents[0] 유저 프롬프트 앞부분으로 평탄화
+            "$systemPrompt\n\n$safeUserPrompt"
         } else {
-            userPrompt
+            safeUserPrompt
         }
 
         val payload = kotlinx.serialization.json.buildJsonObject {
-            if (!isGemma && systemPrompt.isNotBlank()) {
+            if (effectiveUseSystem) {
                 put(
                     "systemInstruction",
                     kotlinx.serialization.json.buildJsonObject {
@@ -1189,8 +1344,12 @@ object AiGateway {
             put(
                 "generationConfig",
                 kotlinx.serialization.json.buildJsonObject {
-                    put("temperature", kotlinx.serialization.json.JsonPrimitive(temperature))
-                    put("maxOutputTokens", kotlinx.serialization.json.JsonPrimitive(maxOutputTokens))
+                    if (includeTemperature) {
+                        put("temperature", kotlinx.serialization.json.JsonPrimitive(temperature))
+                    }
+                    if (maxOutputTokens != null && maxOutputTokens > 0) {
+                        put("maxOutputTokens", kotlinx.serialization.json.JsonPrimitive(maxOutputTokens))
+                    }
                     // Gemma 폴백 호출 시 responseMimeType 비활성화 (400 방지)
                     if (!isGemma && !responseMimeType.isNullOrBlank()) {
                         put("responseMimeType", kotlinx.serialization.json.JsonPrimitive(responseMimeType))
@@ -1225,7 +1384,10 @@ object AiGateway {
         )
         val modelLower = cleanModel.lowercase()
         var useThinkingZero = attempt.actualTier == AiTier.TIER_1 && supportsThinkingBudget(cleanModel)
+        var useSystemInstruction = !isGemmaModel(cleanModel) && modelLower !in geminiSystemInstructionUnsupportedModels
         var effectiveMimeType = request.responseMimeType?.takeIf { modelLower !in geminiResponseMimeUnsupportedModels }
+        var effectiveMaxTokens: Int? = request.maxOutputTokens.takeIf { it > 0 }
+        var includeTemperature = true
 
         fun send(): TransportResponse {
             val bodyJson = buildGeminiPayloadJson(
@@ -1235,8 +1397,10 @@ object AiGateway {
                 actualTier = attempt.actualTier,
                 responseMimeType = effectiveMimeType,
                 temperature = request.temperature,
-                maxOutputTokens = request.maxOutputTokens,
+                maxOutputTokens = effectiveMaxTokens,
                 includeThinkingBudgetZero = useThinkingZero,
+                useSystemInstruction = useSystemInstruction,
+                includeTemperature = includeTemperature,
             )
             return transport.execute(
                 TransportRequest(
@@ -1251,29 +1415,55 @@ object AiGateway {
 
         var response = send()
 
-        // HTTP 400이 API 키 인증 오류가 아닐 때만 호환성 파라미터(thinkingConfig / responseMimeType) 제거 후 재시도
-        if (response.code == 400 && !isApiKeyAuthError(response.code, response.body)) {
-            val lowerBody = response.body.lowercase()
-            if (useThinkingZero && isThinkingConfigUnsupportedError(response.body)) {
-                val explicitThinkingErr = lowerBody.contains("thinking") || lowerBody.contains("budget")
-                useThinkingZero = false
-                val retried = send()
-                if (explicitThinkingErr || retried.code in 200..299) {
-                    thinkingUnsupportedModels.add(modelLower)
+        // HTTP 400이 API 키 인증 오류가 아닐 때만 호환성 파라미터를 순차적으로 조정하며 재시도
+        var retries = 0
+        while (response.code == 400 && retries < 5 && !isApiKeyAuthError(response.code, response.body)) {
+            val body = response.body
+            val lowerBody = body.lowercase()
+            var adjusted = false
+
+            when {
+                useThinkingZero && isThinkingConfigUnsupportedError(body) -> {
+                    val explicitThinkingErr = lowerBody.contains("thinking") || lowerBody.contains("budget")
+                    useThinkingZero = false
+                    retries++
+                    val retried = send()
+                    if (explicitThinkingErr || retried.code in 200..299) {
+                        thinkingUnsupportedModels.add(modelLower)
+                    }
+                    response = retried
+                    adjusted = true
                 }
-                response = retried
+                useSystemInstruction && request.systemPrompt.isNotBlank() && isSystemInstructionUnsupportedError(body) -> {
+                    useSystemInstruction = false
+                    retries++
+                    val retried = send()
+                    geminiSystemInstructionUnsupportedModels.add(modelLower)
+                    response = retried
+                    adjusted = true
+                }
+                !effectiveMimeType.isNullOrBlank() && isResponseMimeUnsupportedError(body) -> {
+                    effectiveMimeType = null
+                    retries++
+                    val retried = send()
+                    geminiResponseMimeUnsupportedModels.add(modelLower)
+                    response = retried
+                    adjusted = true
+                }
+                effectiveMaxTokens != null && isMaxTokensError(body) -> {
+                    effectiveMaxTokens = null
+                    retries++
+                    response = send()
+                    adjusted = true
+                }
+                includeTemperature && lowerBody.contains("temperature") -> {
+                    includeTemperature = false
+                    retries++
+                    response = send()
+                    adjusted = true
+                }
             }
-            if (response.code == 400 &&
-                !isApiKeyAuthError(response.code, response.body) &&
-                !effectiveMimeType.isNullOrBlank() &&
-                (response.body.contains("response_mime_type", ignoreCase = true) ||
-                    response.body.contains("responseMimeType", ignoreCase = true) ||
-                    response.body.contains("json mode", ignoreCase = true))
-            ) {
-                geminiResponseMimeUnsupportedModels.add(modelLower)
-                effectiveMimeType = null
-                response = send()
-            }
+            if (!adjusted) break
         }
 
         if (response.code !in 200..299) {
@@ -1295,47 +1485,67 @@ object AiGateway {
         val headers = LinkedHashMap<String, String>().apply {
             put("Authorization", "Bearer $apiKey")
             put("Content-Type", "application/json")
-            if (slot.providerType == AiProviderType.OPENROUTER) {
+            if (url.contains("openrouter.ai", ignoreCase = true)) {
                 put("HTTP-Referer", "https://noct.app")
                 put("X-Title", "NOCT")
             }
         }
 
         val modelKey = "${slot.id}|${attempt.model.lowercase()}"
+        val promptMentionsJson = request.systemPrompt.contains("json", ignoreCase = true) ||
+            request.userPrompt.contains("json", ignoreCase = true)
         var attachJsonFormat = request.expectJsonObject &&
             request.responseMimeType == "application/json" &&
+            promptMentionsJson &&
             modelKey !in responseFormatUnsupportedModels
         var useMaxCompletionTokens = modelKey in maxCompletionTokensModels
+        var effectiveMaxTokens: Int? = request.maxOutputTokens.takeIf { it > 0 }
         var includeTemperature = modelKey !in temperatureUnsupportedModels
+        var useSystemRole = request.systemPrompt.isNotBlank() && modelKey !in openAiSystemRoleUnsupportedModels
+        val safeUserPrompt = request.userPrompt.ifBlank { " " }
 
         fun buildBody(): String = kotlinx.serialization.json.buildJsonObject {
             put("model", kotlinx.serialization.json.JsonPrimitive(attempt.model))
             put(
                 "messages",
                 kotlinx.serialization.json.buildJsonArray {
-                    if (request.systemPrompt.isNotBlank()) {
+                    if (useSystemRole && request.systemPrompt.isNotBlank()) {
                         add(
                             kotlinx.serialization.json.buildJsonObject {
                                 put("role", kotlinx.serialization.json.JsonPrimitive("system"))
                                 put("content", kotlinx.serialization.json.JsonPrimitive(request.systemPrompt))
                             },
                         )
+                        add(
+                            kotlinx.serialization.json.buildJsonObject {
+                                put("role", kotlinx.serialization.json.JsonPrimitive("user"))
+                                put("content", kotlinx.serialization.json.JsonPrimitive(safeUserPrompt))
+                            },
+                        )
+                    } else {
+                        val combined = if (request.systemPrompt.isNotBlank()) {
+                            "${request.systemPrompt}\n\n$safeUserPrompt"
+                        } else {
+                            safeUserPrompt
+                        }
+                        add(
+                            kotlinx.serialization.json.buildJsonObject {
+                                put("role", kotlinx.serialization.json.JsonPrimitive("user"))
+                                put("content", kotlinx.serialization.json.JsonPrimitive(combined))
+                            },
+                        )
                     }
-                    add(
-                        kotlinx.serialization.json.buildJsonObject {
-                            put("role", kotlinx.serialization.json.JsonPrimitive("user"))
-                            put("content", kotlinx.serialization.json.JsonPrimitive(request.userPrompt))
-                        },
-                    )
                 },
             )
             if (includeTemperature) {
                 put("temperature", kotlinx.serialization.json.JsonPrimitive(request.temperature))
             }
-            put(
-                if (useMaxCompletionTokens) "max_completion_tokens" else "max_tokens",
-                kotlinx.serialization.json.JsonPrimitive(request.maxOutputTokens),
-            )
+            if (effectiveMaxTokens != null) {
+                put(
+                    if (useMaxCompletionTokens) "max_completion_tokens" else "max_tokens",
+                    kotlinx.serialization.json.JsonPrimitive(effectiveMaxTokens!!),
+                )
+            }
             if (attachJsonFormat) {
                 put(
                     "response_format",
@@ -1357,12 +1567,27 @@ object AiGateway {
         )
 
         var retries = 0
-        while (response.code == 400 && retries < 2 && !isApiKeyAuthError(response.code, response.body)) {
-            val lowerBody = response.body.lowercase()
+        while (response.code == 400 && retries < 5 && !isApiKeyAuthError(response.code, response.body)) {
+            val body = response.body
+            val lowerBody = body.lowercase()
             var adjusted = false
-            if (!useMaxCompletionTokens && lowerBody.contains("max_completion_tokens")) {
+            var speculativeJsonDrop = false
+
+            if (effectiveMaxTokens != null && !useMaxCompletionTokens && (
+                    lowerBody.contains("max_completion_tokens") ||
+                        (lowerBody.contains("max_tokens") && (
+                            lowerBody.contains("unsupported") ||
+                                lowerBody.contains("unknown") ||
+                                lowerBody.contains("deprecated") ||
+                                lowerBody.contains("not allowed")
+                            ))
+                    )
+            ) {
                 maxCompletionTokensModels.add(modelKey)
                 useMaxCompletionTokens = true
+                adjusted = true
+            } else if (effectiveMaxTokens != null && isMaxTokensError(body)) {
+                effectiveMaxTokens = null
                 adjusted = true
             }
             if (includeTemperature && lowerBody.contains("temperature")) {
@@ -1370,9 +1595,42 @@ object AiGateway {
                 includeTemperature = false
                 adjusted = true
             }
-            if (!adjusted && attachJsonFormat) {
-                responseFormatUnsupportedModels.add(modelKey)
+            if (useSystemRole && (
+                    lowerBody.contains("developer instruction") ||
+                        lowerBody.contains("system role") ||
+                        lowerBody.contains("messages[0].role") ||
+                        (lowerBody.contains("system") && (
+                            lowerBody.contains("not supported") ||
+                                lowerBody.contains("unsupported") ||
+                                lowerBody.contains("not enabled") ||
+                                lowerBody.contains("invalid role")
+                            ))
+                    )
+            ) {
+                openAiSystemRoleUnsupportedModels.add(modelKey)
+                useSystemRole = false
+                adjusted = true
+            }
+            if (attachJsonFormat && (
+                    lowerBody.contains("response_format") ||
+                        lowerBody.contains("json_object") ||
+                        lowerBody.contains("json mode") ||
+                        lowerBody.contains("json_validate_failed") ||
+                        lowerBody.contains("structured")
+                    )
+            ) {
+                if (!lowerBody.contains("json_validate_failed")) {
+                    responseFormatUnsupportedModels.add(modelKey)
+                }
                 attachJsonFormat = false
+                adjusted = true
+            }
+            if (!adjusted && attachJsonFormat) {
+                attachJsonFormat = false
+                speculativeJsonDrop = true
+                adjusted = true
+            } else if (!adjusted && effectiveMaxTokens != null) {
+                effectiveMaxTokens = null
                 adjusted = true
             }
             if (!adjusted) break
@@ -1386,6 +1644,9 @@ object AiGateway {
                     readTimeoutSec = readTimeoutSec,
                 ),
             )
+            if (speculativeJsonDrop && response.code in 200..299) {
+                responseFormatUnsupportedModels.add(modelKey)
+            }
         }
 
         if (response.code !in 200..299) {
@@ -1476,7 +1737,7 @@ object AiGateway {
         return content
     }
 
-    private fun okHttpTransport(http: OkHttpClient): HttpTransport = HttpTransport { req ->
+    internal fun okHttpTransport(http: OkHttpClient): HttpTransport = HttpTransport { req ->
         val client = http.newBuilder()
             .connectTimeout(req.connectTimeoutSec, TimeUnit.SECONDS)
             .readTimeout(req.readTimeoutSec, TimeUnit.SECONDS)

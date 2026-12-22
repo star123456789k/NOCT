@@ -218,5 +218,10 @@ class FinalAuditFixesTest {
 
         val readme = readRepoFile("README.md")
         assertFalse(readme.contains("Edge Mood Ring", ignoreCase = true))
+
+        val aiUi = readRepoFile("app/src/main/java/com/prism/music/custom/AiTranslationSettingsUi.kt")
+        assertFalse("UI must not mention Groq", aiUi.contains("Groq", ignoreCase = true))
+        assertFalse("UI must not mention OpenRouter", aiUi.contains("OpenRouter", ignoreCase = true))
+        assertEquals(2, AiProviderSlot.defaultSlots().size)
     }
 }

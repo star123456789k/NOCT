@@ -47,8 +47,6 @@ enum class AiProvider {
  */
 enum class AiProviderType {
     GEMINI,
-    GROQ,
-    OPENROUTER,
     OPENAI_COMPATIBLE;
 
     val isGemini: Boolean
@@ -57,8 +55,6 @@ enum class AiProviderType {
     val label: String
         get() = when (this) {
             GEMINI -> "Google Gemini"
-            GROQ -> trBi("Groq (OpenAI 호환)", "Groq (OpenAI-Compatible)")
-            OPENROUTER -> trBi("OpenRouter / 커스텀", "OpenRouter / Custom")
             OPENAI_COMPATIBLE -> trBi("OpenAI 호환", "OpenAI-Compatible")
         }
 }
@@ -79,21 +75,19 @@ data class AiProviderSlot(
 ) {
     companion object {
         const val SLOT_ID_GEMINI = "slot_gemini"
-        const val SLOT_ID_GROQ = "slot_groq"
-        const val SLOT_ID_OPENROUTER = "slot_openrouter"
+        const val SLOT_ID_OPENAI = "slot_openai"
+        internal const val LEGACY_SLOT_ID_GROQ = "slot_groq"
+        internal const val LEGACY_SLOT_ID_OPENROUTER = "slot_openrouter"
 
-        const val DEFAULT_GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
-        const val DEFAULT_OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
+        private const val LEGACY_GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
+        private const val LEGACY_OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 
         const val DEFAULT_GEMINI_TIER1_MODEL = "gemini-2.5-flash-lite"
         const val DEFAULT_GEMINI_TIER2_MODEL = "gemini-2.5-flash"
         const val DEFAULT_GEMINI_GEMMA_FALLBACK = "gemma-3-27b-it"
 
-        const val DEFAULT_GROQ_TIER1_MODEL = "llama-3.1-8b-instant"
-        const val DEFAULT_GROQ_TIER2_MODEL = "llama-3.3-70b-versatile"
-
-        const val DEFAULT_OPENROUTER_TIER1_MODEL = "google/gemini-2.5-flash-lite"
-        const val DEFAULT_OPENROUTER_TIER2_MODEL = "google/gemini-2.5-flash"
+        const val DEFAULT_OPENAI_TIER1_MODEL = AiConfig.DEFAULT_OPENAI_MODEL
+        const val DEFAULT_OPENAI_TIER2_MODEL = AiConfig.DEFAULT_OPENAI_MODEL
 
         fun defaultSlots(): List<AiProviderSlot> = listOf(
             AiProviderSlot(
@@ -107,26 +101,23 @@ data class AiProviderSlot(
                 fallbackModels = listOf(DEFAULT_GEMINI_TIER2_MODEL, DEFAULT_GEMINI_GEMMA_FALLBACK),
             ),
             AiProviderSlot(
-                id = SLOT_ID_GROQ,
-                label = "Groq",
-                providerType = AiProviderType.GROQ,
+                id = SLOT_ID_OPENAI,
+                label = "OpenAI-Compatible",
+                providerType = AiProviderType.OPENAI_COMPATIBLE,
                 enabled = true,
-                endpoint = DEFAULT_GROQ_ENDPOINT,
-                tier1Model = DEFAULT_GROQ_TIER1_MODEL,
-                tier2Model = DEFAULT_GROQ_TIER2_MODEL,
-                fallbackModels = listOf(DEFAULT_GROQ_TIER2_MODEL, DEFAULT_GROQ_TIER1_MODEL),
-            ),
-            AiProviderSlot(
-                id = SLOT_ID_OPENROUTER,
-                label = "OpenRouter / Custom",
-                providerType = AiProviderType.OPENROUTER,
-                enabled = true,
-                endpoint = DEFAULT_OPENROUTER_ENDPOINT,
-                tier1Model = DEFAULT_OPENROUTER_TIER1_MODEL,
-                tier2Model = DEFAULT_OPENROUTER_TIER2_MODEL,
+                endpoint = AiConfig.DEFAULT_OPENAI_ENDPOINT,
+                tier1Model = DEFAULT_OPENAI_TIER1_MODEL,
+                tier2Model = DEFAULT_OPENAI_TIER2_MODEL,
                 fallbackModels = emptyList(),
             ),
         )
+
+        internal fun isLegacyDefaultEndpoint(endpoint: String): Boolean {
+            val clean = endpoint.trim().trimEnd('/')
+            return clean.equals(LEGACY_GROQ_ENDPOINT, ignoreCase = true) ||
+                clean.equals(LEGACY_OPENROUTER_ENDPOINT, ignoreCase = true) ||
+                clean.equals(AiConfig.DEFAULT_OPENAI_ENDPOINT, ignoreCase = true)
+        }
     }
 }
 
@@ -134,7 +125,7 @@ data class AiProviderSlot(
  * 작업 티어 및 언어 특성에 따른 우선 프로바이더 라우팅 정책.
  */
 data class AiRoutingPolicy(
-    val tier1PreferredSlotId: String = AiProviderSlot.SLOT_ID_GROQ,
+    val tier1PreferredSlotId: String = AiProviderSlot.SLOT_ID_GEMINI,
     val tier2PreferredSlotId: String = AiProviderSlot.SLOT_ID_GEMINI,
     val japaneseLyricsPreferredSlotId: String = AiProviderSlot.SLOT_ID_GEMINI,
 )
@@ -410,42 +401,87 @@ object AiTranslationConfigStore {
                 savedPrompt
             }
 
-            val loadedSlots = parseSlotsJson(prefs?.getString(KEY_SLOTS_JSON, null))
-            val primarySlotId = loadedSlots.firstOrNull()?.id ?: AiProviderSlot.SLOT_ID_GEMINI
+            val rawSlotsJson = prefs?.getString(KEY_SLOTS_JSON, null)
+            val hasStoredSlots = !rawSlotsJson.isNullOrBlank()
+            val loadedSlots = parseSlotsJson(rawSlotsJson)
+            val rawPolicy = parseRoutingPolicyJson(prefs?.getString(KEY_ROUTING_POLICY_JSON, null))
 
-            // 기존 단일 ai_api_key -> star_ai_secrets_prefs 1순위 슬롯 자동 마이그레이션 (try-catch 방어)
+            val (consolidatedSlots, migratedLegacySourceId) = consolidateLegacySlots(
+                slots = loadedSlots,
+                hasKey = { slotId -> AiSecretStore.hasApiKey(appCtx, slotId) },
+                preferredSlotId = rawPolicy.tier1PreferredSlotId,
+            )
+            val migratedLegacyOpenAiKey = if (
+                migratedLegacySourceId != null &&
+                !AiSecretStore.hasApiKey(appCtx, AiProviderSlot.SLOT_ID_OPENAI)
+            ) {
+                val oldKey = AiSecretStore.getApiKey(appCtx, migratedLegacySourceId)
+                if (oldKey.isNotBlank()) {
+                    AiSecretStore.setApiKey(appCtx, AiProviderSlot.SLOT_ID_OPENAI, oldKey)
+                    true
+                } else {
+                    false
+                }
+            } else {
+                AiSecretStore.hasApiKey(appCtx, AiProviderSlot.SLOT_ID_OPENAI)
+            }
+
+            val legacyPrimarySlotId = if (!hasStoredSlots && provider == AiProvider.OPENAI) {
+                AiProviderSlot.SLOT_ID_OPENAI
+            } else {
+                AiProviderSlot.SLOT_ID_GEMINI
+            }
+
+            // 기존 단일 ai_api_key -> star_ai_secrets_prefs 해당 슬롯 자동 마이그레이션 (try-catch 방어)
             val migratedPrimaryKey = AiSecretStore.migrateLegacyKeyIfNeeded(
                 context = appCtx,
                 legacyPrefs = prefs,
-                primarySlotId = primarySlotId,
+                primarySlotId = legacyPrimarySlotId,
             )
 
-            // 레거시 단일 설정이 아직 슬롯 JSON에 반영되지 않았다면 1순위 슬롯에 동기화
-            val hasStoredSlots = !prefs?.getString(KEY_SLOTS_JSON, null).isNullOrBlank()
-            val syncedSlots = if (!hasStoredSlots && loadedSlots.isNotEmpty()) {
-                val first = loadedSlots.first()
-                val syncedFirst = first.copy(
-                    providerType = if (provider == AiProvider.OPENAI) AiProviderType.OPENAI_COMPATIBLE else AiProviderType.GEMINI,
-                    endpoint = endpoint,
-                    tier1Model = model,
-                    tier2Model = if (provider == AiProvider.GEMINI) {
-                        AiProviderSlot.DEFAULT_GEMINI_TIER2_MODEL
-                    } else {
-                        model
-                    },
-                )
-                listOf(syncedFirst) + loadedSlots.drop(1)
+            // 레거시 단일 설정이 아직 슬롯 JSON에 반영되지 않았다면 해당 프로바이더 슬롯에 동기화
+            val syncedSlots = if (!hasStoredSlots && consolidatedSlots.size >= 2) {
+                if (provider == AiProvider.OPENAI) {
+                    val oai = consolidatedSlots.first { it.id == AiProviderSlot.SLOT_ID_OPENAI }.copy(
+                        providerType = AiProviderType.OPENAI_COMPATIBLE,
+                        endpoint = endpoint,
+                        tier1Model = model,
+                        tier2Model = model,
+                        fallbackModels = emptyList(),
+                    )
+                    listOf(consolidatedSlots.first { it.id == AiProviderSlot.SLOT_ID_GEMINI }, oai)
+                } else {
+                    val gem = consolidatedSlots.first { it.id == AiProviderSlot.SLOT_ID_GEMINI }.copy(
+                        providerType = AiProviderType.GEMINI,
+                        endpoint = endpoint,
+                        tier1Model = model,
+                        tier2Model = AiProviderSlot.DEFAULT_GEMINI_TIER2_MODEL,
+                    )
+                    listOf(gem, consolidatedSlots.first { it.id == AiProviderSlot.SLOT_ID_OPENAI })
+                }
             } else {
-                loadedSlots
+                consolidatedSlots
             }
             slotsFlow.value = syncedSlots
 
-            val policy = parseRoutingPolicyJson(prefs?.getString(KEY_ROUTING_POLICY_JSON, null))
+            val policy = normalizeRoutingPolicy(
+                policy = rawPolicy,
+                hasOpenAiKey = migratedLegacyOpenAiKey,
+            )
             routingPolicyFlow.value = policy
 
-            val primarySlot = syncedSlots.firstOrNull()
+            if (hasStoredSlots && (syncedSlots != loadedSlots || policy != rawPolicy)) {
+                runCatching {
+                    prefs?.edit()
+                        ?.putString(KEY_SLOTS_JSON, serializeSlotsJson(syncedSlots))
+                        ?.putString(KEY_ROUTING_POLICY_JSON, serializeRoutingPolicyJson(policy))
+                        ?.apply()
+                }
+            }
+
+            val primarySlot = syncedSlots.firstOrNull { it.id == legacyPrimarySlotId } ?: syncedSlots.firstOrNull()
             val effectiveKey = migratedPrimaryKey.ifBlank {
-                AiSecretStore.getApiKey(appCtx, primarySlotId)
+                primarySlot?.let { AiSecretStore.getApiKey(appCtx, it.id) }.orEmpty()
             }
             configFlow.value = AiConfig(
                 provider = if (primarySlot?.providerType?.isGemini == false) AiProvider.OPENAI else provider,
@@ -478,24 +514,39 @@ object AiTranslationConfigStore {
         val appCtx = context.applicationContext
         if (!initialized) init(appCtx)
         val currentSlots = slotsFlow.value.ifEmpty { AiProviderSlot.defaultSlots() }
-        val primary = currentSlots.first()
-        val updatedPrimary = primary.copy(
+        val targetSlotId = if (config.provider == AiProvider.GEMINI) {
+            AiProviderSlot.SLOT_ID_GEMINI
+        } else {
+            AiProviderSlot.SLOT_ID_OPENAI
+        }
+        val existingTarget = currentSlots.firstOrNull { it.id == targetSlotId }
+            ?: AiProviderSlot.defaultSlots().first { it.id == targetSlotId }
+        val updatedTarget = existingTarget.copy(
             providerType = if (config.provider == AiProvider.GEMINI) {
                 AiProviderType.GEMINI
             } else {
-                inferOpenAiSlotType(config.endpoint, primary.providerType)
+                AiProviderType.OPENAI_COMPATIBLE
             },
             endpoint = config.endpoint,
             tier1Model = config.model,
             tier2Model = if (config.provider == AiProvider.GEMINI) {
-                primary.tier2Model.ifBlank { AiProviderSlot.DEFAULT_GEMINI_TIER2_MODEL }
+                existingTarget.tier2Model.ifBlank { AiProviderSlot.DEFAULT_GEMINI_TIER2_MODEL }
             } else {
                 config.model
             },
+            fallbackModels = if (config.provider == AiProvider.GEMINI) {
+                existingTarget.fallbackModels
+            } else {
+                emptyList()
+            },
         )
-        val updatedSlots = listOf(updatedPrimary) + currentSlots.drop(1)
+        val updatedSlots = if (currentSlots.any { it.id == targetSlotId }) {
+            currentSlots.map { if (it.id == targetSlotId) updatedTarget else it }
+        } else {
+            currentSlots + updatedTarget
+        }
 
-        AiSecretStore.setApiKey(appCtx, updatedPrimary.id, config.apiKey)
+        AiSecretStore.setApiKey(appCtx, updatedTarget.id, config.apiKey)
         runCatching {
             val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit()
@@ -510,7 +561,7 @@ object AiTranslationConfigStore {
         slotsFlow.value = updatedSlots
         configFlow.value = config
         // 슬롯 설정(키/URL/모델명) 저장 시 해당 슬롯의 KEY_ERROR·404 스킵·쿨다운 상태 즉시 초기화
-        AiGateway.resetSlotHealth(updatedPrimary.id)
+        AiGateway.resetSlotHealth(updatedTarget.id)
     }
 
     /**
@@ -631,14 +682,98 @@ object AiTranslationConfigStore {
         )
     }
 
-    private fun inferOpenAiSlotType(endpoint: String, fallback: AiProviderType): AiProviderType {
-        val lower = endpoint.lowercase()
-        return when {
-            lower.contains("groq.com") -> AiProviderType.GROQ
-            lower.contains("openrouter.ai") -> AiProviderType.OPENROUTER
-            fallback != AiProviderType.GEMINI -> fallback
-            else -> AiProviderType.OPENAI_COMPATIBLE
+    /**
+     * Consolidates legacy 3-slot setups (`slot_gemini`, `slot_groq`, `slot_openrouter`) into the
+     * simplified 2-slot model (`slot_gemini`, `slot_openai`) while preserving user keys and custom endpoints.
+     * Returns `(consolidatedSlots, legacySecretSourceSlotIdToCopyFromOrNull)`.
+     */
+    internal fun consolidateLegacySlots(
+        slots: List<AiProviderSlot>,
+        hasKey: (String) -> Boolean,
+        preferredSlotId: String = "",
+    ): Pair<List<AiProviderSlot>, String?> {
+        val defaults = AiProviderSlot.defaultSlots()
+        val defaultGemini = defaults[0]
+        val defaultOpenAi = defaults[1]
+
+        val hasLegacySlot = slots.any {
+            it.id == AiProviderSlot.LEGACY_SLOT_ID_GROQ || it.id == AiProviderSlot.LEGACY_SLOT_ID_OPENROUTER
         }
+        val existingGemini = slots.firstOrNull { it.id == AiProviderSlot.SLOT_ID_GEMINI }
+        val existingOpenAi = slots.firstOrNull { it.id == AiProviderSlot.SLOT_ID_OPENAI }
+
+        if (!hasLegacySlot && existingGemini != null && existingOpenAi != null && slots.size == 2) {
+            val normalizedOpenAi = existingOpenAi.copy(
+                label = "OpenAI-Compatible",
+                providerType = AiProviderType.OPENAI_COMPATIBLE,
+                fallbackModels = emptyList(),
+            )
+            return listOf(existingGemini, normalizedOpenAi) to null
+        }
+
+        val resolvedGemini = existingGemini?.copy(
+            label = "Google Gemini",
+            providerType = AiProviderType.GEMINI,
+        ) ?: defaultGemini
+
+        if (existingOpenAi != null) {
+            val normalizedOpenAi = existingOpenAi.copy(
+                label = "OpenAI-Compatible",
+                providerType = AiProviderType.OPENAI_COMPATIBLE,
+                fallbackModels = emptyList(),
+            )
+            return listOf(resolvedGemini, normalizedOpenAi) to null
+        }
+
+        val legacyCandidates = listOfNotNull(
+            slots.firstOrNull { it.id == AiProviderSlot.LEGACY_SLOT_ID_GROQ },
+            slots.firstOrNull { it.id == AiProviderSlot.LEGACY_SLOT_ID_OPENROUTER },
+        ) + slots.filter {
+            it.id != AiProviderSlot.SLOT_ID_GEMINI &&
+                it.id != AiProviderSlot.LEGACY_SLOT_ID_GROQ &&
+                it.id != AiProviderSlot.LEGACY_SLOT_ID_OPENROUTER
+        }
+
+        val chosen = legacyCandidates.firstOrNull { it.id == preferredSlotId && hasKey(it.id) }
+            ?: legacyCandidates.firstOrNull { hasKey(it.id) }
+            ?: legacyCandidates.firstOrNull { !AiProviderSlot.isLegacyDefaultEndpoint(it.endpoint) }
+
+        if (chosen != null) {
+            val migratedSlot = AiProviderSlot(
+                id = AiProviderSlot.SLOT_ID_OPENAI,
+                label = "OpenAI-Compatible",
+                providerType = AiProviderType.OPENAI_COMPATIBLE,
+                enabled = chosen.enabled,
+                endpoint = chosen.endpoint.trim().ifBlank { AiConfig.DEFAULT_OPENAI_ENDPOINT },
+                tier1Model = chosen.tier1Model.trim().ifBlank { AiConfig.DEFAULT_OPENAI_MODEL },
+                tier2Model = chosen.tier2Model.trim().ifBlank { AiConfig.DEFAULT_OPENAI_MODEL },
+                fallbackModels = emptyList(),
+            )
+            val sourceKeyId = chosen.id.takeIf { hasKey(it) }
+            return listOf(resolvedGemini, migratedSlot) to sourceKeyId
+        }
+
+        return listOf(resolvedGemini, defaultOpenAi) to null
+    }
+
+    internal fun normalizeRoutingPolicy(
+        policy: AiRoutingPolicy,
+        hasOpenAiKey: Boolean,
+    ): AiRoutingPolicy {
+        fun remap(slotId: String): String = when (slotId) {
+            AiProviderSlot.SLOT_ID_GEMINI,
+            AiProviderSlot.SLOT_ID_OPENAI,
+            -> slotId
+            AiProviderSlot.LEGACY_SLOT_ID_GROQ,
+            AiProviderSlot.LEGACY_SLOT_ID_OPENROUTER,
+            -> if (hasOpenAiKey) AiProviderSlot.SLOT_ID_OPENAI else AiProviderSlot.SLOT_ID_GEMINI
+            else -> AiProviderSlot.SLOT_ID_GEMINI
+        }
+        return AiRoutingPolicy(
+            tier1PreferredSlotId = remap(policy.tier1PreferredSlotId),
+            tier2PreferredSlotId = remap(policy.tier2PreferredSlotId),
+            japaneseLyricsPreferredSlotId = remap(policy.japaneseLyricsPreferredSlotId),
+        )
     }
 
     internal fun serializeSlotsJson(slots: List<AiProviderSlot>): String {
@@ -676,31 +811,40 @@ object AiTranslationConfigStore {
                 val obj = elem as? kotlinx.serialization.json.JsonObject ?: continue
                 val id = (obj["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim().orEmpty()
                 if (id.isBlank()) continue
-                val providerType = runCatching {
-                    val name = (obj["providerType"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-                        ?: AiProviderType.GEMINI.name
-                    AiProviderType.valueOf(name)
-                }.getOrDefault(AiProviderType.GEMINI)
+                val providerType = when (
+                    (obj["providerType"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.uppercase()
+                ) {
+                    "GEMINI" -> AiProviderType.GEMINI
+                    "GROQ", "OPENROUTER", "OPENAI_COMPATIBLE" -> AiProviderType.OPENAI_COMPATIBLE
+                    else -> if (id == AiProviderSlot.SLOT_ID_GEMINI) AiProviderType.GEMINI else AiProviderType.OPENAI_COMPATIBLE
+                }
+                val defaultEp = if (providerType.isGemini) AiConfig.DEFAULT_GEMINI_ENDPOINT else AiConfig.DEFAULT_OPENAI_ENDPOINT
+                val defaultT1 = if (providerType.isGemini) AiProviderSlot.DEFAULT_GEMINI_TIER1_MODEL else AiConfig.DEFAULT_OPENAI_MODEL
+                val defaultT2 = if (providerType.isGemini) AiProviderSlot.DEFAULT_GEMINI_TIER2_MODEL else AiConfig.DEFAULT_OPENAI_MODEL
                 val fbArr = obj["fallbackModels"] as? kotlinx.serialization.json.JsonArray
-                val fallbacks = buildList {
-                    fbArr?.forEach { fb ->
-                        val m = (fb as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim().orEmpty()
-                        if (m.isNotBlank()) add(m)
+                val fallbacks = if (providerType.isGemini) {
+                    buildList {
+                        fbArr?.forEach { fb ->
+                            val m = (fb as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim().orEmpty()
+                            if (m.isNotBlank()) add(m)
+                        }
                     }
+                } else {
+                    emptyList()
                 }
                 val enabled = (obj["enabled"] as? kotlinx.serialization.json.JsonPrimitive)?.content != "false"
                 result.add(
                     AiProviderSlot(
                         id = id,
-                        label = (obj["label"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: providerType.label,
+                        label = if (providerType.isGemini) "Google Gemini" else "OpenAI-Compatible",
                         providerType = providerType,
                         enabled = enabled,
                         endpoint = (obj["endpoint"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-                            ?: AiConfig.DEFAULT_GEMINI_ENDPOINT,
+                            ?.takeIf { it.isNotBlank() } ?: defaultEp,
                         tier1Model = (obj["tier1Model"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-                            ?: AiProviderSlot.DEFAULT_GEMINI_TIER1_MODEL,
+                            ?.takeIf { it.isNotBlank() } ?: defaultT1,
                         tier2Model = (obj["tier2Model"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-                            ?: AiProviderSlot.DEFAULT_GEMINI_TIER2_MODEL,
+                            ?.takeIf { it.isNotBlank() } ?: defaultT2,
                         fallbackModels = fallbacks,
                     ),
                 )
@@ -723,7 +867,7 @@ object AiTranslationConfigStore {
                 ?: return@runCatching AiRoutingPolicy()
             AiRoutingPolicy(
                 tier1PreferredSlotId = (obj["tier1PreferredSlotId"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-                    ?: AiProviderSlot.SLOT_ID_GROQ,
+                    ?: AiProviderSlot.SLOT_ID_GEMINI,
                 tier2PreferredSlotId = (obj["tier2PreferredSlotId"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                     ?: AiProviderSlot.SLOT_ID_GEMINI,
                 japaneseLyricsPreferredSlotId = (obj["japaneseLyricsPreferredSlotId"] as? kotlinx.serialization.json.JsonPrimitive)?.content
