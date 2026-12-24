@@ -293,30 +293,40 @@ fun LibraryScreen(bottomPadding: Dp) {
         }
     }
 
+    val targetTab = tabs.getOrNull(pager.targetPage)
+    val songsActive = currentTab == LibTab.SONGS || targetTab == LibTab.SONGS
+    val albumsActive = currentTab == LibTab.ALBUMS || targetTab == LibTab.ALBUMS
+    val artistsActive = currentTab == LibTab.ARTISTS || targetTab == LibTab.ARTISTS
+
     // #537: what's downloaded (a video row downloaded as its song counts, #315), for the tabs' "Downloaded" chips.
     val standIns by c.downloadStandIns.collectAsState()
     val doneIds = remember(dls) { dls.filterValues { it.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED }.keys }
     val songDone: (String) -> Boolean = { id -> id in doneIds || standIns[id] in doneIds }
     val anyDownloads = doneIds.isNotEmpty()
     // The account's saved albums / artists first, then the ones your liked and downloaded songs come from.
-    val mine = remember(liked, dls) {
-        (liked + dls.values.filter { it.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED }.mapNotNull { it.song }).distinctBy { it.id }
+    val mine = remember(albumsActive || artistsActive, liked, dls) {
+        if (!albumsActive && !artistsActive) emptyList()
+        else (liked + dls.values.filter { it.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED }.mapNotNull { it.song }).distinctBy { it.id }
     }
     // Signed in, Albums is the account's saved albums (and ones saved in Prism), as in YouTube Music (#191: 56 saved
     // showed as many more, singles too, since the albums of every liked and downloaded song were added). Without an
     // account, those songs' albums are all there is to show. Downloaded albums are on the Downloads page either way.
     val signedIn = settings.isLoggedIn
-    val albums = remember(remoteAlbums, mine, savedAlbums, signedIn) {
-        (savedAlbums.map { it.item() } + remoteAlbums + if (signedIn) emptyList() else LibraryRepository.albumsFrom(mine)).distinctBy { it.id }
+    val albums = remember(albumsActive, remoteAlbums, mine, savedAlbums, signedIn) {
+        if (!albumsActive) emptyList()
+        else (savedAlbums.map { it.item() } + remoteAlbums + if (signedIn) emptyList() else LibraryRepository.albumsFrom(mine)).distinctBy { it.id }
     }
     // Starred artists lead, marked as favourites.
-    val artists = remember(remoteArtists, mine, thumbs, favorites) {
-        val starred = favorites.map { f -> ArtistItem(f.id, f.name, tr(R.string.favorite), f.thumbnail) }
-        (starred + remoteArtists + LibraryRepository.artistsFrom(mine)).distinctBy { it.id }.map { a ->
-            // Your own photo of them (1.7.6) first.
-            val own = c.covers.custom(c.covers.artistKey(a.id))
-            if (a is ArtistItem && own != null) a.copy(thumbnail = own)
-            else if (a.thumbnail == null && a is ArtistItem) a.copy(thumbnail = thumbs[a.id]) else a
+    val artists = remember(artistsActive, remoteArtists, mine, thumbs, favorites) {
+        if (!artistsActive) emptyList()
+        else {
+            val starred = favorites.map { f -> ArtistItem(f.id, f.name, tr(R.string.favorite), f.thumbnail) }
+            (starred + remoteArtists + LibraryRepository.artistsFrom(mine)).distinctBy { it.id }.map { a ->
+                // Your own photo of them (1.7.6) first.
+                val own = c.covers.custom(c.covers.artistKey(a.id))
+                if (a is ArtistItem && own != null) a.copy(thumbnail = own)
+                else if (a.thumbnail == null && a is ArtistItem) a.copy(thumbnail = thumbs[a.id]) else a
+            }
         }
     }
 
@@ -333,14 +343,16 @@ fun LibraryScreen(bottomPadding: Dp) {
     // Songs "From" (1.8.3, #382): liked songs and the songs of playlists the listener picks, once each. Prism's own
     // lists are read as they are now; YouTube's are loaded whole once per session.
     var songsFrom by remember { mutableStateOf(com.prism.music.data.SongsFrom.decode(c.library.sortOf(com.prism.music.data.SongsFrom.KEY))) }
-    val fromLoaded by androidx.compose.runtime.produceState(emptyMap<String, List<com.prism.music.data.model.Song>>(), songsFrom.playlists) {
+    val fromLoaded by androidx.compose.runtime.produceState(emptyMap<String, List<com.prism.music.data.model.Song>>(), songsActive, songsFrom.playlists) {
+        if (!songsActive) return@produceState
         songsFrom.playlists.filter { !com.prism.music.data.PrismLibrary.isPrismList(it) }.forEach { id ->
             c.playlistSongs.songs(id)?.let { value = value + (id to it) }
         }
     }
     val fromLoading = songsFrom.playlists.any { !com.prism.music.data.PrismLibrary.isPrismList(it) && it !in fromLoaded }
-    val songsBase = remember(liked, songsFrom, prismLists, fromLoaded) {
-        if (songsFrom.isDefault) liked
+    val songsBase = remember(songsActive, liked, songsFrom, prismLists, fromLoaded) {
+        if (!songsActive) emptyList()
+        else if (songsFrom.isDefault) liked
         else com.prism.music.data.SongsFrom.merge(liked, songsFrom.playlists.map { id -> prismLists.firstOrNull { it.id == id }?.songs ?: fromLoaded[id].orEmpty() }, songsFrom)
     }
     var choosingFrom by remember { mutableStateOf(false) }
@@ -353,6 +365,10 @@ fun LibraryScreen(bottomPadding: Dp) {
     val localTracks by c.localMusic.tracks.collectAsState()
     val recentSongs by c.library.recent.collectAsState()
     LaunchedEffect(liked.size, dls.size, prismLists.size, localTracks.size, recentSongs.size) {
+        val hasFiles = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.prism.music.custom.CustomMoodEffects.hasAnyAiCacheFiles(libContext)
+        }
+        if (!hasFiles) return@LaunchedEffect
         val known = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             buildList {
                 addAll(liked)
@@ -366,8 +382,9 @@ fun LibraryScreen(bottomPadding: Dp) {
             com.prism.music.custom.CustomMoodEffects.syncExistingAiCaches(libContext, known)
         }
     }
-    val sortedSongs = remember(songsBase, songSort, artistSortVersion) {
-        when (songSort) {
+    val sortedSongs = remember(songsActive, songsBase, songSort, artistSortVersion) {
+        if (!songsActive) emptyList()
+        else when (songSort) {
             SongSort.RECENT -> songsBase
             SongSort.TITLE -> songsBase.sortedBy { it.title.lowercase() }
             SongSort.ARTIST -> songsBase.sortedWith(
@@ -382,28 +399,40 @@ fun LibraryScreen(bottomPadding: Dp) {
     // #537: Songs' "Downloaded" chip.
     var songsDownloaded by rememberSaveable { mutableStateOf(false) }
     val onlyDownloadedSongs = songsDownloaded && anyDownloads
-    val shownSongs = remember(sortedSongs, songQuery, onlyDownloadedSongs, doneIds, standIns) {
-        val base = if (onlyDownloadedSongs) LibraryDownloaded.songs(sortedSongs, songDone) else sortedSongs
-        (if (songQuery.isBlank()) base else base.filter { s -> libraryMatches(songQuery, s.title, s.artistText, s.album?.title.orEmpty()) })
-            .distinctBy { it.id }
+    val shownSongs = remember(songsActive, sortedSongs, songQuery, onlyDownloadedSongs, doneIds, standIns) {
+        if (!songsActive) emptyList()
+        else {
+            val base = if (onlyDownloadedSongs) LibraryDownloaded.songs(sortedSongs, songDone) else sortedSongs
+            (if (songQuery.isBlank()) base else base.filter { s -> libraryMatches(songQuery, s.title, s.artistText, s.album?.title.orEmpty()) })
+                .distinctBy { it.id }
+        }
     }
-    val albumSongs = remember(mine) { mine.filter { it.album?.id != null }.groupBy { it.album!!.id!! } }
+    val albumSongs = remember(albumsActive, mine) {
+        if (!albumsActive) emptyMap()
+        else mine.filter { it.album?.id != null }.groupBy { it.album!!.id!! }
+    }
     // Downloaded songs per album: by the album's id, and by its title for albums YouTube lists under another edition's id.
-    val downloadedPerAlbum = remember(dls) {
-        val done = dls.values.filter { it.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED }.mapNotNull { it.song }
-        done.mapNotNull { s -> s.album?.id?.let { it to s } }.groupingBy { it.first }.eachCount() to
-            done.mapNotNull { s -> s.album?.title?.lowercase()?.let { it to s } }.groupingBy { it.first }.eachCount()
+    val downloadedPerAlbum = remember(albumsActive, dls) {
+        if (!albumsActive) emptyMap<String, Int>() to emptyMap<String, Int>()
+        else {
+            val done = dls.values.filter { it.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED }.mapNotNull { it.song }
+            done.mapNotNull { s -> s.album?.id?.let { it to s } }.groupingBy { it.first }.eachCount() to
+                done.mapNotNull { s -> s.album?.title?.lowercase()?.let { it to s } }.groupingBy { it.first }.eachCount()
+        }
     }
     fun artistOf(a: com.prism.music.data.model.BrowseItem) = albumSongs[a.id]?.first()?.primaryArtist ?: a.subtitle.split(" • ").firstOrNull { it != "Album" && it != "Single" && it != "EP" } ?: ""
-    val sortedAlbums = remember(albums, albumSort, albumSongs, downloadedPerAlbum, albumsSeen, savedAlbums) {
-        fun downloaded(a: com.prism.music.data.model.BrowseItem) = downloadedPerAlbum.first[a.id] ?: downloadedPerAlbum.second[a.title.lowercase()] ?: 0
-        when (albumSort) {
-            AlbumSort.LIBRARY -> albums
-            AlbumSort.DOWNLOADED -> albums.sortedByDescending { downloaded(it) }
-            AlbumSort.MOST -> albums.sortedByDescending { albumSongs[it.id]?.size ?: 0 }
-            AlbumSort.TITLE -> albums.sortedBy { it.title.lowercase() }
-            AlbumSort.ARTIST -> albums.sortedWith(compareBy<com.prism.music.data.model.BrowseItem> { artistOf(it).lowercase() }.thenBy { it.title.lowercase() })
-            AlbumSort.ADDED -> albumsRecentlyAdded(albums, savedAlbums.associate { it.id to it.savedAt }, albumsSeen)
+    val sortedAlbums = remember(albumsActive, albums, albumSort, albumSongs, downloadedPerAlbum, albumsSeen, savedAlbums) {
+        if (!albumsActive) emptyList()
+        else {
+            fun downloaded(a: com.prism.music.data.model.BrowseItem) = downloadedPerAlbum.first[a.id] ?: downloadedPerAlbum.second[a.title.lowercase()] ?: 0
+            when (albumSort) {
+                AlbumSort.LIBRARY -> albums
+                AlbumSort.DOWNLOADED -> albums.sortedByDescending { downloaded(it) }
+                AlbumSort.MOST -> albums.sortedByDescending { albumSongs[it.id]?.size ?: 0 }
+                AlbumSort.TITLE -> albums.sortedBy { it.title.lowercase() }
+                AlbumSort.ARTIST -> albums.sortedWith(compareBy<com.prism.music.data.model.BrowseItem> { artistOf(it).lowercase() }.thenBy { it.title.lowercase() })
+                AlbumSort.ADDED -> albumsRecentlyAdded(albums, savedAlbums.associate { it.id to it.savedAt }, albumsSeen)
+            }
         }
     }
     var albumKind by remember { mutableStateOf(AlbumKind.entries.firstOrNull { it.name == c.library.sortOf("library:albums:kind") } ?: AlbumKind.ALL) }
@@ -411,22 +440,32 @@ fun LibraryScreen(bottomPadding: Dp) {
     // #537: Albums' "Downloaded" chip: albums with at least one downloaded song.
     var albumsDownloaded by rememberSaveable { mutableStateOf(false) }
     val onlyDownloadedAlbums = albumsDownloaded && anyDownloads
-    val shownAlbums = remember(sortedAlbums, albumKind, albumQuery, pinned, onlyDownloadedAlbums, downloadedPerAlbum) {
-        val single = tr(R.string.single)
-        val base = if (onlyDownloadedAlbums) LibraryDownloaded.albums(sortedAlbums, downloadedPerAlbum.first, downloadedPerAlbum.second) else sortedAlbums
-        pinnedFirst(base.filter { a -> albumKind.shows(a) && (albumQuery.isBlank() || libraryMatches(albumQuery, a.title, *albumNames(a.subtitle, single).toTypedArray())) })
-    }
-    val artistSongs = remember(mine) { mine.flatMap { s -> s.artists.mapNotNull { it.id } }.groupingBy { it }.eachCount() }
-    val sortedArtists = remember(artists, artistSort, artistSongs, favorites) {
-        val fav = favorites.map { it.id }.toSet()
-        when (artistSort) {
-            ArtistSort.LIBRARY -> artists
-            ArtistSort.MOST -> artists.sortedWith(compareByDescending<com.prism.music.data.model.BrowseItem> { it.id in fav }.thenByDescending { artistSongs[it.id] ?: 0 })
-            ArtistSort.NAME -> artists.sortedWith(compareByDescending<com.prism.music.data.model.BrowseItem> { it.id in fav }.thenBy { it.title.lowercase().removePrefix("the ") })
+    val shownAlbums = remember(albumsActive, sortedAlbums, albumKind, albumQuery, pinned, onlyDownloadedAlbums, downloadedPerAlbum) {
+        if (!albumsActive) emptyList()
+        else {
+            val single = tr(R.string.single)
+            val base = if (onlyDownloadedAlbums) LibraryDownloaded.albums(sortedAlbums, downloadedPerAlbum.first, downloadedPerAlbum.second) else sortedAlbums
+            pinnedFirst(base.filter { a -> albumKind.shows(a) && (albumQuery.isBlank() || libraryMatches(albumQuery, a.title, *albumNames(a.subtitle, single).toTypedArray())) })
         }
     }
-    val shownArtists = remember(sortedArtists, artistQuery, pinned) {
-        pinnedFirst(if (artistQuery.isBlank()) sortedArtists else sortedArtists.filter { libraryMatches(artistQuery, it.title) })
+    val artistSongs = remember(artistsActive, mine) {
+        if (!artistsActive) emptyMap()
+        else mine.flatMap { s -> s.artists.mapNotNull { it.id } }.groupingBy { it }.eachCount()
+    }
+    val sortedArtists = remember(artistsActive, artists, artistSort, artistSongs, favorites) {
+        if (!artistsActive) emptyList()
+        else {
+            val fav = favorites.map { it.id }.toSet()
+            when (artistSort) {
+                ArtistSort.LIBRARY -> artists
+                ArtistSort.MOST -> artists.sortedWith(compareByDescending<com.prism.music.data.model.BrowseItem> { it.id in fav }.thenByDescending { artistSongs[it.id] ?: 0 })
+                ArtistSort.NAME -> artists.sortedWith(compareByDescending<com.prism.music.data.model.BrowseItem> { it.id in fav }.thenBy { it.title.lowercase().removePrefix("the ") })
+            }
+        }
+    }
+    val shownArtists = remember(artistsActive, sortedArtists, artistQuery, pinned) {
+        if (!artistsActive) emptyList()
+        else pinnedFirst(if (artistQuery.isBlank()) sortedArtists else sortedArtists.filter { libraryMatches(artistQuery, it.title) })
     }
     // Playlists: YouTube Music's order, by title, or the listener's own (arranged in Rearrange mode).
     val playlistOrder by c.library.playlistOrder.collectAsState()
@@ -653,7 +692,7 @@ fun LibraryScreen(bottomPadding: Dp) {
         HorizontalPager(
             pager,
             Modifier.weight(1f),
-            beyondViewportPageCount = 1,
+            beyondViewportPageCount = 0,
         ) { page ->
             val tab = tabs.getOrNull(page) ?: return@HorizontalPager
             @Suppress("NAME_SHADOWING") val asList = listFor(tab)
@@ -758,29 +797,7 @@ fun LibraryScreen(bottomPadding: Dp) {
                     settings.library.columns.count > 0 -> GridCells.Fixed(settings.library.columns.count)
                     else -> GridCells.Adaptive(160.dp)
                 },
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        compositingStrategy = if (topFadeAlpha > 0.01f) {
-                            androidx.compose.ui.graphics.CompositingStrategy.Offscreen
-                        } else {
-                            androidx.compose.ui.graphics.CompositingStrategy.Auto
-                        }
-                    }
-                    .drawWithContent {
-                        drawContent()
-                        if (topFadeAlpha > 0.01f && size.height > 1f) {
-                            val fadeFrac = (18.dp.toPx() / size.height).coerceIn(0.01f, 0.08f)
-                            drawRect(
-                                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                                    0f to Color.Black.copy(alpha = 1f - topFadeAlpha),
-                                    fadeFrac to Color.Black,
-                                    1f to Color.Black,
-                                ),
-                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-                            )
-                        }
-                    },
+                Modifier.fillMaxSize(),
                 state = gridState,
                 contentPadding = PaddingValues(start = if (asList) 0.dp else 12.dp, end = if (asList) 0.dp else 12.dp, top = 4.dp, bottom = bottomPadding + 16.dp),
             ) {
@@ -1241,6 +1258,14 @@ fun LibraryScreen(bottomPadding: Dp) {
                         }
                     }
                 }
+            }
+            if (topFadeAlpha > 0.01f) {
+                com.prism.music.ui.theme.obsidian.ObsidianTopFadeScrim(
+                    height = 20.dp,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    color = if (com.prism.music.ui.theme.LocalIsDark.current) ObsidianColors.Canvas else MaterialTheme.colorScheme.surface,
+                    alphaProvider = { topFadeAlpha },
+                )
             }
             }
             // #376: a thumb a finger can hold on Library's long lists. Only its own grip takes touches, and only while it's

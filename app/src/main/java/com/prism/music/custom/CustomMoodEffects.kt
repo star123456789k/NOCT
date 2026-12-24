@@ -51,6 +51,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -223,11 +224,13 @@ object CustomMoodEffects {
     private const val INDEX_PERSIST_DEBOUNCE_MS = 1_500L
     private val indexIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val indexPersistLock = Any()
+    private val indexDiskLock = Any()
     private var indexPersistJob: Job? = null
     private val indexLock = Any()
     private val resolvedIndex = LinkedHashMap<String, MoodCollectionEntry>()
     @Volatile private var indexLoaded = false
     @Volatile private var legacySynced = false
+    @Volatile private var lastSyncedSignature: String? = null
 
     @Volatile
     var resolvedSongId: String? = null
@@ -745,6 +748,7 @@ object CustomMoodEffects {
             }
             val dir = cacheDir(context)
             CustomDiskIo.writeTextAtomic(File(dir, "$key.json"), obj.toString())
+            lastSyncedSignature = null
             if ((cacheWriteCounter.incrementAndGet() and 0x1F) == 0) {
                 CustomDiskIo.pruneCacheDirectory(
                     dir = dir,
@@ -759,10 +763,11 @@ object CustomMoodEffects {
 
     private fun ensureIndexLoaded(context: Context) {
         if (indexLoaded) return
-        synchronized(indexLock) {
+        val appCtx = context.applicationContext
+        synchronized(indexDiskLock) {
             if (indexLoaded) return
-            resolvedIndex.clear()
-            val file = File(cacheDir(context), RESOLVED_INDEX_FILE)
+            val parsed = LinkedHashMap<String, MoodCollectionEntry>()
+            val file = File(cacheDir(appCtx), RESOLVED_INDEX_FILE)
             if (file.exists()) {
                 runCatching {
                     val arr = JSONArray(file.readText(Charsets.UTF_8))
@@ -771,7 +776,7 @@ object CustomMoodEffects {
                         val songId = o.optString("songId").trim()
                         val theme = MoodEffectTheme.fromKey(o.optString("theme")) ?: continue
                         if (songId.isBlank()) continue
-                        resolvedIndex[songId] = MoodCollectionEntry(
+                        parsed[songId] = MoodCollectionEntry(
                             songId = songId,
                             theme = theme,
                             title = o.optString("title"),
@@ -785,27 +790,39 @@ object CustomMoodEffects {
                     }
                 }
             }
-            indexLoaded = true
+            synchronized(indexLock) {
+                if (!indexLoaded) {
+                    // Preserve any entries recorded in-memory while loading from disk.
+                    for ((id, entry) in parsed) {
+                        resolvedIndex.putIfAbsent(id, entry)
+                    }
+                    indexLoaded = true
+                }
+            }
         }
     }
 
-    private fun writeIndexLocked(context: Context) {
-        runCatching {
-            val arr = JSONArray()
-            for (e in resolvedIndex.values) {
-                arr.put(JSONObject().apply {
-                    put("songId", e.songId)
-                    put("theme", e.theme.name)
-                    put("title", e.title)
-                    put("artistText", e.artistText)
-                    put("thumbnail", e.thumbnail ?: "")
-                    put("durationSec", e.durationSec)
-                    put("keyword", e.keyword)
-                    put("source", e.source)
-                    put("updatedAt", e.updatedAt)
-                })
+    private fun writeIndexToDisk(context: Context) {
+        val appCtx = context.applicationContext
+        val snapshot = synchronized(indexLock) { resolvedIndex.values.toList() }
+        synchronized(indexDiskLock) {
+            runCatching {
+                val arr = JSONArray()
+                for (e in snapshot) {
+                    arr.put(JSONObject().apply {
+                        put("songId", e.songId)
+                        put("theme", e.theme.name)
+                        put("title", e.title)
+                        put("artistText", e.artistText)
+                        put("thumbnail", e.thumbnail ?: "")
+                        put("durationSec", e.durationSec)
+                        put("keyword", e.keyword)
+                        put("source", e.source)
+                        put("updatedAt", e.updatedAt)
+                    })
+                }
+                CustomDiskIo.writeTextAtomic(File(cacheDir(appCtx), RESOLVED_INDEX_FILE), arr.toString())
             }
-            CustomDiskIo.writeTextAtomic(File(cacheDir(context.applicationContext), RESOLVED_INDEX_FILE), arr.toString())
         }
     }
 
@@ -828,9 +845,7 @@ object CustomMoodEffects {
             indexPersistJob?.cancel()
             indexPersistJob = indexIoScope.launch {
                 delay(INDEX_PERSIST_DEBOUNCE_MS)
-                synchronized(indexLock) {
-                    writeIndexLocked(appCtx)
-                }
+                writeIndexToDisk(appCtx)
             }
         }
     }
@@ -844,16 +859,18 @@ object CustomMoodEffects {
         ensureIndexLoaded(appCtx)
         val dir = cacheDir(appCtx)
         val files = dir.listFiles { f -> f.isFile && f.name.startsWith("${CACHE_VERSION}_") && f.name.endsWith(".json") }
-        synchronized(indexLock) {
-            // 아직 resolvedIndex에 반영되지 않았더라도 자체 메타데이터를 지닌 v3_*.json 항목을 함께 병합해 백업 보장
-            files?.forEach { f ->
-                runCatching {
-                    val obj = JSONObject(f.readText(Charsets.UTF_8))
-                    val songId = obj.optString("songId").trim()
-                    val title = obj.optString("title").trim()
-                    val theme = MoodEffectTheme.fromKey(obj.optString("theme")) ?: return@runCatching
-                    if (songId.isNotBlank() && songId !in resolvedIndex && title.isNotBlank()) {
-                        resolvedIndex[songId] = MoodCollectionEntry(
+        val existingIds = synchronized(indexLock) { resolvedIndex.keys.toHashSet() }
+        val discovered = ArrayList<MoodCollectionEntry>()
+        // 아직 resolvedIndex에 반영되지 않았더라도 자체 메타데이터를 지닌 v4_*.json 항목을 락 밖에서 파싱해 병합 보장
+        files?.forEach { f ->
+            runCatching {
+                val obj = JSONObject(f.readText(Charsets.UTF_8))
+                val songId = obj.optString("songId").trim()
+                val title = obj.optString("title").trim()
+                val theme = MoodEffectTheme.fromKey(obj.optString("theme")) ?: return@runCatching
+                if (songId.isNotBlank() && songId !in existingIds && title.isNotBlank()) {
+                    discovered.add(
+                        MoodCollectionEntry(
                             songId = songId,
                             theme = theme,
                             title = title,
@@ -863,12 +880,19 @@ object CustomMoodEffects {
                             keyword = obj.optString("keyword", theme.label).trim().ifBlank { theme.label },
                             source = com.prism.music.trBi("AI 분석", "AI Analysis"),
                             updatedAt = obj.optLong("savedAt", f.lastModified()),
-                        )
-                    }
+                        ),
+                    )
                 }
             }
-            writeIndexLocked(appCtx)
         }
+        if (discovered.isNotEmpty()) {
+            synchronized(indexLock) {
+                for (entry in discovered) {
+                    resolvedIndex.putIfAbsent(entry.songId, entry)
+                }
+            }
+        }
+        writeIndexToDisk(appCtx)
     }
 
     fun reloadFromDisk(context: Context) {
@@ -881,6 +905,7 @@ object CustomMoodEffects {
             resolvedIndex.clear()
             indexLoaded = false
             legacySynced = false
+            lastSyncedSignature = null
         }
         ensureIndexLoaded(appCtx)
         _moodCollectionsVersion.value = _moodCollectionsVersion.value + 1
@@ -996,6 +1021,14 @@ object CustomMoodEffects {
         return result
     }
 
+    fun hasAnyAiCacheFiles(context: Context): Boolean {
+        val dir = File(context.applicationContext.filesDir, CACHE_DIR_NAME)
+        if (!dir.exists()) return false
+        val names = dir.list() ?: return false
+        val prefix = "${CACHE_VERSION}_"
+        return names.any { it.startsWith(prefix) && it.endsWith(".json") }
+    }
+
     suspend fun syncExistingAiCaches(context: Context, knownSongs: Collection<Song>) = withContext(Dispatchers.IO) {
         val appCtx = context.applicationContext
         ensureIndexLoaded(appCtx)
@@ -1004,8 +1037,26 @@ object CustomMoodEffects {
         val files = dir.listFiles { f -> f.isFile && f.name.startsWith("${CACHE_VERSION}_") && f.name.endsWith(".json") }
             ?.takeIf { it.isNotEmpty() } ?: run {
             legacySynced = true
+            lastSyncedSignature = "empty"
             return@withContext
         }
+
+        var maxModified = 0L
+        var fileNameXor = 0
+        for (f in files) {
+            val lm = f.lastModified()
+            if (lm > maxModified) maxModified = lm
+            fileNameXor = fileNameXor xor f.name.hashCode()
+        }
+        var songsXor = 0
+        var songsSum = 0
+        for (s in knownSongs) {
+            val h = s.id.hashCode()
+            songsXor = songsXor xor h
+            songsSum += h
+        }
+        val syncSignature = "${files.size}:$maxModified:$fileNameXor:${knownSongs.size}:$songsXor:$songsSum"
+        if (legacySynced && lastSyncedSignature == syncSignature) return@withContext
 
         data class CachedDiskMood(
             val songId: String?,
@@ -1019,6 +1070,7 @@ object CustomMoodEffects {
         )
         val byMd5 = HashMap<String, CachedDiskMood>(files.size)
         for (f in files) {
+            ensureActive()
             val parts = f.nameWithoutExtension.split('_')
             val hash = parts.getOrNull(1)?.takeIf { it.length == 32 } ?: continue
             runCatching {
@@ -1039,23 +1091,37 @@ object CustomMoodEffects {
         }
         if (byMd5.isEmpty()) {
             legacySynced = true
+            lastSyncedSignature = syncSignature
             return@withContext
         }
 
+        val existingIds = synchronized(indexLock) { resolvedIndex.keys.toHashSet() }
         val songMap = HashMap<String, Song>(knownSongs.size)
         for (s in knownSongs) {
             songMap.putIfAbsent(s.id, s)
         }
+        val needsHashLookup = byMd5.values.any { it.songId == null }
+        val md5ToSong = if (needsHashLookup && songMap.isNotEmpty()) {
+            HashMap<String, Song>(songMap.size).apply {
+                for (s in songMap.values) {
+                    if (s.id !in existingIds) {
+                        put(md5(s.id), s)
+                    }
+                }
+            }
+        } else {
+            emptyMap()
+        }
 
-        var added = false
-        synchronized(indexLock) {
-            for ((songMd5, cached) in byMd5) {
-                val directId = cached.songId
-                if (directId != null && directId !in resolvedIndex) {
+        val toInsert = LinkedHashMap<String, MoodCollectionEntry>()
+        for ((songMd5, cached) in byMd5) {
+            val directId = cached.songId
+            if (directId != null) {
+                if (directId !in existingIds) {
                     val song = songMap[directId]
                     if (song != null) {
                         val shown = SongVersions.shownOf(song)
-                        resolvedIndex[song.id] = MoodCollectionEntry(
+                        toInsert[song.id] = MoodCollectionEntry(
                             songId = song.id,
                             theme = cached.theme,
                             title = shown.title,
@@ -1066,9 +1132,8 @@ object CustomMoodEffects {
                             source = com.prism.music.trBi("AI 분석", "AI Analysis"),
                             updatedAt = cached.savedAt,
                         )
-                        added = true
                     } else if (!cached.title.isNullOrBlank()) {
-                        resolvedIndex[directId] = MoodCollectionEntry(
+                        toInsert[directId] = MoodCollectionEntry(
                             songId = directId,
                             theme = cached.theme,
                             title = cached.title,
@@ -1079,35 +1144,44 @@ object CustomMoodEffects {
                             source = com.prism.music.trBi("AI 분석", "AI Analysis"),
                             updatedAt = cached.savedAt,
                         )
+                    }
+                }
+                continue
+            }
+            val matched = md5ToSong[songMd5]
+            if (matched != null && matched.id !in existingIds) {
+                val shown = SongVersions.shownOf(matched)
+                toInsert[matched.id] = MoodCollectionEntry(
+                    songId = matched.id,
+                    theme = cached.theme,
+                    title = shown.title,
+                    artistText = shown.artistText,
+                    thumbnail = shown.thumbnail ?: matched.thumbnail,
+                    durationSec = matched.durationSec,
+                    keyword = cached.keyword,
+                    source = com.prism.music.trBi("AI 분석", "AI Analysis"),
+                    updatedAt = cached.savedAt,
+                )
+            }
+        }
+
+        var added = false
+        if (toInsert.isNotEmpty()) {
+            synchronized(indexLock) {
+                for ((id, entry) in toInsert) {
+                    if (id !in resolvedIndex) {
+                        resolvedIndex[id] = entry
                         added = true
                     }
-                    continue
-                }
-                val matched = songMap.values.firstOrNull { md5(it.id) == songMd5 }
-                if (matched != null && matched.id !in resolvedIndex) {
-                    val shown = SongVersions.shownOf(matched)
-                    resolvedIndex[matched.id] = MoodCollectionEntry(
-                        songId = matched.id,
-                        theme = cached.theme,
-                        title = shown.title,
-                        artistText = shown.artistText,
-                        thumbnail = shown.thumbnail ?: matched.thumbnail,
-                        durationSec = matched.durationSec,
-                        keyword = cached.keyword,
-                        source = com.prism.music.trBi("AI 분석", "AI Analysis"),
-                        updatedAt = cached.savedAt,
-                    )
-                    added = true
                 }
             }
-            if (added) {
-                writeIndexLocked(appCtx)
-            }
-            legacySynced = true
         }
         if (added) {
+            writeIndexToDisk(appCtx)
             _moodCollectionsVersion.value = _moodCollectionsVersion.value + 1
         }
+        legacySynced = true
+        lastSyncedSignature = syncSignature
     }
 
     private fun isAsciiWordKeyword(word: String): Boolean {

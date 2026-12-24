@@ -345,40 +345,53 @@ internal fun isMatteObsidianCanvasScreen(screen: BackdropScreen): Boolean =
  */
 @Composable
 fun ScreenBackdrop(screen: BackdropScreen, content: @Composable BoxScope.() -> Unit) {
+    // NOCT Obsidian policy: always lock screens to matte Obsidian canvas or Volumetric Obsidian backdrop
+    // so legacy/migrated backdrop preferences (e.g. HOLIDAY) can never strand users on a non-Obsidian theme.
+    val lockMatteCanvas = isMatteObsidianCanvasScreen(screen)
+    if (lockMatteCanvas) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas),
+        ) {
+            Box(Modifier.fillMaxSize().zIndex(1f).padding(start = LocalChromeStart.current)) {
+                CompositionLocalProvider(
+                    LocalFrosted provides false,
+                    LocalPageBackdrop provides null,
+                    LocalChromeStart provides 0.dp,
+                ) {
+                    content()
+                }
+            }
+        }
+        return
+    }
     val c = LocalContainer.current
     val s by c.settings.flow.collectAsState()
     val motion = s.backdropMotion && !s.reduceMotion
     val glassOff = !s.liquidGlass && !s.frostedGlass
-    // NOCT Obsidian policy: always lock screens to matte Obsidian canvas or Volumetric Obsidian backdrop
-    // so legacy/migrated backdrop preferences (e.g. HOLIDAY) can never strand users on a non-Obsidian theme.
-    val lockMatteCanvas = isMatteObsidianCanvasScreen(screen)
-    val useObsidianDefault = !lockMatteCanvas
-    val obsidianClock = if (useObsidianDefault) drift(motion, 28_000, 0.15f) else null
+    val obsidianClock = drift(motion, 28_000, 0.15f)
     val moodPalette = com.prism.music.ui.theme.obsidian.ObsidianTheme.mood
     val density = LocalDensity.current
     var height by remember { mutableStateOf(0.dp) }
     val draw: @Composable (Modifier) -> Unit = { m ->
         Box(m.fillMaxSize()) {
-            if (lockMatteCanvas) {
-                Box(Modifier.fillMaxSize().background(com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas))
-            } else {
-                com.prism.music.ui.theme.obsidian.ObsidianBackdrop(
-                    palette = moodPalette,
-                    driftPhase = { obsidianClock?.value ?: 0.15f },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            com.prism.music.ui.theme.obsidian.ObsidianBackdrop(
+                palette = moodPalette,
+                driftPhase = { obsidianClock.value },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
-    val page = remember(height, motion, lockMatteCanvas, useObsidianDefault, moodPalette) {
+    val page = remember(height, motion, moodPalette) {
         PageBackdrop(height, draw)
     }
     Box(Modifier.fillMaxSize().onSizeChanged { height = with(density) { it.height.toDp() } }) {
         draw(Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().zIndex(1f).padding(start = LocalChromeStart.current)) {
             CompositionLocalProvider(
-                LocalFrosted provides (!glassOff && !lockMatteCanvas && useObsidianDefault),
-                LocalPageBackdrop provides if (lockMatteCanvas) null else page,
+                LocalFrosted provides !glassOff,
+                LocalPageBackdrop provides page,
                 LocalChromeStart provides 0.dp,
             ) {
                 content()

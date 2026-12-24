@@ -149,6 +149,11 @@ private fun forgetHomeLists() {
     picksTried.value = -1
     shownPicks.value = null
     earlyPicks.value = null
+    speedDialMine.value = emptyList()
+    speedDialMineKey = null
+    lastYours.value = null
+    lastYoursKey = null
+    topGenresCache.value = null
 }
 
 /**
@@ -200,8 +205,11 @@ internal fun picksDuringRefresh(fresh: List<Song>, shown: Pair<Int, List<Song>>?
 /** The set made around your artists, only when it was made for this pull to refresh ([madeFor]): an older one isn't kept. */
 internal fun curatedFor(curated: List<Song>, madeFor: Int, refresh: Int): List<Song> = if (madeFor == refresh) curated else emptyList()
 private val speedDialMine = MutableStateFlow<List<BrowseItem>>(emptyList())
+@Volatile private var speedDialMineKey: String? = null
 /** The last lists and mixes made from your music, shown while the next are made. */
 private val lastYours = MutableStateFlow<com.prism.music.data.foryou.YourMusic.Sections?>(null)
+@Volatile private var lastYoursKey: Triple<String?, Boolean, Int>? = null
+private val topGenresCache = MutableStateFlow<Pair<String, List<Pair<String, Int>>>?>(null)
 private val YOURS_KEYS = setOf(HomeSections.ON_REPEAT, HomeSections.REPEAT_REWIND, HomeSections.FORGOTTEN, HomeSections.MADE_FOR_YOU)
 
 fun shelfKey(title: String) = HomeSections.shelfKey(title)
@@ -348,8 +356,13 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
     val lastPlayed = recent.firstOrNull()?.id
     val dialMine by produceState(speedDialMine.value, lastPlayed, dialOn) {
         if (!dialOn) return@produceState
+        val key = lastPlayed ?: ""
+        if (speedDialMineKey == key && speedDialMine.value.isNotEmpty()) return@produceState
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { speedDialFromHistory(c) }.getOrDefault(emptyList()) }
-            .also { speedDialMine.value = it }
+            .also {
+                speedDialMine.value = it
+                speedDialMineKey = key
+            }
     }
     // YouTube's tiles lead; yours fill the rest, unless Customize Home says YouTube's only (#131). With none from
     // YouTube (signed out, offline), yours stand in either way.
@@ -444,7 +457,12 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
     val wantsYours = !online || layout.any { it.key in YOURS_KEYS }
     val yours by produceState(lastYours.value, recent.firstOrNull()?.id, online, refreshes, wantsYours) {
         if (!wantsYours) return@produceState
-        value = runCatching { c.yourMusic.sections(offlineOnly = !online) }.getOrNull()?.also { lastYours.value = it }
+        val key = Triple(recent.firstOrNull()?.id, online, refreshes)
+        if (lastYoursKey == key && lastYours.value != null) return@produceState
+        value = runCatching { c.yourMusic.sections(offlineOnly = !online) }.getOrNull()?.also {
+            lastYours.value = it
+            lastYoursKey = key
+        }
     }
     val offlinePicks by produceState(emptyList<Song>(), online, recent.firstOrNull()?.id) {
         if (!online) value = runCatching { c.yourMusic.offlinePicks() }.getOrDefault(emptyList())
@@ -1461,11 +1479,21 @@ private fun TopGenresSection(cfg: HomeSectionConfig) {
     val c = LocalContainer.current
     val nav = LocalNavigator.current
     val liked by c.library.likedShown.collectAsState()
-    var genres by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
-    LaunchedEffect(liked.size) {
+    val genresKey = "${liked.size}:${liked.firstOrNull()?.id.orEmpty()}"
+    var genres by remember {
+        mutableStateOf(topGenresCache.value?.takeIf { it.first == genresKey }?.second ?: emptyList())
+    }
+    LaunchedEffect(genresKey) {
+        val cached = topGenresCache.value
+        if (cached != null && cached.first == genresKey) {
+            genres = cached.second
+            return@LaunchedEffect
+        }
         val sample = liked.take(150)
         val map = c.meta.cachedGenres(sample)
-        genres = map.values.groupingBy { it }.eachCount().toList().sortedByDescending { it.second }.take(8)
+        val computed = map.values.groupingBy { it }.eachCount().toList().sortedByDescending { it.second }.take(8)
+        topGenresCache.value = genresKey to computed
+        genres = computed
     }
     if (genres.isEmpty()) return
     SectionHeader(tr(R.string.your_top_genres), strapline = tr(R.string.from_your_liked_songs))

@@ -153,6 +153,9 @@ fun MixCover(mix: Mix, modifier: Modifier = Modifier, showTitle: Boolean = true)
     }
 }
 
+private const val FOR_YOU_HOME_COOLDOWN_MS = 60_000L
+@Volatile private var lastForYouHomeTriggerMs: Long = 0L
+
 /**
  * Home's "Made for you", all made on the phone: the time-of-day mix, the Daily Mixes and Release Radar, then [yours],
  * the mixes from your music (by genre, by artist, and what's ready offline, from songs you know).
@@ -168,6 +171,9 @@ fun MadeForYouSection(cfg: HomeSectionConfig, offline: Boolean = false, yours: L
     // Made when due (once a day; the time-of-day one as the day moves on), in the app's scope so leaving Home
     // doesn't cut it short; Release Radar looks round when it's been a few days.
     LaunchedEffect(Unit) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (mixes != null && now - lastForYouHomeTriggerMs < FOR_YOU_HOME_COOLDOWN_MS) return@LaunchedEffect
+        lastForYouHomeTriggerMs = now
         c.scope.launch { runCatching { c.forYou.refresh() } }
         if (c.releaseRadar.due()) ReleaseRadar.runSoon(c.app)
     }

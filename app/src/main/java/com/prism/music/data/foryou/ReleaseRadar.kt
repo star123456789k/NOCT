@@ -325,21 +325,25 @@ class ReleaseRadar(private val c: AppContainer) {
 
         /** Every three days, on any network (an artist page is small), and once soon after start-up when it's due. */
         fun schedule(context: Context) {
-            val wm = WorkManager.getInstance(context)
-            val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-            wm.enqueueUniquePeriodicWork(
-                "release_radar", ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<ReleaseRadarWorker>(3, TimeUnit.DAYS).setConstraints(net).build(),
-            )
+            runCatching {
+                val wm = WorkManager.getInstance(context)
+                val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                wm.enqueueUniquePeriodicWork(
+                    "release_radar", ExistingPeriodicWorkPolicy.KEEP,
+                    PeriodicWorkRequestBuilder<ReleaseRadarWorker>(3, TimeUnit.DAYS).setConstraints(net).build(),
+                )
+            }
         }
 
         /** Looks now (Home's first load when it's been a while, or after picking artists). */
         fun runSoon(context: Context) {
-            val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                "release_radar_now", ExistingWorkPolicy.KEEP,
-                OneTimeWorkRequestBuilder<ReleaseRadarWorker>().setConstraints(net).build(),
-            )
+            runCatching {
+                val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                WorkManager.getInstance(context).enqueueUniqueWork(
+                    "release_radar_now", ExistingWorkPolicy.KEEP,
+                    OneTimeWorkRequestBuilder<ReleaseRadarWorker>().setConstraints(net).build(),
+                )
+            }
         }
     }
 }

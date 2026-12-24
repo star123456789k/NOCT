@@ -660,25 +660,30 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
         }
 
         val selectTab: (String) -> Unit = { r ->
-            // The tab whose pages are showing: the first tab page above the root, else the root's own.
-            val tabRoutes = tabs.map { it.route }.toSet()
-            // Optional arguments aside ("liked?genre={genre}" is the Liked songs tab).
-            val stack = navController.currentBackStack.value.mapNotNull { it.destination.route?.substringBefore('?') }
-            val currentTab = stack.drop(1).firstOrNull { it in tabRoutes } ?: root
-            when {
-                // The root tab always means its top, from anywhere; if already at root, don't reset the graph.
-                r == root -> when {
-                    stack.size == 1 && stack.first() == root -> Unit
-                    root in stack -> navController.popBackStack(root, inclusive = false, saveState = true)
-                    else -> goRoot()
-                }
-                // Tapping the tab you're in takes you back to its top.
-                r == currentTab -> navController.popBackStack(r, inclusive = false)
-                // Every other tab keeps its own pages: leaving Settings on Appearance comes back to Appearance.
-                else -> navController.navigate(r) {
-                    popUpTo(root) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
+            if (navController.currentDestination != null) {
+                // The tab whose pages are showing: the first tab page above the root, else the root's own.
+                val tabRoutes = tabs.map { it.route }.toSet()
+                // Optional arguments aside ("liked?genre={genre}" is the Liked songs tab).
+                val stack = navController.currentBackStack.value.mapNotNull { it.destination.route?.substringBefore('?') }
+                val topRoute = stack.lastOrNull()
+                val currentTab = stack.drop(1).firstOrNull { it in tabRoutes } ?: root
+                runCatching {
+                    when {
+                        // The root tab always means its top, from anywhere; if already at root, don't reset the graph.
+                        r == root -> when {
+                            stack.size == 1 && topRoute == root -> Unit
+                            root in stack -> navController.popBackStack(root, inclusive = false, saveState = true)
+                            else -> goRoot()
+                        }
+                        // Tapping the tab you're in takes you back to its top; skip redundant pop if already at its top.
+                        r == currentTab -> if (topRoute != r) navController.popBackStack(r, inclusive = false)
+                        // Every other tab keeps its own pages: leaving Settings on Appearance comes back to Appearance.
+                        else -> navController.navigate(r) {
+                            popUpTo(root) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
                 }
             }
         }
@@ -775,7 +780,13 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                         } else Modifier,
                     ),
             ) {
-                val samplePage = com.prism.music.ui.theme.glassSamplesThePage(Build.VERSION.SDK_INT, settings.liquidGlass, settings.frostedGlass)
+                // Copy the full page into a Haze offscreen layer only when an overlay above NavHost
+                // actually samples LocalHazeState (NavRail, TogetherPill, or SelectionBar with glassEverywhere).
+                val needsRootHaze = useRail ||
+                    (inSession && !playerOpen && !inSettingsScreen && route != Routes.TOGETHER) ||
+                    (selection.selecting && showChrome && settings.glassEverywhere)
+                val samplePage = needsRootHaze &&
+                    com.prism.music.ui.theme.glassSamplesThePage(Build.VERSION.SDK_INT, settings.liquidGlass, settings.frostedGlass)
                 // Main app host (NavHost + bottom floating chrome/tabs/mini player): recedes along Z-axis
                 // (scale 1.00 -> 0.93, top corners 0dp -> 24dp, #000000 @ 0.40f scrim) as the Full Player lifts in.
                 Box(
@@ -803,7 +814,11 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                         )
                         .then(if (settings.swipeTabs && !useRail) swipeBetweenTabs(tabs, route, selectTab) else Modifier),
                 ) {
-                  CompositionLocalProvider(com.prism.music.ui.components.LocalHiddenByPlayer provides hiddenByPlayer) {
+                  // Prevent in-page overlays (e.g., Library's HistoryUndoBar) from self-sampling the root HazeSource.
+                  CompositionLocalProvider(
+                      com.prism.music.ui.components.LocalHiddenByPlayer provides hiddenByPlayer,
+                      LocalHazeState provides null,
+                  ) {
                     val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
                     val tabEnterOffsetYPx = with(androidx.compose.ui.platform.LocalDensity.current) {
                         com.prism.music.ui.theme.obsidian.NoctMotion.TAB_ENTER_TRANSLATION_Y_DP.roundToPx()
