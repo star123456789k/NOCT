@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
@@ -123,11 +125,21 @@ class LiquidCapsuleState {
     private val slotBounds = HashMap<Int, TabSlotBounds>()
     private val slotCoords = HashMap<Int, LayoutCoordinates>()
     private var containerCoords: LayoutCoordinates? = null
+    private var containerWidthPx: Float = 0f
 
     internal val offsetX: Animatable<Float, AnimationVector1D> = Animatable(0f)
     internal val widthPx: Animatable<Float, AnimationVector1D> = Animatable(0f)
 
-    // Read ONLY inside graphicsLayer { ... } (never in composition).
+    // Normalized glide progress (0 -> 1) decoupled from container width animations
+    // (such as TabBar shrinking/expanding on scroll), so resizing never cancels or teleports a tab glide.
+    internal val glideProgress: Animatable<Float, AnimationVector1D> = Animatable(1f)
+    private var startXFraction: Float = 0f
+    private var startWFraction: Float = 0f
+    private var startXFallback: Float = 0f
+    private var startWFallback: Float = 0f
+    internal var activeIndex: Int by mutableIntStateOf(-1)
+
+    // Read ONLY inside layout/graphicsLayer { ... } (never in composition).
     internal var targetX: Float by mutableFloatStateOf(0f)
     internal var hasPlaced: Boolean by mutableStateOf(false)
 
@@ -138,7 +150,9 @@ class LiquidCapsuleState {
     internal fun reportContainer(coords: LayoutCoordinates) {
         if (!coords.isAttached) return
         containerCoords = coords
-        var changed = false
+        val cw = coords.size.width.toFloat()
+        var changed = cw > 0f && abs(cw - containerWidthPx) > 0.5f
+        if (cw > 0f) containerWidthPx = cw
         for ((index, childCoords) in slotCoords) {
             if (childCoords.isAttached && updateBounds(index, childCoords)) {
                 changed = true
@@ -156,6 +170,46 @@ class LiquidCapsuleState {
     }
 
     internal fun boundsFor(index: Int): TabSlotBounds? = slotBounds[index]
+
+    internal fun captureVisualStart() {
+        val curX = resolvedX()
+        val curW = resolvedWidth()
+        startXFallback = curX
+        startWFallback = curW
+        val cw = containerWidthPx
+        if (cw > 1f) {
+            startXFraction = curX / cw
+            startWFraction = curW / cw
+        }
+    }
+
+    internal fun resolvedX(): Float {
+        @Suppress("UNUSED_VARIABLE")
+        val v = measuredVersion
+        val target = boundsFor(activeIndex) ?: return offsetX.value
+        val p = glideProgress.value
+        if (p >= 0.9999f) return target.xPx
+        val cw = containerWidthPx
+        val sx = if (cw > 1f) startXFraction * cw else startXFallback
+        return sx + (target.xPx - sx) * p
+    }
+
+    internal fun resolvedWidth(): Float {
+        @Suppress("UNUSED_VARIABLE")
+        val v = measuredVersion
+        val target = boundsFor(activeIndex) ?: return widthPx.value
+        val p = glideProgress.value
+        if (p >= 0.9999f) return target.widthPx
+        val cw = containerWidthPx
+        val sw = if (cw > 1f) startWFraction * cw else startWFallback
+        return (sw + (target.widthPx - sw) * p).coerceAtLeast(0f)
+    }
+
+    internal fun resolvedTargetX(): Float {
+        @Suppress("UNUSED_VARIABLE")
+        val v = measuredVersion
+        return boundsFor(activeIndex)?.xPx ?: targetX
+    }
 
     private fun updateBounds(index: Int, coords: LayoutCoordinates): Boolean {
         val parent = containerCoords
@@ -186,30 +240,37 @@ fun rememberLiquidCapsuleState(
     val state = remember(slotCount) { LiquidCapsuleState() }
     val spec = remember { LiquidCapsuleMotion.capsuleSpringSpec() }
 
-    LaunchedEffect(selectedIndex, state.measuredVersion, reduceMotion) {
+    LaunchedEffect(selectedIndex, reduceMotion) {
         if (selectedIndex !in 0 until slotCount) return@LaunchedEffect
-        val target = state.boundsFor(selectedIndex) ?: return@LaunchedEffect
+        val target = state.boundsFor(selectedIndex) ?: run {
+            snapshotFlow { state.measuredVersion }.first { state.boundsFor(selectedIndex) != null }
+            state.boundsFor(selectedIndex) ?: return@LaunchedEffect
+        }
 
         val isInitialPlacement = !state.hasPlaced || state.lastAnimatedIndex < 0
         val selectionChanged = selectedIndex != state.lastAnimatedIndex
-        val shouldSnap = reduceMotion ||
-            isInitialPlacement ||
-            (!selectionChanged && !state.offsetX.isRunning && !state.widthPx.isRunning)
+        val shouldSnap = reduceMotion || isInitialPlacement || !selectionChanged
+
+        if (!shouldSnap) {
+            state.captureVisualStart()
+        }
 
         state.lastAnimatedIndex = selectedIndex
+        state.activeIndex = selectedIndex
+        state.targetX = target.xPx
+        state.hasPlaced = true
 
         if (shouldSnap) {
-            state.targetX = target.xPx
+            state.glideProgress.snapTo(1f)
             state.offsetX.snapTo(target.xPx)
             state.widthPx.snapTo(target.widthPx)
-            state.hasPlaced = true
         } else {
-            state.targetX = target.xPx
-            state.hasPlaced = true
-            launch { state.offsetX.animateTo(target.xPx, spec) }
-            if (abs(state.widthPx.value - target.widthPx) > 0.5f) {
-                launch { state.widthPx.animateTo(target.widthPx, spec) }
-            }
+            state.glideProgress.snapTo(0f)
+            state.glideProgress.animateTo(1f, spec)
+            val settled = state.boundsFor(selectedIndex) ?: target
+            state.targetX = settled.xPx
+            state.offsetX.snapTo(settled.xPx)
+            state.widthPx.snapTo(settled.widthPx)
         }
     }
 
@@ -242,7 +303,7 @@ fun Modifier.liquidSlidingCapsule(
         val dims = LiquidCapsuleMotion.computeCapsuleLayoutDimensions(
             constraints = constraints,
             hasPlaced = state.hasPlaced,
-            animatedWidthPx = state.widthPx.value,
+            animatedWidthPx = state.resolvedWidth(),
         )
         val placeable = measurable.measure(
             Constraints.fixed(
@@ -255,14 +316,16 @@ fun Modifier.liquidSlidingCapsule(
         }
     }
     .graphicsLayer {
-        translationX = state.offsetX.value
+        val currentX = state.resolvedX()
+        val currentW = state.resolvedWidth()
+        translationX = currentX
         val visibleAlpha = if (state.hasPlaced) alphaProvider().coerceIn(0f, 1f) else 0f
         alpha = visibleAlpha
         if (enableDropletStretch && visibleAlpha > 0.001f) {
             val (sx, sy) = LiquidCapsuleMotion.computeDropletScale(
-                currentX = state.offsetX.value,
-                targetX = state.targetX,
-                capsuleWidthPx = state.widthPx.value,
+                currentX = currentX,
+                targetX = state.resolvedTargetX(),
+                capsuleWidthPx = currentW,
                 reduceMotion = reduceMotion
             )
             scaleX = sx

@@ -1211,8 +1211,9 @@ fun PlaylistPicker(songs: List<Song>, what: String, onDismiss: () -> Unit) {
         return
     }
     // A smart playlist (1.8.3) takes what its rules find, nothing added by hand.
-    val mine = prismLists.filter { it.smart == null }.map { it.item() } +
-        (if (signedIn) playlists.filterIsInstance<PlaylistItem>().filter { !it.id.startsWith("LM") && !it.isMix } else emptyList())
+    val mine = (prismLists.filter { it.smart == null }.map { it.item() } +
+        (if (signedIn) playlists.filterIsInstance<PlaylistItem>().filter { !it.id.startsWith("LM") && !it.isMix } else emptyList()))
+        .distinctBy { it.id }
     val shown = if (query.isBlank()) mine else mine.filter { it.title.contains(query.trim(), ignoreCase = true) }
     // #246 (1.8.1): the playlists that already have it, from what's on the phone (Prism playlists, the kept copies of
     // playlists opened before, what was added since): nothing is asked from YouTube for the marks.

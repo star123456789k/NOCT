@@ -50,7 +50,8 @@ internal fun rememberLibraryPlaylists(): List<BrowseItem> {
     val prismLists by c.prismLibrary.lists.collectAsState()
     val saved by c.prismLibrary.playlists.collectAsState()
     return remember(playlists, prismLists, saved, settings.isLoggedIn) {
-        prismLists.map { it.item() } + (if (settings.isLoggedIn) emptyList() else saved.map { it.item() }) + playlists.filter { it.id != "LM" }
+        (prismLists.map { it.item() } + (if (settings.isLoggedIn) emptyList() else saved.map { it.item() }) + playlists.filter { it.id != "LM" })
+            .distinctBy { it.id }
     }
 }
 
@@ -68,7 +69,7 @@ fun FolderScreen(id: String, bottomPadding: Dp) {
         SubPage(tr(R.string.folder), bottomPadding) { item { EmptyState(PrismIcons.Folder, tr(R.string.this_folder_is_gone), tr(R.string.its_playlists_are_back_in_library)) } }
         return
     }
-    val inside = folder.playlists.mapNotNull { pid -> all.firstOrNull { PrismLibrary.samePlaylist(it.id, pid) } }
+    val inside = folder.playlists.mapNotNull { pid -> all.firstOrNull { PrismLibrary.samePlaylist(it.id, pid) } }.distinctBy { it.id }
     SubPage(folder.name, bottomPadding, subtitle = trp(R.plurals.n_playlists, inside.size), actions = {
         RoundAction(PrismIcons.Edit, tr(R.string.rename_folder)) { renaming = true }
         RoundAction(PrismIcons.Delete, tr(R.string.take_the_folder_apart)) { c.prismLibrary.deleteFolder(id); nav.back() }

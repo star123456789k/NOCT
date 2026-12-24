@@ -605,7 +605,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
         // Room the pages leave at the bottom: miniPlayerHeight + navBarHeight + navigationBarsPadding + 24.dp
         val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val bottomPadding = navInset + 24.dp +
-            (if (useRail || hideBottomTabBar) 0.dp else navHeight(settings.navStyle, settings.navBarSize) + (if (settings.navStyle == NavBarStyle.DOCKED) 0.dp else 16.dp)) +
+            (if (useRail || hideBottomTabBar) 0.dp else com.prism.music.data.prefs.NavBarSize.STANDARD.floating.dp + 16.dp) +
             (if (song != null && !inSettingsScreen) miniHeight(settings.miniPlayerStyle) + 8.dp else 0.dp) +
             (if (inSession && !inSettingsScreen) 42.dp else 0.dp)
 
@@ -666,8 +666,12 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
             val stack = navController.currentBackStack.value.mapNotNull { it.destination.route?.substringBefore('?') }
             val currentTab = stack.drop(1).firstOrNull { it in tabRoutes } ?: root
             when {
-                // The root tab always means its top, from anywhere.
-                r == root -> if (!navController.popBackStack(root, inclusive = false, saveState = true)) goRoot()
+                // The root tab always means its top, from anywhere; if already at root, don't reset the graph.
+                r == root -> when {
+                    stack.size == 1 && stack.first() == root -> Unit
+                    root in stack -> navController.popBackStack(root, inclusive = false, saveState = true)
+                    else -> goRoot()
+                }
                 // Tapping the tab you're in takes you back to its top.
                 r == currentTab -> navController.popBackStack(r, inclusive = false)
                 // Every other tab keeps its own pages: leaving Settings on Appearance comes back to Appearance.
@@ -675,6 +679,20 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     popUpTo(root) { saveState = true }
                     launchSingleTop = true
                     restoreState = true
+                }
+            }
+        }
+        val selectTabNow by androidx.compose.runtime.rememberUpdatedState(selectTab)
+        val tabsNow by androidx.compose.runtime.rememberUpdatedState(tabs)
+        androidx.compose.runtime.SideEffect {
+            navigator.tabOpener = { target ->
+                val clean = com.prism.music.ui.normalizedRoute(target)
+                val match = tabsNow.firstOrNull { it.route == clean }
+                if (match != null) {
+                    selectTabNow(match.route)
+                    true
+                } else {
+                    false
                 }
             }
         }
@@ -1270,7 +1288,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     com.prism.music.ui.tour.CoachActions(
                         go = { r -> navigator.go(r) },
                         setPlayerOpen = { open -> if (open) openPlayer() else closePlayer() },
-                        tab = selectTab,
+                        tab = { r -> selectTabNow(r) },
                     )
                 }
                 // The page showing with its arguments ("settings/looks", not "settings/{section}…"), for the steps' checks.

@@ -115,6 +115,9 @@ fun filledRoute(pattern: String, arg: (String) -> String?): String =
 
 /** Everything a screen needs to move around the app. */
 class Navigator(val nav: NavController, val openPlayer: () -> Unit, private val playMix: (PlaylistItem) -> Unit = {}) {
+    /** Hook wired by PrismRoot to switch bottom tabs cleanly when a destination is already a tab. */
+    internal var tabOpener: ((String) -> Boolean)? = null
+
     /**
      * Opens [route] on top. Only the very page that's showing is not opened twice (a double tap): launchSingleTop alone
      * compared the destination ("artist/{id}"), so a similar artist, another album or Licenses from About replaced the
@@ -123,6 +126,11 @@ class Navigator(val nav: NavController, val openPlayer: () -> Unit, private val 
     fun go(route: String) {
         if (currentRoute() == normalized(route)) return
         nav.navigate(route)
+    }
+
+    /** Switches to [route] as a bottom tab when it's currently in the navigation bar; otherwise opens it on top. */
+    fun goTab(route: String) {
+        if (tabOpener?.invoke(route) != true) go(route)
     }
 
     /** The page showing, as the route that opened it (its pattern filled in with its arguments). */

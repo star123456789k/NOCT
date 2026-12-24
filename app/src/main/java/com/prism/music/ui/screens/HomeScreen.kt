@@ -247,9 +247,6 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
     val settings = LocalAppSettings.current
     // Signed out, signed in or switched while Home was kept: another account's lists don't stay on show.
     val signIn = "${settings.cookie.hashCode()}/${settings.authUser}"
-    val signInChanged = remember(signIn) {
-        (homeSignIn != null && homeSignIn != signIn).also { if (it) forgetHomeLists(); homeSignIn = signIn }
-    }
     val layoutNow by rememberUpdatedState(settings.home.layout)
     // Where each YouTube section's More button goes, by its key: the section is found again under another language's title.
     val shelfIds = remember { c.app.getSharedPreferences("home_shelf_ids", android.content.Context.MODE_PRIVATE) }
@@ -301,7 +298,14 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
         if (value == null) value = c.homeCache.read()?.also { if (homeShelfCache.value.isEmpty()) homeShelfCache.value = it }
     }
     val moods = rememberLoad(c.ytm.moodsLoadKey()) { c.taste.rank(runCatching { c.ytm.moodsAndGenres() }.getOrDefault(emptyList())) }
-    LaunchedEffect(signIn) { if (signInChanged) home.reload(false) }
+    LaunchedEffect(signIn) {
+        val changed = homeSignIn != null && homeSignIn != signIn
+        homeSignIn = signIn
+        if (changed) {
+            forgetHomeLists()
+            home.reload(false)
+        }
+    }
     val recent by c.library.recent.collectAsState()
     val liked by c.library.likedShown.collectAsState()
 
@@ -311,19 +315,19 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
     val picks = remember(shelves, settings.accountName, early) { (early ?: shelves.quickPicks(settings.accountName))?.also { lastQuickPicks.value = it } ?: lastQuickPicks.value }
     val dialOn = settings.home.layout.any { it.key == HomeSections.SPEED_DIAL && it.visible }
     // The Speed dial section shows YouTube's own, so it isn't added again as a shelf of its own.
-    val dial = shelves.speedDial(settings.accountName)?.takeIf { dialOn }
+    val dial = remember(shelves, settings.accountName, dialOn) { shelves.speedDial(settings.accountName)?.takeIf { dialOn } }
     // The holiday section and holiday pins only in their season (1.8.0), read from the phone's own date.
     val today = c.seasonal.today()
     // YouTube's sections on Home, found by title or, in another language, by where they lead (#277).
     val ytShelves = remember(settings.home.layout, shelves) {
         matchShelves(settings.home.layout.map { it.key }.filter { it.startsWith(HomeSections.YT_PREFIX) }, shelves, knownShelves())
     }
-    val layout = remember(settings.home.layout, shelves, settings.autoAddSections, picks, settings.home.hideKinds, today, ytShelves) {
+    val layout = remember(settings.home.layout, shelves, settings.autoAddSections, settings.accountName, picks, dial, settings.home.hideKinds, today, ytShelves) {
         val known = settings.home.layout.map { it.key }.toSet()
         val placed = ytShelves.values
         val extra = if (settings.autoAddSections) extraShelves(shelves, known, placed, picks, shelves.quickPicks(settings.accountName), dial, settings.home.hideKinds)
             .map { HomeSectionConfig(shelfKey(it.title), it.title) } else emptyList()
-        HomeSections.inSeason(settings.home.layout, today).filter { it.visible } + extra
+        (HomeSections.inSeason(settings.home.layout, today).filter { it.visible } + extra).distinctBy { it.key }
     }
     // Last month's recap (1.8.5), part of the Replay section: looked for once while Home is open.
     val recap = rememberRecapCard(wanted = layout.any { it.key == HomeSections.REPLAY })
@@ -450,6 +454,7 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
     val openItem: (BrowseItem) -> Unit = { nav.open(it, onSong) }
 
     val list = rememberLazyListState()
+    com.prism.music.ui.components.KeepAtTopUntilScrolled(list)
     // Whether Smart Downloads was ever answered (#339): its card shows until it is, and no other offer shows beside it.
     var smartAnswered by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(Unit) { smartAnswered = c.settings.smartDownloadsChosen() }
@@ -464,15 +469,15 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = bottomPadding + 16.dp)) {
-            item { HomeTopBar() }
+            item(key = "topBar") { HomeTopBar() }
             item(key = "update") { UpdateBanner() }
             // 1.8.8 (plan-tour.md D11): neither offer while a new install's First steps is still to come.
             item(key = "performance") { if (!com.prism.music.ui.tour.FirstSteps.offersWait()) PerformanceOffer() }
             item(key = "smartDownloads") { if (!com.prism.music.ui.tour.FirstSteps.offersWait()) SmartDownloadsOffer(smartAnswered) { smartAnswered = true } }
             if (!online) item(key = "offline") { OfflineNote() }
-            if (online && home.state is Load.Loading && shelves.isEmpty()) item { LoadingState() }
+            if (online && home.state is Load.Loading && shelves.isEmpty()) item(key = "loading") { LoadingState() }
             // With the last Home on show, a failed refresh leaves it there (pull to refresh tries again).
-            (home.state as? Load.Err)?.takeIf { online && shelves.isEmpty() }?.let { e -> item { ErrorState(e.message) { home.reload(false) } } }
+            (home.state as? Load.Err)?.takeIf { online && shelves.isEmpty() }?.let { e -> item(key = "error") { ErrorState(e.message) { home.reload(false) } } }
 
             layout.forEach { raw ->
                 // A section renamed in Customize Home (1.7.6) goes by its new name, also where it reads its own title.
@@ -584,7 +589,7 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
                     }
                 }
             }
-            if (settings.home.customizeButton) item {
+            if (settings.home.customizeButton) item(key = "customize") {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 32.dp),
                     horizontalArrangement = Arrangement.Center,
@@ -912,7 +917,7 @@ private fun GreetingSection(cfg: HomeSectionConfig, recent: List<Song>) {
                 HomeShortcut.DOWNLOADS -> Playable.Downloads
                 else -> null
             }
-            add(Tile(sc.label, icon, null, playable) { nav.go(route) })
+            add(Tile(sc.label, icon, null, playable) { nav.goTab(route) })
         }
         settings.home.playlists.forEach { pin ->
             val prism = pin.id.startsWith(com.prism.music.data.PrismLibrary.PREFIX)
@@ -1347,7 +1352,7 @@ internal fun ReplaySection(cfg: HomeSectionConfig, recap: RecapCardState, now: L
     Column {
         ReplayTeaser(cfg, now)
         recap.card?.let { r ->
-            RecapHomeCard(r, onOpen = { c.recapRequest.value = r.month; nav.go(Routes.REPLAY) }, onDismiss = recap::dismiss)
+            RecapHomeCard(r, onOpen = { c.recapRequest.value = r.month; nav.goTab(Routes.REPLAY) }, onDismiss = recap::dismiss)
         }
     }
 }
@@ -1377,7 +1382,7 @@ private fun ReplayTeaser(cfg: HomeSectionConfig, now: Long) {
     // The card counts imported histories too when they're switched on, but doesn't say "Includes Spotify" (owner,
     // 1.8.1): Replay itself and its story still do.
     if (cfg.style != SectionStyle.HERO) {
-        val open: () -> Unit = { if (rewind) c.rewindRequest.value = year; nav.go(Routes.REPLAY) }
+        val open: () -> Unit = { if (rewind) c.rewindRequest.value = year; nav.goTab(Routes.REPLAY) }
         val dark = com.prism.music.ui.theme.LocalIsDark.current
         SectionHeader(if (rewind) tr(R.string.rewind, year) else tr(R.string.replay, year), strapline = tr(R.string.your_year_so_far), onMore = open)
         StyledEntries(cfg.style, listOfNotNull(
@@ -1399,7 +1404,7 @@ private fun ReplayTeaser(cfg: HomeSectionConfig, now: Long) {
         ReplayCard(
             ReplayCardData(year, total.full, months, top.first?.title, top.first?.artistName, top.second?.artistName, yearDone, 0, soFar.graph),
             Modifier.padding(vertical = ui.gap(16.dp)),
-        ) { nav.go(Routes.REPLAY) }
+        ) { nav.goTab(Routes.REPLAY) }
         return
     }
     Box(
@@ -1421,7 +1426,7 @@ private fun ReplayTeaser(cfg: HomeSectionConfig, now: Long) {
             .obsidianSpecularStroke(ui.card, com.prism.music.ui.theme.obsidian.ObsidianStrokeTier.LEVEL_1)
             .clickable {
                 c.rewindRequest.value = year
-                nav.go(Routes.REPLAY)
+                nav.goTab(Routes.REPLAY)
             }
             .padding(20.dp),
     ) {
