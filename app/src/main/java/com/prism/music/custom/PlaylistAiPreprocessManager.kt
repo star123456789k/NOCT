@@ -57,6 +57,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -102,6 +103,7 @@ object PlaylistAiPreprocessManager {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> get() = _state
 
+    private val jobLock = Any()
     private var activeJob: Job? = null
 
     private fun toast(context: Context, message: String) {
@@ -172,11 +174,23 @@ object PlaylistAiPreprocessManager {
     }
 
     fun cancel(context: Context) {
-        activeJob?.cancel()
-        activeJob = null
-        val cur = _state.value
-        if (cur.running) {
-            _state.value = cur.copy(running = false, cancelled = true, currentStep = trBi("사용자 요청으로 중단됨", "Stopped by user"))
+        val wasRunning = synchronized(jobLock) {
+            val job = activeJob
+            activeJob = null
+            job?.cancel()
+            val cur = _state.value
+            if (cur.running) {
+                _state.value = cur.copy(
+                    running = false,
+                    cancelled = true,
+                    currentStep = trBi("사용자 요청으로 중단됨", "Stopped by user"),
+                )
+                true
+            } else {
+                false
+            }
+        }
+        if (wasRunning) {
             toast(context, trBi("플레이리스트 사전 처리를 중단했습니다.", "Stopped playlist preprocessing."))
         }
     }
@@ -199,8 +213,28 @@ object PlaylistAiPreprocessManager {
             return
         }
 
-        if (_state.value.running) {
-            toast(appCtx, trBi("이미 '%s' 사전 처리가 진행 중입니다.", "Preprocessing for '%s' is already running.", _state.value.playlistTitle))
+        val alreadyRunningTitle: String? = synchronized(jobLock) {
+            if (_state.value.running || activeJob?.isActive == true) {
+                _state.value.playlistTitle.ifBlank { playlistTitle }
+            } else {
+                _state.value = State(
+                    running = true,
+                    finished = false,
+                    cancelled = false,
+                    playlistTitle = playlistTitle,
+                    total = uniqueSongs.size,
+                    processed = 0,
+                    updatedCount = 0,
+                    skippedCount = 0,
+                    failedCount = 0,
+                    currentSongTitle = uniqueSongs.first().title,
+                    currentStep = trBi("준비 중...", "Preparing..."),
+                )
+                null
+            }
+        }
+        if (alreadyRunningTitle != null) {
+            toast(appCtx, trBi("이미 '%s' 사전 처리가 진행 중입니다.", "Preprocessing for '%s' is already running.", alreadyRunningTitle))
             return
         }
 
@@ -209,21 +243,7 @@ object PlaylistAiPreprocessManager {
             CustomSettings.setTitleTranslationEnabled(appCtx, true)
         }
 
-        _state.value = State(
-            running = true,
-            finished = false,
-            cancelled = false,
-            playlistTitle = playlistTitle,
-            total = uniqueSongs.size,
-            processed = 0,
-            updatedCount = 0,
-            skippedCount = 0,
-            failedCount = 0,
-            currentSongTitle = uniqueSongs.first().title,
-            currentStep = trBi("준비 중...", "Preparing..."),
-        )
-
-        activeJob = scope.launch {
+        val launched = scope.launch {
             val targetLang = container.settings.current.lyrics.translateTo.ifBlank { defaultTranslateTarget() }
             val aiTranslationOn = CustomTranslationManager.isAiTranslationEnabled(appCtx)
             val aiConfig = AiTranslationConfigStore.getConfig(appCtx)
@@ -516,12 +536,14 @@ object PlaylistAiPreprocessManager {
                         didWorkForSong -> updatedCount++
                         else -> skippedCount++
                     }
-                    _state.value = _state.value.copy(
-                        processed = processed,
-                        updatedCount = updatedCount,
-                        skippedCount = skippedCount,
-                        failedCount = failedCount,
-                    )
+                    _state.update {
+                        it.copy(
+                            processed = processed,
+                            updatedCount = updatedCount,
+                            skippedCount = skippedCount,
+                            failedCount = failedCount,
+                        )
+                    }
 
                     if (didWorkForSong && isActive) {
                         delay(120L)
@@ -529,11 +551,13 @@ object PlaylistAiPreprocessManager {
                 }
 
                 if (isActive) {
-                    _state.value = _state.value.copy(
-                        running = false,
-                        finished = true,
-                        currentStep = trBi("모든 선택 항목의 사전 처리 및 저장이 완료되었습니다.", "All selected items have been preprocessed and cached."),
-                    )
+                    _state.update {
+                        it.copy(
+                            running = false,
+                            finished = true,
+                            currentStep = trBi("모든 선택 항목의 사전 처리 및 저장이 완료되었습니다.", "All selected items have been preprocessed and cached."),
+                        )
+                    }
                     toast(
                         appCtx,
                         trBi(
@@ -543,13 +567,23 @@ object PlaylistAiPreprocessManager {
                     )
                 }
             } catch (_: CancellationException) {
-                _state.value = _state.value.copy(running = false, cancelled = true)
+                _state.update { it.copy(running = false, cancelled = true) }
             } finally {
                 runCatching { CustomSongStats.flushToDisk(appCtx) }
                 runCatching { CustomTitleTranslator.flushToDisk(appCtx) }
                 runCatching { CustomMoodEffects.flushToDisk(appCtx) }
-                activeJob = null
+                synchronized(jobLock) {
+                    if (activeJob == coroutineContext[Job]) {
+                        activeJob = null
+                    }
+                    if (_state.value.running) {
+                        _state.update { it.copy(running = false) }
+                    }
+                }
             }
+        }
+        synchronized(jobLock) {
+            activeJob = launched
         }
     }
 }

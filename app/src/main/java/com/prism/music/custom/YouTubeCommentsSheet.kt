@@ -1,5 +1,6 @@
 package com.prism.music.custom
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -152,14 +153,16 @@ fun YouTubeCommentsDockedPanel(
     hazeState: dev.chrisbanes.haze.HazeState? = null,
 ) {
     val scope = rememberCoroutineScope()
+    val latestOnDismiss by rememberUpdatedState(onDismiss)
+    BackHandler { latestOnDismiss() }
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val dragOffset = remember { androidx.compose.animation.core.Animatable(0f) }
     val dismissThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 110.dp.toPx() }
-    val dragToDismissModifier = Modifier.pointerInput(onDismiss) {
+    val dragToDismissModifier = Modifier.pointerInput(dismissThresholdPx) {
         detectVerticalDragGestures(
             onDragEnd = {
                 if (dragOffset.value >= dismissThresholdPx) {
-                    onDismiss()
+                    latestOnDismiss()
                 } else {
                     scope.launch {
                         dragOffset.animateTo(

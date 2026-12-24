@@ -30,6 +30,7 @@ import java.net.ProxySelector
 import java.net.SocketAddress
 import java.net.SocketTimeoutException
 import java.net.URI
+import java.lang.ref.WeakReference
 import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -141,12 +142,27 @@ object CustomProxyManager {
     private var _flow: MutableStateFlow<ProxyConfig>? = null
 
     private val changeListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val boundClients = CopyOnWriteArrayList<WeakReference<OkHttpClient>>()
 
     @Volatile
     private var socksAuthInstalled = false
 
     fun addOnChangeListener(listener: () -> Unit) {
         changeListeners.addIfAbsent(listener)
+    }
+
+    private fun notifyConfigChanged() {
+        val iterator = boundClients.iterator()
+        while (iterator.hasNext()) {
+            val ref = iterator.next()
+            val client = ref.get()
+            if (client == null) {
+                boundClients.remove(ref)
+            } else {
+                runCatching { client.connectionPool.evictAll() }
+            }
+        }
+        changeListeners.forEach { runCatching { it() } }
     }
 
     private fun getOrCreateFlow(context: Context): MutableStateFlow<ProxyConfig> {
@@ -215,7 +231,7 @@ object CustomProxyManager {
             .apply()
         getOrCreateFlow(appCtx).value = sanitized
         syncSocksAuthenticator(sanitized)
-        changeListeners.forEach { runCatching { it() } }
+        notifyConfigChanged()
     }
 
     fun setEnabled(context: Context, enabled: Boolean) {
@@ -227,7 +243,7 @@ object CustomProxyManager {
         val fresh = loadFromPrefs(appCtx)
         getOrCreateFlow(appCtx).value = fresh
         syncSocksAuthenticator(fresh)
-        changeListeners.forEach { runCatching { it() } }
+        notifyConfigChanged()
     }
 
     /**
@@ -263,9 +279,7 @@ object CustomProxyManager {
             .proxySelector(selector)
             .proxyAuthenticator(httpProxyAuth)
             .build()
-        addOnChangeListener {
-            runCatching { client.connectionPool.evictAll() }
-        }
+        boundClients.add(WeakReference(client))
         return client
     }
 
@@ -560,9 +574,11 @@ object CustomProxyManager {
             )
         }
         val proxy = config.toJavaProxy(forceEnable = true)
-        val prevSocksAuth = tempSocksTestConfig
-        if (config.protocol == ProxyProtocol.SOCKS5 && config.trimmedUser.isNotBlank()) {
-            tempSocksTestConfig = config
+        val registeredSocksTest = config.protocol == ProxyProtocol.SOCKS5 && config.trimmedUser.isNotBlank()
+        if (registeredSocksTest) {
+            synchronized(socksTestLock) {
+                activeSocksTestConfigs.add(config)
+            }
             ensureSocksAuthenticatorInstalled()
         }
         var ownedClient: OkHttpClient? = null
@@ -651,7 +667,11 @@ object CustomProxyManager {
             val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
             ProxyTestResult.Failure(trBi("테스트 오류: %s", "Test error: %s", detail))
         } finally {
-            tempSocksTestConfig = prevSocksAuth
+            if (registeredSocksTest) {
+                synchronized(socksTestLock) {
+                    activeSocksTestConfigs.remove(config)
+                }
+            }
             ownedClient?.let { client ->
                 runCatching { client.dispatcher.executorService.shutdown() }
                 runCatching { client.connectionPool.evictAll() }
@@ -659,8 +679,45 @@ object CustomProxyManager {
         }
     }
 
-    @Volatile
-    private var tempSocksTestConfig: ProxyConfig? = null
+    private val socksTestLock = Any()
+    private val activeSocksTestConfigs = mutableListOf<ProxyConfig>()
+
+    internal fun matchesProxyEndpoint(
+        config: ProxyConfig,
+        requestingHost: String?,
+        requestingSiteHostAddress: String?,
+        requestingPort: Int,
+    ): Boolean {
+        if (config.protocol != ProxyProtocol.SOCKS5 || config.trimmedUser.isBlank()) return false
+        if (requestingPort != config.port) return false
+        val targetHost = config.trimmedHost.lowercase()
+        val reqHost = requestingHost?.trim()?.trim('[', ']')?.lowercase().orEmpty()
+        val siteAddr = requestingSiteHostAddress?.trim()?.trim('[', ']')?.lowercase().orEmpty()
+        return (reqHost.isNotEmpty() && reqHost == targetHost) ||
+            (siteAddr.isNotEmpty() && siteAddr == targetHost)
+    }
+
+    internal fun resolveSocksAuthentication(
+        requestingProtocol: String?,
+        requestingHost: String?,
+        requestingSiteHostAddress: String?,
+        requestingPort: Int,
+        testConfigs: List<ProxyConfig>,
+        activeConfig: ProxyConfig?,
+    ): PasswordAuthentication? {
+        if (!requestingProtocol.orEmpty().startsWith("SOCKS", ignoreCase = true)) return null
+        val matchedTest = testConfigs.lastOrNull { cfg ->
+            matchesProxyEndpoint(cfg, requestingHost, requestingSiteHostAddress, requestingPort)
+        }
+        if (matchedTest != null) {
+            return PasswordAuthentication(matchedTest.trimmedUser, matchedTest.password.toCharArray())
+        }
+        val live = activeConfig?.takeIf { it.isActive() } ?: return null
+        if (matchesProxyEndpoint(live, requestingHost, requestingSiteHostAddress, requestingPort)) {
+            return PasswordAuthentication(live.trimmedUser, live.password.toCharArray())
+        }
+        return null
+    }
 
     private fun syncSocksAuthenticator(config: ProxyConfig) {
         if (config.isActive() && config.protocol == ProxyProtocol.SOCKS5 && config.trimmedUser.isNotBlank()) {
@@ -674,11 +731,15 @@ object CustomProxyManager {
             if (socksAuthInstalled) return
             java.net.Authenticator.setDefault(object : java.net.Authenticator() {
                 override fun getPasswordAuthentication(): PasswordAuthentication? {
-                    val proto = requestingProtocol.orEmpty()
-                    if (!proto.startsWith("SOCKS", ignoreCase = true)) return null
-                    val cfg = tempSocksTestConfig ?: _flow?.value?.takeIf { it.isActive() } ?: return null
-                    if (cfg.protocol != ProxyProtocol.SOCKS5 || cfg.trimmedUser.isBlank()) return null
-                    return PasswordAuthentication(cfg.trimmedUser, cfg.password.toCharArray())
+                    val tests = synchronized(socksTestLock) { activeSocksTestConfigs.toList() }
+                    return resolveSocksAuthentication(
+                        requestingProtocol = requestingProtocol,
+                        requestingHost = requestingHost,
+                        requestingSiteHostAddress = requestingSite?.hostAddress,
+                        requestingPort = requestingPort,
+                        testConfigs = tests,
+                        activeConfig = _flow?.value,
+                    )
                 }
             })
             socksAuthInstalled = true

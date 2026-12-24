@@ -6,6 +6,7 @@ import com.prism.music.tr
 import com.prism.music.ui.theme.PrismIcons
 import com.prism.music.data.friendlyMessage
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -129,7 +131,8 @@ fun SearchScreen(bottomPadding: Dp) {
     val firstChip = remember { chipOrder(settings.searchChips).first() }
     var filter by rememberSaveable { mutableStateOf(firstChip ?: SearchFilter.TOP) }
     // Where to look (#46): YouTube Music, or the music on this phone (your files and downloads). Offline, the phone.
-    var onPhone by rememberSaveable { mutableStateOf(firstChip == null || !c.network.isOnline()) }
+    val online by c.network.online.collectAsState()
+    var onPhone by rememberSaveable { mutableStateOf(firstChip == null || !online) }
     var focused by remember { mutableStateOf(false) }
     val suggestions = remember { mutableStateListOf<String>() }
     // Beside the completions while typing (1.7.6): the artists, songs and albums YouTube Music offers, with pictures.
@@ -143,6 +146,7 @@ fun SearchScreen(bottomPadding: Dp) {
     var list by remember { mutableStateOf<Load<List<BrowseItem>>?>(null) }
     var loading by remember { mutableStateOf(false) }
     var continuation by remember { mutableStateOf<String?>(null) }
+    var searchGeneration by remember { mutableStateOf(0) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // Worked out once from the first letter, apart from the typing: the next letter would cancel it and start it over.
     val typingTaste = remember {
@@ -150,6 +154,23 @@ fun SearchScreen(bottomPadding: Dp) {
             c.scope.async {
                 runCatching { c.taste.searchTaste() }.getOrDefault(com.prism.music.data.innertube.SearchRank.Taste.NONE)
             }
+        }
+    }
+
+    LaunchedEffect(online) {
+        if (!online) onPhone = true
+    }
+
+    BackHandler(enabled = focused || query.isNotBlank()) {
+        if (focused) {
+            focus.clearFocus()
+        } else {
+            query = ""
+            live = ""
+            top = null
+            list = null
+            continuation = null
+            searchGeneration += 1
         }
     }
 
@@ -199,7 +220,9 @@ fun SearchScreen(bottomPadding: Dp) {
         live = query.trim()
     }
     LaunchedEffect(live, filter, onPhone) {
-        if (live.isBlank()) { top = null; list = null; return@LaunchedEffect }
+        continuation = null
+        searchGeneration += 1
+        if (live.isBlank()) { top = null; list = null; loading = false; return@LaunchedEffect }
         if (onPhone) { loading = false; return@LaunchedEffect }
         loading = true
         // Earlier results stay on screen until these land, so nothing flashes.
@@ -310,7 +333,7 @@ fun SearchScreen(bottomPadding: Dp) {
                             },
                     )
                 }
-                if (query.isNotEmpty()) IconButton(onClick = { query = ""; live = ""; top = null; list = null; focusRequester.requestFocus() }) {
+                if (query.isNotEmpty()) IconButton(onClick = { query = ""; live = ""; top = null; list = null; continuation = null; searchGeneration += 1; focusRequester.requestFocus() }) {
                     Icon(PrismIcons.Close, tr(R.string.clear))
                 } else IconButton(onClick = { nav.go(com.prism.music.ui.Routes.RECOGNIZE) }) {
                     // What's playing around you (song recognition).
@@ -379,13 +402,22 @@ fun SearchScreen(bottomPadding: Dp) {
                 com.prism.music.ui.components.SelectableSongs(resultSongs) {
                 LazyColumn(state = resultsState, contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 16.dp)) {
                     items(r.value.distinctBy { it.id + it.title }, key = { it.id + it.title }) { item -> ResultRow(item, swipe = true) { open(item) } }
-                    if (continuation != null) item {
-                        LaunchedEffect(continuation) {
+                    if (continuation != null) item(key = "continuation:$searchGeneration:$continuation") {
+                        LaunchedEffect(continuation, searchGeneration) {
                             val token = continuation ?: return@LaunchedEffect
-                            runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { c.ytm.search(live, filter, token) } }.onSuccess { more ->
+                            val gen = searchGeneration
+                            val queryForPage = live
+                            val filterForPage = filter
+                            runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { c.ytm.search(queryForPage, filterForPage, token) } }.onSuccess { more ->
+                                if (searchGeneration != gen) return@onSuccess
                                 continuation = more.continuation
-                                list = Load.Ok(r.value + com.prism.music.data.ExplicitFilter.items(c.settings.current.behavior.explicitContent, more.items).filter { n -> r.value.none { it.id == n.id } })
-                            }.onFailure { continuation = null }
+                                val currentItems = (list as? Load.Ok)?.value ?: r.value
+                                val existingIds = currentItems.mapTo(HashSet(currentItems.size)) { it.id }
+                                list = Load.Ok(currentItems + com.prism.music.data.ExplicitFilter.items(c.settings.current.behavior.explicitContent, more.items).filter { it.id !in existingIds })
+                            }.onFailure { err ->
+                                if (err is kotlinx.coroutines.CancellationException) throw err
+                                if (searchGeneration == gen) continuation = null
+                            }
                         }
                         LoadingState()
                     }
@@ -506,34 +538,41 @@ private fun TopResults(
     // Lyric matches only when the search didn't find the song by its name: when the top card's title has half the words
     // typed or more ("the best you ever had" → "Tonight (Best You Ever Had)"), they were only clutter. Songs already
     // among the results don't show again.
-    val q = com.prism.music.data.lyrics.LyricSearch.words(query)
-    val titleFits = r.top?.let { t -> com.prism.music.data.lyrics.LyricSearch.coverage(q, com.prism.music.data.lyrics.LyricSearch.words(t.title)) >= 0.5f } == true
-    val shownIds = (listOfNotNull(r.top?.id) + r.sections.flatMap { (_, items) -> items.map { it.id } }).toSet()
-    val shownTitles = listOfNotNull(r.top?.title) + r.sections.flatMap { (_, items) -> items.map { it.title } }
-    val hits = if (titleFits) emptyList() else com.prism.music.data.lyrics.LyricSearch.toShow(lyricHits, shownIds, shownTitles).distinctBy { it.song.id }
-    if (r.isEmpty && inLibrary.isEmpty() && onPhoneHits.isEmpty() && hits.isEmpty()) { ErrorState(tr(R.string.no_results)); return }
+    val uniqueInLibrary = remember(inLibrary) { inLibrary.distinctBy { it.id } }
+    val hits = remember(r, query, lyricHits) {
+        val q = com.prism.music.data.lyrics.LyricSearch.words(query)
+        val titleFits = r.top?.let { t -> com.prism.music.data.lyrics.LyricSearch.coverage(q, com.prism.music.data.lyrics.LyricSearch.words(t.title)) >= 0.5f } == true
+        if (titleFits) emptyList() else {
+            val shownIds = (listOfNotNull(r.top?.id) + r.sections.flatMap { (_, items) -> items.map { it.id } }).toSet()
+            val shownTitles = listOfNotNull(r.top?.title) + r.sections.flatMap { (_, items) -> items.map { it.title } }
+            com.prism.music.data.lyrics.LyricSearch.toShow(lyricHits, shownIds, shownTitles).distinctBy { it.song.id }
+        }
+    }
+    if (r.isEmpty && uniqueInLibrary.isEmpty() && onPhoneHits.isEmpty() && hits.isEmpty()) { ErrorState(tr(R.string.no_results)); return }
     // A line typed nearly word for word: the song it's from comes first.
     val lyricsFirst = hits.firstOrNull()?.sure == true
-    val hitSongs = hits.map { it.song }
+    val hitSongs = remember(hits) { hits.map { it.song } }
     fun androidx.compose.foundation.lazy.LazyListScope.fromTheLyrics() {
         if (hits.isEmpty()) return
         item("lyr-h") { SectionHeader(tr(R.string.from_the_lyrics)) }
         items(hits, key = { "lyr:" + it.song.id }) { h -> LyricHitRow(h) { onSongs(hitSongs, hitSongs.indexOf(h.song)) } }
     }
     // Select many (1.8.3): every song row shown here is what "All" picks.
-    val shownSongs = (hitSongs + inLibrary.filterIsInstance<SongItem>().map { it.song } + onPhoneHits +
-        r.sections.filter { it.first == SearchFilter.SONGS }.flatMap { (_, items) -> items.filterIsInstance<SongItem>().map { it.song }.distinctBy { it.id }.take(4) })
-        .distinctBy { it.id }
+    val shownSongs = remember(hitSongs, uniqueInLibrary, onPhoneHits, r) {
+        (hitSongs + uniqueInLibrary.filterIsInstance<SongItem>().map { it.song } + onPhoneHits +
+            r.sections.filter { it.first == SearchFilter.SONGS }.flatMap { (_, items) -> items.filterIsInstance<SongItem>().map { it.song }.distinctBy { it.id }.take(4) })
+            .distinctBy { it.id }
+    }
     com.prism.music.ui.components.SelectableSongs(shownSongs) {
     LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 16.dp)) {
         if (lyricsFirst) fromTheLyrics()
         r.top?.let { t -> item("top") { TopCard(t, { open(t) }, { onPlay(t) }) } }
         if (!lyricsFirst) fromTheLyrics()
         // Already yours (1.7.6): what in your library matches, before the rest.
-        if (inLibrary.isNotEmpty()) {
+        if (uniqueInLibrary.isNotEmpty()) {
             // All of it, with filters (1.8.3).
             item("lib-h") { val nav = com.prism.music.ui.LocalNavigator.current; SectionHeader(tr(R.string.in_your_library), onMore = { nav.go(com.prism.music.ui.Routes.librarySearch(query)) }) }
-            items(inLibrary, key = { "lib:" + it.id }) { item -> ResultRow(item, swipe = true) { open(item) } }
+            items(uniqueInLibrary, key = { "lib:" + it.id }) { item -> ResultRow(item, swipe = true) { open(item) } }
         }
         if (onPhoneHits.isNotEmpty()) {
             item("phone-h") { SectionHeader(tr(R.string.on_this_phone), onMore = onSeePhone) }
@@ -641,7 +680,7 @@ private fun SuggestionRow(
     strong: Boolean = false, onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).height(40.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 20.dp, end = 4.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -650,7 +689,7 @@ private fun SuggestionRow(
             text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
             fontWeight = if (strong) FontWeight.Medium else null,
         )
-        if (onFill != null) IconButton(onClick = { onFill(text) }, Modifier.size(32.dp)) { Icon(PrismIcons.FillIn, tr(R.string.fill), Modifier.size(18.dp)) }
+        if (onFill != null) IconButton(onClick = { onFill(text) }) { Icon(PrismIcons.FillIn, tr(R.string.fill), Modifier.size(18.dp)) }
     }
 }
 

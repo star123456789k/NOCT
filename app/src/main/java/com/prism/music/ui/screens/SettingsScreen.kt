@@ -233,30 +233,39 @@ internal fun AccountCard() {
     val profile by c.account.profile.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     var confirmSignOut by remember { mutableStateOf(false) }
+    var signingOut by remember { mutableStateOf(false) }
     fun signOut() {
         c.settings.logout()
         // The account's library kept for offline goes with it (copies in Prism stay: they're the Prism Account's).
         c.library.forgetAccount()
-        CookieManager.getInstance().removeAllCookies(null)
+        val cm = CookieManager.getInstance()
+        cm.removeAllCookies(null)
+        cm.flush()
     }
     // With a Prism Account, signing out can keep the YouTube Music library in Prism first.
     if (confirmSignOut) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { confirmSignOut = false },
+        onDismissRequest = { if (!signingOut) confirmSignOut = false },
         title = { Text(tr(R.string.sign_out_of_youtube_music)) },
         text = { Text(tr(R.string.keep_a_copy_of_its_playlists)) },
         confirmButton = {
-            PrismTextButton({
+            PrismTextButton(enabled = !signingOut, onClick = {
+                if (signingOut) return@PrismTextButton
+                signingOut = true
                 confirmSignOut = false
                 c.scope.launch {
-                    val r = runCatching { c.account.bringOver() }.getOrNull()
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                        signOut()
-                        android.widget.Toast.makeText(context, if (r != null) tr(R.string.signed_out_playlists_and_albums_kept, trp(R.plurals.n_playlists, r.playlists), trp(R.plurals.n_albums, r.albums)) else tr(R.string.signed_out), android.widget.Toast.LENGTH_LONG).show()
+                    try {
+                        val r = runCatching { c.account.bringOver() }.getOrNull()
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            signOut()
+                            android.widget.Toast.makeText(context, if (r != null) tr(R.string.signed_out_playlists_and_albums_kept, trp(R.plurals.n_playlists, r.playlists), trp(R.plurals.n_albums, r.albums)) else tr(R.string.signed_out), android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    } finally {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { signingOut = false }
                     }
                 }
             }) { Text(tr(R.string.keep_a_copy)) }
         },
-        dismissButton = { PrismTextButton({ confirmSignOut = false; signOut() }) { Text(tr(R.string.just_sign_out)) } },
+        dismissButton = { PrismTextButton(enabled = !signingOut, onClick = { confirmSignOut = false; signOut() }) { Text(tr(R.string.just_sign_out)) } },
     )
     val dark = com.prism.music.ui.theme.LocalIsDark.current
     val titleColor = if (dark) com.prism.music.ui.screens.settings.SettingsEditorialTokens.MenuTitleColor else ink

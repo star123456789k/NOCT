@@ -712,14 +712,16 @@ private fun Hero(
             // The name (and audience) sit on the photo and move with it (#37): they drift at the photo's pace as the page
             // scrolls, fading and sinking into its foot, rather than sliding off over it at the page's.
             val sink = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
-            Box(
-                Modifier.matchParentSize().clipToBounds()
+            val heroScrolled by remember(scroll) { derivedStateOf { scroll() > 0 } }
+            val sinkModifier = if (heroScrolled) {
+                Modifier
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
                         drawRect(Brush.verticalGradient(0f to Color.Black, (1f - sink / size.height) to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-                    },
-            ) {
+                    }
+            } else Modifier
+            Box(Modifier.matchParentSize().clipToBounds().then(sinkModifier)) {
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 2.dp).graphicsLayer {
                         val s = scroll().toFloat()
@@ -773,16 +775,27 @@ private fun Hero(
 @Composable
 private fun HeroFollowPill(following: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val dark = LocalIsDark.current
     val label = if (following) com.prism.music.trBi("팔로우 중", "Following") else com.prism.music.trBi("팔로우", "Follow")
-    val bg = if (following) com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorFill else com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2
-    val fg = if (following) com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorInk else com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary
+    val bg = when {
+        dark && following -> com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorFill
+        dark -> com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2
+        following -> scheme.onSurface
+        else -> scheme.surfaceContainerHigh
+    }
+    val fg = when {
+        dark && following -> com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorInk
+        dark -> com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary
+        following -> scheme.surface
+        else -> scheme.onSurface
+    }
     Row(
         modifier = Modifier
             .height(50.dp)
             .clip(CircleShape)
             .background(bg)
             .then(
-                if (following) Modifier
+                if (following || !dark) Modifier
                 else Modifier.obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2),
             )
             .clickable(onClickLabel = label, onClick = onClick)
@@ -809,10 +822,12 @@ private fun HeroFollowPill(following: Boolean, onClick: () -> Unit) {
 /** Round frosted button for the hero row. */
 @Composable
 private fun HeroButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) {
+    val dark = LocalIsDark.current
+    val bg = if (dark) com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2 else MaterialTheme.colorScheme.surfaceContainerHigh
     Box(
         Modifier.size(48.dp).clip(CircleShape)
-            .background(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2)
-            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+            .background(bg)
+            .then(if (dark) Modifier.obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2) else Modifier)
             .clickable(onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, description, Modifier.size(22.dp), tint = tint) }

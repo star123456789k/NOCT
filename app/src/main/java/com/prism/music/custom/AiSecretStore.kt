@@ -6,6 +6,7 @@ import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -93,7 +94,7 @@ object AiSecretStore {
         if (backend != null) {
             writeKeyToBackend(backend, slotId, trimmed)
         }
-        _secretsVersionFlow.value += 1
+        _secretsVersionFlow.update { it + 1 }
     }
 
     fun hasApiKey(context: Context, slotId: String): Boolean = getApiKey(context, slotId).isNotBlank()
@@ -104,7 +105,7 @@ object AiSecretStore {
 
     fun clearMemoryCache() {
         memoryCache.clear()
-        _secretsVersionFlow.value += 1
+        _secretsVersionFlow.update { it + 1 }
     }
 
     private val PORTABLE_SECRETS_MAP = MapSerializer(String.serializer(), String.serializer())
@@ -167,11 +168,15 @@ object AiSecretStore {
                 }
             }
         }
-        _keystoreFallbackActive.value = fallbackTriggered
+        if (fallbackTriggered) {
+            _keystoreFallbackActive.value = true
+        } else if (wroteAny) {
+            _keystoreFallbackActive.value = false
+        }
         if (editor != null && wroteAny) {
             if (commitSync) editor.commit() else editor.apply()
         }
-        _secretsVersionFlow.value += 1
+        _secretsVersionFlow.update { it + 1 }
     }
 
     internal fun serializePortableSecrets(secrets: Map<String, String>, passphrase: String): String {

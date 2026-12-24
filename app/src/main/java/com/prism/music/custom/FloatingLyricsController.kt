@@ -234,6 +234,7 @@ class FloatingLyricsController(
 
     fun onConfigurationChanged() {
         if (TvDevice.isTv(context)) return
+        overlayView?.refreshDisplayMetrics()
         if (overlayView != null) {
             applyLayoutUpdate()
         }
@@ -347,10 +348,23 @@ class FloatingLyricsController(
             }
             if (currentSongId != song.id) return@launch
 
+            var fetchFailed = false
             val fetched = cachedSavedLyrics ?: withContext(Dispatchers.IO) {
-                runCatching { c.lyrics.auto(song) }.getOrNull()
+                try {
+                    c.lyrics.auto(song)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Floating lyrics fetch failed for ${song.id}: $e")
+                    fetchFailed = true
+                    null
+                }
             }
             if (currentSongId != song.id) return@launch
+            if (fetchFailed) {
+                // Allow a clean retry when overlay visibility/settings update if network was unavailable
+                loadedResourcesSongId = null
+            }
 
             val synced = fetched?.takeIf { it.synced && it.lines.any { line -> line.timeMs >= 0 } }
             currentLyrics = synced
@@ -615,14 +629,25 @@ class FloatingLyricsController(
         runCatching { dialog?.dismiss() }
     }
 
+    private fun windowBoundsPx(): Pair<Int, Int> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = runCatching { wm?.currentWindowMetrics?.bounds }.getOrNull()
+            if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+                return bounds.width() to bounds.height()
+            }
+        }
+        val dm = context.resources.displayMetrics
+        return dm.widthPixels.coerceAtLeast(1) to dm.heightPixels.coerceAtLeast(1)
+    }
+
     private fun handleDragMove(dxPx: Float, dyPx: Float): Boolean {
         val window = overlayDialog?.window ?: return false
         val lp = layoutParams ?: return false
-        val dm = context.resources.displayMetrics
-        val density = dm.density
+        val density = context.resources.displayMetrics.density
+        val (screenWidthPx, screenHeightPx) = windowBoundsPx()
         val dockTopY = topSafeDockYPx()
-        val maxY = (dm.heightPixels - (72f * density).roundToInt()).coerceAtLeast(dockTopY)
-        val halfSpanX = (dm.widthPixels * 0.42f).roundToInt()
+        val maxY = (screenHeightPx - (72f * density).roundToInt()).coerceAtLeast(dockTopY)
+        val halfSpanX = (screenWidthPx * 0.42f).roundToInt()
 
         dragX = (dragX + dxPx.roundToInt()).coerceIn(-halfSpanX, halfSpanX)
         dragY = (dragY + dyPx.roundToInt()).coerceIn(dockTopY, maxY)
@@ -644,8 +669,8 @@ class FloatingLyricsController(
     }
 
     private fun handleDragEnd() {
-        val dm = context.resources.displayMetrics
-        val density = dm.density
+        val density = context.resources.displayMetrics.density
+        val (screenWidthPx, _) = windowBoundsPx()
         if (dragSnappedTop) {
             FloatingLyricsSettings.update(context) { cur ->
                 cur.copy(dockedTop = true)
@@ -656,7 +681,7 @@ class FloatingLyricsController(
             val (xFraction, yDp) = computeFreePositionFromWindowCoords(
                 windowX = dragX,
                 windowY = dragY,
-                screenWidthPx = dm.widthPixels,
+                screenWidthPx = screenWidthPx,
                 density = density,
             )
             FloatingLyricsSettings.update(context) { cur ->
@@ -671,10 +696,10 @@ class FloatingLyricsController(
     }
 
     private fun buildLayoutParams(): WindowManager.LayoutParams {
-        val dm = context.resources.displayMetrics
-        val density = dm.density
+        val density = context.resources.displayMetrics.density
+        val (screenWidthPx, screenHeightPx) = windowBoundsPx()
         val dockTopY = topSafeDockYPx()
-        val maxY = (dm.heightPixels - (72f * density).roundToInt()).coerceAtLeast(dockTopY)
+        val maxY = (screenHeightPx - (72f * density).roundToInt()).coerceAtLeast(dockTopY)
 
         var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -687,8 +712,8 @@ class FloatingLyricsController(
         val (targetX, targetY) = if (config.dockedTop) {
             0 to dockTopY
         } else {
-            val halfSpanX = (dm.widthPixels * 0.42f).roundToInt()
-            val xPx = ((config.posXFraction - 0.5f) * dm.widthPixels).roundToInt()
+            val halfSpanX = (screenWidthPx * 0.42f).roundToInt()
+            val xPx = ((config.posXFraction - 0.5f) * screenWidthPx).roundToInt()
                 .coerceIn(-halfSpanX, halfSpanX)
             val yPx = (config.posYDp * density).roundToInt().coerceIn(dockTopY, maxY)
             xPx to yPx
@@ -828,7 +853,7 @@ class FloatingLyricsController(
             null
         }
 
-        val nextSpokenTimeMs = lines.drop(idx + 1).firstOrNull { !it.isGap && it.text.isNotBlank() }?.timeMs
+        val nextSpokenTimeMs = findNextSpokenLine(lines, idx)?.timeMs
         val karaoke = computeKaraokeProgress(activeLine, pos, nextSpokenTimeMs)
 
         view.updateLyricState(
@@ -870,6 +895,20 @@ class FloatingLyricsController(
         internal const val DOCK_SNAP_THRESHOLD_DP = 44f
 
         /**
+         * [afterIndex] 이후의 첫 번째 비공백 가사 줄을 리스트 복사 없이 O(k) 스캔으로 반환합니다.
+         */
+        internal fun findNextSpokenLine(lines: List<LyricLine>, afterIndex: Int): LyricLine? {
+            val start = (afterIndex + 1).coerceAtLeast(0)
+            for (i in start until lines.size) {
+                val candidate = lines[i]
+                if (!candidate.isGap && candidate.text.isNotBlank()) {
+                    return candidate
+                }
+            }
+            return null
+        }
+
+        /**
          * 간주(Instrumental) 또는 긴 가사 공백 구간인지 판별합니다.
          * 참일 때 옵티컬 필은 `[26.dp 둥근 앨범 아트 + 3줄 NoctMiniEqualizer]` 미니 알약으로 자동 축소됩니다.
          */
@@ -881,7 +920,7 @@ class FloatingLyricsController(
             val line = lines.getOrNull(activeIndex) ?: return true
             if (line.isGap || line.text.isBlank()) return true
             if (line.endMs > line.timeMs) {
-                val next = lines.drop(activeIndex + 1).firstOrNull { !it.isGap && it.text.isNotBlank() }
+                val next = findNextSpokenLine(lines, activeIndex)
                 if (positionMs > line.endMs + 2_200L && (next == null || next.timeMs - positionMs > 3_000L)) {
                     return true
                 }

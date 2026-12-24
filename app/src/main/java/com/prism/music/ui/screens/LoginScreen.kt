@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -79,6 +80,7 @@ import kotlin.math.sin
 fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit, addAccount: Boolean = false) {
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
+    var web by remember { mutableStateOf<WebView?>(null) }
     var progress by remember { mutableStateOf(0f) }
     var finishing by remember { mutableStateOf(false) }
     var pasteDialog by remember { mutableStateOf(false) }
@@ -143,6 +145,10 @@ fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit, addAccount: Boolean = fa
         }
     }
 
+    BackHandler(enabled = !finishing && !pasteDialog && web?.canGoBack() == true) {
+        web?.goBack()
+    }
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         TopAppBar(
             title = { Text(tr(R.string.sign_in_to_youtube_music)) },
@@ -167,6 +173,8 @@ fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit, addAccount: Boolean = fa
                     layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
                     // Google blocks sign-in from user agents flagged as embedded web views.
                     settings.userAgentString = settings.userAgentString.replace("; wv", "")
                     CookieManager.getInstance().setAcceptCookie(true)
@@ -178,11 +186,11 @@ fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit, addAccount: Boolean = fa
                         override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
                             checkCookies()
                             if (finishing) return true
-                            // Keep everything inside this WebView; app-link schemes
-                            // (intent://, vnd.youtube://) would otherwise dead-end.
-                            val scheme = request.url.scheme ?: return false
-                            if (scheme != "http" && scheme != "https") {
-                                if (view.url?.contains("music.youtube.com") != true) view.loadUrl("https://music.youtube.com/")
+                            // Keep everything inside this WebView on HTTPS; app-link schemes
+                            // (intent://, vnd.youtube://) and plaintext http:// are blocked.
+                            val scheme = request.url.scheme ?: return true
+                            if (!scheme.equals("https", ignoreCase = true)) {
+                                if (view.url?.startsWith("https://music.youtube.com") != true) view.loadUrl("https://music.youtube.com/")
                                 return true
                             }
                             return false
@@ -217,6 +225,7 @@ fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit, addAccount: Boolean = fa
                         if (adding) "https://accounts.google.com/AddSession?continue=https%3A%2F%2Fmusic.youtube.com%2F&service=youtube"
                         else "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com%2F&service=youtube&passive=true",
                     )
+                    web = this
                 }
             },
         )
@@ -276,7 +285,7 @@ fun DiscordLoginScreen(onBack: () -> Unit) {
         while (isActive && !done) {
             delay(1_000)
             val view = web ?: continue
-            if (view.url?.contains("discord.com") != true) continue
+            if (!isDiscordAuthHost(view.url)) continue
             // Asked on every page: Discord signs in without leaving /login (the app draws in place), and with
             // two-factor or a QR code the address can lag behind; no session simply comes back empty.
             view.evaluateJavascript(DISCORD_HOOK_JS, null)
@@ -288,6 +297,10 @@ fun DiscordLoginScreen(onBack: () -> Unit) {
                 if (!token.isNullOrBlank()) finish(token)
             }
         }
+    }
+
+    BackHandler(enabled = !done && failed == null && web?.canGoBack() == true) {
+        web?.goBack()
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -308,6 +321,8 @@ fun DiscordLoginScreen(onBack: () -> Unit) {
                         layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
                         // As Chrome on the phone: Android's in-app browser marks itself ("; wv", "Version/4.0"), which
                         // sites can treat as an embedded sign-in and refuse.
                         settings.userAgentString = settings.userAgentString
@@ -318,9 +333,9 @@ fun DiscordLoginScreen(onBack: () -> Unit) {
                             override fun onProgressChanged(view: WebView, newProgress: Int) { progress = newProgress / 100f }
                         }
                         webViewClient = object : WebViewClient() {
-                            // Discord's links to its apps (discord://) would dead-end here.
+                            // Discord's links to its apps (discord://) and plaintext http:// are blocked.
                             override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean =
-                                request.url.scheme != "http" && request.url.scheme != "https"
+                                !request.url.scheme.equals("https", ignoreCase = true)
 
                             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) { failed = null }
 
@@ -335,10 +350,12 @@ fun DiscordLoginScreen(onBack: () -> Unit) {
                             // A load the network cut off can end without an error, on an empty page: say so too.
                             override fun onPageFinished(view: WebView, url: String) {
                                 if (done) return
-                                // Listen to Discord's own requests before anyone types: the sign-in answer carries the session.
-                                view.evaluateJavascript(DISCORD_HOOK_JS, null)
-                                view.evaluateJavascript(tr(R.string.document_documentelement_innerhtml_length)) { len ->
-                                    if ((len.toIntOrNull() ?: 0) < 200 && failed == null) failed = tr(R.string.the_page_came_back_empty)
+                                if (isDiscordAuthHost(url)) {
+                                    // Listen to Discord's own requests before anyone types: the sign-in answer carries the session.
+                                    view.evaluateJavascript(DISCORD_HOOK_JS, null)
+                                    view.evaluateJavascript(DISCORD_DOC_LENGTH_JS) { len ->
+                                        if ((len.toIntOrNull() ?: 0) < 200 && failed == null) failed = tr(R.string.the_page_came_back_empty)
+                                    }
                                 }
                             }
                         }
@@ -371,6 +388,21 @@ fun DiscordLoginScreen(onBack: () -> Unit) {
 }
 
 private const val DISCORD_LOGIN_URL = "https://discord.com/login"
+private const val DISCORD_DOC_LENGTH_JS = "document.documentElement.innerHTML.length"
+
+/**
+ * True only for exact HTTPS Discord hosts (`https://discord.com` or `*.discord.com` on default port 443,
+ * without embedded userinfo), preventing token script injection on lookalike or plaintext pages.
+ */
+internal fun isDiscordAuthHost(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val u = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+    if (!u.scheme.equals("https", ignoreCase = true)) return false
+    if (u.rawUserInfo != null) return false
+    if (u.port != -1 && u.port != 443) return false
+    val host = u.host?.lowercase() ?: return false
+    return host == "discord.com" || host.endsWith(".discord.com")
+}
 
 /**
  * The signed-in session from Discord's web app. Discord hides `localStorage` from its own window once it's open, but a

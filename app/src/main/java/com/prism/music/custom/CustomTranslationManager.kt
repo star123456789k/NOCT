@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -89,16 +90,14 @@ object CustomTranslationManager {
     }
 
     fun setTranslationSource(songId: String, source: LyricsTranslationSource?) {
-        _translationSources.value = if (source == null) {
-            _translationSources.value - songId
-        } else {
-            _translationSources.value + (songId to source)
+        _translationSources.update { current ->
+            if (source == null) current - songId else current + (songId to source)
         }
     }
 
     /** 캐시가 갱신되었음을 가사 화면·스트립·전체화면·플로팅 가사에 즉시 알립니다. */
     fun notifyLyricsUpdated() {
-        _lyricsRetranslateFlow.value += 1
+        _lyricsRetranslateFlow.update { it + 1 }
     }
 
     /** 특정 곡의 AI 번역 가사 캐시를 삭제하고 가사 화면·스트립·전체화면·플로팅 가사를 즉시 다시 번역합니다. */
@@ -106,7 +105,7 @@ object CustomTranslationManager {
         val appCtx = context.applicationContext
         AiLyricsTranslator.clearCacheForSong(appCtx, songId)
         setTranslationSource(songId, null)
-        _lyricsRetranslateFlow.value += 1
+        _lyricsRetranslateFlow.update { it + 1 }
         Toast.makeText(appCtx, trBi("AI 가사를 다시 번역하는 중...", "Retranslating lyrics with AI..."), Toast.LENGTH_SHORT).show()
     }
 
@@ -139,7 +138,16 @@ object CustomTranslationManager {
             mainHandler.post { Toast.makeText(appCtx, trBi("개선할 가사가 없습니다.", "No lyrics available to refine."), Toast.LENGTH_SHORT).show() }
             return
         }
-        if (song.id in _refiningSongs.value) {
+        var acquired = false
+        _refiningSongs.update { current ->
+            if (song.id in current) {
+                current
+            } else {
+                acquired = true
+                current + song.id
+            }
+        }
+        if (!acquired) {
             mainHandler.post { Toast.makeText(appCtx, trBi("이미 가사 번역을 개선하는 중입니다...", "Already refining lyrics translation..."), Toast.LENGTH_SHORT).show() }
             return
         }
@@ -147,7 +155,6 @@ object CustomTranslationManager {
             AiTranslationConfigStore.setEngine(appCtx, TranslationEngine.AI)
         }
 
-        _refiningSongs.value = _refiningSongs.value + song.id
         mainHandler.post {
             Toast.makeText(
                 appCtx,
@@ -193,7 +200,7 @@ object CustomTranslationManager {
                     ).show()
                 }
             } finally {
-                _refiningSongs.value = _refiningSongs.value - song.id
+                _refiningSongs.update { it - song.id }
             }
         }
     }

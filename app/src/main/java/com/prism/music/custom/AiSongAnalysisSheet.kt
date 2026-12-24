@@ -113,6 +113,7 @@ fun AiSongAnalysisSheet(
     lyricsLines: List<LyricLine>,
     onDismiss: () -> Unit,
 ) {
+    PauseBackgroundEffectsWhileOpen()
     val context = LocalContext.current
     val container = LocalContainer.current
     val http = container.http

@@ -249,15 +249,20 @@ class RemoteServer(
         try {
             val out = res.start(200, security + mapOf("Content-Type" to "text/event-stream; charset=utf-8", "X-Accel-Buffering" to "no"), null)
             out.write("retry: 3000\n\n".toByteArray())
+            out.flush()
             var seen = -1L
-            while (true) {
+            while (http.running && !Thread.currentThread().isInterrupted) {
                 val now = api.awaitChange(seen, if (seen < 0) 0 else HEARTBEAT_MS)
+                if (!http.running || Thread.currentThread().isInterrupted) break
                 // Changes come in bursts (a skip changes the song, the queue and the playhead): one message for them.
                 if (now != seen && seen >= 0) Thread.sleep(80)
+                if (!http.running || Thread.currentThread().isInterrupted) break
                 seen = maxOf(now, api.awaitChange(-2, 0))
                 out.write(("event: state\ndata: " + api.state().replace("\n", "") + "\n\n").toByteArray())
                 out.flush()
             }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
         } finally {
             streams.decrementAndGet()
         }

@@ -143,15 +143,14 @@ object AiTranslationSettingsUi {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // 2. 상단 AI 상태 대시보드 카드
+            val slotHasKeyMap = remember(slots, effectiveSecretRevision) {
+                slots.associate { it.id to AiSecretStore.hasApiKey(context, it.id) }
+            }
             AiStatusDashboardCard(
                 slots = slots,
                 healthMap = healthMap,
                 nowMs = nowMs,
-                hasKey = { slotId ->
-                    @Suppress("UNUSED_EXPRESSION")
-                    effectiveSecretRevision
-                    AiSecretStore.hasApiKey(context, slotId)
-                },
+                hasKey = { slotId -> slotHasKeyMap[slotId] == true },
                 anyCooling = anyCooling,
                 onClearAllCooldowns = {
                     slots.forEach { slot ->

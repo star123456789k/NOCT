@@ -332,7 +332,7 @@ private fun ReplayDatesSheet(onPick: (Period) -> Unit, onDismiss: () -> Unit) {
                 modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp),
             )
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                items(months.size) { i ->
+                items(months.size, key = { months[it].key }) { i ->
                     val m = months[i]
                     Text(
                         m.label, style = MaterialTheme.typography.bodyLarge,
@@ -466,7 +466,7 @@ internal fun ReplayContent(
             return@LazyColumn
         }
         val hasHeroPrimaryCta = !(period.isYear && !c.rewind.isOpen(period.year))
-        item(key = "hero") { HeroCard(d, period, !hasHeroPrimaryCta, storyLoading, openStory) }
+        item(key = "hero") { HeroCard(d, period, !hasHeroPrimaryCta, storyLoading, still, openStory) }
         item {
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val songs = remember(d) { d.top250.map { it.toSong() } }
@@ -649,9 +649,12 @@ internal fun ReplayContent(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 d.genres.forEachIndexed { i, (g, ms) ->
-                    val anim = remember(g, period) { Animatable(0f) }
                     val targetFraction = genreBarFraction(ms, max)
-                    LaunchedEffect(g, period, targetFraction) { anim.animateTo(targetFraction, tween(900, delayMillis = i * 80)) }
+                    val anim = remember(g, period) { Animatable(if (still) targetFraction else 0f) }
+                    LaunchedEffect(g, period, targetFraction, still) {
+                        if (still) anim.snapTo(targetFraction)
+                        else anim.animateTo(targetFraction, tween(900, delayMillis = i * 80))
+                    }
                     val isTop = i == 0
                     Column(
                         modifier = Modifier.fillMaxWidth().testTag("replay_genre_row_$i"),
@@ -717,12 +720,13 @@ internal fun ReplayContent(
         item(key = "finish_lyric") { FinishLyricCard() }
         item { SectionHeader(tr(R.string.top_songs_3)) }
         // #495 (L13): the top 100, then "Show all" for every song of the period, read only when asked for.
-        val listed = allSongs ?: d.songs
+        val rawListed = allSongs ?: d.songs
+        val listed = rawListed.distinctBy { it.songId }
+        val listedSongs = listed.map { it.toSong() }
         itemsIndexed(listed, key = { _, s -> s.songId }) { i, s ->
-            val songs = remember(listed) { listed.map { it.toSong() } }
-            ReplaySongRow(i, s) { c.player.playTapped(songs, i, QueueSource(QueueKind.REPLAY, tr(R.string.replay_2))) }
+            ReplaySongRow(i, s) { c.player.playTapped(listedSongs, i, QueueSource(QueueKind.REPLAY, tr(R.string.replay_2))) }
         }
-        if (listed === d.songs && ReplaySections.hasMoreSongs(d.songs.size, d.songCount)) item(key = "show_all_songs") {
+        if (rawListed === d.songs && ReplaySections.hasMoreSongs(d.songs.size, d.songCount)) item(key = "show_all_songs") {
             Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                 com.prism.music.ui.components.PrismTextButton(
                     onClick = {
@@ -804,10 +808,13 @@ internal fun buildEditorialListenTimeAnnotatedString(
 }
 
 @Composable
-private fun HeroCard(d: ReplayData, period: Period, notYet: Boolean, loading: Boolean, onOpen: () -> Unit) {
+private fun HeroCard(d: ReplayData, period: Period, notYet: Boolean, loading: Boolean, still: Boolean, onOpen: () -> Unit) {
     val total = listenTotal(d.totalMs)
-    val anim = remember(period) { Animatable(0f) }
-    LaunchedEffect(period, total.value) { anim.animateTo(total.value.toFloat(), tween(1400)) }
+    val anim = remember(period) { Animatable(if (still) total.value.toFloat() else 0f) }
+    LaunchedEffect(period, total.value, still) {
+        if (still) anim.snapTo(total.value.toFloat())
+        else anim.animateTo(total.value.toFloat(), tween(1400))
+    }
     val top = d.songs.firstOrNull()
     val heroOuterRadius = 24.dp
     val heroPadding = 22.dp

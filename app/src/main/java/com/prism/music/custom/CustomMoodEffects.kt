@@ -196,7 +196,8 @@ object CustomMoodEffects {
     private val _moodCollectionsVersion = MutableStateFlow(0)
     val moodCollectionsVersion: StateFlow<Int> = _moodCollectionsVersion
 
-    private val overlayPauseCount = java.util.concurrent.atomic.AtomicInteger(0)
+    private val overlayPauseLock = Any()
+    private var overlayPauseCount = 0
     private val _overlayPausedFlow = MutableStateFlow(false)
     /** 읽기용 모달 시트(AI 해석·댓글·옵션)가 화면을 덮은 동안 배경 이펙트·비주얼라이저 루프를 일시 정지합니다. */
     val overlayPausedFlow: StateFlow<Boolean> = _overlayPausedFlow
@@ -206,15 +207,16 @@ object CustomMoodEffects {
     internal val globalBackdropTick = mutableLongStateOf(0L)
 
     fun pushOverlayPause() {
-        val count = overlayPauseCount.incrementAndGet()
-        if (count > 0) _overlayPausedFlow.value = true
+        synchronized(overlayPauseLock) {
+            overlayPauseCount++
+            _overlayPausedFlow.value = overlayPauseCount > 0
+        }
     }
 
     fun popOverlayPause() {
-        val count = overlayPauseCount.decrementAndGet().coerceAtLeast(0)
-        if (count == 0) {
-            overlayPauseCount.set(0)
-            _overlayPausedFlow.value = false
+        synchronized(overlayPauseLock) {
+            overlayPauseCount = (overlayPauseCount - 1).coerceAtLeast(0)
+            _overlayPausedFlow.value = overlayPauseCount > 0
         }
     }
 

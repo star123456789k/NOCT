@@ -1,6 +1,7 @@
 package com.prism.music.custom
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Matrix
@@ -9,12 +10,14 @@ import android.graphics.Paint as AndroidPaint
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
+import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -153,7 +156,7 @@ class FloatingLyricsOverlayView(
     override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
     override val viewModelStore: ViewModelStore get() = store
 
-    private val density = context.resources.displayMetrics.density
+    private val windowManager = context.getSystemService(WindowManager::class.java)
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val handler = Handler(Looper.getMainLooper())
 
@@ -170,9 +173,10 @@ class FloatingLyricsOverlayView(
     private var crossWindowBlurSupported by mutableStateOf(false)
     private var isDraggingState by mutableStateOf(false)
     private var dragNearDockState by mutableStateOf(false)
+    private var maxPillWidthDpState by mutableStateOf(computeMaxPillWidthDp())
 
     private val composeView: ComposeView
-    private val pillCornerRadiusPx = NOCT_PILL_CORNER_RADIUS_DP * density
+    private var pillCornerRadiusPx = NOCT_PILL_CORNER_RADIUS_DP * context.resources.displayMetrics.density
     private val pillBlurBackgroundDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = pillCornerRadiusPx
@@ -220,9 +224,6 @@ class FloatingLyricsOverlayView(
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
             setContent {
-                val maxPillWidthDp = remember(context.resources.displayMetrics.widthPixels) {
-                    (context.resources.displayMetrics.widthPixels / density * NOCT_PILL_MAX_WIDTH_FRACTION).dp
-                }
                 NoctFloatingOverlayContent(
                     config = configState,
                     lyricText = lyricTextState,
@@ -235,7 +236,7 @@ class FloatingLyricsOverlayView(
                     hudExpanded = hudExpandedState,
                     useNativeBlurSurface = isNativeWindowBlurActive(),
                     dragNearDock = dragNearDockState,
-                    maxPillWidth = maxPillWidthDp,
+                    maxPillWidth = maxPillWidthDpState,
                     onPrev = {
                         scheduleHudAutoCollapse()
                         onPrev()
@@ -269,8 +270,35 @@ class FloatingLyricsOverlayView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        refreshDisplayMetrics()
         lifecycleRegistry.currentState = Lifecycle.State.STARTED
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshDisplayMetrics()
+    }
+
+    fun refreshDisplayMetrics() {
+        val currentDensity = context.resources.displayMetrics.density.coerceAtLeast(0.5f)
+        pillCornerRadiusPx = NOCT_PILL_CORNER_RADIUS_DP * currentDensity
+        pillBlurBackgroundDrawable.cornerRadius = pillCornerRadiusPx
+        maxPillWidthDpState = computeMaxPillWidthDp()
+        invalidateOutline()
+    }
+
+    private fun computeMaxPillWidthDp(): Dp {
+        val currentDensity = context.resources.displayMetrics.density.coerceAtLeast(0.5f)
+        val widthPx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { windowManager?.currentWindowMetrics?.bounds?.width() }
+                .getOrNull()
+                ?.takeIf { it > 0 }
+                ?: context.resources.displayMetrics.widthPixels
+        } else {
+            context.resources.displayMetrics.widthPixels
+        }
+        return (widthPx / currentDensity * NOCT_PILL_MAX_WIDTH_FRACTION).dp
     }
 
     override fun onDetachedFromWindow() {
@@ -373,7 +401,7 @@ class FloatingLyricsOverlayView(
         if (nativeBlur) {
             background = buildWindowBlurBackgroundDrawable()
             clipToOutline = true
-            elevation = 10f * density
+            elevation = 10f * context.resources.displayMetrics.density
             invalidateOutline()
             invalidate()
         } else {
@@ -397,7 +425,11 @@ class FloatingLyricsOverlayView(
                 lastRawX = ev.rawX
                 lastRawY = ev.rawY
                 // Expanded Control HUD occupies the lower ~64.dp band when open
-                val hudBandTopPx = if (hudExpandedState) (height - 64f * density).coerceAtLeast(0f) else Float.MAX_VALUE
+                val hudBandTopPx = if (hudExpandedState) {
+                    (height - 64f * context.resources.displayMetrics.density).coerceAtLeast(0f)
+                } else {
+                    Float.MAX_VALUE
+                }
                 touchStartedInHud = hudExpandedState && ev.y >= hudBandTopPx
                 if (!touchStartedInHud) {
                     handler.removeCallbacks(longPressRunnable)

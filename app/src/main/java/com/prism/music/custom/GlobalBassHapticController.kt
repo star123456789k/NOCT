@@ -63,45 +63,86 @@ internal data class DelayedHapticFrame(
 )
 
 /**
+ * 60fps 핫 루프에서 객체 할당 없이 지연 햅틱 결과를 수신하기 위한 재사용 버퍼.
+ */
+internal class MutableDelayedHapticFrame(
+    var fireAtMs: Long = 0L,
+    var bassImpact: Float = 0f,
+    var subBassEnergy: Float = 0f,
+    var level: Int = 0,
+)
+
+/**
  * 출력 기기 오디오 싱크 오프셋(`activeOffsetMs > 0`)이 적용될 때 808 킥/저음 햅틱 트리거를
- * 정확히 `offsetMs`만큼 지연 실행하는 경량 딜레이 큐.
+ * 정확히 `offsetMs`만큼 지연 실행하는 무할당(Zero-Allocation) 프리미티브 링 버퍼 딜레이 큐.
  * 곡 변경·일시정지·기기 전환 시 [clear]를 호출해 대기 중인 트리거를 즉시 취소합니다.
  */
-internal class HapticDelayQueue(private val maxCapacity: Int = 160) {
-    private val queue = ArrayDeque<DelayedHapticFrame>(64)
+internal class HapticDelayQueue(maxCapacity: Int = 160) {
+    private val capacity = maxCapacity.coerceAtLeast(1)
+    private val fireAt = LongArray(capacity)
+    private val impacts = FloatArray(capacity)
+    private val subBass = FloatArray(capacity)
+    private val levels = IntArray(capacity)
+    private var head = 0
+    private var count = 0
 
-    val size: Int get() = queue.size
+    val size: Int get() = count
 
     fun enqueue(nowMs: Long, delayMs: Long, bassImpact: Float, subBassEnergy: Float, level: Int) {
-        if (queue.size >= maxCapacity) {
-            queue.removeFirstOrNull()
+        if (count >= capacity) {
+            // Evict oldest slot when full
+            head = (head + 1) % capacity
+            count--
         }
-        queue.addLast(
-            DelayedHapticFrame(
-                fireAtMs = nowMs + delayMs.coerceAtLeast(0L),
-                bassImpact = bassImpact,
-                subBassEnergy = subBassEnergy,
-                level = level,
-            ),
-        )
+        val tail = (head + count) % capacity
+        fireAt[tail] = nowMs + delayMs.coerceAtLeast(0L)
+        impacts[tail] = bassImpact
+        subBass[tail] = subBassEnergy
+        levels[tail] = level
+        count++
+    }
+
+    /**
+     * [nowMs] 이하의 만기 프레임을 모두 꺼내 [out]에 기록하고 true를 반환합니다 (0 allocation).
+     * 충격값(bassImpact)은 누락 방지를 위해 만기 프레임 중 최대치를 보존합니다.
+     */
+    fun pollDueInto(nowMs: Long, out: MutableDelayedHapticFrame): Boolean {
+        var found = false
+        var peakImpact = 0f
+        while (count > 0 && fireAt[head] <= nowMs) {
+            val impact = impacts[head]
+            if (impact > peakImpact) peakImpact = impact
+            out.fireAtMs = fireAt[head]
+            out.bassImpact = impact
+            out.subBassEnergy = subBass[head]
+            out.level = levels[head]
+            head = (head + 1) % capacity
+            count--
+            found = true
+        }
+        if (found && peakImpact > out.bassImpact) {
+            out.bassImpact = peakImpact
+        }
+        return found
     }
 
     /**
      * [nowMs] 이하의 만기 프레임을 모두 꺼내 가장 최신 에너지(충격값은 누락 방지를 위해 최대치 보존)를 반환합니다.
      */
     fun pollDue(nowMs: Long): DelayedHapticFrame? {
-        var result: DelayedHapticFrame? = null
-        var peakImpact = 0f
-        while (queue.isNotEmpty() && queue.first().fireAtMs <= nowMs) {
-            val item = queue.removeFirst()
-            if (item.bassImpact > peakImpact) peakImpact = item.bassImpact
-            result = item
-        }
-        return result?.copy(bassImpact = maxOf(result.bassImpact, peakImpact))
+        val scratch = MutableDelayedHapticFrame()
+        if (!pollDueInto(nowMs, scratch)) return null
+        return DelayedHapticFrame(
+            fireAtMs = scratch.fireAtMs,
+            bassImpact = scratch.bassImpact,
+            subBassEnergy = scratch.subBassEnergy,
+            level = scratch.level,
+        )
     }
 
     fun clear() {
-        queue.clear()
+        head = 0
+        count = 0
     }
 }
 
@@ -123,6 +164,7 @@ class GlobalBassHapticController(
     private val engine = BassHapticEngine(context.applicationContext)
     private val audioFrame = ReactiveAudioFrame(ReactiveAudioEngine.BAND_COUNT)
     private val hapticDelayQueue = HapticDelayQueue()
+    private val dueFrameScratch = MutableDelayedHapticFrame()
 
     private var levelJob: Job? = null
     private var syncJob: Job? = null
@@ -170,6 +212,11 @@ class GlobalBassHapticController(
 
     fun start() {
         if (TvDevice.isTv(context)) return
+        levelJob?.cancel()
+        syncJob?.cancel()
+        btAutoJob?.cancel()
+        btDelayJob?.cancel()
+        deviceSyncJob?.cancel()
         screenInteractive = power?.isInteractive != false
         registerScreenReceiver()
         registerAudioDeviceCallback()
@@ -282,63 +329,73 @@ class GlobalBassHapticController(
         if (tickJob?.isActive == true) return
 
         tickJob = scope.launch(Dispatchers.Main) {
-            while (isActive) {
-                val songId = currentSongId
-                if (hapticLevel <= 0 || !screenInteractive || !player.isPlaying || songId == null) {
-                    break
-                }
-                val presetDelayMs = deviceSyncOffsetMs
-                if (presetDelayMs > 0) {
-                    // 출력 기기 프리셋이 활성화된 경우: 실시간 오디오 프레임을 경량 딜레이 큐에 예약하여
-                    // presetDelayMs(0..1200ms)만큼 지연 실행 (블루투스 중복 지연 방지)
-                    val samplePosMs = (player.currentPosition + MOTOR_LEAD_MS - syncOffsetMs.toLong()).coerceAtLeast(0L)
-                    val matched = ReactiveAudioEngine.sampleAt(samplePosMs, songId.hashCode(), audioFrame)
-                    if (!matched) audioFrame.decay(0.016f)
-                    val nowMs = SystemClock.elapsedRealtime()
-                    hapticDelayQueue.enqueue(
-                        nowMs = nowMs,
-                        delayMs = presetDelayMs.toLong(),
-                        bassImpact = audioFrame.bassImpact,
-                        subBassEnergy = audioFrame.subBassEnergy,
-                        level = hapticLevel,
-                    )
-                    val due = hapticDelayQueue.pollDue(nowMs)
-                    if (due != null) {
+            try {
+                while (isActive) {
+                    val songId = currentSongId
+                    if (hapticLevel <= 0 || !screenInteractive || !player.isPlaying || songId == null) {
+                        break
+                    }
+                    val presetDelayMs = deviceSyncOffsetMs
+                    if (presetDelayMs > 0) {
+                        // 출력 기기 프리셋이 활성화된 경우: 실시간 오디오 프레임을 경량 딜레이 큐에 예약하여
+                        // presetDelayMs(0..1200ms)만큼 지연 실행 (블루투스 중복 지연 방지)
+                        val samplePosMs = (player.currentPosition + MOTOR_LEAD_MS - syncOffsetMs.toLong()).coerceAtLeast(0L)
+                        val matched = ReactiveAudioEngine.sampleAt(samplePosMs, songId.hashCode(), audioFrame)
+                        if (!matched) audioFrame.decay(0.016f)
+                        val nowMs = SystemClock.elapsedRealtime()
+                        hapticDelayQueue.enqueue(
+                            nowMs = nowMs,
+                            delayMs = presetDelayMs.toLong(),
+                            bassImpact = audioFrame.bassImpact,
+                            subBassEnergy = audioFrame.subBassEnergy,
+                            level = hapticLevel,
+                        )
+                        if (hapticDelayQueue.pollDueInto(nowMs, dueFrameScratch)) {
+                            engine.step(
+                                bassImpact = dueFrameScratch.bassImpact,
+                                subBassEnergy = dueFrameScratch.subBassEnergy,
+                                level = dueFrameScratch.level,
+                                playing = true,
+                            )
+                        }
+                    } else {
+                        if (hapticDelayQueue.size > 0) hapticDelayQueue.clear()
+                        // 물리 진동 모터 기동 리드(+14ms) 적용 후, 사용자 싱크 오프셋 + 블루투스 자동 지연 보정 반영
+                        val effectiveDelayMs = computeEffectiveHapticDelayMs(
+                            baseSyncMs = syncOffsetMs,
+                            isBluetoothConnected = bluetoothAudioConnected,
+                            btAutoEnabled = btAutoDelayEnabled,
+                            btDelayMs = btDelayMs,
+                        )
+                        val samplePosMs = (player.currentPosition + MOTOR_LEAD_MS - effectiveDelayMs.toLong()).coerceAtLeast(0L)
+                        val matched = ReactiveAudioEngine.sampleAt(samplePosMs, songId.hashCode(), audioFrame)
+                        if (!matched) audioFrame.decay(0.016f)
                         engine.step(
-                            bassImpact = due.bassImpact,
-                            subBassEnergy = due.subBassEnergy,
-                            level = due.level,
+                            bassImpact = audioFrame.bassImpact,
+                            subBassEnergy = audioFrame.subBassEnergy,
+                            level = hapticLevel,
                             playing = true,
                         )
                     }
-                } else {
-                    if (hapticDelayQueue.size > 0) hapticDelayQueue.clear()
-                    // 물리 진동 모터 기동 리드(+14ms) 적용 후, 사용자 싱크 오프셋 + 블루투스 자동 지연 보정 반영
-                    val effectiveDelayMs = computeEffectiveHapticDelayMs(
-                        baseSyncMs = syncOffsetMs,
-                        isBluetoothConnected = bluetoothAudioConnected,
-                        btAutoEnabled = btAutoDelayEnabled,
-                        btDelayMs = btDelayMs,
-                    )
-                    val samplePosMs = (player.currentPosition + MOTOR_LEAD_MS - effectiveDelayMs.toLong()).coerceAtLeast(0L)
-                    val matched = ReactiveAudioEngine.sampleAt(samplePosMs, songId.hashCode(), audioFrame)
-                    if (!matched) audioFrame.decay(0.016f)
-                    engine.step(
-                        bassImpact = audioFrame.bassImpact,
-                        subBassEnergy = audioFrame.subBassEnergy,
-                        level = hapticLevel,
-                        playing = true,
-                    )
+                    delay(16L)
                 }
-                delay(16L)
+            } finally {
+                if (tickJob == coroutineContext[Job]) {
+                    tickJob = null
+                }
+                releaseAudioAndResetEngine()
             }
-            stopLoop()
         }
     }
 
     private fun stopLoop() {
-        tickJob?.cancel()
+        val job = tickJob
         tickJob = null
+        job?.cancel()
+        releaseAudioAndResetEngine()
+    }
+
+    private fun releaseAudioAndResetEngine() {
         hapticDelayQueue.clear()
         if (audioAcquired) {
             audioAcquired = false

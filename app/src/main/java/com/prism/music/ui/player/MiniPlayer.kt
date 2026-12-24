@@ -37,12 +37,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
@@ -100,6 +102,8 @@ fun MiniPlayer(
     val container = LocalContainer.current
     var sleep by remember { mutableStateOf(false) }
     if (sleep) SleepTimerDialog { sleep = false }
+    val currentSongState by rememberUpdatedState(s)
+    val latestOnOpen by rememberUpdatedState(onOpen)
     // The mini player's swipes (Settings → Player → Gestures): what doesn't need the full player.
     fun runMiniGesture(g: PlayerGesture) {
         when (g) {
@@ -108,12 +112,12 @@ fun MiniPlayer(
             PlayerGesture.SEEK_BACK -> pc.seekBy(-10_000L)
             PlayerGesture.SEEK_AHEAD -> pc.seekBy(10_000L)
             PlayerGesture.PLAY_PAUSE -> pc.togglePlay()
-            PlayerGesture.LIKE -> container.library.toggleLike(s)
+            PlayerGesture.LIKE -> container.library.toggleLike(currentSongState)
             PlayerGesture.SLEEP -> sleep = true
             PlayerGesture.MENU -> menu = true
             PlayerGesture.STOP -> pc.stop()
             // The ones about the full player open it.
-            PlayerGesture.OPEN, PlayerGesture.QUEUE, PlayerGesture.LYRICS, PlayerGesture.VIDEO, PlayerGesture.SING -> onOpen()
+            PlayerGesture.OPEN, PlayerGesture.QUEUE, PlayerGesture.LYRICS, PlayerGesture.VIDEO, PlayerGesture.SING -> latestOnOpen()
             PlayerGesture.SEEK_SIDES, PlayerGesture.NONE -> {}
         }
     }
@@ -132,7 +136,11 @@ fun MiniPlayer(
     fun fraction() = (position.value.toFloat() / pc.shownDuration.coerceAtLeast(1)).coerceIn(0f, 1f)
     val dark = com.prism.music.ui.theme.LocalIsDark.current
     // #231 (1.7.9.2): the progress in your accent, plain ink or the cover's color instead of the split light.
-    val progressBrush = miniProgressBrush(settings.view.miniProgressColor, com.prism.music.data.PlaylistCovers.artOf(s), dark)
+    val progressBrush = if (settings.miniProgress == MiniProgress.NONE) {
+        null
+    } else {
+        miniProgressBrush(settings.view.miniProgressColor, com.prism.music.data.PlaylistCovers.artOf(s), dark)
+    }
     // The same piece of glass as the tab bar under it, with the tab bar's own Background (see-through, solid…): Card used
     // to turn into a solid bar with the progress along its top whenever Frosted Glass was off (owner, 1.7.6).
     val tint = com.prism.music.navFill(settings.navBarFill)
@@ -185,7 +193,7 @@ fun MiniPlayer(
                                 val committed = CoverFlight.expansionFraction() >= NoctMotionPhysics.MORPH_COMMIT_THRESHOLD || pull.value <= upAt
                                 if (committed) {
                                     haptics.gestureEnd()
-                                    onOpen()
+                                    latestOnOpen()
                                     pull.snapTo(0f)
                                 } else {
                                     launch { CoverFlight.cancelMiniDrag() }
@@ -283,14 +291,18 @@ fun MiniPlayer(
                 }
             },
     ) {
-        // Fill: subtle monochrome silver progress sweep across the smoked obsidian mini player.
+        // Fill: progress sweep across the mini player, honoring custom progress color when configured.
         if (settings.miniProgress == MiniProgress.FILL) Box(
             Modifier.matchParentSize().drawBehind {
                 val f = fraction()
-                if (f > 0f) drawRect(
-                    Color.White.copy(alpha = 0.12f),
-                    size = androidx.compose.ui.geometry.Size(size.width * f, size.height),
-                )
+                if (f > 0f) {
+                    val fillSize = androidx.compose.ui.geometry.Size(size.width * f, size.height)
+                    if (progressBrush != null) {
+                        drawRect(brush = progressBrush, size = fillSize, alpha = 0.16f)
+                    } else {
+                        drawRect(Color.White.copy(alpha = 0.12f), size = fillSize)
+                    }
+                }
             },
         )
         val miniInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -360,7 +372,7 @@ fun MiniPlayer(
                 }
             }
             if (settings.miniPrevButton) {
-                IconButton(onClick = { haptics.click(); pc.previous() }, modifier = Modifier.size(40.dp)) { Icon(PrismIcons.Previous, tr(R.string.widget_previous)) }
+                IconButton(onClick = { haptics.click(); pc.previous() }) { Icon(PrismIcons.Previous, tr(R.string.widget_previous), Modifier.size(24.dp)) }
             }
             // Play / pause can be left off (Reddit, 1.8.1): a tap still opens the player.
             if (!settings.view.miniPlayButton) {
@@ -377,7 +389,9 @@ fun MiniPlayer(
                         .let { m -> with(CustomLiquidGlass) { m.extendedGlassRim(CircleShape, dark = dark, active = true, width = 0.85.dp) } }
                 } else Modifier
                 Box(
-                    Modifier.size(40.dp)
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(40.dp)
                         .then(pillInteractionMod)
                         .clip(CircleShape)
                         .background(scheme.onSurface)
@@ -386,12 +400,12 @@ fun MiniPlayer(
                     contentAlignment = Alignment.Center,
                 ) { Icon(if (playing) PrismIcons.Pause else PrismIcons.Play, tr(R.string.play_pause), Modifier.size(24.dp), tint = scheme.surface) }
             } else {
-                IconButton(onClick = { haptics.click(); pc.togglePlay() }, modifier = Modifier.size(44.dp)) {
+                IconButton(onClick = { haptics.click(); pc.togglePlay() }) {
                     Icon(if (playing) PrismIcons.Pause else PrismIcons.Play, tr(R.string.play_pause), Modifier.size(if (style == MiniPlayerStyle.SLIM) 26.dp else 28.dp))
                 }
             }
             if (settings.miniSkipButtons) {
-                IconButton(onClick = { haptics.click(); pc.next() }, modifier = Modifier.size(40.dp)) { Icon(PrismIcons.Next, tr(R.string.widget_next)) }
+                IconButton(onClick = { haptics.click(); pc.next() }) { Icon(PrismIcons.Next, tr(R.string.widget_next), Modifier.size(24.dp)) }
             }
         }
         if (settings.miniProgress == MiniProgress.LINE) {
@@ -410,7 +424,11 @@ fun MiniPlayer(
                 drawLine(trackColor, Offset(0f, y), Offset(size.width, y), stroke, StrokeCap.Round)
                 val f = fraction()
                 if (f > 0f) {
-                    drawLine(activeColor, Offset(0f, y), Offset(size.width * f, y), stroke, StrokeCap.Round)
+                    if (progressBrush != null) {
+                        drawLine(progressBrush, Offset(0f, y), Offset(size.width * f, y), stroke, StrokeCap.Round)
+                    } else {
+                        drawLine(activeColor, Offset(0f, y), Offset(size.width * f, y), stroke, StrokeCap.Round)
+                    }
                 }
             }
         }

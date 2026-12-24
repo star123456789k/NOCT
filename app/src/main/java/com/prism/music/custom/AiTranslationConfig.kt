@@ -327,7 +327,7 @@ internal object AiSecretCipher {
 
 object AiTranslationConfigStore {
     private const val TAG = "AiTranslationConfig"
-    private const val PREFS_NAME = "star_ai_translation_prefs"
+    internal const val PREFS_NAME = "star_ai_translation_prefs"
     private const val KEY_ENGINE = "translation_engine"
     private const val KEY_PROVIDER = "ai_provider"
     private const val KEY_ENDPOINT = "ai_endpoint"

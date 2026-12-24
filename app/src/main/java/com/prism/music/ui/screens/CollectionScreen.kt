@@ -498,14 +498,17 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                 // Every word typed has to turn up in the title, the artists (or custom sort artist) or the album.
                 (words.isEmpty() || "${s.title} ${s.artistText} $sortArtist ${s.album?.title.orEmpty()}".lowercase().let { hay -> words.all { it in hay } })
         }
+        val artistSortKeys = if (sort == SortMode.ARTIST || sort == SortMode.GENRE) {
+            filtered.associate { it.id to com.prism.music.custom.CustomArtistSortStore.sortKey(context, it) }
+        } else emptyMap()
         val sorted = when (sort) {
             SortMode.DEFAULT -> filtered
             SortMode.TITLE -> filtered.sortedBy { it.title.lowercase() }
             SortMode.ARTIST -> {
                 val artistCmp: Comparator<Song> = if (sortDirection == com.prism.music.custom.SortDirection.DESCENDING) {
-                    compareByDescending { com.prism.music.custom.CustomArtistSortStore.sortKey(context, it) }
+                    compareByDescending { artistSortKeys[it.id].orEmpty() }
                 } else {
-                    compareBy { com.prism.music.custom.CustomArtistSortStore.sortKey(context, it) }
+                    compareBy { artistSortKeys[it.id].orEmpty() }
                 }
                 filtered.sortedWith(
                     artistCmp
@@ -516,7 +519,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
             }
             SortMode.GENRE -> filtered.sortedWith(
                 compareBy<Song> { genres[it.id] ?: "\uFFFF" }
-                    .thenBy { com.prism.music.custom.CustomArtistSortStore.sortKey(context, it) }
+                    .thenBy { artistSortKeys[it.id].orEmpty() }
                     .thenBy { it.album?.title?.trim()?.lowercase()?.ifEmpty { "\uFFFF" } ?: "\uFFFF" }
             )
             SortMode.DURATION -> filtered.sortedBy { it.durationSec }
@@ -568,9 +571,17 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
     val songRows = remember { com.prism.music.ui.components.SongRowPlaces() }
     // A video row downloaded as its song counts as downloaded (#315).
     val standIns by c.downloadStandIns.collectAsState()
-    val downloadedCount = page.songs.count { downloads.forRow(it.id, standIns)?.state == Download.STATE_COMPLETED }
-    val downloadingCount = page.songs.count { downloads.forRow(it.id, standIns)?.let { d -> d.state != Download.STATE_COMPLETED && d.state != Download.STATE_FAILED } == true }
-    val totalSec = visible.sumOf { it.durationSec }
+    val (downloadedCount, downloadingCount) = remember(songs, downloads, standIns) {
+        var done = 0
+        var active = 0
+        for (s in songs) {
+            val d = downloads.forRow(s.id, standIns) ?: continue
+            if (d.state == Download.STATE_COMPLETED) done++
+            else if (d.state != Download.STATE_FAILED) active++
+        }
+        done to active
+    }
+    val totalSec = remember(visible) { visible.sumOf { it.durationSec } }
     val popular = remember(live.page) { if (type == CollectionType.ALBUM) live.page.popularIds else emptySet() }
     // Playlists (and Liked songs) can have a picture of the listener's choosing.
     val coverKey = when (type) { CollectionType.PLAYLIST, CollectionType.PRISM -> page.id; CollectionType.LIKED -> "liked"; CollectionType.DOWNLOADS -> "downloads"; else -> null }
@@ -663,8 +674,12 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
     }
     // Songs marked to skip don't stand between a list and counting as downloaded (#221).
     val skipped by c.downloadSkips.ids.collectAsState()
-    val skippedCount = page.songs.count { com.prism.music.download.PlaylistDownloads.isSkipped(it.id, skipped, standIns) }
-    val allDownloaded = com.prism.music.download.PlaylistDownloads.allDownloaded(page.songs, skipped, standIns) { downloads.forRow(it, standIns)?.state == Download.STATE_COMPLETED }
+    val skippedCount = remember(songs, skipped, standIns) {
+        songs.count { com.prism.music.download.PlaylistDownloads.isSkipped(it.id, skipped, standIns) }
+    }
+    val allDownloaded = remember(songs, skipped, standIns, downloads) {
+        com.prism.music.download.PlaylistDownloads.allDownloaded(songs, skipped, standIns) { downloads.forRow(it, standIns)?.state == Download.STATE_COMPLETED }
+    }
     // Kept downloaded (#298): whatever the open page has loaded comes down as it loads.
     val keepable = type == CollectionType.PRISM || (type == CollectionType.PLAYLIST && com.prism.music.download.PlaylistDownloads.canKeep(page.id))
     val keptNow = keepable && com.prism.music.download.PlaylistDownloads.keepKey(page.id) in settings.behavior.keptPlaylists

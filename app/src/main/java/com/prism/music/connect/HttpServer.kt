@@ -11,6 +11,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.net.URLDecoder
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -143,6 +144,7 @@ class HttpServer(
     private val handler: (HttpRequest, HttpResponse) -> Unit,
 ) {
     @Volatile private var server: ServerSocket? = null
+    private val activeSockets = ConcurrentHashMap.newKeySet<Socket>()
     private val pool = ThreadPoolExecutor(0, MAX_CONNECTIONS, 30, TimeUnit.SECONDS, SynchronousQueue()) { r ->
         Thread(r, "$name-http").apply { isDaemon = true }
     }
@@ -164,6 +166,9 @@ class HttpServer(
     fun stop() {
         runCatching { server?.close() }
         server = null
+        val snapshot = activeSockets.toList()
+        activeSockets.clear()
+        snapshot.forEach { sock -> runCatching { sock.close() } }
     }
 
     private fun acceptLoop(ss: ServerSocket) {
@@ -180,6 +185,7 @@ class HttpServer(
     }
 
     private fun serve(s: Socket) {
+        activeSockets.add(s)
         try {
             s.soTimeout = 15_000
             s.tcpNoDelay = true
@@ -207,6 +213,7 @@ class HttpServer(
             runCatching { out.flush() }
         } catch (_: Exception) {
         } finally {
+            activeSockets.remove(s)
             runCatching { s.close() }
         }
     }
@@ -221,9 +228,17 @@ class HttpServer(
         val headers = HashMap<String, String>()
         for (line in lines.drop(1)) {
             val i = line.indexOf(':')
-            if (i > 0) headers[line.substring(0, i).trim().lowercase()] = line.substring(i + 1).trim()
+            if (i > 0) {
+                val key = line.substring(0, i).trim().lowercase()
+                val value = line.substring(i + 1).trim()
+                if (key == "content-length") {
+                    val prev = headers[key]
+                    if (prev != null && prev != value) return null
+                }
+                headers[key] = value
+            }
         }
-        val length = headers["content-length"]?.toLongOrNull() ?: 0
+        val length = parseContentLength(headers["content-length"]) ?: return null
         if (headers["transfer-encoding"] != null) return null
         if (length > maxBody) return TOO_BIG
         val body = ByteArray(length.toInt())
@@ -255,6 +270,17 @@ class HttpServer(
     companion object {
         const val MAX_CONNECTIONS = 24
         private val TOO_BIG = HttpRequest("", "", emptyMap(), emptyMap(), ByteArray(0), InetAddress.getLoopbackAddress())
+
+        /**
+         * Strictly parses an HTTP Content-Length header: absent -> 0L, non-negative ASCII digits -> Long,
+         * anything malformed (negative, signed, non-numeric, overflow) -> null (rejected as 400 Bad Request).
+         */
+        internal fun parseContentLength(rawHeader: String?): Long? {
+            if (rawHeader == null) return 0L
+            val trimmed = rawHeader.trim()
+            if (trimmed.isEmpty() || !trimmed.all { it in '0'..'9' }) return null
+            return trimmed.toLongOrNull()?.takeIf { it >= 0L }
+        }
 
         fun parseQuery(q: String): Map<String, String> = q.split('&').filter { it.isNotEmpty() }.associate { kv ->
             val k = kv.substringBefore('=')

@@ -14,16 +14,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -134,6 +138,7 @@ object AiGateway {
     const val TIER1_READ_TIMEOUT_SEC = 20L
     const val TIER2_READ_TIMEOUT_SEC = 45L
     private const val WRITE_TIMEOUT_SEC = 15L
+    internal const val MAX_RESPONSE_BODY_BYTES = 4L * 1024L * 1024L
 
     internal const val COOLDOWN_RATE_LIMIT_DEFAULT_MS = 60_000L
     internal const val COOLDOWN_RATE_LIMIT_DAILY_MS = 30L * 60_000L
@@ -144,6 +149,11 @@ object AiGateway {
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     private val DAILY_QUOTA_TOKENS = listOf("daily", "per day", "rpd", "quota")
+    private val clientCacheLock = Any()
+    private val derivedClientCache = WeakHashMap<OkHttpClient, ConcurrentHashMap<Pair<Long, Long>, OkHttpClient>>()
+    private val REDACT_BEARER_REGEX = Regex("(?i)(Bearer\\s+)[A-Za-z0-9._\\-+/=]{8,}")
+    private val REDACT_KEY_PARAM_REGEX = Regex("(?i)([?&]key=)[^&\\s\"']+")
+    private val REDACT_KNOWN_KEY_REGEX = Regex("\\b(?:AIza[0-9A-Za-z_\\-]{16,}|sk-(?:proj-|or-v1-)?[0-9A-Za-z_\\-]{16,}|gsk_[0-9A-Za-z_\\-]{16,})\\b")
 
     /** UI 취소 전파로부터 격리된 애플리케이션 공용 IO 스코프 */
     internal val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -592,6 +602,7 @@ object AiGateway {
                     lastError = e
                     val now = clockMs()
                     val detail = extractProviderErrorMessage(e.responseBody)
+                        ?.let { redactSensitiveText(it, listOf(candidate.apiKey)) }
                     when {
                         e.code == 429 -> {
                             val cooldownMs = computeRateLimitCooldownMs(e.retryAfterHeader, e.responseBody, now)
@@ -644,13 +655,14 @@ object AiGateway {
                                     updatedAtMs = now,
                                 )
                             }
-                            Log.w(TAG, "Slot ${slot.id} model=${attempt.model} returned HTTP ${e.code}: ${e.responseBody.take(160)}")
+                            val safeSnippet = redactSensitiveText(e.responseBody.take(160), listOf(candidate.apiKey))
+                            Log.w(TAG, "Slot ${slot.id} model=${attempt.model} returned HTTP ${e.code}: $safeSnippet")
                             continue@modelLoop
                         }
                     }
                 } catch (e: ResponseContentException) {
                     lastError = e
-                    Log.w(TAG, "Slot ${slot.id} model=${attempt.model} returned unusable content (${e.message}) -> next model")
+                    Log.w(TAG, "Slot ${slot.id} model=${attempt.model} returned unusable content (${redactSensitiveText(e.message.orEmpty(), listOf(candidate.apiKey))}) -> next model")
                     continue@modelLoop
                 } catch (e: SocketTimeoutException) {
                     lastError = e
@@ -659,13 +671,15 @@ object AiGateway {
                     continue@slotLoop
                 } catch (e: IllegalArgumentException) {
                     lastError = e
-                    recordTransientFailure(slot.id, e.message?.take(72) ?: "Invalid endpoint URL", clockMs())
-                    Log.w(TAG, "Slot ${slot.id} invalid endpoint URL (${e.message}) -> failover")
+                    val safeMsg = redactSensitiveText(e.message.orEmpty(), listOf(candidate.apiKey))
+                    recordTransientFailure(slot.id, safeMsg.take(72).ifBlank { "Invalid endpoint URL" }, clockMs())
+                    Log.w(TAG, "Slot ${slot.id} invalid endpoint URL ($safeMsg) -> failover")
                     continue@slotLoop
                 } catch (e: IOException) {
                     lastError = e
-                    recordTransientFailure(slot.id, e.message ?: "IO error", clockMs())
-                    Log.w(TAG, "Slot ${slot.id} IO error (${e.message}) -> failover")
+                    val safeMsg = redactSensitiveText(e.message.orEmpty(), listOf(candidate.apiKey))
+                    recordTransientFailure(slot.id, safeMsg.take(72).ifBlank { "IO error" }, clockMs())
+                    Log.w(TAG, "Slot ${slot.id} IO error ($safeMsg) -> failover")
                     continue@slotLoop
                 }
             }
@@ -865,6 +879,72 @@ object AiGateway {
     }
 
     /**
+     * 파싱된 URL 호스트가 실제로 OpenRouter 도메인(`openrouter.ai` 또는 `*.openrouter.ai`)인지 엄격하게 검증합니다.
+     */
+    internal fun isOpenRouterHost(url: String): Boolean {
+        val host = url.toHttpUrlOrNull()?.host?.lowercase() ?: return false
+        return host == "openrouter.ai" || host.endsWith(".openrouter.ai")
+    }
+
+    /**
+     * Ollama·LM Studio 등 로컬/사설 LAN 호스트인지 판별합니다. 원격 호스트의 평문 HTTP(API 키 유출 위험)를 차단하는 데 사용합니다.
+     */
+    internal fun isLocalOrPrivateCleartextHost(rawHost: String): Boolean {
+        val host = rawHost.trim().lowercase().trim('[', ']')
+        if (host.isEmpty()) return false
+        if (host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "0:0:0:0:0:0:0:1") return true
+        if (host.endsWith(".local") || host.endsWith(".lan") || host.endsWith(".home.arpa")) return true
+        val parts = host.split('.')
+        if (parts.size == 4) {
+            val octets = parts.map { it.toIntOrNull() ?: return false }
+            if (octets.any { it !in 0..255 }) return false
+            val a = octets[0]
+            val b = octets[1]
+            if (a == 10 || a == 127) return true
+            if (a == 192 && b == 168) return true
+            if (a == 172 && b in 16..31) return true
+            if (a == 169 && b == 254) return true
+        }
+        return false
+    }
+
+    /**
+     * AI 엔드포인트 URL을 파싱·검증하고, 사설 LAN/로컬을 제외한 원격 평문 HTTP 전송을 차단합니다.
+     */
+    @Throws(IOException::class)
+    internal fun validateEndpointUrl(rawUrl: String): HttpUrl {
+        val parsed = rawUrl.trim().toHttpUrlOrNull()
+            ?: throw IOException(trBi("유효하지 않은 AI 엔드포인트 URL입니다.", "Invalid AI endpoint URL."))
+        if (parsed.scheme.equals("http", ignoreCase = true) && !isLocalOrPrivateCleartextHost(parsed.host)) {
+            throw IOException(
+                trBi(
+                    "보안을 위해 원격 AI 엔드포인트는 HTTPS만 허용됩니다 (로컬/사설망 제외).",
+                    "Remote AI endpoints must use HTTPS (HTTP is only allowed for local/LAN hosts).",
+                ),
+            )
+        }
+        return parsed
+    }
+
+    /**
+     * 오류 메시지·로그에 API 키나 Bearer 토큰이 평문으로 노출되지 않도록 마스킹합니다.
+     */
+    internal fun redactSensitiveText(text: String, secrets: Collection<String> = emptyList()): String {
+        if (text.isEmpty()) return text
+        var masked = text
+        for (secret in secrets) {
+            val clean = secret.trim()
+            if (clean.length >= 6 && masked.contains(clean)) {
+                masked = masked.replace(clean, "[REDACTED]")
+            }
+        }
+        masked = REDACT_BEARER_REGEX.replace(masked, "$1[REDACTED]")
+        masked = REDACT_KEY_PARAM_REGEX.replace(masked, "$1[REDACTED]")
+        masked = REDACT_KNOWN_KEY_REGEX.replace(masked, "[REDACTED]")
+        return masked
+    }
+
+    /**
      * 무소모 연결 테스트용 OpenAI 호환 모델 목록 조회 URL (`GET .../models`).
      */
     internal fun buildOpenAiModelsProbeUrl(endpoint: String): String {
@@ -881,7 +961,7 @@ object AiGateway {
             else -> base
         }
         // 공개 /models 엔드포인트는 잘못된 키에도 200을 반환할 수 있는 호스트에서는 Bearer 인증 엔드포인트(/auth/key)를 사용
-        if (root.contains("openrouter.ai", ignoreCase = true)) {
+        if (isOpenRouterHost(root)) {
             return "$root/auth/key"
         }
         return "$root/models"
@@ -976,7 +1056,7 @@ object AiGateway {
                 put("x-goog-api-key", trimmedKey)
             } else {
                 put("Authorization", "Bearer $trimmedKey")
-                if (getUrl.contains("openrouter.ai", ignoreCase = true)) {
+                if (isOpenRouterHost(getUrl)) {
                     put("HTTP-Referer", "https://noct.app")
                     put("X-Title", "NOCT")
                 }
@@ -1212,10 +1292,11 @@ object AiGateway {
         } catch (e: Exception) {
             val endMs = clockMs()
             val latencyMs = (endMs - startMs).coerceAtLeast(1L)
+            val safeMsg = redactSensitiveText(e.message.orEmpty(), listOf(trimmedKey)).take(120)
             AiConnectionProbeResult(
                 success = false,
                 latencyMs = latencyMs,
-                message = e.message?.take(120) ?: trBi("네트워크 오류", "Network error"),
+                message = safeMsg.ifBlank { trBi("네트워크 오류", "Network error") },
             )
         }
     }
@@ -1485,7 +1566,7 @@ object AiGateway {
         val headers = LinkedHashMap<String, String>().apply {
             put("Authorization", "Bearer $apiKey")
             put("Content-Type", "application/json")
-            if (url.contains("openrouter.ai", ignoreCase = true)) {
+            if (isOpenRouterHost(url)) {
                 put("HTTP-Referer", "https://noct.app")
                 put("X-Title", "NOCT")
             }
@@ -1737,17 +1818,57 @@ object AiGateway {
         return content
     }
 
-    internal fun okHttpTransport(http: OkHttpClient): HttpTransport = HttpTransport { req ->
-        val client = http.newBuilder()
-            .connectTimeout(req.connectTimeoutSec, TimeUnit.SECONDS)
-            .readTimeout(req.readTimeoutSec, TimeUnit.SECONDS)
-            .writeTimeout(WRITE_TIMEOUT_SEC, TimeUnit.SECONDS)
-            .build()
-        val builder = try {
-            Request.Builder().url(req.url)
-        } catch (e: IllegalArgumentException) {
-            throw IOException("Invalid AI endpoint URL: ${e.message}", e)
+    private fun getOrCreateClient(
+        base: OkHttpClient,
+        connectTimeoutSec: Long,
+        readTimeoutSec: Long,
+    ): OkHttpClient {
+        val perBase = synchronized(clientCacheLock) {
+            derivedClientCache.getOrPut(base) { ConcurrentHashMap() }
         }
+        return perBase.computeIfAbsent(connectTimeoutSec to readTimeoutSec) {
+            base.newBuilder()
+                .connectTimeout(connectTimeoutSec, TimeUnit.SECONDS)
+                .readTimeout(readTimeoutSec, TimeUnit.SECONDS)
+                .writeTimeout(WRITE_TIMEOUT_SEC, TimeUnit.SECONDS)
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .build()
+        }
+    }
+
+    /**
+     * 비정상 대용량 응답에 의한 메모리 초과(OOM)를 막기 위해 최대 [maxBytes]까지만 응답 본문을 읽습니다.
+     */
+    @Throws(IOException::class)
+    internal fun readBoundedResponseBody(
+        body: ResponseBody?,
+        maxBytes: Long = MAX_RESPONSE_BODY_BYTES,
+    ): String {
+        if (body == null) return ""
+        val declaredLen = body.contentLength()
+        if (declaredLen > maxBytes) {
+            throw IOException(trBi("AI 응답 크기가 허용 한도를 초과했습니다.", "AI response body exceeds maximum allowed size."))
+        }
+        val source = body.source()
+        val buffer = okio.Buffer()
+        var total = 0L
+        while (true) {
+            val read = source.read(buffer, 8192L)
+            if (read == -1L) break
+            total += read
+            if (total > maxBytes) {
+                throw IOException(trBi("AI 응답 크기가 허용 한도를 초과했습니다.", "AI response body exceeds maximum allowed size."))
+            }
+        }
+        val charset = body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+        return buffer.readString(charset)
+    }
+
+    internal fun okHttpTransport(http: OkHttpClient): HttpTransport = HttpTransport { req ->
+        val validatedUrl = validateEndpointUrl(req.url)
+        val client = getOrCreateClient(http, req.connectTimeoutSec, req.readTimeoutSec)
+        val builder = Request.Builder().url(validatedUrl)
         if (req.method.equals("GET", ignoreCase = true)) {
             builder.get()
         } else {
@@ -1759,7 +1880,7 @@ object AiGateway {
         client.newCall(builder.build()).execute().use { res ->
             TransportResponse(
                 code = res.code,
-                body = res.body?.string().orEmpty(),
+                body = readBoundedResponseBody(res.body),
                 retryAfterHeader = res.header("Retry-After"),
             )
         }
@@ -1773,7 +1894,7 @@ object AiGateway {
         val retryAfterHeader: String? = null,
     ) : IOException(
         extractProviderErrorMessage(responseBody)
-            ?.let { "HTTP $code: $it" }
+            ?.let { "HTTP $code: ${redactSensitiveText(it)}" }
             ?: "AI HTTP $code",
     )
 }

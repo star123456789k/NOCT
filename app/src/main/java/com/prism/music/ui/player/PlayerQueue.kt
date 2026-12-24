@@ -40,9 +40,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -90,7 +92,7 @@ fun InlineQueue(onRevealPlayer: () -> Unit, onHidePlayer: () -> Unit, modifier: 
     val settings by c.settings.flow.collectAsState()
     // Songs already played sit above Now Playing (#68), a scroll up; the list opens at Now Playing.
     val playedIdx by pc.played.collectAsState()
-    val played = playedIdx.takeLast(MAX_PLAYED).mapNotNull { queue.getOrNull(it) }
+    val played = remember(playedIdx, queue) { playedIdx.takeLast(MAX_PLAYED).mapNotNull { queue.getOrNull(it) } }
     val nowItem = if (played.isEmpty()) 0 else played.size + 1
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = nowItem)
     LaunchedEffect(index) { if (listState.firstVisibleItemIndex != nowItem) listState.animateScrollToItem(nowItem) }
@@ -100,10 +102,12 @@ fun InlineQueue(onRevealPlayer: () -> Unit, onHidePlayer: () -> Unit, modifier: 
     val upNext by pc.upNext.collectAsState()
     val shuffled by pc.shuffle.collectAsState()
     // In play order, so with shuffle on this is the shuffled order.
-    val order = upNext.mapNotNull { queue.getOrNull(it) }
+    val order = remember(upNext, queue) { upNext.mapNotNull { queue.getOrNull(it) } }
     val userQueued by c.queue.userQueued.collectAsState()
     // What the listener lined up next has its own heading; every song is listed where it plays (#368).
-    val sections = com.prism.music.playback.QueueEdit.sections(order, { it.song.id in userQueued }, { it.index >= autoplayFrom })
+    val sections = remember(order, userQueued, autoplayFrom) {
+        com.prism.music.playback.QueueEdit.sections(order, { it.song.id in userQueued }, { it.index >= autoplayFrom })
+    }
     val queued = sections.queued
     val upcoming = sections.upcoming
     val autoplay = sections.autoplay
@@ -256,10 +260,12 @@ fun InlineQueue(onRevealPlayer: () -> Unit, onHidePlayer: () -> Unit, modifier: 
             }
         }
         // Q4 (1.8.8.5, #405): with "Song lengths in the queue", how many songs are still to come and how long they last.
-        if (!selecting && settings.view.queueLengths) {
-            com.prism.music.playback.QueueEdit.summary((queued + upcoming).map { it.song })?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f), maxLines = 1, modifier = Modifier.padding(top = 4.dp).testTag("queueSummary"))
-            }
+        val queueSummary = remember(queued, upcoming, settings.view.queueLengths) {
+            if (!settings.view.queueLengths) null
+            else com.prism.music.playback.QueueEdit.summary((queued + upcoming).map { it.song })
+        }
+        if (!selecting && queueSummary != null) {
+            Text(queueSummary, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f), maxLines = 1, modifier = Modifier.padding(top = 4.dp).testTag("queueSummary"))
         }
         if (dj) {
             Spacer(Modifier.height(10.dp))
@@ -309,11 +315,9 @@ fun InlineQueue(onRevealPlayer: () -> Unit, onHidePlayer: () -> Unit, modifier: 
         // A dropped song shows where it was dropped until the queue comes back with it moved (or a moment has passed).
         LaunchedEffect(queue, upNext) { if (dragging.value?.settled == true) dragging.value = null }
         LaunchedEffect(dragging.value) { if (dragging.value?.settled == true) { kotlinx.coroutines.delay(1_000); dragging.value = null } }
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+        val showBottomFade by remember(listState) { derivedStateOf { listState.canScrollForward } }
+        val fadeModifier = if (showBottomFade) {
+            Modifier
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                 .drawWithContent {
                     drawContent()
@@ -331,6 +335,13 @@ fun InlineQueue(onRevealPlayer: () -> Unit, onHidePlayer: () -> Unit, modifier: 
                         )
                     }
                 }
+        } else Modifier
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .then(fadeModifier)
                 .nestedScroll(controlsOnScroll),
             contentPadding = PaddingValues(bottom = 32.dp),
         ) {
@@ -520,6 +531,7 @@ internal fun QueueHeader(
             Box(Modifier.padding(start = 8.dp)) {
                 Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .size(36.dp)
                         .liquidGlassPress(lockInteraction, scaleDown = 0.92f)
                         .clip(CircleShape)
@@ -603,6 +615,7 @@ private fun QueueWhy(text: String) {
         Box(
             modifier = Modifier
                 .testTag(QUEUE_DJ_WHY)
+                .minimumInteractiveComponentSize()
                 .size(32.dp)
                 .liquidGlassPress(interaction, scaleDown = 0.92f)
                 .clip(CircleShape)
@@ -638,6 +651,7 @@ private fun QueueChip(label: String, selected: Boolean = false, onClick: () -> U
     val haptics = com.prism.music.ui.theme.rememberHaptics()
     Box(
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .height(34.dp)
             .liquidGlassPress(interaction, scaleDown = 0.94f)
             .clip(CircleShape)
@@ -689,6 +703,7 @@ private fun QueueModeToggleChip(
     Box(
         modifier = Modifier
             .testTag(tag)
+            .minimumInteractiveComponentSize()
             .height(34.dp)
             .liquidGlassPress(interaction, scaleDown = 0.94f)
             .clip(CircleShape)
@@ -842,8 +857,17 @@ internal fun QueueRow(
             else Box(Modifier.size(22.dp).padding(2.dp).border(1.5.dp, Color.White.copy(alpha = 0.4f), CircleShape))
             Spacer(Modifier.width(8.dp))
         } else if (dragHandle != null) {
-            Icon(PrismIcons.DragHandle, tr(R.string.drag_to_reorder), tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(20.dp).offset(x = (-4).dp).then(dragHandle))
-            Spacer(Modifier.width(4.dp))
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(width = 32.dp, height = 48.dp)
+                    .offset(x = (-4).dp)
+                    .then(dragHandle),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(PrismIcons.DragHandle, tr(R.string.drag_to_reorder), tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(2.dp))
         }
         val thumbShape = RoundedCornerShape(10.dp)
         Box(Modifier.size(44.dp)) {
@@ -912,6 +936,7 @@ internal fun QueueRow(
             val morePressed by moreInteraction.collectIsPressedAsState()
             Box(
                 Modifier
+                    .minimumInteractiveComponentSize()
                     .size(36.dp)
                     .liquidGlassPress(moreInteraction, scaleDown = 0.88f)
                     .clickable(moreInteraction, indication = null, onClick = onMore)
@@ -931,6 +956,7 @@ internal fun QueueRow(
             val removePressed by removeInteraction.collectIsPressedAsState()
             Box(
                 Modifier
+                    .minimumInteractiveComponentSize()
                     .size(36.dp)
                     .liquidGlassPress(removeInteraction, scaleDown = 0.88f)
                     .clickable(removeInteraction, indication = null, onClick = onRemove)

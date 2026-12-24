@@ -8,6 +8,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -166,6 +167,10 @@ fun SpotifyLoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
 
     LaunchedEffect(finished) { if (finished) onDone() }
 
+    BackHandler(enabled = !connecting && !finished && failed == null && notFinished == null && web?.canGoBack() == true) {
+        web?.goBack()
+    }
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).testTag("spot_signin_page")) {
         TopAppBar(
             title = { Text(tr(R.string.spot_signin_title)) },
@@ -183,6 +188,8 @@ fun SpotifyLoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
                         layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
                         settings.mediaPlaybackRequiresUserGesture = true
                         settings.userAgentString = SessionWeb.userAgent(settings.userAgentString)
                         CookieManager.getInstance().setAcceptCookie(true)
@@ -197,9 +204,9 @@ fun SpotifyLoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
                                 return super.shouldInterceptRequest(view, request)
                             }
 
-                            // Spotify's links to its app (spotify:, intent:) would dead-end here.
+                            // Spotify's links to its app (spotify:, intent:) and plaintext http:// are blocked.
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                                request.url.scheme != "http" && request.url.scheme != "https"
+                                !request.url.scheme.equals("https", ignoreCase = true)
 
                             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                                 if (!connecting) failed = null

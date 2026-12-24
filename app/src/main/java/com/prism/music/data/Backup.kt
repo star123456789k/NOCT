@@ -137,9 +137,16 @@ class Backup(private val c: AppContainer) {
                 zip.closeEntry()
             }
             // When portable passphrase-encrypted secrets are written, omit the device-bound Keystore XML file.
+            val aiTranslationPrefsPath = "shared_prefs/${com.prism.music.custom.AiTranslationConfigStore.PREFS_NAME}.xml"
             filesToBackUp(parts, includeAiApiKeys = includeAiApiKeys && portableSecretsBlob == null).forEach { f ->
-                zip.putNextEntry(ZipEntry(f.relativeTo(data).invariantSeparatorsPath))
-                f.inputStream().use { it.copyTo(zip) }
+                val relPath = f.relativeTo(data).invariantSeparatorsPath
+                zip.putNextEntry(ZipEntry(relPath))
+                if (!includeAiApiKeys && relPath == aiTranslationPrefsPath) {
+                    val sanitizedXml = stripLegacyAiApiKeyFromXml(f.readText(Charsets.UTF_8))
+                    zip.write(sanitizedXml.toByteArray(Charsets.UTF_8))
+                } else {
+                    f.inputStream().use { it.copyTo(zip) }
+                }
                 zip.closeEntry()
             }
         }
@@ -171,7 +178,8 @@ class Backup(private val c: AppContainer) {
                 while (true) {
                     val e = zip.nextEntry ?: break
                     if (e.name != MANIFEST) continue
-                    val m = InnerTube.json.decodeFromString(BackupManifest.serializer(), zip.readBytes().decodeToString())
+                    val manifestText = readBoundedBytes(zip, MAX_RESTORE_METADATA_BYTES).decodeToString()
+                    val m = InnerTube.json.decodeFromString(BackupManifest.serializer(), manifestText)
                     if (!fromPrism(m)) return@runCatching null
                     return@runCatching m.partSet()
                 }
@@ -206,24 +214,32 @@ class Backup(private val c: AppContainer) {
         val legacyAiSecretsPath = "shared_prefs/${com.prism.music.custom.AiSecretStore.SECRETS_PREFS_NAME}.xml"
         try {
             val input = ctx.contentResolver.openInputStream(uri) ?: error(tr(R.string.couldn_t_open_that_file))
+            var totalUnpackedBytes = 0L
             ZipInputStream(input.buffered()).use { zip ->
                 while (true) {
                     val e = zip.nextEntry ?: break
                     if (e.isDirectory) continue
                     val name = e.name
                     if (name == MANIFEST) {
-                        manifest = runCatching { InnerTube.json.decodeFromString(BackupManifest.serializer(), zip.readBytes().decodeToString()) }.getOrNull()
+                        val bytes = readBoundedBytes(zip, MAX_RESTORE_METADATA_BYTES)
+                        totalUnpackedBytes += bytes.size
+                        manifest = runCatching { InnerTube.json.decodeFromString(BackupManifest.serializer(), bytes.decodeToString()) }.getOrNull()
                         continue
                     }
                     if (name == PORTABLE_AI_SECRETS_ENTRY) {
-                        portableSecretsBlob = zip.readBytes().decodeToString()
+                        val bytes = readBoundedBytes(zip, MAX_RESTORE_METADATA_BYTES)
+                        totalUnpackedBytes += bytes.size
+                        portableSecretsBlob = bytes.decodeToString()
                         continue
                     }
-                    // Only Prism's own folders, and nothing that climbs out of them.
-                    if (name.contains("..") || name.startsWith("/") || (name != SETTINGS_ENTRY && ALLOWED.none { name.startsWith(it) })) continue
-                    val target = File(staging, name)
+                    // Only Prism's own folders, verified with canonicalPath to prevent Zip Slip traversal.
+                    val target = resolveSafeStagingTarget(staging, name) ?: continue
                     target.parentFile?.mkdirs()
-                    target.outputStream().use { zip.copyTo(it) }
+                    val remaining = (MAX_RESTORE_TOTAL_BYTES - totalUnpackedBytes).coerceAtLeast(0L)
+                    val written = target.outputStream().use { out ->
+                        copyBounded(zip, out, MAX_RESTORE_ENTRY_BYTES, remaining)
+                    }
+                    totalUnpackedBytes += written
                 }
             }
             val m = manifest ?: error(tr(R.string.that_file_isn_t_a_prism_2))
@@ -332,6 +348,67 @@ class Backup(private val c: AppContainer) {
         private val ALLOWED = listOf("databases/", "shared_prefs/", "datastore/", "files/")
         /** The settings store's own folder under files/: it holds the YouTube Music sign-in beside the settings (#498). */
         private const val STORE_DIR = "datastore"
+        internal const val MAX_RESTORE_METADATA_BYTES = 16L * 1024L * 1024L
+        internal const val MAX_RESTORE_ENTRY_BYTES = 512L * 1024L * 1024L
+        internal const val MAX_RESTORE_TOTAL_BYTES = 4L * 1024L * 1024L * 1024L
+        private val LEGACY_AI_API_KEY_XML_RE = Regex(
+            pattern = """<string\s+name="ai_api_key"\s*>.*?</string>\s*|<string\s+name="ai_api_key"\s*/>\s*""",
+            options = setOf(RegexOption.DOT_MATCHES_ALL),
+        )
+
+        /**
+         * Resolves a backup ZIP entry path into [stagingDir] using canonical path containment so Zip Slip
+         * traversal (`../`, backslashes, NUL bytes, absolute paths, or disallowed roots) is always blocked.
+         */
+        internal fun resolveSafeStagingTarget(stagingDir: File, entryName: String): File? {
+            if (entryName.isBlank() || entryName.contains('\u0000') || entryName.contains('\\')) return null
+            if (entryName.startsWith("/") || entryName.contains("..")) return null
+            if (entryName != SETTINGS_ENTRY && ALLOWED.none { entryName.startsWith(it) }) return null
+            val stagingCanonical = runCatching { stagingDir.canonicalPath }.getOrNull() ?: return null
+            val target = File(stagingDir, entryName)
+            val targetCanonical = runCatching { target.canonicalPath }.getOrNull() ?: return null
+            val prefix = if (stagingCanonical.endsWith(File.separator)) stagingCanonical else stagingCanonical + File.separator
+            if (!targetCanonical.startsWith(prefix)) return null
+            return target
+        }
+
+        internal fun readBoundedBytes(input: java.io.InputStream, maxBytes: Long): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            copyBounded(input, out, maxEntryBytes = maxBytes, remainingTotalBytes = maxBytes)
+            return out.toByteArray()
+        }
+
+        internal fun copyBounded(
+            input: java.io.InputStream,
+            out: java.io.OutputStream,
+            maxEntryBytes: Long,
+            remainingTotalBytes: Long,
+        ): Long {
+            val limit = minOf(maxEntryBytes, remainingTotalBytes)
+            val buf = ByteArray(64 * 1024)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > limit) {
+                    throw java.io.IOException(
+                        trBi(
+                            "백업 파일의 압축 해제 크기가 안전 한도를 초과했습니다.",
+                            "Backup uncompressed size exceeds safety limit.",
+                        ),
+                    )
+                }
+                out.write(buf, 0, n)
+            }
+            return total
+        }
+
+        /**
+         * 키 미포함 백업 시 구버전 `star_ai_translation_prefs.xml`에 남아있을 수 있는 레거시 `ai_api_key` 항목을 제거합니다.
+         */
+        internal fun stripLegacyAiApiKeyFromXml(xml: String): String =
+            LEGACY_AI_API_KEY_XML_RE.replace(xml, "")
 
         /**
          * The files a backup of [parts] takes from the app's [data] folder ([filesDir] inside it). Never the settings
