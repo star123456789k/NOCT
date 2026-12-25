@@ -266,14 +266,15 @@ fun MiniPlayer(
             }
             .pointerInput(Unit) {
                 var rawX = 0f
+                val thresholdPx = 56.dp.toPx()
                 detectHorizontalDragGestures(
                     onDragStart = { rawX = drag.value },
                     onDragEnd = {
                         scope.launch {
                             val now = container.settings.current
                             val g = when {
-                                drag.value < -140 -> now.gestures.miniSwipeLeft
-                                drag.value > 140 -> now.gestures.miniSwipeRight
+                                drag.value < -thresholdPx -> now.gestures.miniSwipeLeft
+                                drag.value > thresholdPx -> now.gestures.miniSwipeRight
                                 else -> PlayerGesture.NONE
                             }
                             if (g != PlayerGesture.NONE) { haptics.gestureEnd(); runMiniGesture(g) }
@@ -286,7 +287,7 @@ fun MiniPlayer(
                     // #222: nor sideways, toward a swipe set to Nothing.
                     val now = container.settings.current
                     val after = if ((if (rawX < 0f) now.gestures.miniSwipeLeft else now.gestures.miniSwipeRight) == PlayerGesture.NONE) 0f else rawX
-                    if ((kotlin.math.abs(before) < 140f) != (kotlin.math.abs(after) < 140f)) haptics.threshold()
+                    if ((kotlin.math.abs(before) < thresholdPx) != (kotlin.math.abs(after) < thresholdPx)) haptics.threshold()
                     scope.launch { drag.snapTo(after) }
                 }
             },

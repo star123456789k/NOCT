@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -95,10 +96,10 @@ data class ObsidianColors(
     val textPrimary: Color = Color(0xFFFFFFFF),
     /** Strict luminance tier 2: Secondary silver ink (~70% luminance). */
     val textSecondary: Color = Color(0xFFB3B3BC),
-    /** Strict luminance tier 3: Tertiary quiet gray ink (~48% luminance). */
-    val textTertiary: Color = Color(0xFF7A7A85),
-    /** Technical Mono uppercase micro-label ink (`white @ 42%`). */
-    val technicalMicroInk: Color = Color.White.copy(alpha = 0.42f),
+    /** Strict luminance tier 3: Tertiary quiet gray ink tuned for WCAG AA contrast. */
+    val textTertiary: Color = Color(0xFF8E8E9A),
+    /** Technical Mono uppercase micro-label ink (`white @ 52%`, WCAG AA tuned). */
+    val technicalMicroInk: Color = Color.White.copy(alpha = 0.52f),
     /** Dynamic accent derived from the current track's [ObsidianMoodPalette]. */
     val accent: Color = ObsidianMoodPalette.TitaniumMoonlight.accent,
     /** Hairline divider tone for subtle internal separation. */
@@ -129,10 +130,10 @@ data class ObsidianColors(
         /** 3-tier luminance ink tokens. */
         val TextPrimary: Color = Color(0xFFFFFFFF)
         val TextSecondary: Color = Color(0xFFB3B3BC)
-        val TextTertiary: Color = Color(0xFF7A7A85)
+        val TextTertiary: Color = Color(0xFF8E8E9A)
 
-        /** Technical Mono micro-label ink (`white @ 0.42f`). */
-        val TechnicalMicroInk: Color = Color.White.copy(alpha = 0.42f)
+        /** Technical Mono micro-label ink (`white @ 0.52f`, WCAG AA tuned). */
+        val TechnicalMicroInk: Color = Color.White.copy(alpha = 0.52f)
 
         /** Top-Only Specular vertical gradient stroke stops. */
         val StrokeLevel1Top: Color = Color.White.copy(alpha = 0.09f)
@@ -312,10 +313,11 @@ data class ObsidianShapes(
     fun innerOf(outer: Dp, padding: Dp): RoundedCornerShape = concentricShape(outer, padding)
 }
 
-val LocalObsidianColors = staticCompositionLocalOf { ObsidianColors() }
+val LocalObsidianColors = compositionLocalOf { ObsidianColors() }
 val LocalObsidianTypography = staticCompositionLocalOf { ObsidianTypography.create() }
 val LocalObsidianShapes = staticCompositionLocalOf { ObsidianShapes() }
-val LocalObsidianMoodPalette = staticCompositionLocalOf { ObsidianMoodPalette.TitaniumMoonlight }
+val LocalObsidianMoodPalette = compositionLocalOf { ObsidianMoodPalette.TitaniumMoonlight }
+val LocalObsidianMoodPaletteProvider = staticCompositionLocalOf<() -> ObsidianMoodPalette> { { ObsidianMoodPalette.TitaniumMoonlight } }
 
 /**
  * Entry point to read the active [ObsidianTheme] tokens without any Material 3 coupling.
@@ -355,9 +357,9 @@ fun ObsidianTheme(
     shapes: ObsidianShapes = ObsidianShapes(),
     content: @Composable () -> Unit,
 ) {
-    val animatedMood = rememberAnimatedObsidianMoodPalette(moodPalette)
-    val colors = remember(animatedMood.accent) {
-        ObsidianColors(accent = animatedMood.accent)
+    val moodProvider = rememberObsidianMoodPaletteProvider(moodPalette)
+    val colors = remember(moodPalette.accent) {
+        ObsidianColors(accent = moodPalette.accent)
     }
     val typography = remember(bodyFontFamily, titleFontFamily, monoFontFamily, editorialSerifFontFamily) {
         ObsidianTypography.create(
@@ -372,7 +374,8 @@ fun ObsidianTheme(
         LocalObsidianColors provides colors,
         LocalObsidianTypography provides typography,
         LocalObsidianShapes provides shapes,
-        LocalObsidianMoodPalette provides animatedMood,
+        LocalObsidianMoodPalette provides moodPalette,
+        LocalObsidianMoodPaletteProvider provides moodProvider,
         LocalContentColor provides colors.textPrimary,
         content = content,
     )

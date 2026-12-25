@@ -574,6 +574,7 @@ class AiGatewayCoreTest {
         }
         assertEquals(AiSlotStatus.COOLDOWN, AiGateway.slotHealthFlow.value[AiProviderSlot.SLOT_ID_OPENAI]!!.status)
 
+        now += AiGateway.COOLDOWN_SERVER_2X_MS
         val halfOpenResp = AiGateway.execute(
             request = AiGatewayRequest(AiTaskType.MOOD_CLASSIFY, "s", "u"),
             slots = slots,

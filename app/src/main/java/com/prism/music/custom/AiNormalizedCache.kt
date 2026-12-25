@@ -146,6 +146,7 @@ object AiNormalizedCache {
             if (effectiveTtl != null && meta.cachedAt > 0L && (nowMs - meta.cachedAt) > effectiveTtl) {
                 return@runCatching null
             }
+            runCatching { file.setLastModified(nowMs) }
             CacheEntry(
                 key = envelope.key,
                 payloadJson = envelope.payloadJson,
@@ -208,6 +209,61 @@ object AiNormalizedCache {
             ?: return false
         return runCatching {
             json.decodeFromString<LyricsPayload>(entry.payloadJson).refined
+        }.getOrDefault(false)
+    }
+
+    fun hasVideoTask(
+        context: Context,
+        videoId: String,
+        taskType: AiTaskType,
+        targetLang: String? = null,
+    ): Boolean = hasVideoTask(cacheDir(context), videoId, taskType, targetLang)
+
+    fun hasVideoTask(
+        rootDir: File,
+        videoId: String,
+        taskType: AiTaskType,
+        targetLang: String? = null,
+    ): Boolean {
+        if (!rootDir.exists()) return false
+        val prefix = "${taskType.name.lowercase()}_"
+        val wantLang = targetLang?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        return runCatching {
+            rootDir.listFiles { f -> f.isFile && f.name.startsWith(prefix) && f.name.endsWith(".json") }
+                ?.any { file ->
+                    runCatching {
+                        val env = json.decodeFromString<CacheEnvelope>(file.readText(Charsets.UTF_8))
+                        env.key.videoId == videoId &&
+                            (wantLang == null || env.key.targetLang.trim().lowercase() == wantLang)
+                    }.getOrDefault(false)
+                } == true
+        }.getOrDefault(false)
+    }
+
+    fun hasRefinedLyrics(
+        context: Context,
+        videoId: String,
+        targetLang: String,
+    ): Boolean = hasRefinedLyrics(cacheDir(context), videoId, targetLang)
+
+    fun hasRefinedLyrics(
+        rootDir: File,
+        videoId: String,
+        targetLang: String,
+    ): Boolean {
+        if (!rootDir.exists()) return false
+        val prefix = "${AiTaskType.LYRICS_TRANSLATE.name.lowercase()}_"
+        val wantLang = targetLang.trim().lowercase()
+        return runCatching {
+            rootDir.listFiles { f -> f.isFile && f.name.startsWith(prefix) && f.name.endsWith(".json") }
+                ?.any { file ->
+                    runCatching {
+                        val env = json.decodeFromString<CacheEnvelope>(file.readText(Charsets.UTF_8))
+                        env.key.videoId == videoId &&
+                            env.key.targetLang.trim().lowercase() == wantLang &&
+                            json.decodeFromString<LyricsPayload>(env.payloadJson).refined
+                    }.getOrDefault(false)
+                } == true
         }.getOrDefault(false)
     }
 

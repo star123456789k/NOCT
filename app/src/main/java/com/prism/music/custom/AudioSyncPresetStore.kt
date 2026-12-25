@@ -309,16 +309,17 @@ object AudioSyncPresetStore {
         if (appContext == null) {
             appContext = app
         }
-        if (started.compareAndSet(false, true)) {
-            synchronized(lock) {
-                loadPresetsLocked(app)
-            }
+        if (started.get()) return
+        synchronized(lock) {
+            if (started.get()) return
+            loadPresetsLocked(app)
             val am = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             audioManager = am
             runCatching {
                 am?.registerAudioDeviceCallback(deviceCallback, Handler(Looper.getMainLooper()))
             }
             refreshActiveDeviceInternal()
+            started.set(true)
         }
     }
 
@@ -363,13 +364,27 @@ object AudioSyncPresetStore {
         refreshActiveDeviceInternal()
     }
 
+    internal fun queryMediaOutputDevices(am: AudioManager): List<AudioDeviceInfo> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val routed = runCatching {
+                val attrs = android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+                am.getAudioDevicesForAttributes(attrs).filter { it.isSink }
+            }.getOrNull()
+            if (!routed.isNullOrEmpty()) return routed
+        }
+        return runCatching {
+            am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.isSink }
+        }.getOrElse { emptyList() }
+    }
+
     private fun refreshActiveDeviceInternal() {
         val am = audioManager ?: return
-        val outputs = runCatching {
-            am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-                .filter { it.isSink }
-                .map { info -> resolveDeviceInfo(info.type, info.productName?.toString()) }
-        }.getOrElse { emptyList() }
+        val outputs = queryMediaOutputDevices(am).map { info ->
+            resolveDeviceInfo(info.type, info.productName?.toString())
+        }
         val primary = selectPrimaryOutputDevice(outputs)
         val resolvedOffset = synchronized(lock) {
             presetsMap[primary.key]?.offsetMs ?: 0

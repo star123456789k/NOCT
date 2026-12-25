@@ -33,7 +33,7 @@ const val FORK_SOURCE_URL = "https://github.com/star123456789k/NOCT"
 /** A library shipped in the APK; [text] names its license text in assets/licenses/. */
 private class Library(val name: String, val by: String, val license: String, val text: String, val url: String)
 
-private val libraries = listOf(
+private fun libraries(): List<Library> = listOf(
     Library(tr(R.string.newpipe_extractor), tr(R.string.team_newpipe), tr(R.string.gpl_3_0_or_later), "gpl-3.0", "https://github.com/TeamNewPipe/NewPipeExtractor"),
     Library("nanojson", tr(R.string.matt_mastracci_team_newpipe), tr(R.string.mit_or_apache_2_0), "apache-2.0", "https://github.com/TeamNewPipe/nanojson"),
     Library(tr(R.string.rhino), tr(R.string.mozilla), tr(R.string.mpl_2_0), "mpl-2.0", "https://github.com/mozilla/rhino"),
@@ -68,6 +68,7 @@ private val libraries = listOf(
     Library(tr(R.string.fraunces_the_editorial_font), tr(R.string.the_fraunces_project_authors), tr(R.string.sil_open_font_license_1_1), "fraunces", "https://github.com/undercasetype/Fraunces"),
     Library(tr(R.string.time_zone_places_zone1970_tab_backward), tr(R.string.the_tz_database_contributors), tr(R.string.public_domain), "tzdata", "https://www.iana.org/time-zones"),
     Library(tr(R.string.geist_mono_the_mono_font), tr(R.string.the_geist_project_authors), tr(R.string.sil_open_font_license_1_1), "geist_mono", "https://github.com/vercel/geist-font"),
+    Library("Instrument Serif", "The Instrument Serif Project Authors", tr(R.string.sil_open_font_license_1_1), "instrument_serif", "https://github.com/Instrument/instrument-serif"),
     Library(tr(R.string.atkinson_hyperlegible_next_the_legible_font), tr(R.string.the_atkinson_hyperlegible_next_project_authors), tr(R.string.sil_open_font_license_1_1), "atkinson_hyperlegible_next", "https://github.com/googlefonts/atkinson-hyperlegible-next"),
     Library(tr(R.string.opendyslexic_the_dyslexia_friendly_font), tr(R.string.abbie_gonzalez), tr(R.string.sil_open_font_license_1_1), "opendyslexic", "https://github.com/antijingoist/opendyslexic"),
 )
@@ -77,10 +78,11 @@ private val libraries = listOf(
 fun LicensesPage() {
     val uri = LocalUriHandler.current
     var query by rememberSaveable { mutableStateOf("") }
-    val filtered = remember(query) {
+    val allLibraries = libraries()
+    val filtered = remember(query, allLibraries) {
         val q = query.trim()
-        if (q.isEmpty()) libraries
-        else libraries.filter {
+        if (q.isEmpty()) allLibraries
+        else allLibraries.filter {
             it.name.contains(q, ignoreCase = true) ||
                 it.by.contains(q, ignoreCase = true) ||
                 it.license.contains(q, ignoreCase = true)
@@ -121,7 +123,7 @@ fun LicensesPage() {
                 onChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
             )
-            Group("${tr(R.string.built_with)} (${filtered.size}/${libraries.size})") {
+            Group("${tr(R.string.built_with)} (${filtered.size}/${allLibraries.size})") {
                 if (filtered.isEmpty()) {
                     Note(com.prism.music.trBi("일치하는 오픈소스 라이브러리가 없습니다.", "No matching open-source libraries."))
                 } else {

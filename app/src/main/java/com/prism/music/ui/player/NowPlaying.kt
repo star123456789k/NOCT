@@ -182,8 +182,8 @@ private val THUMB_SIZE = 54.dp
 private val HEADER_HEIGHT = 60.dp
 private val ART_TITLE_GAP = 16.dp
 private val DISMISS_STRIP = 32.dp
-/** How far a swipe on the controls goes before it opens or closes the queue or the lyrics (#200), in pixels. */
-private const val PANEL_SWIPE_PX = 90f
+/** How far a swipe on the controls goes before it opens or closes the queue or the lyrics (#200). */
+private val PANEL_SWIPE_DP = 36.dp
 private val ART_BOX_TOP_PAD = 8.dp
 /** How far the title may drop below the cover toward the scrubber, when the screen has room to spare. */
 private val TITLE_DROP_MAX = 8.dp
@@ -976,16 +976,13 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     LaunchedEffect(heroMode) { if (!heroMode) heroPicture = null }
     val heroT = animateFloatAsState(if (heroTarget(heroMode, artLoaded || heroPicture != null, canvasCover > 0f)) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "hero")
     val heroVisible: () -> Float = { heroT.value * (1f - p()) }
-    // #232, #338: only one of the two is worked out, for the background that's up.
-    val onGradient = settings.player.background == com.prism.music.data.prefs.PlayerBackground.GRADIENT
-    val mesh = rememberArtworkMesh(songArt.takeUnless { onGradient })
-    val coverGradient = rememberCoverGradient(songArt.takeIf { onGradient })
-    val blurImage = rememberFullArtworkBlur(songArt, settings.player.blur)
+    // #232, #338: only compute full-screen artwork blur while lyrics, queue, or stats overlay is open/animating.
     val fullBlurState = animateFloatAsState(
         if (lyricsOpen || queueOpen || statsOpen) 1f else 0f,
         tween(modeDurationMs, easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing),
         label = "fullBlur",
     )
+    val blurImage = rememberFullArtworkBlur(songArt.takeIf { lyricsOpen || queueOpen || statsOpen || fullBlurState.value > 0f }, settings.player.blur)
     val fullBlurPastHalf by remember { androidx.compose.runtime.derivedStateOf { fullBlurState.value >= 0.5f } }
     // #320: over the White background the type and controls are dark ([PlayerInk]); over the lyrics and the queue (their
     // dark blurred cover), a canvas or a video behind, or a wide player they're white as ever.
@@ -1087,10 +1084,10 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             }
         }
     }
-    val auroraAlbumColors = rememberAlbumThreeColors(songArt, obsidianMood.accent)
     val reactiveAlbumColors = remember(obsidianMood) {
         AlbumThreeColors(obsidianMood.orb1Color, obsidianMood.orb2Color, obsidianMood.accent)
     }
+    val auroraAlbumColors = if (wide) rememberAlbumThreeColors(songArt, obsidianMood.accent) else reactiveAlbumColors
 
     // The bottom row's buttons that open something over the player (Settings → Player → Buttons).
     val onButton: (com.prism.music.data.prefs.PlayerButton) -> Unit = { b ->
@@ -1372,8 +1369,9 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         }
 
         val dismissGesture = Modifier.pointerInput(Unit) {
+            val dismissThresholdPx = 88.dp.toPx()
             detectVerticalDragGestures(
-                onDragEnd = { if (dismiss.value > 220f) slideClosed() else scope.launch { dismiss.animateTo(0f, com.prism.music.ui.theme.obsidian.NoctMotion.playerModalSpring()) } },
+                onDragEnd = { if (dismiss.value > dismissThresholdPx) slideClosed() else scope.launch { dismiss.animateTo(0f, com.prism.music.ui.theme.obsidian.NoctMotion.playerModalSpring()) } },
                 onDragCancel = { if (!closing) scope.launch { dismiss.animateTo(0f, com.prism.music.ui.theme.obsidian.NoctMotion.playerModalSpring()) } },
             ) { change, amount ->
                 change.consume()
@@ -1408,22 +1406,24 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         // Drag on the sleeve: down closes the player, up does what's set (the queue comes in, by default).
         fun sleeveDrag(lyrics: Boolean, queue: Boolean, stats: Boolean) = Modifier.pointerInput(lyrics, queue, stats) {
             if (lyrics || stats) return@pointerInput
+            val swipePx = 36.dp.toPx()
+            val dismissThresholdPx = 88.dp.toPx()
             var total = 0f
             // With the queue open, pulling the header down closes the queue (#149), as swiping up brought it.
             if (queue) {
                 detectVerticalDragGestures(
                     onDragStart = { total = 0f },
-                    onDragEnd = { if (total > 90f) { haptics.gestureEnd(); toggleQueue() } },
+                    onDragEnd = { if (total > swipePx) { haptics.gestureEnd(); toggleQueue() } },
                 ) { change, amount -> change.consume(); total += amount }
                 return@pointerInput
             }
             detectVerticalDragGestures(
                 onDragStart = { total = 0f },
                 onDragEnd = {
-                    if (dismiss.value > 220f) slideClosed()
+                    if (dismiss.value > dismissThresholdPx) slideClosed()
                     else scope.launch {
                         val up = c.settings.current.gestures.coverSwipeUp
-                        if (total < -90f && up != com.prism.music.data.prefs.PlayerGesture.NONE) { dismiss.snapTo(0f); haptics.gestureEnd(); runGesture(up) }
+                        if (total < -swipePx && up != com.prism.music.data.prefs.PlayerGesture.NONE) { dismiss.snapTo(0f); haptics.gestureEnd(); runGesture(up) }
                         else dismiss.animateTo(0f, com.prism.music.ui.theme.obsidian.NoctMotion.playerModalSpring())
                     }
                 },
@@ -1523,6 +1523,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     Box(
                         Modifier.align(Alignment.TopCenter).testTag("playerHandle")
                             .offset { IntOffset(0, lerp(10.dp, (DISMISS_STRIP - 5.dp) / 2, p()).roundToPx()) }
+                            .clickable(onClickLabel = tr(R.string.close), role = androidx.compose.ui.semantics.Role.Button, onClick = { slideClosed() })
                             .size(width = 38.dp, height = 4.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.25f)),
@@ -2149,15 +2150,16 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     // queue (from their right half) or the lyrics (left half); down closes whichever is open. One-handed,
                     // instead of reaching for the buttons or the top of the screen.
                     val swipes = if (!settings.behavior.panelSwipes) Modifier else Modifier.pointerInput(panelPlayer) {
+                        val swipePx = PANEL_SWIPE_DP.toPx()
                         var total = 0f
                         var fromRight = true
                         detectVerticalDragGestures(
                             onDragStart = { at -> total = 0f; fromRight = at.x > size.width / 2 },
                             onDragEnd = {
                                 when {
-                                    total < -PANEL_SWIPE_PX && !lyricsOpen && !queueOpen -> { haptics.gestureEnd(); if (fromRight) toggleQueue() else openLyrics() }
-                                    total > PANEL_SWIPE_PX && queueOpen -> { haptics.gestureEnd(); toggleQueue() }
-                                    total > PANEL_SWIPE_PX && lyricsOpen -> { haptics.gestureEnd(); closeLyrics() }
+                                    total < -swipePx && !lyricsOpen && !queueOpen -> { haptics.gestureEnd(); if (fromRight) toggleQueue() else openLyrics() }
+                                    total > swipePx && queueOpen -> { haptics.gestureEnd(); toggleQueue() }
+                                    total > swipePx && lyricsOpen -> { haptics.gestureEnd(); closeLyrics() }
                                 }
                             },
                         ) { change, amount -> change.consume(); total += amount }
@@ -2299,9 +2301,10 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 if (!deckShown && (lyricsOpen || queueOpen)) Box(
                     Modifier.fillMaxWidth().height(40.dp).pointerInput(Unit) {
                         var total = 0f
+                        val pullThresholdPx = -16.dp.toPx()
                         detectVerticalDragGestures(
                             onDragStart = { total = 0f },
-                            onDragEnd = { if (total < -40f) { lyricsControlsOpen = true; queueControlsOpen = true } },
+                            onDragEnd = { if (total < pullThresholdPx) { lyricsControlsOpen = true; queueControlsOpen = true } },
                         ) { change, amount -> change.consume(); total += amount }
                     },
                 )

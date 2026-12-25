@@ -280,6 +280,10 @@ class GlobalBassHapticController(
         syncLoop()
     }
 
+    fun onSeek() {
+        hapticDelayQueue.clear()
+    }
+
     fun onPlaybackChanged() {
         if (TvDevice.isTv(context)) return
         if (!player.isPlaying) {
@@ -291,9 +295,8 @@ class GlobalBassHapticController(
 
     private fun refreshBluetoothRoute() {
         val am = audioManager ?: return
-        bluetoothAudioConnected = runCatching {
-            am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { isBluetoothOutputDeviceType(it.type) }
-        }.getOrDefault(false)
+        bluetoothAudioConnected = AudioSyncPresetStore.queryMediaOutputDevices(am)
+            .any { isBluetoothOutputDeviceType(it.type) }
     }
 
     private fun registerAudioDeviceCallback() {
@@ -312,6 +315,7 @@ class GlobalBassHapticController(
 
     private fun syncLoop() {
         val active = !TvDevice.isTv(context) &&
+            engine.hasVibrator &&
             hapticLevel > 0 &&
             screenInteractive &&
             player.isPlaying &&
@@ -332,14 +336,16 @@ class GlobalBassHapticController(
             try {
                 while (isActive) {
                     val songId = currentSongId
-                    if (hapticLevel <= 0 || !screenInteractive || !player.isPlaying || songId == null) {
+                    if (!engine.hasVibrator || hapticLevel <= 0 || !screenInteractive || !player.isPlaying || songId == null) {
                         break
                     }
+                    val speed = player.playbackParameters.speed.coerceIn(0.25f, 4f)
                     val presetDelayMs = deviceSyncOffsetMs
                     if (presetDelayMs > 0) {
                         // 출력 기기 프리셋이 활성화된 경우: 실시간 오디오 프레임을 경량 딜레이 큐에 예약하여
                         // presetDelayMs(0..1200ms)만큼 지연 실행 (블루투스 중복 지연 방지)
-                        val samplePosMs = (player.currentPosition + MOTOR_LEAD_MS - syncOffsetMs.toLong()).coerceAtLeast(0L)
+                        val leadMs = ((MOTOR_LEAD_MS - syncOffsetMs.toLong()) * speed).toLong()
+                        val samplePosMs = (player.currentPosition + leadMs).coerceAtLeast(0L)
                         val matched = ReactiveAudioEngine.sampleAt(samplePosMs, songId.hashCode(), audioFrame)
                         if (!matched) audioFrame.decay(0.016f)
                         val nowMs = SystemClock.elapsedRealtime()
@@ -367,7 +373,8 @@ class GlobalBassHapticController(
                             btAutoEnabled = btAutoDelayEnabled,
                             btDelayMs = btDelayMs,
                         )
-                        val samplePosMs = (player.currentPosition + MOTOR_LEAD_MS - effectiveDelayMs.toLong()).coerceAtLeast(0L)
+                        val leadMs = ((MOTOR_LEAD_MS - effectiveDelayMs.toLong()) * speed).toLong()
+                        val samplePosMs = (player.currentPosition + leadMs).coerceAtLeast(0L)
                         val matched = ReactiveAudioEngine.sampleAt(samplePosMs, songId.hashCode(), audioFrame)
                         if (!matched) audioFrame.decay(0.016f)
                         engine.step(

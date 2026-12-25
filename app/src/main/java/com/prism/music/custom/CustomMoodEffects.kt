@@ -1564,6 +1564,19 @@ object CustomMoodEffects {
         http: OkHttpClient,
         song: Song,
         lyricsLines: List<LyricLine>,
+    ): MoodMatchResult? = try {
+        classifyWithAiOrThrow(context, http, song, lyricsLines)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    internal suspend fun classifyWithAiOrThrow(
+        context: Context,
+        http: OkHttpClient,
+        song: Song,
+        lyricsLines: List<LyricLine>,
     ): MoodMatchResult? = withContext(Dispatchers.IO) {
         val appCtx = context.applicationContext
         if (!AiTranslationConfigStore.hasAnyConfiguredAiKey(appCtx)) return@withContext null
@@ -1638,54 +1651,48 @@ $jsonSchemaLine"""
                 append(lyricSample)
             }
 
-            try {
-                val gwResponse = AiGateway.generate(
-                    context = appCtx,
-                    http = http,
-                    request = AiGatewayRequest(
-                        taskType = AiTaskType.MOOD_CLASSIFY,
-                        systemPrompt = systemPrompt,
-                        userPrompt = userPrompt,
-                        expectJsonObject = true,
-                        responseMimeType = "application/json",
-                        temperature = 0.25,
-                        maxOutputTokens = 512,
-                        tierOverride = AiTier.TIER_1,
-                    ),
-                )
-                val obj = AiJsonAdapter.parseJsonObject(gwResponse.text) ?: return@coalesce null
-                val theme = MoodEffectTheme.fromKey(obj.optString("theme")) ?: return@coalesce null
-                val keyword = obj.optString("keyword", theme.label).trim().ifBlank { theme.label }
-                val reason = obj.optString("reason", "").trim()
-                val result = MoodMatchResult(
-                    theme = theme,
-                    keyword = keyword,
-                    source = com.prism.music.trBi("AI 가사 분석", "AI Lyrics Analysis"),
-                    reason = reason,
-                )
-                val payloadJson = JSONObject().apply {
-                    put("theme", theme.name)
-                    put("keyword", keyword)
-                    put("reason", reason)
-                }.toString()
-                AiNormalizedCache.put(
-                    context = appCtx,
-                    key = normKey,
-                    payloadJson = payloadJson,
-                    meta = AiNormalizedCache.CacheMetadata(
-                        modelTier = gwResponse.actualTier.name,
-                        modelName = gwResponse.modelName,
-                        downgraded = gwResponse.downgraded,
-                        cachedAt = System.currentTimeMillis(),
-                    ),
-                )
-                saveAiMatch(appCtx, legacyKey, song, result)
-                result
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
+            val gwResponse = AiGateway.generate(
+                context = appCtx,
+                http = http,
+                request = AiGatewayRequest(
+                    taskType = AiTaskType.MOOD_CLASSIFY,
+                    systemPrompt = systemPrompt,
+                    userPrompt = userPrompt,
+                    expectJsonObject = true,
+                    responseMimeType = "application/json",
+                    temperature = 0.25,
+                    maxOutputTokens = 512,
+                    tierOverride = AiTier.TIER_1,
+                ),
+            )
+            val obj = AiJsonAdapter.parseJsonObject(gwResponse.text) ?: return@coalesce null
+            val theme = MoodEffectTheme.fromKey(obj.optString("theme")) ?: return@coalesce null
+            val keyword = obj.optString("keyword", theme.label).trim().ifBlank { theme.label }
+            val reason = obj.optString("reason", "").trim()
+            val result = MoodMatchResult(
+                theme = theme,
+                keyword = keyword,
+                source = com.prism.music.trBi("AI 가사 분석", "AI Lyrics Analysis"),
+                reason = reason,
+            )
+            val payloadJson = JSONObject().apply {
+                put("theme", theme.name)
+                put("keyword", keyword)
+                put("reason", reason)
+            }.toString()
+            AiNormalizedCache.put(
+                context = appCtx,
+                key = normKey,
+                payloadJson = payloadJson,
+                meta = AiNormalizedCache.CacheMetadata(
+                    modelTier = gwResponse.actualTier.name,
+                    modelName = gwResponse.modelName,
+                    downgraded = gwResponse.downgraded,
+                    cachedAt = System.currentTimeMillis(),
+                ),
+            )
+            saveAiMatch(appCtx, legacyKey, song, result)
+            result
         }
     }
 }
@@ -2152,9 +2159,9 @@ fun GlobalAppMoodDriver(
         if (cachedInstant != null) {
             CustomMoodEffects.setNoLyricsAccentMode(false)
             CustomMoodEffects.updateActiveMood(cachedInstant)
+            CustomMoodEffects.markResolved(curSong.id, overrideName)
+            return@LaunchedEffect
         }
-
-        kotlinx.coroutines.delay(150)
 
         if (curSong.isEpisode || curSong.isLive) {
             CustomMoodEffects.updateActiveMood(null)
@@ -2163,17 +2170,18 @@ fun GlobalAppMoodDriver(
             return@LaunchedEffect
         }
 
-        val lyrics = withContext(Dispatchers.IO) {
-            runCatching { c.lyrics.savedOnly(curSong) ?: c.lyrics.auto(curSong) }.getOrNull()
+        // GlobalAppMoodBackdrop is disabled under Obsidian policy; reuse locally cached lyrics only and avoid
+        // network fetches or LLM API calls until Now Playing renders MoodEffectOverlayLayer.
+        val cachedLyrics = withContext(Dispatchers.IO) {
+            runCatching { c.lyrics.savedOnly(curSong) }.getOrNull()
         }
-        val lines = lyrics?.lines.orEmpty()
+        val lines = cachedLyrics?.lines.orEmpty()
         if (CustomMoodEffects.hasActualLyrics(lines)) {
             CustomMoodEffects.setNoLyricsAccentMode(false)
             val targetLang = c.settings.current.lyrics.translateTo
             val quick = withContext(Dispatchers.IO) {
                 val transTitle = runCatching { CustomTitleTranslator.getBestCached(context, curSong, targetLang) }.getOrNull()
-                val match = CustomMoodEffects.getCachedAiMatch(context, curSong.id)
-                    ?: CustomMoodEffects.matchByKeywords(context, curSong, lines, transTitle)
+                val match = CustomMoodEffects.matchByKeywords(context, curSong, lines, transTitle)
                 if (match != null) {
                     CustomMoodEffects.recordResolvedMood(context, curSong, match)
                 }
@@ -2181,23 +2189,15 @@ fun GlobalAppMoodDriver(
             }
             if (quick != null) {
                 CustomMoodEffects.updateActiveMood(quick)
-            }
-            val ai = CustomMoodEffects.classifyWithAiIfAvailable(context, c.http, curSong, lines)
-            if (ai != null) {
-                withContext(Dispatchers.IO) {
-                    CustomMoodEffects.recordResolvedMood(context, curSong, ai)
-                }
-                CustomMoodEffects.updateActiveMood(ai)
-            } else if (quick == null) {
+            } else {
                 CustomMoodEffects.updateActiveMood(null)
                 CustomMoodEffects.setNoLyricsAccentMode(true)
             }
-            CustomMoodEffects.markResolved(curSong.id, overrideName)
         } else {
             CustomMoodEffects.updateActiveMood(null)
             CustomMoodEffects.setNoLyricsAccentMode(true)
-            CustomMoodEffects.markResolved(curSong.id, overrideName)
         }
+        CustomMoodEffects.markResolved(curSong.id, overrideName)
     }
 }
 

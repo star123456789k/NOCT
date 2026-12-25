@@ -467,10 +467,8 @@ fun PrismTheme(
     if (PrismTokens.light !== light) PrismTokens.light = light
     val contrastStep = settings.contrast.ordinal
     if (PrismTokens.contrast != contrastStep) PrismTokens.contrast = contrastStep
-    val seedTarget = seedFor(settings, dark, artworkColor)
-    val seed by animateColorAsState(seedTarget, tween(if (settings.colorSource == ColorSource.ARTWORK) settings.artworkChange.ms else 900), label = "seed")
     val dynamic = dynamicSchemes(settings, context)
-    val colors = remember(settings, seed, dark) { themeColors(settings, dark, seed, dynamic) }
+    val colors = remember(settings, dark) { themeColors(settings, dark, Color.White, dynamic) }
     val scheme = colors.scheme
     val whiteAccent = colors.whiteAccent
     if (PrismTokens.whiteAccent?.now != whiteAccent?.now || (PrismTokens.whiteAccent == null) != (whiteAccent == null)) PrismTokens.whiteAccent = whiteAccent

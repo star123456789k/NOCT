@@ -209,6 +209,10 @@ class MixEngine(
     private var handoverMs = 0L
     private var loop: Job? = null
 
+    fun wake() {
+        wakes.trySend(Unit)
+    }
+
     fun start() {
         if (loop?.isActive == true) return
         loop = scope.launch {
@@ -219,7 +223,11 @@ class MixEngine(
                     abort("error", MixWhy.GLITCH)
                     500L
                 }
-                if (skip == null) delay(wait) else kotlinx.coroutines.withTimeoutOrNull(wait) { wakes.receive() }
+                if (!main.isPlaying && phase == Phase.IDLE && skip?.active != true) {
+                    wakes.receive()
+                } else {
+                    kotlinx.coroutines.withTimeoutOrNull(wait) { wakes.receive() }
+                }
             }
         }
     }

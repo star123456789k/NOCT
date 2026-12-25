@@ -115,6 +115,9 @@ object CustomProxyManager {
             !isAddressValid() -> trBi("켜짐 · 서버 주소 입력 필요", "On · Server address required")
             else -> trBi("%s · %s:%d (검색·탐색 전용)", "%s · %s:%d (Search & browse only)", protocol.label, trimmedHost, port)
         }
+
+        override fun toString(): String =
+            "ProxyConfig(enabled=$enabled, protocol=$protocol, host=$host, port=$port, username=$username, password=${if (password.isNotEmpty()) "[REDACTED]" else ""})"
     }
 
     enum class ParsedProxyKind {
@@ -131,7 +134,10 @@ object CustomProxyManager {
         val kind: ParsedProxyKind = ParsedProxyKind.DIRECT_PROXY,
         val label: String = "",
         val note: String? = null,
-    )
+    ) {
+        override fun toString(): String =
+            "ParsedProxyInput(protocol=$protocol, host=$host, port=$port, username=$username, password=${if (password.isNotEmpty()) "[REDACTED]" else ""}, kind=$kind, label=$label, note=$note)"
+    }
 
     sealed interface ProxyTestResult {
         data class Success(val latencyMs: Long, val statusCode: Int, val message: String) : ProxyTestResult

@@ -40,6 +40,23 @@ object Tier0GoogleTranslator {
         option = RegexOption.IGNORE_CASE,
     )
 
+    internal class TransportAbortException(
+        val statusCode: Int?,
+        message: String,
+        cause: Throwable? = null,
+    ) : IOException(message, cause)
+
+    private val clientCache = java.util.WeakHashMap<OkHttpClient, OkHttpClient>()
+
+    private fun derivedClient(http: OkHttpClient): OkHttpClient = synchronized(clientCache) {
+        clientCache.getOrPut(http) {
+            http.newBuilder()
+                .connectTimeout(8, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .build()
+        }
+    }
+
     internal interface Backend {
         @Throws(IOException::class)
         fun requestDict(texts: List<String>, targetLang: String): List<String>?
@@ -68,7 +85,7 @@ object Tier0GoogleTranslator {
         targetLang: String,
     ): String? {
         val trimmed = text.trim()
-        if (trimmed.isEmpty()) return null
+        if (trimmed.isEmpty() || Thread.currentThread().isInterrupted) return null
         runCatching {
             val dict = backend.requestDict(listOf(trimmed), targetLang)
             if (dict != null && dict.size == 1 && dict[0].isNotBlank()) {
@@ -77,6 +94,7 @@ object Tier0GoogleTranslator {
         }.onFailure {
             Log.d(TAG, "Tier0 dict single failed, falling back to gtx: ${it.message}")
         }
+        if (Thread.currentThread().isInterrupted) return null
         return runCatching {
             backend.requestGtx(trimmed, targetLang)?.trim()?.ifBlank { null }
         }.getOrNull()
@@ -121,11 +139,16 @@ object Tier0GoogleTranslator {
 
         var cursor = 0
         while (cursor < nonBlankTexts.size) {
+            if (Thread.currentThread().isInterrupted) break
             val end = (cursor + safeBatchSize).coerceAtMost(nonBlankTexts.size)
             val chunk = nonBlankTexts.subList(cursor, end)
-            val translatedChunk = translateChunkRecursive(backend, chunk, targetLang)
+            val (translatedChunk, rateLimited) = translateChunkRecursiveInternal(backend, chunk, targetLang)
             for (i in chunk.indices) {
                 output[nonBlankIndices[cursor + i]] = translatedChunk.getOrNull(i)
+            }
+            if (rateLimited) {
+                Log.w(TAG, "Aborting remaining Tier0 comment batches due to rate limit / transport abort")
+                break
             }
             cursor = end
         }
@@ -136,33 +159,71 @@ object Tier0GoogleTranslator {
         backend: Backend,
         chunk: List<String>,
         targetLang: String,
-    ): List<String?> {
-        if (chunk.isEmpty()) return emptyList()
+    ): List<String?> = translateChunkRecursiveInternal(backend, chunk, targetLang).first
+
+    private fun translateChunkRecursiveInternal(
+        backend: Backend,
+        chunk: List<String>,
+        targetLang: String,
+    ): Pair<List<String?>, Boolean> {
+        if (chunk.isEmpty()) return emptyList<String?>() to false
+        if (Thread.currentThread().isInterrupted) return List(chunk.size) { null } to true
         if (chunk.size == 1) {
-            return listOf(translateSingleWithBackend(backend, chunk[0], targetLang))
+            return listOf(translateSingleWithBackend(backend, chunk[0], targetLang)) to false
         }
 
+        var dictTransportError: Throwable? = null
         // 1) 최우선: Google dict 엔드포인트 (개별 q 필드 분리 전송 -> 병합/혼선 원천 방지)
-        val dictResult = runCatching { backend.requestDict(chunk, targetLang) }.getOrNull()
+        val dictResult = try {
+            backend.requestDict(chunk, targetLang)
+        } catch (e: TransportAbortException) {
+            dictTransportError = e
+            null
+        } catch (e: IOException) {
+            dictTransportError = e
+            null
+        }
         if (dictResult != null && dictResult.size == chunk.size) {
-            return dictResult.map { it.trim().ifBlank { null } }
+            return dictResult.map { it.trim().ifBlank { null } } to false
         }
 
+        if (Thread.currentThread().isInterrupted) return List(chunk.size) { null } to true
+
+        var gtxTransportError: Throwable? = null
         // 2) 폴백: gtx 엔드포인트 + 공백 허용 구분자 정규식
         val gtxJoined = buildDelimitedGtxPayload(chunk)
-        val gtxRaw = runCatching { backend.requestGtx(gtxJoined, targetLang) }.getOrNull()
+        val gtxRaw = try {
+            backend.requestGtx(gtxJoined, targetLang)
+        } catch (e: TransportAbortException) {
+            gtxTransportError = e
+            null
+        } catch (e: IOException) {
+            gtxTransportError = e
+            null
+        }
         if (!gtxRaw.isNullOrBlank()) {
             val split = splitGtxDelimited(gtxRaw, expectedCount = chunk.size)
             if (split != null && split.size == chunk.size) {
-                return split
+                return split to false
             }
+        }
+
+        // Both endpoints failed with transport/429/5xx errors: abort recursion to prevent halving storm.
+        if (dictTransportError != null && gtxTransportError != null) {
+            val isRateLimited = (dictTransportError as? TransportAbortException)?.statusCode == 429 ||
+                (gtxTransportError as? TransportAbortException)?.statusCode == 429
+            Log.w(TAG, "Aborting Tier0 chunk split after dual transport failure (rateLimited=$isRateLimited)")
+            return List(chunk.size) { null } to isRateLimited
         }
 
         // 3) 개수 불일치 또는 파싱 실패 시 배치를 절반으로 재귀 분할
         val mid = chunk.size / 2
-        val left = translateChunkRecursive(backend, chunk.subList(0, mid), targetLang)
-        val right = translateChunkRecursive(backend, chunk.subList(mid, chunk.size), targetLang)
-        return left + right
+        val (left, leftRateLimited) = translateChunkRecursiveInternal(backend, chunk.subList(0, mid), targetLang)
+        if (leftRateLimited) {
+            return (left + List(chunk.size - mid) { null }) to true
+        }
+        val (right, rightRateLimited) = translateChunkRecursiveInternal(backend, chunk.subList(mid, chunk.size), targetLang)
+        return (left + right) to rightRateLimited
     }
 
     internal fun buildDelimitedGtxPayload(chunk: List<String>): String =
@@ -240,10 +301,7 @@ object Tier0GoogleTranslator {
     }
 
     private fun okHttpBackend(http: OkHttpClient): Backend {
-        val client = http.newBuilder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .build()
+        val client = derivedClient(http)
         return object : Backend {
             override fun requestDict(texts: List<String>, targetLang: String): List<String>? {
                 val tl = URLEncoder.encode(targetLang, "UTF-8")
@@ -258,6 +316,9 @@ object Tier0GoogleTranslator {
                     .post(formBuilder.build())
                     .build()
                 client.newCall(req).execute().use { res ->
+                    if (res.code == 429 || res.code >= 500) {
+                        throw TransportAbortException(res.code, "dict HTTP ${res.code}")
+                    }
                     if (!res.isSuccessful) return null
                     val body = res.body?.string().orEmpty()
                     return parseDictResponse(body, expectedCount = texts.size)
@@ -274,6 +335,9 @@ object Tier0GoogleTranslator {
                     .post(form)
                     .build()
                 client.newCall(req).execute().use { res ->
+                    if (res.code == 429 || res.code >= 500) {
+                        throw TransportAbortException(res.code, "gtx HTTP ${res.code}")
+                    }
                     if (!res.isSuccessful) return null
                     val body = res.body?.string().orEmpty()
                     return parseGtxResponse(body)

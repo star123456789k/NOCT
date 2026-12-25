@@ -48,6 +48,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -78,6 +79,7 @@ object PlaylistLyricsRefineManager {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> get() = _state
 
+    private val jobLock = Any()
     private var activeJob: Job? = null
 
     private fun toast(context: Context, message: String) {
@@ -88,11 +90,24 @@ object PlaylistLyricsRefineManager {
     fun isRunning(): Boolean = _state.value.running
 
     fun cancel(context: Context) {
-        activeJob?.cancel()
-        activeJob = null
-        val cur = _state.value
-        if (cur.running) {
-            _state.value = cur.copy(running = false, cancelled = true, currentStep = trBi("사용자 요청으로 중단됨", "Stopped by user"))
+        val jobToCancel: Job?
+        val wasRunning: Boolean
+        synchronized(jobLock) {
+            jobToCancel = activeJob
+            activeJob = null
+            wasRunning = _state.value.running
+            if (wasRunning) {
+                _state.update {
+                    it.copy(
+                        running = false,
+                        cancelled = true,
+                        currentStep = trBi("사용자 요청으로 중단됨", "Stopped by user"),
+                    )
+                }
+            }
+        }
+        jobToCancel?.cancel()
+        if (wasRunning) {
             toast(context, trBi("전체 가사 번역 개선을 중단했습니다.", "Stopped playlist lyrics refinement."))
         }
     }
@@ -123,8 +138,28 @@ object PlaylistLyricsRefineManager {
             return false
         }
 
-        if (_state.value.running) {
-            toast(appCtx, trBi("이미 '%s' 번역 개선이 진행 중입니다.", "Refining '%s' is already in progress.", _state.value.playlistTitle))
+        val alreadyRunningTitle: String? = synchronized(jobLock) {
+            if (_state.value.running || activeJob?.isActive == true) {
+                _state.value.playlistTitle.ifBlank { playlistTitle }
+            } else {
+                _state.value = State(
+                    running = true,
+                    finished = false,
+                    cancelled = false,
+                    playlistTitle = playlistTitle,
+                    total = uniqueSongs.size,
+                    processed = 0,
+                    refinedCount = 0,
+                    skippedCount = 0,
+                    failedCount = 0,
+                    currentSongTitle = uniqueSongs.first().title,
+                    currentStep = trBi("준비 중...", "Preparing..."),
+                )
+                null
+            }
+        }
+        if (alreadyRunningTitle != null) {
+            toast(appCtx, trBi("이미 '%s' 번역 개선이 진행 중입니다.", "Refining '%s' is already in progress.", alreadyRunningTitle))
             return true
         }
 
@@ -136,26 +171,13 @@ object PlaylistLyricsRefineManager {
             container.settings.setLyricsTranslate(true)
         }
 
-        _state.value = State(
-            running = true,
-            finished = false,
-            cancelled = false,
-            playlistTitle = playlistTitle,
-            total = uniqueSongs.size,
-            processed = 0,
-            refinedCount = 0,
-            skippedCount = 0,
-            failedCount = 0,
-            currentSongTitle = uniqueSongs.first().title,
-            currentStep = trBi("준비 중...", "Preparing..."),
-        )
-
-        activeJob = scope.launch {
-            val targetLang = container.settings.current.lyrics.translateTo.ifBlank { defaultTranslateTarget() }
-            var processed = 0
-            var refinedCount = 0
-            var skippedCount = 0
-            var failedCount = 0
+        synchronized(jobLock) {
+            activeJob = scope.launch {
+                val targetLang = container.settings.current.lyrics.translateTo.ifBlank { defaultTranslateTarget() }
+                var processed = 0
+                var refinedCount = 0
+                var skippedCount = 0
+                var failedCount = 0
 
             try {
                 for (song in uniqueSongs) {
@@ -165,19 +187,23 @@ object PlaylistLyricsRefineManager {
                     if (!forceAll && AiLyricsTranslator.isRefinedCached(appCtx, song.id, targetLang, config)) {
                         skippedCount++
                         processed++
-                        _state.value = _state.value.copy(
-                            processed = processed,
-                            skippedCount = skippedCount,
-                            currentSongTitle = shown.title,
-                            currentStep = trBi("이미 개선 완료됨 (건너뜀)", "Already refined (skipped)"),
-                        )
+                        _state.update {
+                            it.copy(
+                                processed = processed,
+                                skippedCount = skippedCount,
+                                currentSongTitle = shown.title,
+                                currentStep = trBi("이미 개선 완료됨 (건너뜀)", "Already refined (skipped)"),
+                            )
+                        }
                         continue
                     }
 
-                    _state.value = _state.value.copy(
-                        currentSongTitle = shown.title,
-                        currentStep = trBi("가사 불러오는 중...", "Loading lyrics..."),
-                    )
+                    _state.update {
+                        it.copy(
+                            currentSongTitle = shown.title,
+                            currentStep = trBi("가사 불러오는 중...", "Loading lyrics..."),
+                        )
+                    }
                     val lyrics = runCatching {
                         container.lyrics.savedOnly(song) ?: container.lyrics.auto(song)
                     }.onFailure { e ->
@@ -193,30 +219,36 @@ object PlaylistLyricsRefineManager {
                     if (texts.all { it.isBlank() }) {
                         skippedCount++
                         processed++
-                        _state.value = _state.value.copy(
-                            processed = processed,
-                            skippedCount = skippedCount,
-                            currentSongTitle = shown.title,
-                            currentStep = trBi("가사 없음 (건너뜀)", "No lyrics (skipped)"),
-                        )
+                        _state.update {
+                            it.copy(
+                                processed = processed,
+                                skippedCount = skippedCount,
+                                currentSongTitle = shown.title,
+                                currentStep = trBi("가사 없음 (건너뜀)", "No lyrics (skipped)"),
+                            )
+                        }
                         continue
                     }
 
-                    _state.value = _state.value.copy(
-                        currentSongTitle = shown.title,
-                        currentStep = trBi("음악적·문학적 감성으로 번역 개선 중...", "Refining with musical & poetic nuance..."),
-                    )
+                    _state.update {
+                        it.copy(
+                            currentSongTitle = shown.title,
+                            currentStep = trBi("음악적·문학적 감성으로 번역 개선 중...", "Refining with musical & poetic nuance..."),
+                        )
+                    }
 
                     val ok = runCatching {
                         PlaylistAiPreprocessManager.runWithRateLimitRetry(
                             onRateLimitWait = { attempt, waitMs ->
-                                _state.value = _state.value.copy(
-                                    currentSongTitle = shown.title,
-                                    currentStep = trBi(
-                                        "API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
-                                        "Rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
-                                    ),
-                                )
+                                _state.update {
+                                    it.copy(
+                                        currentSongTitle = shown.title,
+                                        currentStep = trBi(
+                                            "API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                            "Rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
+                                        ),
+                                    )
+                                }
                             },
                         ) {
                             AiLyricsTranslator.refineLyrics(
@@ -237,6 +269,7 @@ object PlaylistLyricsRefineManager {
 
                     if (ok) {
                         refinedCount++
+                        CustomTranslationManager.setTranslationSource(song.id, LyricsTranslationSource.AI_REFINED)
                         if (container.player.currentSong.value?.id == song.id) {
                             CustomTranslationManager.notifyLyricsUpdated()
                         }
@@ -245,12 +278,14 @@ object PlaylistLyricsRefineManager {
                     }
 
                     processed++
-                    _state.value = _state.value.copy(
-                        processed = processed,
-                        refinedCount = refinedCount,
-                        skippedCount = skippedCount,
-                        failedCount = failedCount,
-                    )
+                    _state.update {
+                        it.copy(
+                            processed = processed,
+                            refinedCount = refinedCount,
+                            skippedCount = skippedCount,
+                            failedCount = failedCount,
+                        )
+                    }
 
                     if (isActive && processed < uniqueSongs.size) {
                         delay(450L)
@@ -259,14 +294,16 @@ object PlaylistLyricsRefineManager {
 
                 if (isActive) {
                     CustomTranslationManager.notifyLyricsUpdated()
-                    _state.value = _state.value.copy(
-                        running = false,
-                        finished = true,
-                        currentStep = trBi(
-                            "완료되었습니다 (개선 ${refinedCount}곡 · 건너뜀 ${skippedCount}곡 · 실패 ${failedCount}곡)",
-                            "Completed ($refinedCount refined · $skippedCount skipped · $failedCount failed)"
-                        ),
-                    )
+                    _state.update {
+                        it.copy(
+                            running = false,
+                            finished = true,
+                            currentStep = trBi(
+                                "완료되었습니다 (개선 ${refinedCount}곡 · 건너뜀 ${skippedCount}곡 · 실패 ${failedCount}곡)",
+                                "Completed ($refinedCount refined · $skippedCount skipped · $failedCount failed)"
+                            ),
+                        )
+                    }
                     toast(
                         appCtx,
                         trBi(
@@ -279,16 +316,26 @@ object PlaylistLyricsRefineManager {
                 // 사용자 중단
             } catch (e: Exception) {
                 Log.w(TAG, "Batch refine error: $e")
-                _state.value = _state.value.copy(
-                    running = false,
-                    finished = true,
-                    currentStep = trBi(
-                        "오류로 중단됨: ${e.message?.take(60) ?: "알 수 없는 오류"}",
-                        "Stopped with error: ${e.message?.take(60) ?: "Unknown error"}"
-                    ),
-                )
+                _state.update {
+                    it.copy(
+                        running = false,
+                        finished = true,
+                        currentStep = trBi(
+                            "오류로 중단됨: ${e.message?.take(60) ?: "알 수 없는 오류"}",
+                            "Stopped with error: ${e.message?.take(60) ?: "Unknown error"}"
+                        ),
+                    )
+                }
             } finally {
-                activeJob = null
+                synchronized(jobLock) {
+                    if (activeJob === coroutineContext[Job]) {
+                        activeJob = null
+                    }
+                    if (_state.value.running) {
+                        _state.update { it.copy(running = false) }
+                    }
+                }
+            }
             }
         }
         return true

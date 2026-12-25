@@ -137,6 +137,9 @@ data class AiConfig(
     val model: String = DEFAULT_GEMINI_MODEL,
     val prompt: String = DEFAULT_PROMPT
 ) {
+    override fun toString(): String =
+        "AiConfig(provider=$provider, endpoint=$endpoint, apiKey=${if (apiKey.isNotEmpty()) "[REDACTED]" else ""}, model=$model, promptLength=${prompt.length})"
+
     companion object {
         const val DEFAULT_OPENAI_ENDPOINT = "https://api.openai.com/v1/chat/completions"
         const val DEFAULT_GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"

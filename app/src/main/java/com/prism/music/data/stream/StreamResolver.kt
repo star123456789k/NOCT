@@ -305,13 +305,19 @@ class YouTubeStreamInterceptor(
             current?.close()
             current = null
             val pending = next?.takeIf { it.first == pos }
-            if (pending == null) next?.second?.cancel(true)
+            if (pending == null) {
+                next?.second?.let { f ->
+                    f.cancel(true)
+                    if (f.isDone && !f.isCancelled) runCatching { f.get().close() }
+                }
+            }
             next = null
             val resp = try {
                 (pending?.second ?: fetch(pos)).get()
             } catch (e: ExecutionException) {
                 throw (e.cause as? IOException) ?: IOException(e.cause)
             } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
                 throw java.io.InterruptedIOException()
             }
             if (!resp.isSuccessful) {
@@ -333,6 +339,7 @@ class YouTubeStreamInterceptor(
             override fun read(sink: Buffer, byteCount: Long): Long {
                 if (pos > end) return -1
                 while (true) {
+                    val openedFresh = current == null
                     val resp = current ?: run { open(); current!! }
                     if (next == null) prefetch()
                     val n = resp.body.source().read(sink, minOf(byteCount, end - pos + 1))
@@ -343,6 +350,9 @@ class YouTubeStreamInterceptor(
                     if (pos > end) return -1
                     current?.close()
                     current = null
+                    if (openedFresh) {
+                        throw IOException("Empty stream chunk response at byte $pos")
+                    }
                 }
             }
 
@@ -1161,6 +1171,11 @@ class StreamResolver(
                     answer = innerTube.signedInPlayer(client, videoId, player?.second, api(ipv4))
                 }
                 answer
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                allRefused = false
+                reason = reason ?: e.message
+                break
             } catch (e: Exception) {
                 allRefused = false
                 reason = reason ?: e.message
@@ -1492,10 +1507,16 @@ class StreamResolver(
             val maxHeight = if (settings.current.dataSaver && isMetered()) minOf(480, settings.current.videoMaxHeight) else settings.current.videoMaxHeight
             pickVideo(f.videoOnly, maxHeight) ?: f.muxed.minByOrNull { if (it.height <= maxHeight) maxHeight - it.height else it.height }
         } else null
-        if (video != null) runCatching {
-            pictures[videoId] = "itag ${video.itag} (${video.codec} ${video.height}p${video.fps}), client ${Uri.parse(video.url).getQueryParameter("c")}, " +
-                "clen ${video.contentLength.takeIf { it > 0 } ?: Uri.parse(video.url).getQueryParameter("clen")}, via ${f.via}"
-        }
+        val resolvedVideoUrl = if (video != null) {
+            runCatching {
+                val url = video.url
+                pictures[videoId] = "itag ${video.itag} (${video.codec} ${video.height}p${video.fps}), client ${Uri.parse(url).getQueryParameter("c")}, " +
+                    "clen ${video.contentLength.takeIf { it > 0 } ?: Uri.parse(url).getQueryParameter("clen")}, via ${f.via}"
+                handOut(videoId, f, url)
+            }.onFailure { e ->
+                Log.w("PrismStream", "$videoId: companion video stream decipher failed (${e.message}); continuing audio only")
+            }.getOrNull()
+        } else null
         val uri = Uri.parse(audio.url)
         return ResolvedStream(
             videoId = videoId,
@@ -1509,10 +1530,10 @@ class StreamResolver(
             contentLength = audio.contentLength.takeIf { it > 0 } ?: uri.getQueryParameter("clen")?.toLongOrNull() ?: -1,
             client = uri.getQueryParameter("c"),
             expiresAtMs = f.expiresAtMs,
-            videoUrl = video?.url?.let { handOut(videoId, f, it) },
-            videoHeight = video?.height ?: 0,
-            videoCodec = video?.codec,
-            videoFps = video?.fps ?: 0,
+            videoUrl = resolvedVideoUrl,
+            videoHeight = if (resolvedVideoUrl != null) video?.height ?: 0 else 0,
+            videoCodec = if (resolvedVideoUrl != null) video?.codec else null,
+            videoFps = if (resolvedVideoUrl != null) video?.fps ?: 0 else 0,
             heldBack = quality.heldBack?.takeIf { audio.itag !in PREMIUM_ITAGS },
         )
     }

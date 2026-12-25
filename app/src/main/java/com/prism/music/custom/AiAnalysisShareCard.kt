@@ -468,15 +468,42 @@ private suspend fun saveGraphicsLayerToGallery(
             val resolver = context.contentResolver
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                 ?: return@withContext false
-            resolver.openOutputStream(uri)?.use { out ->
-                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-            } ?: return@withContext false
-            values.clear()
-            values.put(MediaStore.Images.Media.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
-            true
+            try {
+                val ok = resolver.openOutputStream(uri)?.use { out ->
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                } == true
+                if (!ok) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    return@withContext false
+                }
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                true
+            } catch (e: Exception) {
+                runCatching { resolver.delete(uri, null, null) }
+                throw e
+            }
         } else {
-            false
+            @Suppress("DEPRECATION")
+            val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+            val dir = java.io.File(pictures, "NOCT")
+            if (!dir.exists() && !dir.mkdirs()) return@withContext false
+            val target = java.io.File(dir, displayName)
+            val ok = java.io.FileOutputStream(target).use { out ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            if (!ok) {
+                runCatching { target.delete() }
+                return@withContext false
+            }
+            android.media.MediaScannerConnection.scanFile(
+                context,
+                arrayOf(target.absolutePath),
+                arrayOf("image/png"),
+                null,
+            )
+            true
         }
     }
 }.getOrDefault(false)

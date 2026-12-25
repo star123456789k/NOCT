@@ -411,7 +411,10 @@ object AiReplayReportEngine {
             prevDate = date
         }
         val biggest = parsedDays.maxByOrNull { it.second.ms }?.takeIf { it.second.ms > 0L }
-        val biggestDayLabel = biggest?.first?.let { "${it.monthValue}월 ${it.dayOfMonth}일" }
+        val biggestDayLabel = biggest?.first?.let {
+            if (isKoreanLocale()) "${it.monthValue}월 ${it.dayOfMonth}일"
+            else "${it.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)} ${it.dayOfMonth}"
+        }
         val biggestDayMinutes = biggest?.second?.ms?.let { (it / 60_000L).toInt() } ?: 0
 
         val prevDeltaPct = if (prevTotalMs != null && prevTotalMs >= MIN_TOTAL_MS && safeTotalMs > 0L) {
@@ -536,6 +539,28 @@ object AiReplayReportEngine {
         }
     }
 
+    internal fun weekdayLabelEn(weekday: Int): String = when (weekday) {
+        0 -> "Monday"
+        1 -> "Tuesday"
+        2 -> "Wednesday"
+        3 -> "Thursday"
+        4 -> "Friday"
+        5 -> "Saturday"
+        6 -> "Sunday"
+        else -> ""
+    }
+
+    internal fun formatDurationEn(ms: Long): String {
+        val totalMin = (ms / 60_000L).coerceAtLeast(0L)
+        val h = totalMin / 60L
+        val m = totalMin % 60L
+        return when {
+            h > 0 && m > 0 -> "${h}h ${m}m"
+            h > 0 -> "${h}h"
+            else -> "${m.coerceAtLeast(1L)}m"
+        }
+    }
+
     internal fun formatHourKo(hour: Int): String {
         val h = hour.coerceIn(0, 23)
         return when {
@@ -561,78 +586,153 @@ object AiReplayReportEngine {
     }
 
     /**
-     * 토큰 절약을 위해 집계·압축된 통계 요약본만 간결한 한국어 텍스트로 직렬화합니다.
+     * 토큰 절약을 위해 집계·압축된 통계 요약본만 간결한 로케일별 텍스트로 직렬화합니다.
      * 비어 있는 항목은 프롬프트에서 완전히 생략해 할루시네이션을 방지합니다.
      */
     internal fun buildCompactPrompt(digest: ReplayReportDigest): String = buildString {
-        appendLine("기간: ${digest.periodLabel}")
-        appendLine(
-            "총 감상: ${formatDurationKo(digest.totalMs)} / ${digest.plays}회 재생 / " +
-                "곡 ${digest.songCount}곡 / 아티스트 ${digest.artistCount}팀 / 활동일 ${digest.activeDays}일"
-        )
-        if (digest.activeDays > 0) {
+        val ko = isKoreanLocale()
+        val fmtDur = { ms: Long -> if (ko) formatDurationKo(ms) else formatDurationEn(ms) }
+        val fmtDay = { wd: Int -> if (ko) weekdayLabelKo(wd) else weekdayLabelEn(wd) }
+        if (ko) {
+            appendLine("기간: ${digest.periodLabel}")
             appendLine(
-                "패턴 지표: 활동일 평균 ${digest.avgMinutesPerActiveDay}분, " +
-                    "곡당 평균 반복 ${"%.1f".format(java.util.Locale.US, digest.repeatIntensity)}회, " +
-                    "1위 아티스트 비중 ${digest.topArtistSharePct}%, 상위 3팀 비중 ${digest.top3ArtistsSharePct}%"
+                "총 감상: ${fmtDur(digest.totalMs)} / ${digest.plays}회 재생 / " +
+                    "곡 ${digest.songCount}곡 / 아티스트 ${digest.artistCount}팀 / 활동일 ${digest.activeDays}일"
             )
-        }
-        digest.prevPeriodDeltaPct?.let { delta ->
-            val sign = if (delta >= 0) "+$delta%" else "$delta%"
-            appendLine("직전 동기간 대비 감상 시간 변화: $sign")
-        }
-        val rhythmParts = mutableListOf<String>()
-        digest.peakHour?.let { rhythmParts += "피크 시간대 ${formatHourKo(it)} (${formatDurationKo(digest.peakHourMs)})" }
-        digest.topWeekday?.let { rhythmParts += "최다 요일 ${weekdayLabelKo(it)}" }
-        if (digest.nightSharePct > 0) rhythmParts += "심야(22~04시) ${digest.nightSharePct}%"
-        if (digest.morningSharePct > 0) rhythmParts += "아침(05~09시) ${digest.morningSharePct}%"
-        if (digest.weekendSharePct > 0) rhythmParts += "주말 비중 ${digest.weekendSharePct}%"
-        if (digest.longestStreakDays >= 2) rhythmParts += "최장 연속 감상 ${digest.longestStreakDays}일"
-        if (!digest.biggestDayLabel.isNullOrBlank() && digest.biggestDayMinutes > 0) {
-            rhythmParts += "가장 많이 들은 날 ${digest.biggestDayLabel}(${digest.biggestDayMinutes}분)"
-        }
-        if (rhythmParts.isNotEmpty()) {
-            appendLine("청취 리듬: ${rhythmParts.joinToString(", ")}")
-        }
-        if (digest.newArtistCount > 0) {
-            val lead = digest.topNewArtist?.let { " (대표: $it)" }.orEmpty()
-            appendLine("새로 발견한 아티스트: ${digest.newArtistCount}팀$lead")
-        }
-        if (digest.topArtists.isNotEmpty()) {
-            val artistStr = digest.topArtists.take(5).mapIndexed { i, a ->
-                "${i + 1}. ${a.artistName}(${formatDurationKo(a.ms)}, ${a.plays}회)"
-            }.joinToString(" / ")
-            appendLine("상위 아티스트: $artistStr")
-        }
-        if (digest.topSongs.isNotEmpty()) {
-            val songStr = digest.topSongs.take(6).mapIndexed { i, s ->
-                "${i + 1}. ${s.title} - ${s.artistName}(${s.plays}회, ${formatDurationKo(s.ms)})"
-            }.joinToString(" / ")
-            appendLine("상위 곡: $songStr")
-        }
-        if (digest.topAlbums.isNotEmpty()) {
-            val albumStr = digest.topAlbums.take(3).joinToString(" / ") {
-                "${it.albumTitle} - ${it.artistName}(${it.songs}곡, ${it.plays}회)"
+            if (digest.activeDays > 0) {
+                appendLine(
+                    "패턴 지표: 활동일 평균 ${digest.avgMinutesPerActiveDay}분, " +
+                        "곡당 평균 반복 ${"%.1f".format(java.util.Locale.US, digest.repeatIntensity)}회, " +
+                        "1위 아티스트 비중 ${digest.topArtistSharePct}%, 상위 3팀 비중 ${digest.top3ArtistsSharePct}%"
+                )
             }
-            appendLine("상위 앨범: $albumStr")
-        }
-        if (digest.topGenres.isNotEmpty()) {
-            appendLine("로컬 캐시 장르 비중: ${digest.topGenres.joinToString(", ") { "${it.first} ${it.second}%" }}")
-        }
-        if (digest.topMoods.isNotEmpty()) {
-            appendLine("로컬 캐시 무드 분위기 비중: ${digest.topMoods.joinToString(", ") { "${it.first} ${it.second}%" }}")
-        }
-        if (digest.cachedLyricKeywords.isNotEmpty()) {
-            appendLine("가사 해석 캐시 정서 키워드: ${digest.cachedLyricKeywords.joinToString(", ")}")
-        }
-        if (digest.userTags.isNotEmpty()) {
-            appendLine("사용자 직접 태그: ${digest.userTags.joinToString(", ")}")
-        }
-        if (digest.measuredTraitsCount >= 3 && (digest.avgBpm != null || digest.avgEnergyPct != null)) {
-            val parts = mutableListOf<String>()
-            digest.avgBpm?.let { parts += "평균 BPM $it" }
-            digest.avgEnergyPct?.let { parts += "평균 에너지 ${it}%" }
-            appendLine("측정된 음향 특성(${digest.measuredTraitsCount}곡 기준): ${parts.joinToString(", ")}")
+            digest.prevPeriodDeltaPct?.let { delta ->
+                val sign = if (delta >= 0) "+$delta%" else "$delta%"
+                appendLine("직전 동기간 대비 감상 시간 변화: $sign")
+            }
+            val rhythmParts = mutableListOf<String>()
+            digest.peakHour?.let { rhythmParts += "피크 시간대 ${formatHourDisplay(it)} (${fmtDur(digest.peakHourMs)})" }
+            digest.topWeekday?.let { rhythmParts += "최다 요일 ${fmtDay(it)}" }
+            if (digest.nightSharePct > 0) rhythmParts += "심야(22~04시) ${digest.nightSharePct}%"
+            if (digest.morningSharePct > 0) rhythmParts += "아침(05~09시) ${digest.morningSharePct}%"
+            if (digest.weekendSharePct > 0) rhythmParts += "주말 비중 ${digest.weekendSharePct}%"
+            if (digest.longestStreakDays >= 2) rhythmParts += "최장 연속 감상 ${digest.longestStreakDays}일"
+            if (!digest.biggestDayLabel.isNullOrBlank() && digest.biggestDayMinutes > 0) {
+                rhythmParts += "가장 많이 들은 날 ${digest.biggestDayLabel}(${digest.biggestDayMinutes}분)"
+            }
+            if (rhythmParts.isNotEmpty()) {
+                appendLine("청취 리듬: ${rhythmParts.joinToString(", ")}")
+            }
+            if (digest.newArtistCount > 0) {
+                val lead = digest.topNewArtist?.let { " (대표: $it)" }.orEmpty()
+                appendLine("새로 발견한 아티스트: ${digest.newArtistCount}팀$lead")
+            }
+            if (digest.topArtists.isNotEmpty()) {
+                val artistStr = digest.topArtists.take(5).mapIndexed { i, a ->
+                    "${i + 1}. ${a.artistName}(${fmtDur(a.ms)}, ${a.plays}회)"
+                }.joinToString(" / ")
+                appendLine("상위 아티스트: $artistStr")
+            }
+            if (digest.topSongs.isNotEmpty()) {
+                val songStr = digest.topSongs.take(6).mapIndexed { i, s ->
+                    "${i + 1}. ${s.title} - ${s.artistName}(${s.plays}회, ${fmtDur(s.ms)})"
+                }.joinToString(" / ")
+                appendLine("상위 곡: $songStr")
+            }
+            if (digest.topAlbums.isNotEmpty()) {
+                val albumStr = digest.topAlbums.take(3).joinToString(" / ") {
+                    "${it.albumTitle} - ${it.artistName}(${it.songs}곡, ${it.plays}회)"
+                }
+                appendLine("상위 앨범: $albumStr")
+            }
+            if (digest.topGenres.isNotEmpty()) {
+                appendLine("로컬 캐시 장르 비중: ${digest.topGenres.joinToString(", ") { "${it.first} ${it.second}%" }}")
+            }
+            if (digest.topMoods.isNotEmpty()) {
+                appendLine("로컬 캐시 무드 분위기 비중: ${digest.topMoods.joinToString(", ") { "${it.first} ${it.second}%" }}")
+            }
+            if (digest.cachedLyricKeywords.isNotEmpty()) {
+                appendLine("가사 해석 캐시 정서 키워드: ${digest.cachedLyricKeywords.joinToString(", ")}")
+            }
+            if (digest.userTags.isNotEmpty()) {
+                appendLine("사용자 직접 태그: ${digest.userTags.joinToString(", ")}")
+            }
+            if (digest.measuredTraitsCount >= 3 && (digest.avgBpm != null || digest.avgEnergyPct != null)) {
+                val parts = mutableListOf<String>()
+                digest.avgBpm?.let { parts += "평균 BPM $it" }
+                digest.avgEnergyPct?.let { parts += "평균 에너지 ${it}%" }
+                appendLine("측정된 음향 특성(${digest.measuredTraitsCount}곡 기준): ${parts.joinToString(", ")}")
+            }
+        } else {
+            appendLine("Period: ${digest.periodLabel}")
+            appendLine(
+                "Total listening: ${fmtDur(digest.totalMs)} / ${digest.plays} plays / " +
+                    "${digest.songCount} tracks / ${digest.artistCount} artists / ${digest.activeDays} active days"
+            )
+            if (digest.activeDays > 0) {
+                appendLine(
+                    "Patterns: ${digest.avgMinutesPerActiveDay} min/active day, " +
+                        "${"%.1f".format(java.util.Locale.US, digest.repeatIntensity)}x avg repeats/track, " +
+                        "top artist share ${digest.topArtistSharePct}%, top 3 share ${digest.top3ArtistsSharePct}%"
+                )
+            }
+            digest.prevPeriodDeltaPct?.let { delta ->
+                val sign = if (delta >= 0) "+$delta%" else "$delta%"
+                appendLine("Change vs previous period: $sign")
+            }
+            val rhythmParts = mutableListOf<String>()
+            digest.peakHour?.let { rhythmParts += "peak hour ${formatHourDisplay(it)} (${fmtDur(digest.peakHourMs)})" }
+            digest.topWeekday?.let { rhythmParts += "top day ${fmtDay(it)}" }
+            if (digest.nightSharePct > 0) rhythmParts += "late night (10 PM–4 AM) ${digest.nightSharePct}%"
+            if (digest.morningSharePct > 0) rhythmParts += "morning (5–9 AM) ${digest.morningSharePct}%"
+            if (digest.weekendSharePct > 0) rhythmParts += "weekend share ${digest.weekendSharePct}%"
+            if (digest.longestStreakDays >= 2) rhythmParts += "longest streak ${digest.longestStreakDays} days"
+            if (!digest.biggestDayLabel.isNullOrBlank() && digest.biggestDayMinutes > 0) {
+                rhythmParts += "biggest day ${digest.biggestDayLabel} (${digest.biggestDayMinutes}m)"
+            }
+            if (rhythmParts.isNotEmpty()) {
+                appendLine("Listening rhythm: ${rhythmParts.joinToString(", ")}")
+            }
+            if (digest.newArtistCount > 0) {
+                val lead = digest.topNewArtist?.let { " (featured: $it)" }.orEmpty()
+                appendLine("Newly discovered artists: ${digest.newArtistCount}$lead")
+            }
+            if (digest.topArtists.isNotEmpty()) {
+                val artistStr = digest.topArtists.take(5).mapIndexed { i, a ->
+                    "${i + 1}. ${a.artistName} (${fmtDur(a.ms)}, ${a.plays} plays)"
+                }.joinToString(" / ")
+                appendLine("Top artists: $artistStr")
+            }
+            if (digest.topSongs.isNotEmpty()) {
+                val songStr = digest.topSongs.take(6).mapIndexed { i, s ->
+                    "${i + 1}. ${s.title} - ${s.artistName} (${s.plays} plays, ${fmtDur(s.ms)})"
+                }.joinToString(" / ")
+                appendLine("Top tracks: $songStr")
+            }
+            if (digest.topAlbums.isNotEmpty()) {
+                val albumStr = digest.topAlbums.take(3).joinToString(" / ") {
+                    "${it.albumTitle} - ${it.artistName} (${it.songs} tracks, ${it.plays} plays)"
+                }
+                appendLine("Top albums: $albumStr")
+            }
+            if (digest.topGenres.isNotEmpty()) {
+                appendLine("Local cached genres: ${digest.topGenres.joinToString(", ") { "${it.first} ${it.second}%" }}")
+            }
+            if (digest.topMoods.isNotEmpty()) {
+                appendLine("Local cached moods: ${digest.topMoods.joinToString(", ") { "${it.first} ${it.second}%" }}")
+            }
+            if (digest.cachedLyricKeywords.isNotEmpty()) {
+                appendLine("Lyric analysis mood keywords: ${digest.cachedLyricKeywords.joinToString(", ")}")
+            }
+            if (digest.userTags.isNotEmpty()) {
+                appendLine("User tags: ${digest.userTags.joinToString(", ")}")
+            }
+            if (digest.measuredTraitsCount >= 3 && (digest.avgBpm != null || digest.avgEnergyPct != null)) {
+                val parts = mutableListOf<String>()
+                digest.avgBpm?.let { parts += "avg BPM $it" }
+                digest.avgEnergyPct?.let { parts += "avg energy ${it}%" }
+                appendLine("Measured audio traits (${digest.measuredTraitsCount} tracks): ${parts.joinToString(", ")}")
+            }
         }
     }.trim()
 

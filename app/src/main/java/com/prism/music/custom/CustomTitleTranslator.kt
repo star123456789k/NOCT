@@ -431,15 +431,16 @@ object CustomTitleTranslator {
     }
 
     fun setManualTranslation(context: Context, songId: String, value: String?) {
-        ensureLoaded(context)
+        val appCtx = context.applicationContext
+        ensureLoaded(appCtx)
         val cleaned = value?.trim().orEmpty()
         if (cleaned.isBlank()) {
             manualCache.remove(songId)
         } else {
             manualCache[songId] = cleaned
         }
-        persistManualToDisk(context)
         notifyUpdated(setOf(songId))
+        batchScope.launch { persistManualToDisk(appCtx) }
     }
 
     @Composable
@@ -975,37 +976,41 @@ Rules:
             if (batch.isEmpty()) continue
 
             val uniqueTitles = batch.map { extractPrimaryTitleForTranslation(it.rawTitle) }.distinct()
-            val result = runCatching {
-                translator.translate(uniqueTitles, lang)
-            }.onFailure { e ->
-                if (e is CancellationException) throw e
-                Log.w(TAG, "List batch title translation failed (${batch.size} items): $e")
-            }.getOrNull()
+            var succeeded = false
+            try {
+                val result = runCatching {
+                    translator.translate(uniqueTitles, lang)
+                }.onFailure { e ->
+                    if (e is CancellationException) throw e
+                    Log.w(TAG, "List batch title translation failed (${batch.size} items): $e")
+                }.getOrNull()
 
-            if (result != null) {
-                val titleToTranslated = HashMap<String, String?>(uniqueTitles.size)
-                uniqueTitles.forEachIndexed { i, orig ->
-                    val tr = if (result.sameLanguage) null else result.translations.getOrNull(i)?.trim()
-                    val cleaned = tr?.takeIf { it.isNotBlank() && !it.equals(orig, ignoreCase = true) }
-                    titleToTranslated[orig] = cleaned
+                if (result != null) {
+                    val titleToTranslated = HashMap<String, String?>(uniqueTitles.size)
+                    uniqueTitles.forEachIndexed { i, orig ->
+                        val tr = if (result.sameLanguage) null else result.translations.getOrNull(i)?.trim()
+                        val cleaned = tr?.takeIf { it.isNotBlank() && !it.equals(orig, ignoreCase = true) }
+                        titleToTranslated[orig] = cleaned
+                    }
+                    for (item in batch) {
+                        if (shouldPreserveManualOverride(manualCache.containsKey(item.songId), clearManual = false)) continue
+                        val primary = extractPrimaryTitleForTranslation(item.rawTitle)
+                        val cleaned = cleanTranslatedTitle(item.rawTitle, titleToTranslated[primary])
+                        memoryCache[item.baseKey] = cleaned ?: SAME_LANG_SENTINEL
+                    }
+                    CustomDiskIo.trimConcurrentMap(memoryCache, MAX_PERSISTED_ENTRIES)
+                    schedulePersistAuto(appContext)
+                    succeeded = true
                 }
-                for (item in batch) {
-                    if (shouldPreserveManualOverride(manualCache.containsKey(item.songId), clearManual = false)) continue
-                    val primary = extractPrimaryTitleForTranslation(item.rawTitle)
-                    val cleaned = cleanTranslatedTitle(item.rawTitle, titleToTranslated[primary])
-                    memoryCache[item.baseKey] = cleaned ?: SAME_LANG_SENTINEL
-                }
-                CustomDiskIo.trimConcurrentMap(memoryCache, MAX_PERSISTED_ENTRIES)
-                schedulePersistAuto(appContext)
+            } finally {
                 synchronized(queueLock) {
                     batch.forEach { inFlightKeys.remove(it.baseKey) }
                 }
+            }
+            if (succeeded) {
                 notifyUpdated(batch.mapTo(HashSet(batch.size)) { it.songId })
             } else {
                 // 네트워크 오류 / 일시 차단 시에는 센티넬을 저장하지 않고 대기 후 다음 요청을 위해 해제
-                synchronized(queueLock) {
-                    batch.forEach { inFlightKeys.remove(it.baseKey) }
-                }
                 delay(1500L)
             }
         }

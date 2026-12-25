@@ -55,6 +55,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -160,7 +161,9 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     private val carControllers = HashSet<MediaSession.ControllerInfo>()
     private var playStartedAt = 0L
     private var accumulatedMs = 0L
-    private var trackedSong: Song? = null
+    @Volatile private var trackedSong: Song? = null
+    private val playingFlow = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private val precomputedStartGains = java.util.concurrent.ConcurrentHashMap<String, Float>()
     /** What [trackedSong] is playing as part of, read when it starts (the queue may change before its play is counted). */
     private var trackedSource: String? = null
     /** The tracked play doesn't count towards taste (an excluded song, playlist or artist). */
@@ -232,6 +235,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         })
         effects = AudioEffects(this)
         // D62: each song's gain from its very first sample, not the last song's until the main thread catches up.
+        normalizer.normalizationEnabled = c.settings.current.normalize
         normalizer.songGainDb = ::startingGain
         // Real-time stereo BS.1770 metering runs at the front of the chain (pure decoded PCM, pre-EQ/Spatial/Sing).
         rawLoudnessMeter.shouldLiveMeasure = { id -> c.settings.current.normalize && !c.mixTempo.hasLiveLoudness(id) }
@@ -241,8 +245,10 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                 liveLoudness.keys.removeIf { it != keep }
             }
             liveLoudness[id] = lufs to peakDb
-            if (isFinal) c.mixTempo.recordLiveLoudness(id, lufs, peakDb)
             scope.launch {
+                if (isFinal) {
+                    withContext(Dispatchers.IO) { c.mixTempo.recordLiveLoudness(id, lufs, peakDb) }
+                }
                 if (trackedSong?.id == id) applyNormalization()
             }
         }
@@ -420,11 +426,17 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         }
         scope.launch {
             c.settings.flow.map { it.normalize }.distinctUntilChanged().collect { on ->
+                normalizer.normalizationEnabled = on
                 if (on) rawLoudnessMeter.requestLiveMeasureRecheck()
                 applyNormalization(force = true, immediate = true)
                 if (on && ::player.isInitialized && player.currentMediaItem != null) {
                     scanAhead(player.currentMediaItem, *upcoming(QUEUE_AHEAD).toTypedArray())
                 }
+            }
+        }
+        scope.launch {
+            c.settings.flow.map { Triple(it.mix.on, it.mix.seconds, it.mix.auto) }.distinctUntilChanged().drop(1).collect {
+                if (::mix.isInitialized) mix.wake()
             }
         }
         // Prism's own volume (#116), when the player's slider is set to it; full otherwise (the phone's volume rules).
@@ -459,6 +471,15 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         scope.launch {
             var tick = 0
             while (isActive) {
+                if (!player.isPlaying && !widgetsBehind) {
+                    if (player.mediaItemCount > 0) c.nerdStats.value = c.nerdStats.value.copy(
+                        bufferMs = (player.bufferedPosition - player.currentPosition).coerceAtLeast(0),
+                        effects = if (normalizeGainDb != 0f) "Normalize %.1f dB".format(normalizeGainDb) else "None",
+                        audioSessionId = player.audioSessionId,
+                    )
+                    playingFlow.first { it }
+                    continue
+                }
                 delay(1000)
                 // An episode's place is saved every few seconds while it plays.
                 if (++tick % 5 == 0 && player.isPlaying) saveEpisodePosition()
@@ -903,6 +924,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        if (::mix.isInitialized) mix.wake()
         // Song ↔ video and the like swap the item but it's still the same listen: the play time
         // keeps adding up, and nothing that starts a new song (history, lyrics, prefetch) runs again.
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED && mediaItem != null &&
@@ -1160,6 +1182,11 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
+        playingFlow.value = isPlaying
+        if (isPlaying && controllersStoppedOnTaskRemoved) {
+            ensureAttachedAndStarted()
+        }
+        if (::mix.isInitialized) mix.wake()
         if (::floatingLyrics.isInitialized) floatingLyrics.onPlaybackChanged()
         if (::globalBassHaptics.isInitialized) globalBassHaptics.onPlaybackChanged()
         if (::sponsorBlock.isInitialized) sponsorBlock.onPlaybackChanged()
@@ -1312,6 +1339,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
      * did the moving (the remote, the notification, a car), the song there starts loading.
      */
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+        if (::globalBassHaptics.isInitialized) globalBassHaptics.onSeek()
         if (reason == Player.DISCONTINUITY_REASON_SEEK && player.playbackState == Player.STATE_IDLE && player.playerError != null) player.prepare()
         // 1.8.8: a seek by the listener during a skip-blend finishes it at once on the new song.
         if (::skipFade.isInitialized) skipFade.discontinuity(reason)
@@ -1678,10 +1706,37 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         }
     }
 
+    private fun refreshPrecomputedStartGains() {
+        val normOn = c.settings.current.normalize
+        normalizer.normalizationEnabled = normOn
+        if (!normOn) {
+            precomputedStartGains.clear()
+            return
+        }
+        val items = if (::player.isInitialized) {
+            (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
+        } else {
+            emptyList()
+        }
+        if (items.isEmpty()) return
+        val currentAlbum = albumLoudness(trackedSong, items)
+        scope.launch(Dispatchers.IO) {
+            for (mi in items) {
+                val id = mi.mediaId.takeIf { it.isNotEmpty() } ?: continue
+                val yt = c.loudness.getFloat(id, Float.NaN).takeIf { !it.isNaN() }
+                val g = normalizationGain(id, yt, currentAlbum)
+                precomputedStartGains[id] = g
+            }
+            val keepIds = items.mapTo(HashSet()) { it.mediaId }
+            precomputedStartGains.keys.removeIf { it !in keepIds }
+        }
+    }
+
     /** [normalizationGain] for a song about to start, on the audio thread: its remembered YouTube figure, as [loadExtras] reads it. */
     private fun startingGain(item: MediaItem, timeline: androidx.media3.common.Timeline): Float? {
         if (!c.settings.current.normalize) return 0f
         val id = item.mediaId.takeIf { it.isNotEmpty() } ?: item.toSong()?.id ?: return null
+        precomputedStartGains[id]?.let { return it }
         val album = if (c.settings.current.sound.normalizeAlbums && c.queue.source.value.kind == QueueKind.ALBUM) {
             val song = item.toSong()
             if (song?.album?.id != null) {
@@ -1701,6 +1756,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     }
 
     private fun applyNormalization(force: Boolean = false, immediate: Boolean = false) {
+        normalizer.normalizationEnabled = c.settings.current.normalize
         val id = trackedSong?.id
         val measured = id?.let {
             c.mixTempo.liveLoudness(it)
@@ -1710,6 +1766,8 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         }
         val yt = songLoudness
         val gain = normalizationGain(id, yt, albumLoudness())
+        if (id != null && c.settings.current.normalize) precomputedStartGains[id] = gain
+        refreshPrecomputedStartGains()
         // Explicit setting changes and track switches (force=true, immediate=true) always apply cleanly;
         // mid-song live/scan refinements suppress <0.5 dB jitter and glide smoothly over 2 seconds.
         val underWay = player.isPlaying && player.currentPosition > 400
@@ -1797,7 +1855,15 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                 // #263: with "Same for your YouTube Music history" on, the account hears of the play once it counts here
                 // too (this job is cancelled by the next song, so a song skipped first isn't sent). Off: at once, as before.
                 val after = com.prism.music.data.PlayCount.accountAfterMs(c.settings.current.behavior)
-                if (after > 0) while (trackedSong?.id == song.id && heardMs() < after) delay(500)
+                if (after > 0) {
+                    while (trackedSong?.id == song.id && heardMs() < after) {
+                        if (!player.isPlaying) {
+                            playingFlow.first { it }
+                            continue
+                        }
+                        delay(500)
+                    }
+                }
                 // #296: nothing goes to the account's history while history is paused.
                 if (com.prism.music.data.HistoryPause.paused(c.settings.current.behavior)) AudioDiagnostics.log("history", "${song.id}: not sent: history is paused in Prism")
                 if (trackedSong?.id == song.id && !com.prism.music.data.HistoryPause.paused(c.settings.current.behavior)) {

@@ -166,6 +166,7 @@ class FloatingLyricsToggleReceiver : BroadcastReceiver() {
         when (intent?.action) {
             FloatingLyricsNotification.ACTION_UNLOCK -> {
                 FloatingLyricsSettings.update(appCtx) { it.copy(touchThrough = false) }
+                FloatingLyricsNotification.sync(appCtx, FloatingLyricsSettings.get(appCtx), null, hasSong = true)
             }
             FloatingLyricsNotification.ACTION_TOGGLE -> {
                 val cur = FloatingLyricsSettings.get(appCtx)
@@ -176,9 +177,7 @@ class FloatingLyricsToggleReceiver : BroadcastReceiver() {
                         touchThrough = if (!nextEnabled) false else it.touchThrough,
                     )
                 }
-                if (nextEnabled && !FloatingLyricsSettings.canDrawOverlays(appCtx)) {
-                    FloatingLyricsNotification.sync(appCtx, FloatingLyricsSettings.get(appCtx), null, hasSong = true)
-                }
+                FloatingLyricsNotification.sync(appCtx, FloatingLyricsSettings.get(appCtx), null, hasSong = true)
             }
         }
     }

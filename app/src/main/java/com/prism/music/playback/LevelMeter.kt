@@ -20,6 +20,9 @@ class LevelMeter(private val active: () -> Boolean = { true }) : BaseAudioProces
     private var float = false
     private var channels = 2
     private var rate = 48_000
+    private var pendingFloat = false
+    private var pendingChannels = 2
+    private var pendingRate = 48_000
 
     /** The level now (dBFS, RMS over about [Level.TAU_S]); NaN until enough has been heard since the last flush. Any thread. */
     val db: Float get() = level.db
@@ -27,9 +30,9 @@ class LevelMeter(private val active: () -> Boolean = { true }) : BaseAudioProces
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val enc = inputAudioFormat.encoding
         if (enc != C.ENCODING_PCM_16BIT && enc != C.ENCODING_PCM_FLOAT) return AudioProcessor.AudioFormat.NOT_SET
-        float = enc == C.ENCODING_PCM_FLOAT
-        channels = inputAudioFormat.channelCount.coerceAtLeast(1)
-        rate = inputAudioFormat.sampleRate.coerceAtLeast(1)
+        pendingFloat = enc == C.ENCODING_PCM_FLOAT
+        pendingChannels = inputAudioFormat.channelCount.coerceAtLeast(1)
+        pendingRate = inputAudioFormat.sampleRate.coerceAtLeast(1)
         return inputAudioFormat
     }
 
@@ -62,9 +65,22 @@ class LevelMeter(private val active: () -> Boolean = { true }) : BaseAudioProces
         replaceOutputBuffer(bytes).put(inputBuffer).flip()
     }
 
-    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) = level.clear()
+    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        float = pendingFloat
+        channels = pendingChannels
+        rate = pendingRate
+        level.clear()
+    }
 
-    override fun onReset() = level.clear()
+    override fun onReset() {
+        float = false
+        channels = 2
+        rate = 48_000
+        pendingFloat = false
+        pendingChannels = 2
+        pendingRate = 48_000
+        level.clear()
+    }
 
     /** The arithmetic, apart from Media3 (unit-tested): an exponentially weighted mean of the squares. */
     class Level {

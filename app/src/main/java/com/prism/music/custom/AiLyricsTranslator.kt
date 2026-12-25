@@ -55,10 +55,30 @@ object AiLyricsTranslator {
         synchronized(memCache) { memCache.clear() }
     }
 
-    fun hasCached(context: Context, songId: String, targetLang: String, config: AiConfig): Boolean {
+    fun hasCached(
+        context: Context,
+        songId: String,
+        targetLang: String,
+        config: AiConfig,
+        lines: List<String>? = null,
+    ): Boolean {
+        val appCtx = context.applicationContext
+        if (lines != null) {
+            val hash = LyricsTranslationPreprocessor.computeLyricsHash(lines)
+            val normKey = AiNormalizedCache.CacheKey(
+                videoId = songId,
+                taskType = AiTaskType.LYRICS_TRANSLATE,
+                targetLang = targetLang,
+                lyricsHash = hash,
+                includeReading = false,
+            )
+            if (AiNormalizedCache.getLyricsTranslationWithSuperset(appCtx, normKey) != null) return true
+        } else if (AiNormalizedCache.hasVideoTask(appCtx, songId, AiTaskType.LYRICS_TRANSLATE, targetLang)) {
+            return true
+        }
         val legacyKey = legacyCacheKey(songId, targetLang, config)
-        if (loadFromLegacyCache(context, legacyKey) != null) return true
-        return findLegacyCacheForSong(context, songId, targetLang) != null
+        if (loadFromLegacyCache(appCtx, legacyKey) != null) return true
+        return findLegacyCacheForSong(appCtx, songId, targetLang) != null
     }
 
     /** 해당 곡의 캐시가 AI 문학·음악적 번역 개선을 완료한 상태인지 확인합니다. */
@@ -80,6 +100,8 @@ object AiLyricsTranslator {
                 includeReading = false,
             )
             if (AiNormalizedCache.isLyricsRefined(appCtx, normKey)) return true
+        } else if (AiNormalizedCache.hasRefinedLyrics(appCtx, songId, targetLang)) {
+            return true
         }
         val key = legacyCacheKey(songId, targetLang, config)
         val file = getLegacyCacheFile(appCtx, key)
@@ -513,6 +535,8 @@ object AiLyricsTranslator {
                             )
                         }
                     }
+                }.onFailure { e ->
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                 }
             }
 

@@ -240,6 +240,8 @@ object CustomAppleMusicCharts {
         for (q in queries) {
             val candidates = runCatching {
                 ytm.search(q, SearchFilter.SONGS).items.filterIsInstance<SongItem>()
+            }.onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
             }.getOrDefault(emptyList())
             for ((idx, item) in candidates.take(10).withIndex()) {
                 val score = scoreSongCandidate(track, item.song, item.plays, idx)
@@ -256,6 +258,8 @@ object CustomAppleMusicCharts {
             val videoCandidates = runCatching {
                 ytm.search("${track.title} ${track.artist}".trim(), SearchFilter.VIDEOS).items
                     .filterIsInstance<SongItem>()
+            }.onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
             }.getOrDefault(emptyList())
             for ((idx, item) in videoCandidates.take(8).withIndex()) {
                 val score = scoreSongCandidate(track, item.song, item.plays, idx)
@@ -266,11 +270,12 @@ object CustomAppleMusicCharts {
             }
         }
 
-        best?.let {
+        val accepted = best?.takeIf { bestScore >= -10 }
+        accepted?.let {
             resolvedSongs[track.id] = it
             CustomDiskIo.trimConcurrentMap(resolvedSongs, MAX_RESOLVED_SONGS)
         }
-        best
+        accepted
     }
 
     /** Apple Music 차트 앨범을 YouTube Music 앨범([AlbumItem])으로 매칭합니다. */
@@ -279,6 +284,8 @@ object CustomAppleMusicCharts {
         val q = "${stripParens(album.title)} ${album.artist}".trim()
         val candidates = runCatching {
             ytm.search(q, SearchFilter.ALBUMS).items.filterIsInstance<AlbumItem>()
+        }.onFailure { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
         }.getOrDefault(emptyList())
         val normTitle = norm(stripParens(album.title))
         val normArtist = norm(album.artist)
@@ -329,9 +336,14 @@ object CustomAppleMusicCharts {
         "mr", "8d", "live", "cover", "remix", "acoustic", "concert", "fancam", "karaoke", "nightcore",
     )
 
+    private val variantRegexCache = ConcurrentHashMap<String, Regex>()
+
     private fun containsVariantToken(haystackLower: String, token: String): Boolean {
         if (token in ASCII_BOUNDARY_VARIANTS) {
-            return Regex("(?<![a-z0-9])${Regex.escape(token)}(?![a-z0-9])").containsMatchIn(haystackLower)
+            val regex = variantRegexCache.getOrPut(token) {
+                Regex("(?<![a-z0-9])${Regex.escape(token)}(?![a-z0-9])")
+            }
+            return regex.containsMatchIn(haystackLower)
         }
         return token in haystackLower
     }

@@ -144,7 +144,7 @@ object PlaylistAiPreprocessManager {
     /** 선택한 옵션과 곡 수 기준 최대 예상 AI API 요청 횟수 산출 */
     fun estimatePreprocessApiCalls(songCount: Int, options: Options, aiEnabled: Boolean): Int {
         if (songCount <= 0) return 0
-        val titleCalls = if (options.translateTitle) (songCount + 24) / 25 else 0
+        val titleCalls = if (options.translateTitle) (songCount + CustomTitleTranslator.LIST_BATCH_MAX_SIZE - 1) / CustomTitleTranslator.LIST_BATCH_MAX_SIZE else 0
         val lyricsCalls = if (options.fetchAndTranslateLyrics && aiEnabled) songCount else 0
         val moodCalls = if (options.classifyMoodEffect && aiEnabled) songCount else 0
         val analysisCalls = if (options.analyzeSongMeaning && aiEnabled) songCount else 0
@@ -243,7 +243,8 @@ object PlaylistAiPreprocessManager {
             CustomSettings.setTitleTranslationEnabled(appCtx, true)
         }
 
-        val launched = scope.launch {
+        synchronized(jobLock) {
+            val launched = scope.launch {
             val targetLang = container.settings.current.lyrics.translateTo.ifBlank { defaultTranslateTarget() }
             val aiTranslationOn = CustomTranslationManager.isAiTranslationEnabled(appCtx)
             val aiConfig = AiTranslationConfigStore.getConfig(appCtx)
@@ -255,27 +256,31 @@ object PlaylistAiPreprocessManager {
             var failedCount = 0
 
             try {
-                // 0. 곡명 번역은 최대 25곡씩 일괄 배치 요청으로 선처리 (API 호출 횟수 최대 25배 절감)
+                // 0. 곡명 번역은 최대 20곡씩 일괄 배치 요청으로 선처리 (API 호출 횟수 최대 20배 절감)
                 val batchTranslatedIds: Set<String> = if (options.translateTitle) {
                     val uncachedTitles = uniqueSongs.count {
                         !CustomTitleTranslator.isPlayerTranslated(appCtx, SongVersions.shownOf(it), targetLang)
                     }
                     if (uncachedTitles > 0) {
-                        _state.value = _state.value.copy(
-                            currentSongTitle = playlistTitle,
-                            currentStep = trBi("곡명 %d곡 일괄 배치 번역 중...", "Batch translating %d track titles...", uncachedTitles),
-                        )
+                        _state.update {
+                            it.copy(
+                                currentSongTitle = playlistTitle,
+                                currentStep = trBi("곡명 %d곡 일괄 배치 번역 중...", "Batch translating %d track titles...", uncachedTitles),
+                            )
+                        }
                         runCatching {
                             runWithRateLimitRetry(
                                 onRateLimitWait = { attempt, waitMs ->
-                                    _state.value = _state.value.copy(
-                                        currentSongTitle = playlistTitle,
-                                        currentStep = if (com.prism.music.isKoreanLocale()) {
-                                            "API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)..."
-                                        } else {
-                                            "Rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
-                                        },
-                                    )
+                                    _state.update {
+                                        it.copy(
+                                            currentSongTitle = playlistTitle,
+                                            currentStep = if (com.prism.music.isKoreanLocale()) {
+                                                "API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)..."
+                                            } else {
+                                                "Rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
+                                            },
+                                        )
+                                    }
                                 },
                             ) {
                                 CustomTitleTranslator.translateTitlesBatchForPreprocess(
@@ -332,20 +337,24 @@ object PlaylistAiPreprocessManager {
 
                         // 배치에서 누락된 곡명만 개별 폴백
                         if (options.translateTitle && !CustomTitleTranslator.isPlayerTranslated(appCtx, shown, targetLang)) {
-                            _state.value = _state.value.copy(
-                                currentSongTitle = shown.title,
-                                currentStep = trBi("곡명 번역 보완 중...", "Translating remaining title..."),
-                            )
+                            _state.update {
+                                it.copy(
+                                    currentSongTitle = shown.title,
+                                    currentStep = trBi("곡명 번역 보완 중...", "Translating remaining title..."),
+                                )
+                            }
                             runCatching {
                                 runWithRateLimitRetry(
                                     onRateLimitWait = { attempt, waitMs ->
-                                        _state.value = _state.value.copy(
-                                            currentSongTitle = shown.title,
-                                            currentStep = trBi(
-                                                "API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
-                                                "Rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
-                                            ),
-                                        )
+                                        _state.update {
+                                            it.copy(
+                                                currentSongTitle = shown.title,
+                                                currentStep = trBi(
+                                                    "API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                                    "Rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
+                                                ),
+                                            )
+                                        }
                                     },
                                 ) {
                                     CustomTitleTranslator.translateTitle(
@@ -370,10 +379,12 @@ object PlaylistAiPreprocessManager {
                         val lyrics = if (needLyricsStage) {
                             val cachedLyrics = runCatching { container.lyrics.savedOnly(song) }.getOrNull()
                             cachedLyrics ?: run {
-                                _state.value = _state.value.copy(
-                                    currentSongTitle = shown.title,
-                                    currentStep = trBi("가사 다운로드 · 싱크 정렬 중...", "Fetching & syncing lyrics..."),
-                                )
+                                _state.update {
+                                    it.copy(
+                                        currentSongTitle = shown.title,
+                                        currentStep = trBi("가사 다운로드 · 싱크 정렬 중...", "Fetching & syncing lyrics..."),
+                                    )
+                                }
                                 localWorked = true
                                 runCatching { container.lyrics.auto(song) }.onFailure { e ->
                                     if (e is CancellationException) throw e
@@ -385,11 +396,12 @@ object PlaylistAiPreprocessManager {
                         }
 
                         if (lyrics != null && lyrics.lines.isNotEmpty()) {
+                            val texts = lyrics.lines.map { l ->
+                                if (l.isGap || (l.text.startsWith("[") && l.text.endsWith("]"))) "" else l.text
+                            }
                             val needLyricsTranslate = options.fetchAndTranslateLyrics && run {
-                                val hasLines = lyrics.lines.any { l ->
-                                    !l.isGap && l.text.isNotBlank() && !(l.text.startsWith("[") && l.text.endsWith("]"))
-                                }
-                                hasLines && !(aiTranslationOn && hasAiKey && AiLyricsTranslator.hasCached(appCtx, song.id, targetLang, aiConfig))
+                                val hasLines = texts.any { it.isNotBlank() }
+                                hasLines && !(aiTranslationOn && hasAiKey && AiLyricsTranslator.hasCached(appCtx, song.id, targetLang, aiConfig, lines = texts))
                             }
                             val hasActualLyrics = CustomMoodEffects.hasActualLyrics(lyrics.lines)
                             val existingMood = if (options.classifyMoodEffect && !song.isEpisode && hasActualLyrics) {
@@ -409,32 +421,33 @@ object PlaylistAiPreprocessManager {
                             }
 
                             if (needLyricsTranslate || needMoodAi) {
-                                _state.value = _state.value.copy(
-                                    currentSongTitle = shown.title,
-                                    currentStep = when {
-                                        needLyricsTranslate && needMoodAi -> trBi("AI 가사 번역 · 60종 분위기 병렬 분석 중...", "Translating lyrics & analyzing 60 mood effects...")
-                                        needLyricsTranslate -> if (aiTranslationOn && hasAiKey) trBi("AI 가사 번역 중...", "Translating lyrics with AI...") else trBi("가사 번역 중...", "Translating lyrics...")
-                                        else -> trBi("곡 분위기 이펙트(60종) AI 분석 중...", "Analyzing song mood effect (60 themes)...")
-                                    },
-                                )
+                                _state.update {
+                                    it.copy(
+                                        currentSongTitle = shown.title,
+                                        currentStep = when {
+                                            needLyricsTranslate && needMoodAi -> trBi("AI 가사 번역 · 60종 분위기 병렬 분석 중...", "Translating lyrics & analyzing 60 mood effects...")
+                                            needLyricsTranslate -> if (aiTranslationOn && hasAiKey) trBi("AI 가사 번역 중...", "Translating lyrics with AI...") else trBi("가사 번역 중...", "Translating lyrics...")
+                                            else -> trBi("곡 분위기 이펙트(60종) AI 분석 중...", "Analyzing song mood effect (60 themes)...")
+                                        },
+                                    )
+                                }
                             }
 
                             // 3 & 4. 가사 번역과 60종 분위기 AI 분류를 병렬 실행해 곡당 대기 시간 단축
                             val lyricsTranslateJob = if (needLyricsTranslate) {
                                 async(Dispatchers.IO) {
-                                    val texts = lyrics.lines.map { l ->
-                                        if (l.isGap || (l.text.startsWith("[") && l.text.endsWith("]"))) "" else l.text
-                                    }
                                     runCatching {
                                         runWithRateLimitRetry(
                                             onRateLimitWait = { attempt, waitMs ->
-                                                _state.value = _state.value.copy(
-                                                    currentSongTitle = shown.title,
-                                                    currentStep = trBi(
-                                                        "가사 번역 API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
-                                                        "Lyrics API rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
-                                                    ),
-                                                )
+                                                _state.update {
+                                                    it.copy(
+                                                        currentSongTitle = shown.title,
+                                                        currentStep = trBi(
+                                                            "가사 번역 API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                                            "Lyrics API rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
+                                                        ),
+                                                    )
+                                                }
                                             },
                                         ) {
                                             CustomTranslationManager.translateSongLyrics(
@@ -459,23 +472,25 @@ object PlaylistAiPreprocessManager {
                                     runCatching {
                                         val moodRes = runWithRateLimitRetry(
                                             onRateLimitWait = { attempt, waitMs ->
-                                                _state.value = _state.value.copy(
-                                                    currentSongTitle = shown.title,
-                                                    currentStep = trBi(
-                                                        "분위기 분석 API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
-                                                        "Mood analysis API rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
-                                                    ),
-                                                )
+                                                _state.update {
+                                                    it.copy(
+                                                        currentSongTitle = shown.title,
+                                                        currentStep = trBi(
+                                                            "분위기 분석 API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                                            "Mood analysis API rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
+                                                        ),
+                                                    )
+                                                }
                                             },
                                         ) {
-                                            CustomMoodEffects.classifyWithAiIfAvailable(
+                                            CustomMoodEffects.classifyWithAiOrThrow(
                                                 appCtx, container.http, song, lyrics.lines
                                             )
                                         }
                                         if (moodRes != null && container.player.currentSong.value?.id == song.id) {
                                             CustomMoodEffects.updateActiveMood(moodRes)
                                         }
-                                        true
+                                        moodRes != null
                                     }.onFailure { e ->
                                         if (e is CancellationException) throw e
                                         Log.w(TAG, "Mood classify failed for ${song.id}: $e")
@@ -496,23 +511,27 @@ object PlaylistAiPreprocessManager {
                             if (options.analyzeSongMeaning && !song.isEpisode && hasAiKey &&
                                 hasActualLyrics && AiSongAnalyzer.getCached(appCtx, song.id, lyrics.lines) == null
                             ) {
-                                _state.value = _state.value.copy(
-                                    currentSongTitle = shown.title,
-                                    currentStep = trBi("AI 노래·가사 종합 해석 생성 중...", "Generating AI song & lyrics analysis..."),
-                                )
+                                _state.update {
+                                    it.copy(
+                                        currentSongTitle = shown.title,
+                                        currentStep = trBi("AI 노래·가사 종합 해석 생성 중...", "Generating AI song & lyrics analysis..."),
+                                    )
+                                }
                                 runCatching {
                                     runWithRateLimitRetry(
                                         onRateLimitWait = { attempt, waitMs ->
-                                            _state.value = _state.value.copy(
-                                                currentSongTitle = shown.title,
-                                                currentStep = trBi(
-                                                    "곡 해석 API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
-                                                    "Song analysis API rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
-                                                ),
-                                            )
+                                            _state.update {
+                                                it.copy(
+                                                    currentSongTitle = shown.title,
+                                                    currentStep = trBi(
+                                                        "곡 해석 API 한도 대기 중 (${waitMs / 1000}초 후 재시도 ${attempt + 1}/3)...",
+                                                        "Song analysis API rate limit wait (retrying ${attempt + 1}/3 in ${waitMs / 1000}s)..."
+                                                    ),
+                                                )
+                                            }
                                         },
                                     ) {
-                                        AiSongAnalyzer.analyze(appCtx, container.http, song, lyrics.lines)
+                                        AiSongAnalyzer.analyze(appCtx, container.http, song, lyrics.lines).getOrThrow()
                                     }
                                 }.onFailure { e ->
                                     if (e is CancellationException) throw e
@@ -573,7 +592,7 @@ object PlaylistAiPreprocessManager {
                 runCatching { CustomTitleTranslator.flushToDisk(appCtx) }
                 runCatching { CustomMoodEffects.flushToDisk(appCtx) }
                 synchronized(jobLock) {
-                    if (activeJob == coroutineContext[Job]) {
+                    if (activeJob === coroutineContext[Job]) {
                         activeJob = null
                     }
                     if (_state.value.running) {
@@ -581,8 +600,7 @@ object PlaylistAiPreprocessManager {
                     }
                 }
             }
-        }
-        synchronized(jobLock) {
+            }
             activeJob = launched
         }
     }

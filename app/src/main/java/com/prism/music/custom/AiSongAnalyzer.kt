@@ -127,9 +127,10 @@ data class SongAnalysisResult(
             if (nf.titleMeaning.isNotBlank()) appendLine(trBi("• 제목의 의미: %s", "• Title meaning: %s", nf.titleMeaning))
             appendLine()
         }
-        if (emotionArc.isNotEmpty()) {
+        val arc = resolvedEmotionArc()
+        if (arc.isNotEmpty()) {
             appendLine(trBi("■ 감정선 흐름", "■ Emotion Arc"))
-            appendLine(emotionArc.joinToString(" → ") { "${it.stage}(${it.emotion})" })
+            appendLine(arc.joinToString(" → ") { "${it.stage}(${it.emotion})" })
             appendLine()
         }
         if (backgroundAndTheme.isNotBlank()) {
@@ -601,8 +602,6 @@ object AiSongAnalyzer {
             loadFromNormalizedCache(appCtx, song.id, cleaned)?.let { return@withContext Result.success(it) }
             // 2) 신형 캐시 미스 시 기존 v2 레거시 디스크 캐시 1회 폴백 조회
             loadFromCache(appCtx, key)?.let { return@withContext Result.success(it) }
-        } else {
-            AiNormalizedCache.invalidateVideoTask(appCtx, song.id, AiTaskType.SONG_ANALYSIS)
         }
 
         val dedupKey = "song_analysis|${normKey.canonicalString()}|force=$forceRefresh"
@@ -768,18 +767,20 @@ Rules:
                     modelLabel = "${gwResponse.providerType.label} · ${gwResponse.modelName}",
                     downgraded = gwResponse.downgraded,
                 )
-                AiNormalizedCache.put(
-                    context = appCtx,
-                    key = normKey,
-                    payloadJson = serializeResultJson(parsed),
-                    meta = AiNormalizedCache.CacheMetadata(
-                        modelTier = gwResponse.actualTier.name,
-                        modelName = gwResponse.modelName,
-                        downgraded = gwResponse.downgraded,
-                        cachedAt = System.currentTimeMillis(),
-                    ),
-                )
-                saveToCache(appCtx, key, parsed)
+                if (parsed.rawFallback.isNullOrBlank()) {
+                    AiNormalizedCache.put(
+                        context = appCtx,
+                        key = normKey,
+                        payloadJson = serializeResultJson(parsed),
+                        meta = AiNormalizedCache.CacheMetadata(
+                            modelTier = gwResponse.actualTier.name,
+                            modelName = gwResponse.modelName,
+                            downgraded = gwResponse.downgraded,
+                            cachedAt = System.currentTimeMillis(),
+                        ),
+                    )
+                    saveToCache(appCtx, key, parsed)
+                }
                 Result.success(parsed)
             } catch (e: CancellationException) {
                 throw e

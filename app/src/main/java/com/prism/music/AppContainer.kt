@@ -392,7 +392,7 @@ class AppContainer(val app: Application) {
     val translator = com.prism.music.data.lyrics.LyricsTranslator(http, File(app.filesDir, "translations"))
     /** Artist pages' Wikipedia bios (1.8.2), kept with the artist pages. Asks nothing unless that switch is on. */
     val artistBios by lazy {
-        val wikipedia = com.prism.music.data.WikipediaBios(http, "Prism/${BuildConfig.VERSION_NAME} (https://github.com/Yigder/Prism)")
+        val wikipedia = com.prism.music.data.WikipediaBios(http, "NOCT/${BuildConfig.VERSION_NAME} (https://github.com/star123456789k/NOCT)")
         com.prism.music.data.ArtistBios(File(app.filesDir, "offline/bios"), wikipedia::find)
     }
     val network = com.prism.music.data.NetworkState(app)
@@ -568,7 +568,9 @@ class AppContainer(val app: Application) {
     val losslessSync by lazy { com.prism.music.download.LosslessSync(app, this) }
     // Started only after localLossless exists: a launch from an earlier init block can run on a
     // background thread before this property is assigned.
-    init { losslessSync.start() }
+    init {
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { losslessSync.start() }
+    }
     val taste = com.prism.music.data.TasteRepository(this)
     /** Big data files downloaded on first use (the Japanese reading dictionary). */
     val models = com.prism.music.data.ModelStore(app, http)
@@ -724,7 +726,9 @@ class AppContainer(val app: Application) {
     }
     val covers by lazy { com.prism.music.data.PlaylistCovers(app) }
     // Read at start, so the songs' own covers (#305) are there for the media session and Android Auto from the first song.
-    init { covers }
+    init {
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { covers }
+    }
     /** Saves lyrics into your own music files' tags (#16). */
     val lyricsToFiles by lazy { com.prism.music.data.local.LyricsToFiles(app, this) }
     val updates by lazy { com.prism.music.data.UpdateChecker(app, http, scope) }

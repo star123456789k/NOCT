@@ -464,10 +464,9 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
     val song by c.player.currentSong.collectAsState()
     val artColor = rememberArtworkColor(song, settings)
     val rawMoodPalette = com.prism.music.ui.theme.obsidian.rememberObsidianMoodPalette(song?.thumbnail)
-    val moodPalette = com.prism.music.ui.theme.obsidian.rememberAnimatedObsidianMoodPalette(rawMoodPalette)
     val context = LocalContext.current
 
-    PrismTheme(settings, artColor, moodPalette) {
+    PrismTheme(settings, artColor, rawMoodPalette) {
         // System bar icons follow Prism's theme, not the phone's (they differ when Appearance isn't "System").
         val dark = com.prism.music.ui.theme.LocalIsDark.current
         val rootView = androidx.compose.ui.platform.LocalView.current

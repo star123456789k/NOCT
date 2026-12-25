@@ -206,7 +206,7 @@ internal fun settleStep(left: Float, before: Float, now: Float): Float =
     if (before >= 1f || now >= 1f) left else left * ((now - before) / (1f - before)).coerceIn(0f, 1f)
 private val FALLOFF_ALPHA = floatArrayOf(1f, 0.8f, 0.7f, 0.58f, 0.46f)
 private val FALLOFF_BLUR = arrayOf(0.dp, 1.dp, 1.dp, 1.7.dp, 2.4.dp)
-private const val UNSUNG_ALPHA = 0.38f
+private const val UNSUNG_ALPHA = 0.48f
 /** What the lyric line on the player has beside its words: the arrow after them (gap + icon), the note before. */
 internal val OBSIDIAN_LYRIC_STRIP_ARROW_GAP = 12.dp
 internal val OBSIDIAN_LYRIC_OVERFLOW_FADE_WIDTH = 36.dp
@@ -516,12 +516,11 @@ fun rememberLyricClock(active: Boolean = true, everyMs: Long = 0): State<Long> {
     val view = LocalView.current
     // Only while they move: paused, a 120 Hz screen goes back to its own rate (it stayed at 120 under paused lyrics).
     val playing by pc.isPlaying.collectAsState()
-    DisposableEffect(active && playing) {
+    DisposableEffect(active && playing, view) {
         // A calm clock ([everyMs]) asks for nothing: one line on the player isn't worth the whole screen's top rate.
         if (active && playing && everyMs <= 0 && Build.VERSION.SDK_INT >= 35) {
-            val before = view.requestedFrameRate
-            view.requestedFrameRate = 120f
-            onDispose { view.requestedFrameRate = before }
+            FrameRate120Gate.acquire(view)
+            onDispose { FrameRate120Gate.release(view) }
         } else onDispose { }
     }
     val shift by pc.lyricShift.collectAsState()
@@ -2114,7 +2113,7 @@ fun LyricsPanel(
     val controlsOnScroll = remember { ControlsOnScroll(onHide = onHideControls, onReveal = onRevealControls) }
     controlsOnScroll.reveals = scrollReveals(com.prism.music.ui.theme.LocalAppSettings.current)
     // #280: a long, deliberate swipe, not a nudge while reading. The queue keeps the usual distance.
-    controlsOnScroll.threshold = if (steady) with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() } else 40f
+    controlsOnScroll.threshold = with(androidx.compose.ui.platform.LocalDensity.current) { (if (steady) 56.dp else 24.dp).toPx() }
 
     // Unified lyrics display mode ('원문만' / '번역' / '발음+번역').
     val displayMode = com.prism.music.custom.CustomSettings.rememberLyricsDisplayMode()
@@ -2382,9 +2381,9 @@ fun LyricsPanel(
                     tr(R.string.lyrics_from, state.lyrics?.let { it.sourceLabelOverride ?: it.source.label } ?: "—") +
                         (if (state.lyrics?.wordSynced == true) " " + tr(R.string.karaoke).trimStart() else "") +
                         sourceSuffix,
-                    style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.4f),
+                    style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.54f),
                 )
-                if (onChangeSource != null) Icon(PrismIcons.ChevronRight, null, Modifier.padding(start = 2.dp).size(14.dp), tint = Color.White.copy(alpha = 0.3f))
+                if (onChangeSource != null) Icon(PrismIcons.ChevronRight, null, Modifier.padding(start = 2.dp).size(14.dp), tint = Color.White.copy(alpha = 0.48f))
             }
         }
     }
@@ -2399,13 +2398,18 @@ private fun ControlsReveal(modifier: Modifier, onReveal: () -> Unit) {
         modifier
             .fillMaxWidth()
             .height(80.dp)
-            .pointerInput(Unit) { detectTapGestures { onReveal() } }
+            .clickable(
+                onClickLabel = com.prism.music.trBi("컨트롤 표시", "Show controls"),
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClick = onReveal,
+            )
             .pointerInput(Unit) {
                 var pulled = 0f
+                val pullThresholdPx = -16.dp.toPx()
                 detectVerticalDragGestures(onDragStart = { pulled = 0f }) { change, dy ->
                     change.consume()
                     pulled += dy
-                    if (pulled < -24f) { onReveal(); pulled = 0f }
+                    if (pulled < pullThresholdPx) { onReveal(); pulled = 0f }
                 }
             },
         contentAlignment = Alignment.BottomCenter,
@@ -2431,7 +2435,11 @@ private fun GapDots(
         Box(
             Modifier
                 .clip(RoundedCornerShape(10.dp))
-                .clickable(onClick = onClick)
+                .clickable(
+                    onClickLabel = com.prism.music.trBi("이 구간으로 이동", "Jump to this section"),
+                    role = androidx.compose.ui.semantics.Role.Button,
+                    onClick = onClick,
+                )
                 .padding(10.dp)
                 .size(width = if (note) 22.dp else 50.dp, height = if (note) 22.dp else 12.dp)
                 .graphicsLayer {

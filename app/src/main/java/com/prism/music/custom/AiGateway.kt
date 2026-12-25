@@ -153,13 +153,14 @@ object AiGateway {
     private val derivedClientCache = WeakHashMap<OkHttpClient, ConcurrentHashMap<Pair<Long, Long>, OkHttpClient>>()
     private val REDACT_BEARER_REGEX = Regex("(?i)(Bearer\\s+)[A-Za-z0-9._\\-+/=]{8,}")
     private val REDACT_KEY_PARAM_REGEX = Regex("(?i)([?&]key=)[^&\\s\"']+")
-    private val REDACT_KNOWN_KEY_REGEX = Regex("\\b(?:AIza[0-9A-Za-z_\\-]{16,}|sk-(?:proj-|or-v1-)?[0-9A-Za-z_\\-]{16,}|gsk_[0-9A-Za-z_\\-]{16,})\\b")
+    private val REDACT_KNOWN_KEY_REGEX = Regex("\\b(?:AIza[0-9A-Za-z_\\-]{16,}|sk-(?:proj-|or-v1-|or-)?[0-9A-Za-z_\\-]{16,}|gsk_[0-9A-Za-z_\\-]{16,}|xai-[0-9A-Za-z_\\-]{16,}|nvapi-[0-9A-Za-z_\\-]{16,}|csk-[0-9A-Za-z_\\-]{16,}|hf_[0-9A-Za-z_\\-]{16,}|pplx-[0-9A-Za-z_\\-]{16,})\\b")
 
     /** UI 취소 전파로부터 격리된 애플리케이션 공용 IO 스코프 */
     internal val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val inFlightGateway = ConcurrentHashMap<String, Deferred<AiGatewayResponse>>()
     private val inFlightGeneric = ConcurrentHashMap<String, Deferred<Any?>>()
+    private val halfOpenInFlight = ConcurrentHashMap.newKeySet<String>()
 
     private val _slotHealthFlow = MutableStateFlow<Map<String, AiSlotHealth>>(emptyMap())
     val slotHealthFlow: StateFlow<Map<String, AiSlotHealth>> = _slotHealthFlow.asStateFlow()
@@ -249,11 +250,16 @@ object AiGateway {
             slot.id to AiTranslationConfigStore.getSlotApiKey(appCtx, slot.id)
         }.toMutableMap()
 
-        // 레거시 configFlow에 키가 있는데 슬롯 맵이 비어있다면 1순위 슬롯에 보완 반영
+        // 레거시 configFlow에 키가 있는데 해당 프로바이더 슬롯 키가 비어있을 때만 같은 타입 슬롯에 보완 반영
         val legacyConfig = AiTranslationConfigStore.getConfig(appCtx)
-        val primarySlotId = slots.firstOrNull()?.id
-        if (primarySlotId != null && apiKeys[primarySlotId].isNullOrBlank() && legacyConfig.apiKey.isNotBlank()) {
-            apiKeys[primarySlotId] = legacyConfig.apiKey
+        val expectedType = if (legacyConfig.provider == AiProvider.GEMINI) {
+            AiProviderType.GEMINI
+        } else {
+            AiProviderType.OPENAI_COMPATIBLE
+        }
+        val matchingSlotId = slots.firstOrNull { it.providerType == expectedType }?.id
+        if (matchingSlotId != null && apiKeys[matchingSlotId].isNullOrBlank() && legacyConfig.apiKey.isNotBlank()) {
+            apiKeys[matchingSlotId] = legacyConfig.apiKey
         }
 
         val transport = testTransportOverride ?: okHttpTransport(http)
@@ -307,6 +313,7 @@ object AiGateway {
      */
     fun resetSlotHealth(slotId: String) {
         if (slotId.isBlank()) return
+        halfOpenInFlight.remove(slotId)
         val keyPrefix = "$slotId|"
         responseFormatUnsupportedModels.removeIf { it.startsWith(keyPrefix) }
         maxCompletionTokensModels.removeIf { it.startsWith(keyPrefix) }
@@ -340,6 +347,7 @@ object AiGateway {
      */
     fun clearSlotCooldown(slotId: String) {
         if (slotId.isBlank()) return
+        halfOpenInFlight.remove(slotId)
         val now = clockMs()
         updateSlotHealth(slotId) { prev ->
             prev.copy(
@@ -354,6 +362,7 @@ object AiGateway {
 
     internal fun resetAllHealthForTest() {
         _slotHealthFlow.value = emptyMap()
+        halfOpenInFlight.clear()
         thinkingUnsupportedModels.clear()
         geminiSystemInstructionUnsupportedModels.clear()
         geminiResponseMimeUnsupportedModels.clear()
@@ -428,12 +437,17 @@ object AiGateway {
         return ordered
     }
 
+    private data class CandidateSelection(
+        val candidates: List<CandidateSlot>,
+        val earliestCooldownUntilMs: Long?,
+    )
+
     private fun selectActiveCandidates(
         orderedSlots: List<Pair<AiProviderSlot, String>>,
         nowMs: Long,
-    ): List<CandidateSlot> {
+    ): CandidateSelection {
         val ready = mutableListOf<CandidateSlot>()
-        val cooling = mutableListOf<Triple<AiProviderSlot, String, Long>>()
+        var earliestCooldownUntilMs: Long? = null
 
         for ((slot, key) in orderedSlots) {
             val health = getSlotHealth(slot.id)
@@ -441,26 +455,32 @@ object AiGateway {
                 continue
             }
             if (health.status == AiSlotStatus.COOLDOWN && nowMs < health.cooldownUntilMs) {
-                cooling.add(Triple(slot, key, health.cooldownUntilMs))
+                earliestCooldownUntilMs = earliestCooldownUntilMs?.let { minOf(it, health.cooldownUntilMs) }
+                    ?: health.cooldownUntilMs
                 continue
             }
-            // 쿨다운 만료 시 자동으로 HEALTHY 복귀
+            // 쿨다운 만료 시 단 하나의 Half-Open 프로브만 진입 허용
             if (health.status == AiSlotStatus.COOLDOWN && nowMs >= health.cooldownUntilMs) {
-                updateSlotHealth(slot.id) {
-                    it.copy(status = AiSlotStatus.HEALTHY, cooldownUntilMs = 0L, updatedAtMs = nowMs)
+                if (!halfOpenInFlight.add(slot.id)) {
+                    continue
                 }
+                updateSlotHealth(slot.id) {
+                    it.copy(status = AiSlotStatus.HALF_OPEN, updatedAtMs = nowMs)
+                }
+                ready.add(CandidateSlot(slot, key, isHalfOpenProbe = true))
+                continue
+            }
+            if (health.status == AiSlotStatus.HALF_OPEN) {
+                if (!halfOpenInFlight.add(slot.id)) {
+                    continue
+                }
+                ready.add(CandidateSlot(slot, key, isHalfOpenProbe = true))
+                continue
             }
             ready.add(CandidateSlot(slot, key, isHalfOpenProbe = false))
         }
 
-        if (ready.isNotEmpty()) return ready
-
-        // 모든 슬롯이 쿨다운 상태이면 가장 빨리 풀리는 슬롯 1개만 Half-Open 시도 허용
-        val earliest = cooling.minByOrNull { it.third } ?: return emptyList()
-        updateSlotHealth(earliest.first.id) {
-            it.copy(status = AiSlotStatus.HALF_OPEN, updatedAtMs = nowMs)
-        }
-        return listOf(CandidateSlot(earliest.first, earliest.second, isHalfOpenProbe = true))
+        return CandidateSelection(ready, earliestCooldownUntilMs)
     }
 
     private fun buildModelSequence(
@@ -517,8 +537,18 @@ object AiGateway {
         }
 
         val nowMs = clockMs()
-        val candidates = selectActiveCandidates(orderedSlots, nowMs)
+        val selection = selectActiveCandidates(orderedSlots, nowMs)
+        val candidates = selection.candidates
         if (candidates.isEmpty()) {
+            val earliestUntil = selection.earliestCooldownUntilMs
+            if (earliestUntil != null) {
+                val waitSec = ((earliestUntil - nowMs + 999L) / 1000L).coerceAtLeast(1L)
+                throw HttpStatusException(
+                    code = 429,
+                    responseBody = """{"error":{"message":"AI slots in cooldown; retry in ${waitSec}s"}}""",
+                    retryAfterHeader = waitSec.toString(),
+                )
+            }
             throw IOException(
                 trBi(
                     "활성화된 AI 슬롯이 모두 인증 오류(KEY_ERROR) 상태입니다. API 키를 확인해 주세요.",
@@ -539,158 +569,167 @@ object AiGateway {
             val slot = candidate.slot
             val health = getSlotHealth(slot.id)
             val modelSequence = buildModelSequence(slot, request.effectiveTier, health.skippedModels)
-            if (modelSequence.isEmpty()) continue
-
-            modelLoop@ for (attempt in modelSequence) {
-                val attemptStartMs = clockMs()
-                val attemptDayKey = currentDayKey(attemptStartMs)
-                updateSlotHealth(slot.id) { prev ->
-                    val nextCalls = prev.effectiveTodayCallCount(attemptDayKey) + 1
-                    prev.copy(
-                        todayCallCount = nextCalls,
-                        callCountDayKey = attemptDayKey,
-                    )
-                }
-                try {
-                    val useGemini = shouldUseGeminiProtocol(slot)
-                    val cleanKey = sanitizeApiKey(candidate.apiKey, stripBearerPrefix = !useGemini)
-                    val text = if (useGemini) {
-                        executeGeminiAttempt(
-                            slot = slot,
-                            apiKey = cleanKey,
-                            attempt = attempt,
-                            request = request,
-                            readTimeoutSec = readTimeoutSec,
-                            transport = transport,
-                        )
-                    } else {
-                        executeOpenAiAttempt(
-                            slot = slot,
-                            apiKey = cleanKey,
-                            attempt = attempt,
-                            request = request,
-                            readTimeoutSec = readTimeoutSec,
-                            transport = transport,
-                        )
-                    }
-
-                    // 성공 시 슬롯 상태 즉시 정상화 + 실측 응답 지연시간 기록
-                    val finishedMs = clockMs()
-                    val latencyMs = (finishedMs - attemptStartMs).coerceAtLeast(1L)
-                    updateSlotHealth(slot.id) {
-                        it.copy(
-                            status = AiSlotStatus.HEALTHY,
-                            cooldownUntilMs = 0L,
-                            consecutiveFailures = 0,
-                            lastError = null,
-                            updatedAtMs = finishedMs,
-                            lastLatencyMs = latencyMs,
-                            lastVerifiedAtMs = finishedMs,
-                        )
-                    }
-
-                    return AiGatewayResponse(
-                        text = text,
-                        slotId = slot.id,
-                        providerType = slot.providerType,
-                        modelName = attempt.model,
-                        requestedTier = request.effectiveTier,
-                        actualTier = attempt.actualTier,
-                        downgraded = attempt.downgraded,
-                    )
-                } catch (e: HttpStatusException) {
-                    lastError = e
-                    val now = clockMs()
-                    val detail = extractProviderErrorMessage(e.responseBody)
-                        ?.let { redactSensitiveText(it, listOf(candidate.apiKey)) }
-                    when {
-                        e.code == 429 -> {
-                            val cooldownMs = computeRateLimitCooldownMs(e.retryAfterHeader, e.responseBody, now)
-                            updateSlotHealth(slot.id) {
-                                it.copy(
-                                    status = AiSlotStatus.COOLDOWN,
-                                    cooldownUntilMs = now + cooldownMs,
-                                    lastError = "HTTP 429 (${cooldownMs / 1000}s)",
-                                    updatedAtMs = now,
-                                )
-                            }
-                            Log.w(TAG, "Slot ${slot.id} rate-limited (429), cooldown ${cooldownMs / 1000}s -> failover")
-                            continue@slotLoop
-                        }
-                        isApiKeyAuthError(e.code, e.responseBody) -> {
-                            val errLabel = detail?.take(72)?.let { "HTTP ${e.code} · $it" }
-                                ?: trBi("HTTP ${e.code} 인증 오류", "HTTP ${e.code} auth error")
-                            updateSlotHealth(slot.id) {
-                                it.copy(
-                                    status = AiSlotStatus.KEY_ERROR,
-                                    cooldownUntilMs = 0L,
-                                    lastError = errLabel,
-                                    updatedAtMs = now,
-                                )
-                            }
-                            Log.w(TAG, "Slot ${slot.id} marked KEY_ERROR (HTTP ${e.code}: ${detail ?: "auth"}) -> failover")
-                            continue@slotLoop
-                        }
-                        e.code == 404 -> {
-                            updateSlotHealth(slot.id) {
-                                it.copy(
-                                    skippedModels = it.skippedModels + attempt.model,
-                                    lastError = detail?.take(72) ?: "HTTP 404 model=${attempt.model}",
-                                    updatedAtMs = now,
-                                )
-                            }
-                            Log.w(TAG, "Model ${attempt.model} on ${slot.id} returned 404 -> skipping model")
-                            continue@modelLoop
-                        }
-                        e.code in 500..599 -> {
-                            recordTransientFailure(slot.id, detail?.take(72) ?: "HTTP ${e.code}", now)
-                            Log.w(TAG, "Slot ${slot.id} server error HTTP ${e.code} -> failover")
-                            continue@slotLoop
-                        }
-                        else -> {
-                            // 기타 4xx (예: 400 모델/파라미터 오류): 다음 모델 시도 후 슬롯 이동
-                            updateSlotHealth(slot.id) {
-                                it.copy(
-                                    lastError = detail?.take(72) ?: "HTTP ${e.code} (${attempt.model})",
-                                    updatedAtMs = now,
-                                )
-                            }
-                            val safeSnippet = redactSensitiveText(e.responseBody.take(160), listOf(candidate.apiKey))
-                            Log.w(TAG, "Slot ${slot.id} model=${attempt.model} returned HTTP ${e.code}: $safeSnippet")
-                            continue@modelLoop
-                        }
-                    }
-                } catch (e: ResponseContentException) {
-                    lastError = e
-                    Log.w(TAG, "Slot ${slot.id} model=${attempt.model} returned unusable content (${redactSensitiveText(e.message.orEmpty(), listOf(candidate.apiKey))}) -> next model")
-                    continue@modelLoop
-                } catch (e: SocketTimeoutException) {
-                    lastError = e
-                    recordTransientFailure(slot.id, "Timeout", clockMs())
-                    Log.w(TAG, "Slot ${slot.id} timed out (${readTimeoutSec}s) -> failover")
-                    continue@slotLoop
-                } catch (e: IllegalArgumentException) {
-                    lastError = e
-                    val safeMsg = redactSensitiveText(e.message.orEmpty(), listOf(candidate.apiKey))
-                    recordTransientFailure(slot.id, safeMsg.take(72).ifBlank { "Invalid endpoint URL" }, clockMs())
-                    Log.w(TAG, "Slot ${slot.id} invalid endpoint URL ($safeMsg) -> failover")
-                    continue@slotLoop
-                } catch (e: IOException) {
-                    lastError = e
-                    val safeMsg = redactSensitiveText(e.message.orEmpty(), listOf(candidate.apiKey))
-                    recordTransientFailure(slot.id, safeMsg.take(72).ifBlank { "IO error" }, clockMs())
-                    Log.w(TAG, "Slot ${slot.id} IO error ($safeMsg) -> failover")
-                    continue@slotLoop
-                }
+            if (modelSequence.isEmpty()) {
+                if (candidate.isHalfOpenProbe) halfOpenInFlight.remove(slot.id)
+                continue
             }
-            if (candidate.isHalfOpenProbe && getSlotHealth(slot.id).status == AiSlotStatus.HALF_OPEN) {
-                val now = clockMs()
-                updateSlotHealth(slot.id) {
-                    it.copy(
-                        status = AiSlotStatus.COOLDOWN,
-                        cooldownUntilMs = maxOf(it.cooldownUntilMs, now + COOLDOWN_SERVER_2X_MS),
-                        updatedAtMs = now,
-                    )
+
+            try {
+                modelLoop@ for (attempt in modelSequence) {
+                    val attemptStartMs = clockMs()
+                    val attemptDayKey = currentDayKey(attemptStartMs)
+                    updateSlotHealth(slot.id) { prev ->
+                        val nextCalls = prev.effectiveTodayCallCount(attemptDayKey) + 1
+                        prev.copy(
+                            todayCallCount = nextCalls,
+                            callCountDayKey = attemptDayKey,
+                        )
+                    }
+                    try {
+                        val useGemini = shouldUseGeminiProtocol(slot)
+                        val cleanKey = sanitizeApiKey(candidate.apiKey, stripBearerPrefix = !useGemini)
+                        val text = if (useGemini) {
+                            executeGeminiAttempt(
+                                slot = slot,
+                                apiKey = cleanKey,
+                                attempt = attempt,
+                                request = request,
+                                readTimeoutSec = readTimeoutSec,
+                                transport = transport,
+                            )
+                        } else {
+                            executeOpenAiAttempt(
+                                slot = slot,
+                                apiKey = cleanKey,
+                                attempt = attempt,
+                                request = request,
+                                readTimeoutSec = readTimeoutSec,
+                                transport = transport,
+                            )
+                        }
+
+                        // 성공 시 슬롯 상태 즉시 정상화 + 실측 응답 지연시간 기록
+                        val finishedMs = clockMs()
+                        val latencyMs = (finishedMs - attemptStartMs).coerceAtLeast(1L)
+                        updateSlotHealth(slot.id) {
+                            it.copy(
+                                status = AiSlotStatus.HEALTHY,
+                                cooldownUntilMs = 0L,
+                                consecutiveFailures = 0,
+                                lastError = null,
+                                updatedAtMs = finishedMs,
+                                lastLatencyMs = latencyMs,
+                                lastVerifiedAtMs = finishedMs,
+                            )
+                        }
+
+                        return AiGatewayResponse(
+                            text = text,
+                            slotId = slot.id,
+                            providerType = slot.providerType,
+                            modelName = attempt.model,
+                            requestedTier = request.effectiveTier,
+                            actualTier = attempt.actualTier,
+                            downgraded = attempt.downgraded,
+                        )
+                    } catch (e: HttpStatusException) {
+                        lastError = e
+                        val now = clockMs()
+                        val detail = extractProviderErrorMessage(e.responseBody)
+                            ?.let { redactSensitiveText(it, listOf(candidate.apiKey)) }
+                        when {
+                            e.code == 429 -> {
+                                val cooldownMs = computeRateLimitCooldownMs(e.retryAfterHeader, e.responseBody, now)
+                                updateSlotHealth(slot.id) {
+                                    it.copy(
+                                        status = AiSlotStatus.COOLDOWN,
+                                        cooldownUntilMs = now + cooldownMs,
+                                        lastError = "HTTP 429 (${cooldownMs / 1000}s)",
+                                        updatedAtMs = now,
+                                    )
+                                }
+                                Log.w(TAG, "Slot ${slot.id} rate-limited (429), cooldown ${cooldownMs / 1000}s -> failover")
+                                continue@slotLoop
+                            }
+                            isApiKeyAuthError(e.code, e.responseBody) -> {
+                                val errLabel = detail?.take(72)?.let { "HTTP ${e.code} · $it" }
+                                    ?: trBi("HTTP ${e.code} 인증 오류", "HTTP ${e.code} auth error")
+                                updateSlotHealth(slot.id) {
+                                    it.copy(
+                                        status = AiSlotStatus.KEY_ERROR,
+                                        cooldownUntilMs = 0L,
+                                        lastError = errLabel,
+                                        updatedAtMs = now,
+                                    )
+                                }
+                                Log.w(TAG, "Slot ${slot.id} marked KEY_ERROR (HTTP ${e.code}: ${detail ?: "auth"}) -> failover")
+                                continue@slotLoop
+                            }
+                            e.code == 404 -> {
+                                updateSlotHealth(slot.id) {
+                                    it.copy(
+                                        skippedModels = it.skippedModels + attempt.model,
+                                        lastError = detail?.take(72) ?: "HTTP 404 model=${attempt.model}",
+                                        updatedAtMs = now,
+                                    )
+                                }
+                                Log.w(TAG, "Model ${attempt.model} on ${slot.id} returned 404 -> skipping model")
+                                continue@modelLoop
+                            }
+                            e.code in 500..599 -> {
+                                recordTransientFailure(slot.id, detail?.take(72) ?: "HTTP ${e.code}", now)
+                                Log.w(TAG, "Slot ${slot.id} server error HTTP ${e.code} -> failover")
+                                continue@slotLoop
+                            }
+                            else -> {
+                                // 기타 4xx (예: 400 모델/파라미터 오류): 다음 모델 시도 후 슬롯 이동
+                                updateSlotHealth(slot.id) {
+                                    it.copy(
+                                        lastError = detail?.take(72) ?: "HTTP ${e.code} (${attempt.model})",
+                                        updatedAtMs = now,
+                                    )
+                                }
+                                val safeSnippet = redactSensitiveText(e.responseBody.take(160), listOf(candidate.apiKey))
+                                Log.w(TAG, "Slot ${slot.id} model=${attempt.model} returned HTTP ${e.code}: $safeSnippet")
+                                continue@modelLoop
+                            }
+                        }
+                    } catch (e: ResponseContentException) {
+                        lastError = e
+                        Log.w(TAG, "Slot ${slot.id} model=${attempt.model} returned unusable content (${redactSensitiveText(e.message.orEmpty(), listOf(candidate.apiKey))}) -> next model")
+                        continue@modelLoop
+                    } catch (e: SocketTimeoutException) {
+                        lastError = e
+                        recordTransientFailure(slot.id, "Timeout", clockMs())
+                        Log.w(TAG, "Slot ${slot.id} timed out (${readTimeoutSec}s) -> failover")
+                        continue@slotLoop
+                    } catch (e: IllegalArgumentException) {
+                        lastError = e
+                        val safeMsg = redactSensitiveText(e.message.orEmpty(), listOf(candidate.apiKey))
+                        recordTransientFailure(slot.id, safeMsg.take(72).ifBlank { "Invalid endpoint URL" }, clockMs())
+                        Log.w(TAG, "Slot ${slot.id} invalid endpoint URL ($safeMsg) -> failover")
+                        continue@slotLoop
+                    } catch (e: IOException) {
+                        lastError = e
+                        val safeMsg = redactSensitiveText(e.message.orEmpty(), listOf(candidate.apiKey))
+                        recordTransientFailure(slot.id, safeMsg.take(72).ifBlank { "IO error" }, clockMs())
+                        Log.w(TAG, "Slot ${slot.id} IO error ($safeMsg) -> failover")
+                        continue@slotLoop
+                    }
+                }
+            } finally {
+                if (candidate.isHalfOpenProbe) {
+                    halfOpenInFlight.remove(slot.id)
+                    if (getSlotHealth(slot.id).status == AiSlotStatus.HALF_OPEN) {
+                        val now = clockMs()
+                        updateSlotHealth(slot.id) {
+                            it.copy(
+                                status = AiSlotStatus.COOLDOWN,
+                                cooldownUntilMs = maxOf(it.cooldownUntilMs, now + COOLDOWN_SERVER_2X_MS),
+                                updatedAtMs = now,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -701,8 +740,8 @@ object AiGateway {
     private fun recordTransientFailure(slotId: String, reason: String, nowMs: Long) {
         updateSlotHealth(slotId) { prev ->
             val failures = prev.consecutiveFailures + 1
-            if (failures >= 2) {
-                val cooldown = if (failures == 2) COOLDOWN_SERVER_2X_MS else COOLDOWN_SERVER_3X_MS
+            if (prev.status == AiSlotStatus.HALF_OPEN || failures >= 2) {
+                val cooldown = if (failures <= 2) COOLDOWN_SERVER_2X_MS else COOLDOWN_SERVER_3X_MS
                 prev.copy(
                     status = AiSlotStatus.COOLDOWN,
                     cooldownUntilMs = nowMs + cooldown,
@@ -783,27 +822,32 @@ object AiGateway {
         val stripped = stripKeyQueryParam(endpoint.trim().ifBlank { AiConfig.DEFAULT_GEMINI_ENDPOINT })
         val rawPath = stripped.substringBefore('?').trimEnd('/')
         val querySuffix = if (stripped.contains('?')) "?" + stripped.substringAfter('?') else ""
+        val genIdx = rawPath.indexOf(":generatecontent", ignoreCase = true)
+        val streamIdx = rawPath.indexOf(":streamgeneratecontent", ignoreCase = true)
+        val actionIdx = when {
+            genIdx >= 0 && streamIdx >= 0 -> minOf(genIdx, streamIdx)
+            genIdx >= 0 -> genIdx
+            else -> streamIdx
+        }
         val resolvedPath = when {
             rawPath.contains("{model}") -> {
                 val replaced = rawPath.replace("{model}", cleanModel)
-                if (replaced.contains(":generateContent", ignoreCase = true) ||
-                    replaced.contains(":streamGenerateContent", ignoreCase = true)
-                ) {
-                    replaced
-                } else {
-                    "$replaced:generateContent"
+                val rStreamIdx = replaced.indexOf(":streamgeneratecontent", ignoreCase = true)
+                when {
+                    rStreamIdx >= 0 -> replaced.substring(0, rStreamIdx) + ":generateContent"
+                    replaced.contains(":generateContent", ignoreCase = true) -> {
+                        val rGenIdx = replaced.indexOf(":generatecontent", ignoreCase = true)
+                        replaced.substring(0, rGenIdx) + ":generateContent"
+                    }
+                    else -> "$replaced:generateContent"
                 }
             }
-            rawPath.contains(":generateContent", ignoreCase = true) ||
-                rawPath.contains(":streamGenerateContent", ignoreCase = true) -> {
-                val beforeAction = rawPath
-                    .substringBefore(":generateContent")
-                    .substringBefore(":streamGenerateContent")
-                    .trimEnd('/')
+            actionIdx >= 0 -> {
+                val beforeAction = rawPath.substring(0, actionIdx).trimEnd('/')
                 if (GEMINI_HARDCODED_MODEL_SEGMENT.containsMatchIn(beforeAction)) {
                     GEMINI_HARDCODED_MODEL_SEGMENT.replace(beforeAction, "/models/$cleanModel") + ":generateContent"
                 } else {
-                    rawPath
+                    "$beforeAction:generateContent"
                 }
             }
             rawPath.endsWith("/models", ignoreCase = true) -> "$rawPath/$cleanModel:generateContent"
@@ -834,11 +878,16 @@ object AiGateway {
      */
     internal fun buildGeminiModelProbeUrl(endpoint: String, model: String): String {
         val cleanModel = normalizeGeminiModelName(model).ifBlank { AiProviderSlot.DEFAULT_GEMINI_TIER1_MODEL }
-        val rawPath = stripKeyQueryParam(endpoint.trim().ifBlank { AiConfig.DEFAULT_GEMINI_ENDPOINT })
+        val basePath = stripKeyQueryParam(endpoint.trim().ifBlank { AiConfig.DEFAULT_GEMINI_ENDPOINT })
             .substringBefore('?')
-            .substringBefore(":generateContent")
-            .substringBefore(":streamGenerateContent")
-            .trimEnd('/')
+        val genIdx = basePath.indexOf(":generatecontent", ignoreCase = true)
+        val streamIdx = basePath.indexOf(":streamgeneratecontent", ignoreCase = true)
+        val cutIdx = when {
+            genIdx >= 0 && streamIdx >= 0 -> minOf(genIdx, streamIdx)
+            genIdx >= 0 -> genIdx
+            else -> streamIdx
+        }
+        val rawPath = (if (cutIdx >= 0) basePath.substring(0, cutIdx) else basePath).trimEnd('/')
         return when {
             rawPath.contains("{model}") -> rawPath.replace("{model}", cleanModel)
             rawPath.endsWith("/models", ignoreCase = true) -> "$rawPath/$cleanModel"
@@ -1187,6 +1236,7 @@ object AiGateway {
             val endMs = clockMs()
             val latencyMs = (endMs - startMs).coerceAtLeast(1L)
             val errDetail = extractProviderErrorMessage(response.body)
+                ?.let { redactSensitiveText(it, listOf(trimmedKey)) }
 
             when {
                 response.code in 200..299 -> {
@@ -1548,7 +1598,7 @@ object AiGateway {
         }
 
         if (response.code !in 200..299) {
-            throw HttpStatusException(response.code, response.body, response.retryAfterHeader)
+            throw HttpStatusException(response.code, response.body, response.retryAfterHeader, secrets = listOf(apiKey))
         }
 
         return extractGeminiText(response.body)
@@ -1731,7 +1781,7 @@ object AiGateway {
         }
 
         if (response.code !in 200..299) {
-            throw HttpStatusException(response.code, response.body, response.retryAfterHeader)
+            throw HttpStatusException(response.code, response.body, response.retryAfterHeader, secrets = listOf(apiKey))
         }
 
         return extractOpenAiText(response.body)
@@ -1892,9 +1942,10 @@ object AiGateway {
         val code: Int,
         val responseBody: String,
         val retryAfterHeader: String? = null,
+        secrets: Collection<String> = emptyList(),
     ) : IOException(
         extractProviderErrorMessage(responseBody)
-            ?.let { "HTTP $code: ${redactSensitiveText(it)}" }
+            ?.let { "HTTP $code: ${redactSensitiveText(it, secrets)}" }
             ?: "AI HTTP $code",
     )
 }

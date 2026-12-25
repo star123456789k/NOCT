@@ -521,7 +521,14 @@ class FloatingLyricsController(
         view.setArtwork(currentArtwork)
         view.setPlaying(player.isPlaying)
 
-        val themedCtx = ContextThemeWrapper(context, android.R.style.Theme_Translucent_NoTitleBar)
+        val overlayBaseCtx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                context.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+            }.getOrElse { context }
+        } else {
+            context
+        }
+        val themedCtx = ContextThemeWrapper(overlayBaseCtx, android.R.style.Theme_Translucent_NoTitleBar)
         val dialog = Dialog(themedCtx, android.R.style.Theme_Translucent_NoTitleBar).apply {
             requestWindowFeature(Window.FEATURE_NO_TITLE)
             setCancelable(false)
@@ -545,10 +552,10 @@ class FloatingLyricsController(
         window.decorView.setViewTreeSavedStateRegistryOwner(view)
         window.decorView.setViewTreeViewModelStoreOwner(view)
         window.decorView.setPadding(0, 0, 0, 0)
-        val cornerPx = FloatingLyricsOverlayView.NOCT_PILL_CORNER_RADIUS_DP * context.resources.displayMetrics.density
         window.decorView.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(v: View, outline: Outline) {
-                val r = cornerPx.coerceAtMost(v.height * 0.5f)
+                val cornerPx = FloatingLyricsOverlayView.NOCT_PILL_CORNER_RADIUS_DP * v.resources.displayMetrics.density
+                val r = cornerPx.coerceAtMost(minOf(v.width, v.height) * 0.5f)
                 outline.setRoundRect(0, 0, v.width, v.height, r)
             }
         }
@@ -559,7 +566,9 @@ class FloatingLyricsController(
 
         val params = buildLayoutParams()
         applyWindowBlurSurface(window, view)
-        window.attributes = params
+        val attrs = window.attributes
+        attrs.copyFrom(params)
+        window.attributes = attrs
 
         try {
             dialog.show()
@@ -575,6 +584,10 @@ class FloatingLyricsController(
     }
 
     private fun applyLayoutUpdate() {
+        if (!FloatingLyricsSettings.canDrawOverlays(context)) {
+            detachOverlay()
+            return
+        }
         val dialog = overlayDialog ?: return
         val window = dialog.window ?: return
         val view = overlayView ?: return
@@ -583,8 +596,16 @@ class FloatingLyricsController(
         val params = buildLayoutParams()
         try {
             applyWindowBlurSurface(window, view)
-            window.attributes = params
+            val attrs = window.attributes
+            attrs.copyFrom(params)
+            window.attributes = attrs
             layoutParams = window.attributes
+        } catch (e: WindowManager.BadTokenException) {
+            Log.w(TAG, "Floating lyrics token invalid, detaching: $e")
+            detachOverlay()
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Floating lyrics permission revoked, detaching: $e")
+            detachOverlay()
         } catch (e: Exception) {
             Log.w(TAG, "Failed to update floating lyrics layout: $e")
         }
@@ -796,6 +817,10 @@ class FloatingLyricsController(
         tickJob = scope.launch(Dispatchers.Main) {
             try {
                 while (isActive && player.isPlaying) {
+                    if (!FloatingLyricsSettings.canDrawOverlays(context)) {
+                        detachOverlay()
+                        break
+                    }
                     runCatching { tickOnce() }
                     delay(TICK_INTERVAL_MS)
                 }

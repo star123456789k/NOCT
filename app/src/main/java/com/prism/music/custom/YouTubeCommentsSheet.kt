@@ -1479,7 +1479,7 @@ private fun CommentRow(
             val commentCacheId = if (koreanUi) comment.id else "${comment.id}__en"
             var isTranslated by remember(commentCacheId) { mutableStateOf(batchAutoShown && batchTranslatedText != null) }
             var translatedText by remember(commentCacheId) {
-                mutableStateOf(batchTranslatedText ?: CustomTranslationManager.getCachedCommentTranslation(commentCacheId))
+                mutableStateOf(batchTranslatedText ?: CustomTranslationManager.getCachedCommentTranslation(commentCacheId, translateTarget))
             }
             var isTranslating by remember(commentCacheId) { mutableStateOf(false) }
 
@@ -1737,10 +1737,10 @@ private fun ReplyRow(
             val translateTarget = if (koreanUi) "ko" else "en"
             val replyCacheId = if (koreanUi) reply.id else "${reply.id}__en"
             var isTranslated by remember(replyCacheId) {
-                mutableStateOf(CustomTranslationManager.getCachedCommentTranslation(replyCacheId) != null)
+                mutableStateOf(CustomTranslationManager.getCachedCommentTranslation(replyCacheId, translateTarget) != null)
             }
             var translatedText by remember(replyCacheId) {
-                mutableStateOf(CustomTranslationManager.getCachedCommentTranslation(replyCacheId))
+                mutableStateOf(CustomTranslationManager.getCachedCommentTranslation(replyCacheId, translateTarget))
             }
             var isTranslating by remember(replyCacheId) { mutableStateOf(false) }
 

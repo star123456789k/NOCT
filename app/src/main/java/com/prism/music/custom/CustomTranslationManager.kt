@@ -61,6 +61,7 @@ object CustomTranslationManager {
 
     private val commentCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val commentSummaryCache = java.util.concurrent.ConcurrentHashMap<String, CommentSummaryResult>()
+    private val commentSummaryTtlCache = java.util.concurrent.ConcurrentHashMap<String, Pair<CommentSummaryResult, Long>>()
     private val _lyricsRetranslateFlow = MutableStateFlow(0)
     val lyricsRetranslateFlow: StateFlow<Int> get() = _lyricsRetranslateFlow
     private val _refiningSongs = MutableStateFlow<Set<String>>(emptySet())
@@ -73,6 +74,9 @@ object CustomTranslationManager {
     private val persistLock = Any()
     private var translationsPersistJob: Job? = null
     private var summariesPersistJob: Job? = null
+
+    private fun commentCacheKey(targetLang: String, commentId: String): String =
+        "${targetLang.trim().lowercase().ifEmpty { "ko" }}|$commentId"
 
     @Composable
     fun rememberLyricsRetranslateVersion(): Int = _lyricsRetranslateFlow.collectAsState().value
@@ -103,10 +107,14 @@ object CustomTranslationManager {
     /** 특정 곡의 AI 번역 가사 캐시를 삭제하고 가사 화면·스트립·전체화면·플로팅 가사를 즉시 다시 번역합니다. */
     fun retranslateSongLyrics(context: Context, songId: String) {
         val appCtx = context.applicationContext
-        AiLyricsTranslator.clearCacheForSong(appCtx, songId)
         setTranslationSource(songId, null)
-        _lyricsRetranslateFlow.update { it + 1 }
-        Toast.makeText(appCtx, trBi("AI 가사를 다시 번역하는 중...", "Retranslating lyrics with AI..."), Toast.LENGTH_SHORT).show()
+        mainHandler.post {
+            Toast.makeText(appCtx, trBi("AI 가사를 다시 번역하는 중...", "Retranslating lyrics with AI..."), Toast.LENGTH_SHORT).show()
+        }
+        refineScope.launch {
+            AiLyricsTranslator.clearCacheForSong(appCtx, songId)
+            _lyricsRetranslateFlow.update { it + 1 }
+        }
     }
 
     /**
@@ -237,6 +245,7 @@ object CustomTranslationManager {
         synchronized(diskLock) {
             commentCache.clear()
             commentSummaryCache.clear()
+            commentSummaryTtlCache.clear()
             loadDiskCacheLocked(context.applicationContext)
             diskLoaded = true
         }
@@ -253,7 +262,10 @@ object CustomTranslationManager {
                 while (keys.hasNext()) {
                     val k = keys.next()
                     val v = obj.optString(k, "")
-                    if (k.isNotBlank() && v.isNotBlank()) commentCache[k] = v
+                    if (k.isNotBlank() && v.isNotBlank()) {
+                        val normalizedKey = if ('|' in k) k else commentCacheKey("ko", k)
+                        commentCache[normalizedKey] = v
+                    }
                 }
             }
         }
@@ -338,13 +350,20 @@ object CustomTranslationManager {
         if (commentSummaryCache.isNotEmpty()) persistSummaries(context)
     }
 
-    fun getCachedCommentTranslation(commentId: String): String? = commentCache[commentId]
+    fun getCachedCommentTranslation(commentId: String, targetLang: String = "ko"): String? =
+        commentCache[commentCacheKey(targetLang, commentId)]
 
     private fun localeScopedSummaryKey(cacheKey: String): String =
         if (isKoreanLocale()) cacheKey else "${cacheKey}__en"
 
-    fun getCachedCommentSummary(cacheKey: String): CommentSummaryResult? =
-        commentSummaryCache[localeScopedSummaryKey(cacheKey)]
+    fun getCachedCommentSummary(cacheKey: String): CommentSummaryResult? {
+        val scopedKey = localeScopedSummaryKey(cacheKey)
+        commentSummaryTtlCache[scopedKey]?.let { (res, expiresAt) ->
+            if (System.currentTimeMillis() < expiresAt) return res
+            commentSummaryTtlCache.remove(scopedKey)
+        }
+        return commentSummaryCache[scopedKey]
+    }
 
     fun isKorean(text: String): Boolean {
         var hangulCount = 0
@@ -382,7 +401,8 @@ object CustomTranslationManager {
         targetLang: String = "ko"
     ): String = withContext(Dispatchers.IO) {
         ensureDiskCacheLoaded(context)
-        commentCache[commentId]?.let { return@withContext it }
+        val cacheKey = commentCacheKey(targetLang, commentId)
+        commentCache[cacheKey]?.let { return@withContext it }
 
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return@withContext text
@@ -397,7 +417,7 @@ object CustomTranslationManager {
         }
 
         if (translated != null) {
-            commentCache[commentId] = translated
+            commentCache[cacheKey] = translated
             schedulePersistTranslations(context)
             translated
         } else {
@@ -421,7 +441,7 @@ object CustomTranslationManager {
         val missingTexts = ArrayList<String>()
 
         for ((id, rawText) in comments) {
-            val cached = commentCache[id]
+            val cached = commentCache[commentCacheKey(targetLang, id)]
             if (!cached.isNullOrBlank()) {
                 result[id] = cached
             } else if (rawText.isNotBlank()) {
@@ -442,7 +462,7 @@ object CustomTranslationManager {
                 val translatedItem = translated.getOrNull(idx)?.takeIf { it.isNotBlank() }
                 if (translatedItem != null) {
                     result[id] = translatedItem
-                    commentCache[id] = translatedItem
+                    commentCache[commentCacheKey(targetLang, id)] = translatedItem
                     dirty = true
                 } else {
                     result[id] = missingTexts[idx]
@@ -741,14 +761,13 @@ object CustomTranslationManager {
                     if (summary.isNotBlank()) CommentSummaryResult(summary, count) else null
                 }.getOrNull()
                 if (parsed != null) {
-                    commentSummaryCache[scopedKey] = parsed
+                    val baseTime = entry.meta.cachedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+                    commentSummaryTtlCache[scopedKey] = parsed to (baseTime + AiNormalizedCache.COMMENT_SUMMARY_TTL_MS)
                     return@withContext Result.success(parsed)
                 }
             }
             // 2) 신형 캐시 미스 시 기존 레거시 디스크 캐시 1회 폴백 조회
             commentSummaryCache[scopedKey]?.let { return@withContext Result.success(it) }
-        } else {
-            AiNormalizedCache.invalidateVideoTask(appCtx, cacheKey, AiTaskType.COMMENT_SUMMARY)
         }
 
         if (!AiTranslationConfigStore.hasAnyConfiguredAiKey(appCtx)) {
@@ -877,6 +896,7 @@ Rules:
                     put("summary", result.summary)
                     put("analyzedCount", result.analyzedCount)
                 }.toString()
+                val nowMs = System.currentTimeMillis()
                 AiNormalizedCache.put(
                     context = appCtx,
                     key = normalizedKey,
@@ -885,11 +905,13 @@ Rules:
                         modelTier = gwResponse.actualTier.name,
                         modelName = gwResponse.modelName,
                         downgraded = gwResponse.downgraded,
-                        cachedAt = System.currentTimeMillis(),
+                        cachedAt = nowMs,
                     ),
                 )
-                commentSummaryCache[scopedKey] = result
-                schedulePersistSummaries(appCtx)
+                commentSummaryTtlCache[scopedKey] = result to (nowMs + AiNormalizedCache.COMMENT_SUMMARY_TTL_MS)
+                if (commentSummaryCache.remove(scopedKey) != null) {
+                    schedulePersistSummaries(appCtx)
+                }
                 Result.success(result)
             } catch (e: CancellationException) {
                 throw e

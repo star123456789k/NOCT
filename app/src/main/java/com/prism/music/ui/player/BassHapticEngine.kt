@@ -35,7 +35,7 @@ internal class BassHapticEngine(context: Context) {
         }
     }.getOrNull()
 
-    private val hasVibrator: Boolean = runCatching { vibrator?.hasVibrator() == true }.getOrDefault(false)
+    internal val hasVibrator: Boolean = runCatching { vibrator?.hasVibrator() == true }.getOrDefault(false)
     private val hasAmplitude: Boolean = runCatching { vibrator?.hasAmplitudeControl() == true }.getOrDefault(false)
 
     private val mediaVibrationAttributes: VibrationAttributes? =

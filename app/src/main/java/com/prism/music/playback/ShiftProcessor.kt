@@ -22,6 +22,8 @@ class ShiftProcessor : BaseAudioProcessor() {
     @Volatile private var appliedFrames = 0L
     @Volatile private var rate = 48_000
     private var frameBytes = 4
+    private var pendingRate = 48_000
+    private var pendingFrameBytes = 4
 
     /** Jumps [ms] ahead (negative: holds back that long). */
     fun shift(ms: Long) {
@@ -33,6 +35,7 @@ class ShiftProcessor : BaseAudioProcessor() {
 
     @Volatile private var quietFrames = 0L
     private var encodingFloat = false
+    private var pendingEncodingFloat = false
 
     /**
      * How long the audio coming through has been near-silent (below about -50 dBFS), in ms: Mix's sign that the
@@ -46,9 +49,9 @@ class ShiftProcessor : BaseAudioProcessor() {
             C.ENCODING_PCM_FLOAT -> 4
             else -> return AudioProcessor.AudioFormat.NOT_SET
         }
-        rate = inputAudioFormat.sampleRate
-        frameBytes = bytes * inputAudioFormat.channelCount
-        encodingFloat = bytes == 4
+        pendingRate = inputAudioFormat.sampleRate.coerceAtLeast(1)
+        pendingFrameBytes = bytes * inputAudioFormat.channelCount.coerceAtLeast(1)
+        pendingEncodingFloat = bytes == 4
         return inputAudioFormat
     }
 
@@ -91,6 +94,22 @@ class ShiftProcessor : BaseAudioProcessor() {
 
     override fun onFlush() {
         // A seek: the player's position starts afresh from where it seeked to.
+        rate = pendingRate
+        frameBytes = pendingFrameBytes
+        encodingFloat = pendingEncodingFloat
+        pendingFrames = 0
+        appliedFrames = 0
+        quietFrames = 0
+        requestedUs.set(0)
+    }
+
+    override fun onReset() {
+        rate = 48_000
+        frameBytes = 4
+        encodingFloat = false
+        pendingRate = 48_000
+        pendingFrameBytes = 4
+        pendingEncodingFloat = false
         pendingFrames = 0
         appliedFrames = 0
         quietFrames = 0

@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -175,10 +176,10 @@ object SponsorBlockManager {
     private val _segmentsByVideo = MutableStateFlow<Map<String, List<SponsorSegment>>>(emptyMap())
     val segmentsByVideo: StateFlow<Map<String, List<SponsorSegment>>> = _segmentsByVideo
 
-    private var _enabledFlow: MutableStateFlow<Boolean>? = null
-    private var _categoriesFlow: MutableStateFlow<Set<SponsorBlockCategory>>? = null
-    private var _showToastFlow: MutableStateFlow<Boolean>? = null
-    private var _showOnScrubberFlow: MutableStateFlow<Boolean>? = null
+    @Volatile private var _enabledFlow: MutableStateFlow<Boolean>? = null
+    @Volatile private var _categoriesFlow: MutableStateFlow<Set<SponsorBlockCategory>>? = null
+    @Volatile private var _showToastFlow: MutableStateFlow<Boolean>? = null
+    @Volatile private var _showOnScrubberFlow: MutableStateFlow<Boolean>? = null
 
     private fun getEnabledFlow(context: Context): MutableStateFlow<Boolean> =
         _enabledFlow ?: synchronized(this) {
@@ -476,6 +477,11 @@ object SponsorBlockManager {
             }
         } ?: return emptyList()
 
+        if (!isEnabled(context)) return emptyList()
+        val currentCats = getEnabledCategories(context)
+        val currentSig = currentCats.map { it.apiKey }.sorted().joinToString(",")
+        if (currentSig != sig) return emptyList()
+
         if (cache.size >= MAX_CACHE_ENTRIES) {
             val oldestKey = cache.entries.minByOrNull { it.value.fetchedAtMs }?.key
             if (oldestKey != null) cache.remove(oldestKey)
@@ -486,14 +492,15 @@ object SponsorBlockManager {
     }
 
     private fun publishSegments(videoId: String, segments: List<SponsorSegment>) {
-        val current = _segmentsByVideo.value
-        if (current[videoId] == segments) return
-        val next = LinkedHashMap(current)
-        if (segments.isEmpty()) next.remove(videoId) else next[videoId] = segments
-        while (next.size > 24) {
-            val firstKey = next.keys.firstOrNull() ?: break
-            next.remove(firstKey)
+        _segmentsByVideo.update { current ->
+            if (current[videoId] == segments) return@update current
+            val next = LinkedHashMap(current)
+            if (segments.isEmpty()) next.remove(videoId) else next[videoId] = segments
+            while (next.size > 24) {
+                val firstKey = next.keys.firstOrNull() ?: break
+                next.remove(firstKey)
+            }
+            next
         }
-        _segmentsByVideo.value = next
     }
 }

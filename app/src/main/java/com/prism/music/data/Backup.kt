@@ -138,11 +138,15 @@ class Backup(private val c: AppContainer) {
             }
             // When portable passphrase-encrypted secrets are written, omit the device-bound Keystore XML file.
             val aiTranslationPrefsPath = "shared_prefs/${com.prism.music.custom.AiTranslationConfigStore.PREFS_NAME}.xml"
+            val proxyPrefsPath = "shared_prefs/${com.prism.music.custom.CustomProxyManager.PREFS_NAME}.xml"
             filesToBackUp(parts, includeAiApiKeys = includeAiApiKeys && portableSecretsBlob == null).forEach { f ->
                 val relPath = f.relativeTo(data).invariantSeparatorsPath
                 zip.putNextEntry(ZipEntry(relPath))
                 if (!includeAiApiKeys && relPath == aiTranslationPrefsPath) {
                     val sanitizedXml = stripLegacyAiApiKeyFromXml(f.readText(Charsets.UTF_8))
+                    zip.write(sanitizedXml.toByteArray(Charsets.UTF_8))
+                } else if (!includeAiApiKeys && relPath == proxyPrefsPath) {
+                    val sanitizedXml = stripLegacyProxyPasswordFromXml(f.readText(Charsets.UTF_8))
                     zip.write(sanitizedXml.toByteArray(Charsets.UTF_8))
                 } else {
                     f.inputStream().use { it.copyTo(zip) }
@@ -355,6 +359,10 @@ class Backup(private val c: AppContainer) {
             pattern = """<string\s+name="ai_api_key"\s*>.*?</string>\s*|<string\s+name="ai_api_key"\s*/>\s*""",
             options = setOf(RegexOption.DOT_MATCHES_ALL),
         )
+        private val LEGACY_PROXY_PASSWORD_XML_RE = Regex(
+            pattern = """<string\s+name="proxy_password"\s*>.*?</string>\s*|<string\s+name="proxy_password"\s*/>\s*""",
+            options = setOf(RegexOption.DOT_MATCHES_ALL),
+        )
 
         /**
          * Resolves a backup ZIP entry path into [stagingDir] using canonical path containment so Zip Slip
@@ -409,6 +417,12 @@ class Backup(private val c: AppContainer) {
          */
         internal fun stripLegacyAiApiKeyFromXml(xml: String): String =
             LEGACY_AI_API_KEY_XML_RE.replace(xml, "")
+
+        /**
+         * 키 미포함 백업 시 구버전 `star_proxy_prefs.xml`에 남아있을 수 있는 레거시 평문 `proxy_password` 항목을 제거합니다.
+         */
+        internal fun stripLegacyProxyPasswordFromXml(xml: String): String =
+            LEGACY_PROXY_PASSWORD_XML_RE.replace(xml, "")
 
         /**
          * The files a backup of [parts] takes from the app's [data] folder ([filesDir] inside it). Never the settings
@@ -601,7 +615,11 @@ class Backup(private val c: AppContainer) {
             val staging = File(files, STAGING)
             val manifestFile = File(staging, MANIFEST)
             if (!manifestFile.exists()) { staging.deleteRecursively(); return }
-            runCatching {
+            val rollback = File(files, "restore_rollback")
+            rollback.deleteRecursively()
+            val backedUp = mutableListOf<Pair<File, File>>()
+            var movedIntoPlace = false
+            try {
                 val m = InnerTube.json.decodeFromString(BackupManifest.serializer(), manifestFile.readText())
                 val data = files.parentFile!!
                 val whole = m.parts == null
@@ -616,22 +634,35 @@ class Backup(private val c: AppContainer) {
                     File(files, "library").mkdirs()
                     File(files, "library/" + TransitionStore.PENDING).writeText(TransitionStore.exportJson(mine))
                 }
+                // Preserve replaced entries in a sibling rollback folder so a partial copy failure cannot corrupt app state.
+                fun stageRemoval(target: File) {
+                    if (!target.exists()) return
+                    val rel = runCatching { target.relativeTo(data).path }.getOrNull() ?: return
+                    val backupTarget = File(rollback, rel)
+                    backupTarget.parentFile?.mkdirs()
+                    if (!target.renameTo(backupTarget)) {
+                        target.copyRecursively(backupTarget, overwrite = true)
+                        target.deleteRecursively()
+                    }
+                    backedUp += target to backupTarget
+                }
+                movedIntoPlace = true
                 // Out with what the backup replaces.
                 File(data, "databases").listFiles()?.forEach {
-                    if ((BackupPart.HISTORY in parts && it.name.startsWith(DB)) || (BackupPart.DOWNLOADS in parts && it.name.startsWith(EXO_DB))) it.delete()
+                    if ((BackupPart.HISTORY in parts && it.name.startsWith(DB)) || (BackupPart.DOWNLOADS in parts && it.name.startsWith(EXO_DB))) stageRemoval(it)
                 }
                 val aiSecretsFileName = "${com.prism.music.custom.AiSecretStore.SECRETS_PREFS_NAME}.xml"
                 File(data, "shared_prefs").listFiles()?.forEach {
                     // 키가 없는 백업 복원 시 현재 기기에 저장된 기존 AI API 키가 자동 삭제되지 않도록 보존
                     if (it.name == aiSecretsFileName) return@forEach
-                    if (whole || prefsPart(it.name.removeSuffix(".xml")) in parts) it.delete()
+                    if (whole || prefsPart(it.name.removeSuffix(".xml")) in parts) stageRemoval(it)
                 }
                 // A backup from before 1.7.8 brings the settings store's own file; a newer one, its values (below).
-                if (whole) File(data, "datastore").deleteRecursively()
+                if (whole) stageRemoval(File(data, "datastore"))
                 files.listFiles()?.forEach { f ->
-                    if (f.name == STAGING) return@forEach
-                    if (whole) { if (m.withDownloads || filePart(f.name) != BackupPart.DOWNLOADS) f.deleteRecursively() }
-                    else if (filePart(f.name) in parts) f.deleteRecursively()
+                    if (f.name == STAGING || f.name == rollback.name) return@forEach
+                    if (whole) { if (m.withDownloads || filePart(f.name) != BackupPart.DOWNLOADS) stageRemoval(f) }
+                    else if (filePart(f.name) in parts) stageRemoval(f)
                 }
                 // A backup by parts never brings the settings store's own file. One made by 1.7.8 to 1.8.6 with
                 // "Settings" ticked did (#498): restored, it would sign this phone in as whoever made the backup.
@@ -651,8 +682,23 @@ class Backup(private val c: AppContainer) {
                     File(files, RESTORED_SETTINGS).writeText(InnerTube.json.encodeToString(RestoredSettings.serializer(), RestoredSettings(restoredParts, values)))
                 }
                 if (!m.withDownloads && m.downloads.isNotEmpty()) manifestFile.copyTo(File(files, REDOWNLOAD), overwrite = true)
+            } catch (e: Throwable) {
+                android.util.Log.e("Backup", "Failed to apply pending restore; attempting rollback", e)
+                if (movedIntoPlace) {
+                    backedUp.asReversed().forEach { (orig, saved) ->
+                        runCatching {
+                            if (orig.exists()) orig.deleteRecursively()
+                            orig.parentFile?.mkdirs()
+                            if (!saved.renameTo(orig)) {
+                                saved.copyRecursively(orig, overwrite = true)
+                            }
+                        }
+                    }
+                }
+            } finally {
+                staging.deleteRecursively()
+                rollback.deleteRecursively()
             }
-            staging.deleteRecursively()
         }
     }
 }

@@ -412,11 +412,14 @@ class FloatingLyricsOverlayView(
         }
     }
 
+    private var activePointerId = MotionEvent.INVALID_POINTER_ID
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (configState.touchThrough) return false
 
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                activePointerId = ev.getPointerId(0)
                 pointerActive = true
                 dragging = false
                 longPressTriggered = false
@@ -444,7 +447,19 @@ class FloatingLyricsOverlayView(
                 if (touchStartedInHud) {
                     return super.dispatchTouchEvent(ev)
                 }
-                val totalDist = hypot(ev.rawX - downRawX, ev.rawY - downRawY)
+                val pointerIndex = ev.findPointerIndex(activePointerId)
+                if (pointerIndex < 0) return super.dispatchTouchEvent(ev)
+                val curRawX = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    ev.getRawX(pointerIndex)
+                } else {
+                    ev.rawX
+                }
+                val curRawY = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    ev.getRawY(pointerIndex)
+                } else {
+                    ev.rawY
+                }
+                val totalDist = hypot(curRawX - downRawX, curRawY - downRawY)
                 if (!dragging && totalDist > touchSlop) {
                     dragging = true
                     isDraggingState = true
@@ -457,12 +472,33 @@ class FloatingLyricsOverlayView(
                     cancel.recycle()
                 }
                 if (dragging) {
-                    val dx = ev.rawX - lastRawX
-                    val dy = ev.rawY - lastRawY
-                    lastRawX = ev.rawX
-                    lastRawY = ev.rawY
+                    val dx = curRawX - lastRawX
+                    val dy = curRawY - lastRawY
+                    lastRawX = curRawX
+                    lastRawY = curRawY
                     dragNearDockState = onDragMove(dx, dy)
                     return true
+                }
+                return super.dispatchTouchEvent(ev)
+            }
+
+            MotionEvent.ACTION_POINTER_UP -> {
+                val actionIndex = ev.actionIndex
+                val liftedId = ev.getPointerId(actionIndex)
+                if (liftedId == activePointerId) {
+                    val newIndex = if (actionIndex == 0) 1 else 0
+                    if (newIndex < ev.pointerCount) {
+                        activePointerId = ev.getPointerId(newIndex)
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                            lastRawX = ev.getRawX(newIndex)
+                            lastRawY = ev.getRawY(newIndex)
+                        } else {
+                            lastRawX = ev.rawX
+                            lastRawY = ev.rawY
+                        }
+                    } else {
+                        activePointerId = MotionEvent.INVALID_POINTER_ID
+                    }
                 }
                 return super.dispatchTouchEvent(ev)
             }
@@ -473,6 +509,7 @@ class FloatingLyricsOverlayView(
                 val wasLongPress = longPressTriggered
                 val wasInHud = touchStartedInHud
                 val isUp = ev.actionMasked == MotionEvent.ACTION_UP
+                activePointerId = MotionEvent.INVALID_POINTER_ID
                 pointerActive = false
                 dragging = false
                 longPressTriggered = false

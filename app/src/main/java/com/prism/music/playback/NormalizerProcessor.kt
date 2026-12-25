@@ -66,6 +66,8 @@ class NormalizerProcessor(
     /** Zero-GC stereo-linked 5 ms lookahead true-peak soft-knee limiter. */
     internal val limiter = LookaheadLimiter()
     private var pendingPreFill = 0
+    @Volatile var normalizationEnabled: Boolean = true
+    private var limiterDrained: Boolean = true
 
     /** Zero-GC 1-LSB TPDF dither generator state for 16-bit PCM output. */
     private var ditherSeed = 0x12345678
@@ -318,8 +320,30 @@ class NormalizerProcessor(
             val glide = 1f - exp(-1f / (glideSec * rate))
             val sid = songId
             val meterOn = liveMeasureActive && sid != null
+            val volTargetNow = volTarget
+            val passthrough = !normalizationEnabled &&
+                !meterOn &&
+                inputFloat == outputFloat &&
+                pendingPreFill == 0 &&
+                limiterDrained &&
+                abs(target - 1f) <= 1e-4f &&
+                abs(gain - 1f) <= 1e-4f &&
+                abs(volTargetNow - 1f) <= 1e-4f &&
+                abs(vol - 1f) <= 1e-4f
 
-            if (ch == 2) {
+            if (passthrough) {
+                val copyBytes = chunkFrames * inBytesPerSample * ch
+                val startPos = inputBuffer.position()
+                if (out != null) {
+                    val prevLimit = inputBuffer.limit()
+                    inputBuffer.limit(startPos + copyBytes)
+                    out.put(inputBuffer)
+                    inputBuffer.limit(prevLimit)
+                } else {
+                    inputBuffer.position(startPos + copyBytes)
+                }
+            } else if (ch == 2) {
+                limiterDrained = false
                 for (f in 0 until chunkFrames) {
                     gain += (target - gain) * glide
                     vol += (volTarget - vol) * volGlide
@@ -350,6 +374,7 @@ class NormalizerProcessor(
                     }
                 }
             } else {
+                limiterDrained = false
                 val frameIn = limiter.ensureScratch(ch)
                 for (f in 0 until chunkFrames) {
                     gain += (target - gain) * glide
@@ -448,7 +473,8 @@ class NormalizerProcessor(
         if (!drained || formatChanged) {
             vol = (appVolume * fadeVolume).let { if (it.isFinite()) it.coerceIn(0f, 1f) else 1f }
             limiter.reset()
-            pendingPreFill = limiter.lookaheadFrames
+            limiterDrained = true
+            pendingPreFill = if (normalizationEnabled) limiter.lookaheadFrames else 0
         }
         playedOut.clear()
     }
@@ -463,7 +489,7 @@ class NormalizerProcessor(
         if (liveMeasureActive && id != null) {
             _liveMeter?.emitFinalIfReady(id, onLiveLoudness, naturalEnd = true)
         }
-        val buffered = (limiter.lookaheadFrames - pendingPreFill).coerceAtLeast(0)
+        val buffered = if (limiterDrained) 0 else (limiter.lookaheadFrames - pendingPreFill).coerceAtLeast(0)
         // Drain only the actual buffered frames cleanly (zero 5 ms silence padding on gapless transitions or short clips)
         if (buffered > 0 && channels > 0) {
             val outBytesPerSample = if (outputFloat) 4 else 2
@@ -507,7 +533,8 @@ class NormalizerProcessor(
             out.flip()
         }
         limiter.reset()
-        pendingPreFill = limiter.lookaheadFrames
+        limiterDrained = true
+        pendingPreFill = if (normalizationEnabled) limiter.lookaheadFrames else 0
     }
 
     override fun onReset() {
@@ -517,7 +544,8 @@ class NormalizerProcessor(
         }
         configuredFormat = AudioProcessor.AudioFormat.NOT_SET
         limiter.reset()
-        pendingPreFill = limiter.lookaheadFrames
+        limiterDrained = true
+        pendingPreFill = if (normalizationEnabled) limiter.lookaheadFrames else 0
         vol = (appVolume * fadeVolume).let { if (it.isFinite()) it.coerceIn(0f, 1f) else 1f }
         playedOut.clear()
         timeline = null
@@ -557,8 +585,8 @@ class NormalizerProcessor(
         private var delayPos = 0
 
         // O(1) monotonic sliding-window maximum deque over upcoming lookaheadFrames peaks
-        private var dequeIdx = LongArray(241)
-        private var dequeVal = FloatArray(241)
+        private var dequeIdx = LongArray(243)
+        private var dequeVal = FloatArray(243)
         private var dequeHead = 0
         private var dequeTail = 0
         private var sampleCounter = 0L

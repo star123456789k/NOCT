@@ -42,12 +42,15 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -210,6 +213,9 @@ fun ThinSlider(
     valueProvider: (() -> Float)? = null,
     /** Synced lyric timeline boundaries (0f..1f) for restrained NOCT 4/5 Hi-Fi dial haptics. */
     lyricMarks: List<Float> = emptyList(),
+    /** Optional accessibility label/state for TalkBack slider navigation. */
+    contentLabel: String? = null,
+    stateLabel: String? = null,
 ) {
     val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -256,6 +262,18 @@ fun ThinSlider(
         modifier
             .fillMaxWidth()
             .height(touchContainerHeight)
+            .semantics(mergeDescendants = true) {
+                val cur = (valueProvider?.invoke() ?: value).coerceIn(0f, 1f)
+                if (!contentLabel.isNullOrBlank()) contentDescription = contentLabel
+                if (!stateLabel.isNullOrBlank()) stateDescription = stateLabel
+                progressBarRangeInfo = ProgressBarRangeInfo(cur, 0f..1f)
+                setProgress { target ->
+                    val clamped = target.coerceIn(0f, 1f)
+                    onChange(clamped)
+                    onFinished?.invoke()
+                    true
+                }
+            }
             .graphicsLayer { clip = false }
             .pointerInput(interactionSource) {
                 awaitEachGesture {
@@ -773,6 +791,8 @@ private fun PlayerScrubberInternal(
             markLabel = tr(R.string.transition_edit),
             chapterMarks = chapterMarks,
             sponsorSegments = sponsorSegments,
+            contentLabel = com.prism.music.trBi("재생 위치", "Playback position"),
+            stateLabel = "${formatTime(positionState.value)} / ${formatTime(duration)}",
             lyricMarks = lyricMarks,
         )
         ScrubberTimeRow(
@@ -1068,11 +1088,17 @@ private fun PlayDisc(isPlaying: Boolean, isLoading: Boolean, filled: Boolean, si
     val isPressed by pressed.collectIsPressedAsState()
     val glassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
     val playRing = com.prism.music.ui.theme.LocalAppSettings.current.view.playRing
+    val discLabel = when {
+        isLoading -> com.prism.music.trBi("로딩 중", "Loading")
+        isPlaying -> tr(R.string.widget_pause)
+        else -> tr(R.string.widget_play)
+    }
     Box(
         Modifier.size(size + 14.dp).testTag("playDisc")
             .liquidGlassPress(pressed, scaleDown = 0.93f)
             .clip(CircleShape)
-            .clickable(pressed, indication = null) { haptics.click(); onClick() },
+            .semantics { contentDescription = discLabel }
+            .clickable(pressed, indication = null, role = Role.Button, onClickLabel = discLabel) { haptics.click(); onClick() },
         contentAlignment = Alignment.Center,
     ) {
         val discContent: @Composable () -> Unit = {
@@ -1361,6 +1387,8 @@ internal fun VolumeSlider(level: Float, onDrag: (Float) -> Unit, onRelease: () -
     ThinSlider(
         level, onDrag, modifier, onRelease, idleHeight = idle, activeHeight = held,
         spectrum = like, fill = if (like) scrubberFill(s.scrubberColor, cover) else null,
+        contentLabel = com.prism.music.trBi("볼륨", "Volume"),
+        stateLabel = "${(level.coerceIn(0f, 1f) * 100f).toInt()}%",
     )
 }
 
@@ -1819,7 +1847,14 @@ fun OutputCaption() {
     val glassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
     val outputInteraction = remember { MutableInteractionSource() }
     val outputPressed by outputInteraction.collectIsPressedAsState()
-    val outputClick = Modifier.clickable(interactionSource = outputInteraction, indication = null) { picking = true }
+    val outputClick = Modifier
+        .semantics(mergeDescendants = true) {}
+        .clickable(
+            interactionSource = outputInteraction,
+            indication = null,
+            role = Role.Button,
+            onClickLabel = tr(R.string.play_on_a_speaker_or_tv),
+        ) { picking = true }
     val outputContent: @Composable () -> Unit = {
         Row(
             Modifier.padding(horizontal = if (away) 12.dp else 10.dp, vertical = if (away) 5.dp else 4.dp),
@@ -2359,7 +2394,7 @@ val NOCT_QUALITY_TEXT_SIZE = 10.5.sp
 val NOCT_QUALITY_LETTER_SPACING = 0.08.em
 val NOCT_QUALITY_CODEC_COLOR = Color.White.copy(alpha = 0.60f)
 val NOCT_QUALITY_SEPARATOR_COLOR = Color.White.copy(alpha = 0.20f)
-val NOCT_QUALITY_DETAIL_COLOR = Color.White.copy(alpha = 0.36f)
+val NOCT_QUALITY_DETAIL_COLOR = Color.White.copy(alpha = 0.50f)
 const val NOCT_QUALITY_SEPARATOR = " · "
 val NOCT_QUALITY_LOSSLESS_DOT_SIZE = 3.5.dp
 val NOCT_QUALITY_LOSSLESS_GLOW_RADIUS = 6.dp

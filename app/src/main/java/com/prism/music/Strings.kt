@@ -40,6 +40,13 @@ object Strings {
                     value.contains("Prism") || value.contains("PRISM")
                 if (!hasLegacy) value
                 else value
+                    .replace("NOCT / YT Music", "\u00028\u0002")
+                    .replace("Rainbow Prism", "\u00029\u0002")
+                    .replace("Crystal Prism", "\u0002A\u0002")
+                    .replace("Prism Crystal", "\u0002B\u0002")
+                    .replace("Album Prism", "\u0002C\u0002")
+                    .replace("YT Music 재생", "\u0002D\u0002")
+                    .replace("Plays via YT Music", "\u0002E\u0002")
                     .replace("Yigder/Prism", "\u00020\u0002")
                     .replace("원본 Prism", "\u00021\u0002")
                     .replace("original Prism", "\u00022\u0002")
@@ -56,6 +63,13 @@ object Strings {
                     .replace("\u00023\u0002", "Original Prism")
                     .replace("\u00024\u0002", "upstream Prism")
                     .replace("\u00027\u0002", "오픈소스 Prism")
+                    .replace("\u00028\u0002", "NOCT / YT Music")
+                    .replace("\u00029\u0002", "Rainbow Prism")
+                    .replace("\u0002A\u0002", "Crystal Prism")
+                    .replace("\u0002B\u0002", "Prism Crystal")
+                    .replace("\u0002C\u0002", "Album Prism")
+                    .replace("\u0002D\u0002", "YT Music 재생")
+                    .replace("\u0002E\u0002", "Plays via YT Music")
             }
             com.prism.music.custom.AppBrandName.YT_MUSIC -> {
                 if (!value.contains("Prism") && !value.contains("PRISM") && !value.contains("NOCT")) value

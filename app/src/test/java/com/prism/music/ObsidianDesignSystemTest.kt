@@ -115,7 +115,7 @@ class ObsidianDesignSystemTest {
         assertEquals(fonts.TechnicalMono, typo.technicalRank.fontFamily)
         assertTrue(typo.technicalMicro.fontSize.value in 10.5f..11.0f)
         assertEquals(0.10.em, typo.technicalMicro.letterSpacing)
-        assertEquals(Color.White.copy(alpha = 0.42f), ObsidianColors.TechnicalMicroInk)
+        assertEquals(Color.White.copy(alpha = 0.52f), ObsidianColors.TechnicalMicroInk)
 
         assertEquals(fonts.EditorialSerif, typo.editorialWordmark.fontFamily)
         assertEquals(fonts.EditorialSerif, typo.editorialTitle.fontFamily)
@@ -607,7 +607,7 @@ class ObsidianDesignSystemTest {
         assertEquals(" · ", com.prism.music.ui.player.NOCT_QUALITY_SEPARATOR)
         assertEquals(Color.White.copy(alpha = 0.60f), com.prism.music.ui.player.NOCT_QUALITY_CODEC_COLOR)
         assertEquals(Color.White.copy(alpha = 0.20f), com.prism.music.ui.player.NOCT_QUALITY_SEPARATOR_COLOR)
-        assertEquals(Color.White.copy(alpha = 0.36f), com.prism.music.ui.player.NOCT_QUALITY_DETAIL_COLOR)
+        assertEquals(Color.White.copy(alpha = 0.50f), com.prism.music.ui.player.NOCT_QUALITY_DETAIL_COLOR)
         assertEquals(3.5.dp, com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_DOT_SIZE)
         assertEquals(6.dp, com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_GLOW_RADIUS)
         assertEquals(Color(0xFFE2C08D), com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_DOT_COLOR)
