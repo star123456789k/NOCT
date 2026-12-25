@@ -526,13 +526,26 @@ class YouTubeMusic(
      * That card, and the songs (not videos) on the same page: they sometimes hold the song a title is known for when
      * the song search leaves it out ("halo": Beyoncé's, under a Halo game soundtrack card).
      */
-    suspend fun youtubeTop(query: String): Pair<BrowseItem?, List<SongItem>> {
+    suspend fun youtubeTop(query: String, hlOverride: String? = null): Pair<BrowseItem?, List<SongItem>> {
         fun read(res: JsonObject): Pair<BrowseItem?, List<SongItem>> {
             val card = res.findAll("musicCardShelfRenderer").firstOrNull()?.let { Parser.card(it) }
             val songs = res.findAll("musicResponsiveListItemRenderer").mapNotNull { Parser.responsive(it) as? SongItem }.filter { !it.song.isVideo }
             return card to songs
         }
-        return searchAsked(query, SearchFilter.TOP, buildJsonObject { put("query", query) }, ::read) { it.first == null && it.second.isEmpty() }
+        return searchAsked(query, SearchFilter.TOP, buildJsonObject { put("query", query) }, ::read, hlOverride = hlOverride) { it.first == null && it.second.isEmpty() }
+    }
+
+    /**
+     * Unfiltered search returning the top playable card (song or video) and all playable song/video rows.
+     * Useful when YouTube Music leaves the filtered [SearchFilter.SONGS] tab empty (e.g., anonymous/free-tier KR).
+     */
+    suspend fun searchTopSongsAndVideos(query: String, hlOverride: String? = null): Pair<SongItem?, List<SongItem>> {
+        fun read(res: JsonObject): Pair<SongItem?, List<SongItem>> {
+            val card = res.findAll("musicCardShelfRenderer").firstOrNull()?.let { Parser.card(it) } as? SongItem
+            val rows = res.findAll("musicResponsiveListItemRenderer").mapNotNull { Parser.responsive(it) as? SongItem }
+            return card to rows
+        }
+        return searchAsked(query, SearchFilter.TOP, buildJsonObject { put("query", query) }, ::read, hlOverride = hlOverride) { it.first == null && it.second.isEmpty() }
     }
 
     /** #396: searches go with the account for the rest of the session ([SearchAccount]). */
@@ -542,17 +555,26 @@ class YouTubeMusic(
      * A search request read by [read]: without the account (signed in, YouTube keeps every search in the account's
      * history, #27), unless [SearchAccount] says it goes with it, or asks it again with it when nothing was found.
      */
-    private suspend fun <T> searchAsked(query: String, filter: SearchFilter, body: JsonObject, read: (JsonObject) -> T, nextPage: Boolean = false, urlQuery: String = "", empty: (T) -> Boolean): T {
-        if (SearchAccount.withAccount(api.signedIn, searchWithAccount)) return read(api.post("search", body, urlQuery))
-        val found = read(api.postAnonymous("search", body, urlQuery))
+    private suspend fun <T> searchAsked(
+        query: String,
+        filter: SearchFilter,
+        body: JsonObject,
+        read: (JsonObject) -> T,
+        nextPage: Boolean = false,
+        urlQuery: String = "",
+        hlOverride: String? = null,
+        empty: (T) -> Boolean,
+    ): T {
+        if (SearchAccount.withAccount(api.signedIn, searchWithAccount)) return read(api.post("search", body, urlQuery, hlOverride = hlOverride))
+        val found = read(api.postAnonymous("search", body, urlQuery, hlOverride = hlOverride))
         if (!SearchAccount.askAgain(api.signedIn, query, filter, empty(found), nextPage)) return found
-        val again = try { read(api.post("search", body, urlQuery)) } catch (e: java.io.IOException) { return found }
+        val again = try { read(api.post("search", body, urlQuery, hlOverride = hlOverride)) } catch (e: java.io.IOException) { return found }
         if (empty(again)) return found
         searchWithAccount = true
         return again
     }
 
-    suspend fun search(query: String, filter: SearchFilter, continuation: String? = null): SearchResult {
+    suspend fun search(query: String, filter: SearchFilter, continuation: String? = null, hlOverride: String? = null): SearchResult {
         if (filter == SearchFilter.LIVE) return searchLive(query, continuation)
         val body = if (continuation != null) buildJsonObject { put("continuation", continuation) } else buildJsonObject {
             put("query", query)
@@ -562,7 +584,7 @@ class YouTubeMusic(
         return searchAsked(query, filter, body, { res ->
             val items = res.findAll("musicResponsiveListItemRenderer").mapNotNull { Parser.responsive(it) }
             SearchResult(items, Parser.continuation(res.obj("contents") ?: res.obj("continuationContents")))
-        }, nextPage = continuation != null, urlQuery = urlQuery) { it.items.isEmpty() }
+        }, nextPage = continuation != null, urlQuery = urlQuery, hlOverride = hlOverride) { it.items.isEmpty() }
     }
 
     private suspend fun searchLive(query: String, continuation: String?): SearchResult {

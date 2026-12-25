@@ -116,11 +116,15 @@ fun ExploreScreen(bottomPadding: Dp) {
     val open: (BrowseItem) -> Unit = { item -> nav.open(item) { c.player.playSingle(it.song) } }
     val failedBoth = platform == ChartPlatform.YOUTUBE && explore.state is Load.Err && charts.state is Load.Err
 
+    fun activeAppleCountryCode(): String? =
+        (appleCharts.state as? Load.Ok)?.value?.countryCode ?: appleCountry ?: country
+
     fun playAppleTrack(track: CustomAppleMusicCharts.AppleChartSong) {
         if (resolvingTrackId != null) return
         resolvingTrackId = track.id
+        val cc = activeAppleCountryCode()
         scope.launch {
-            val matched = CustomAppleMusicCharts.resolveToYouTubeSong(c.ytm, track)
+            val matched = CustomAppleMusicCharts.resolveToYouTubeSong(c.http, c.ytm, track, cc)
             resolvingTrackId = null
             if (matched != null) {
                 c.player.playSingle(matched)
@@ -133,8 +137,9 @@ fun ExploreScreen(bottomPadding: Dp) {
     fun openAppleTrackMenu(track: CustomAppleMusicCharts.AppleChartSong) {
         if (resolvingTrackId != null) return
         resolvingTrackId = track.id
+        val cc = activeAppleCountryCode()
         scope.launch {
-            val matched = CustomAppleMusicCharts.resolveToYouTubeSong(c.ytm, track)
+            val matched = CustomAppleMusicCharts.resolveToYouTubeSong(c.http, c.ytm, track, cc)
             resolvingTrackId = null
             if (matched != null) {
                 appleMenuSong = matched
@@ -147,8 +152,9 @@ fun ExploreScreen(bottomPadding: Dp) {
     fun openAppleAlbum(album: CustomAppleMusicCharts.AppleChartAlbum) {
         if (resolvingAlbumId != null) return
         resolvingAlbumId = album.id
+        val cc = activeAppleCountryCode()
         scope.launch {
-            val matched = CustomAppleMusicCharts.resolveToYouTubeAlbum(c.ytm, album)
+            val matched = CustomAppleMusicCharts.resolveToYouTubeAlbum(c.http, c.ytm, album, cc)
             resolvingAlbumId = null
             if (matched != null) {
                 nav.go(Routes.album(matched.id))

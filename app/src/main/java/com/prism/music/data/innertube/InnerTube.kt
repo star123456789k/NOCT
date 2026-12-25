@@ -123,12 +123,12 @@ class InnerTube(
         return "SAPISIDHASH ${ts}_${sha1("$ts $sapisid $origin")}"
     }
 
-    private fun context(anonymous: Boolean = false): JsonObject = buildJsonObject {
+    private fun context(anonymous: Boolean = false, hlOverride: String? = null): JsonObject = buildJsonObject {
         val s = current
         putJsonObject("client") {
             put("clientName", "WEB_REMIX")
             put("clientVersion", clientVersion)
-            put("hl", hl)
+            put("hl", hlOverride ?: hl)
             put("gl", gl)
             put("platform", "DESKTOP")
             put("userAgent", USER_AGENT)
@@ -202,11 +202,11 @@ class InnerTube(
         }.getOrDefault(null to null)
     }
 
-    suspend fun post(endpoint: String, body: JsonObject = JsonObject(emptyMap()), query: String = ""): JsonObject =
+    suspend fun post(endpoint: String, body: JsonObject = JsonObject(emptyMap()), query: String = "", hlOverride: String? = null): JsonObject =
         withContext(Dispatchers.IO) {
             ensureClientVersion()
             try {
-                postOnce(endpoint, body, query)
+                postOnce(endpoint, body, query, hlOverride = hlOverride)
             } catch (e: InnerTubeException) {
                 // "Request contains an invalid argument": seen right after signing in (a brand-account delegation or
                 // visitor id YouTube won't take, or an odd region). The plain request usually goes through; keep to it.
@@ -214,7 +214,7 @@ class InnerTube(
                 plainContext = true
                 android.util.Log.w("InnerTube", "$endpoint refused (${e.message}); retrying with a plain context")
                 try {
-                    postOnce(endpoint, body, query)
+                    postOnce(endpoint, body, query, hlOverride = hlOverride)
                 } catch (again: InnerTubeException) {
                     plainContext = false
                     throw e
@@ -227,10 +227,10 @@ class InnerTube(
      * searches, which YouTube otherwise saves to the account's search history, every keystroke's and every
      * "title artist" lookup's included (#27), and for public pages YouTube refuses an account.
      */
-    suspend fun postAnonymous(endpoint: String, body: JsonObject = JsonObject(emptyMap()), query: String = ""): JsonObject =
+    suspend fun postAnonymous(endpoint: String, body: JsonObject = JsonObject(emptyMap()), query: String = "", hlOverride: String? = null): JsonObject =
         withContext(Dispatchers.IO) {
             ensureClientVersion()
-            postOnce(endpoint, body, query, anonymous = true)
+            postOnce(endpoint, body, query, anonymous = true, hlOverride = hlOverride)
         }
 
     /**
@@ -299,9 +299,9 @@ class InnerTube(
         }
     }
 
-    private fun postOnce(endpoint: String, body: JsonObject, query: String, anonymous: Boolean = false): JsonObject {
+    private fun postOnce(endpoint: String, body: JsonObject, query: String, anonymous: Boolean = false, hlOverride: String? = null): JsonObject {
         val payload = buildJsonObject {
-            put("context", context(anonymous))
+            put("context", context(anonymous, hlOverride = hlOverride))
             body.forEach { (k, v) -> put(k, v) }
         }
         val req = Request.Builder()

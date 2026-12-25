@@ -12,6 +12,7 @@ import com.prism.music.custom.AiSlotStatus
 import com.prism.music.custom.AiTaskType
 import com.prism.music.custom.AiTier
 import com.prism.music.custom.AppBrandName
+import com.prism.music.custom.CustomAppleMusicCharts
 import com.prism.music.custom.CustomProxyManager
 import com.prism.music.custom.LyricSectionAnalysis
 import com.prism.music.custom.SongAnalysisResult
@@ -320,5 +321,161 @@ class AuditImprovementsTest {
         assertEquals("오픈소스 Prism 기반", Strings.applyBrand("오픈소스 Prism 기반"))
         assertEquals("Open NOCT now", Strings.applyBrand("Open Prism now"))
         assertEquals("From NOCT library", Strings.applyBrand("From YT Music library"))
+    }
+
+    @Test
+    fun appleMusicMatcher_rejectsWrongArtistAndAcceptsDiacriticsOrAliases() {
+        val wrongBts = CustomAppleMusicCharts.evaluateYouTubeMatchCandidate(
+            targetTitle = "It's Beginning to Look a Lot like Christmas",
+            targetArtist = "Michael Bublé",
+            targetDurationSec = 207,
+            candidateTitle = "It’s Beginning To Look A Lot Like Christmas",
+            candidateArtist = "BTS(방탄소년단)",
+            candidateDurationSec = 172,
+            candidateIsVideo = true,
+        )
+        assertFalse("Wrong artist BTS must be rejected: $wrongBts", wrongBts.isAcceptable)
+
+        val wrongMuzie = CustomAppleMusicCharts.evaluateYouTubeMatchCandidate(
+            targetTitle = "사랑한 만큼",
+            targetArtist = "팀",
+            targetDurationSec = 281,
+            altTargetArtists = listOf("Tim"),
+            candidateTitle = "사랑한 만큼",
+            candidateArtist = "뮤지",
+            candidateDurationSec = 342,
+            candidateIsVideo = true,
+        )
+        assertFalse("Wrong artist 뮤지 must be rejected: $wrongMuzie", wrongMuzie.isAcceptable)
+
+        val rightBuble = CustomAppleMusicCharts.evaluateYouTubeMatchCandidate(
+            targetTitle = "It's Beginning to Look a Lot like Christmas",
+            targetArtist = "Michael Bublé",
+            targetDurationSec = 207,
+            candidateTitle = "It's Beginning to Look a Lot like Christmas",
+            candidateArtist = "Michael Buble",
+            candidateDurationSec = 208,
+            candidateIsVideo = true,
+        )
+        assertTrue("Diacritic-stripped Michael Buble must be accepted: $rightBuble", rightBuble.isAcceptable)
+
+        val rightTim = CustomAppleMusicCharts.evaluateYouTubeMatchCandidate(
+            targetTitle = "사랑한 만큼",
+            targetArtist = "팀",
+            targetDurationSec = 281,
+            altTargetArtists = listOf("Tim"),
+            candidateTitle = "팀(TIM) - 사랑한만큼 [가사/Lyrics]",
+            candidateArtist = "에딩",
+            candidateDurationSec = 281,
+            candidateIsVideo = true,
+        )
+        assertTrue("Matching artist alias with exact duration should be accepted: $rightTim", rightTim.isAcceptable)
+    }
+
+    @Test
+    fun appleMusicMatcher_rejectsWrongTitleAndUnrelatedSongs() {
+        val wrongTitle = CustomAppleMusicCharts.evaluateYouTubeMatchCandidate(
+            targetTitle = "첫 눈",
+            targetArtist = "EXO",
+            targetDurationSec = 208,
+            altTargetTitles = listOf("The First Snow"),
+            candidateTitle = "Love Shot",
+            candidateArtist = "EXO",
+            candidateDurationSec = 200,
+            candidateIsVideo = false,
+            candidateHasAlbum = true,
+        )
+        assertFalse("Wrong title by same artist must be rejected: $wrongTitle", wrongTitle.isAcceptable)
+
+        val unrelated = CustomAppleMusicCharts.evaluateYouTubeMatchCandidate(
+            targetTitle = "Love is Blind",
+            targetArtist = "코드 쿤스트 & 정국",
+            targetDurationSec = 198,
+            altTargetArtists = listOf("CODE KUNST & Jung Kook"),
+            candidateTitle = "Completely Different Song",
+            candidateArtist = "Unknown Singer",
+            candidateDurationSec = 198,
+            candidateIsVideo = true,
+        )
+        assertFalse("Unrelated song must be rejected: $unrelated", unrelated.isAcceptable)
+    }
+
+    @Test
+    fun appleMusicMatcher_matchesCrossLocaleAliasesAndRejectsShortsOrFancams() {
+        val illitOfficial = CustomAppleMusicCharts.evaluateYouTubeMatchCandidate(
+            targetTitle = "체포하겠어",
+            targetArtist = "아일릿",
+            targetDurationSec = 182,
+            altTargetTitles = listOf("You’re Under Arrest"),
+            altTargetArtists = listOf("ILLIT"),
+            candidateTitle = "You’re Under Arrest",
+            candidateArtist = "ILLIT",
+            candidateDurationSec = 190,
+            candidateIsVideo = true,
+            isTopCard = true,
+        )
+        val illitFullcam = CustomAppleMusicCharts.evaluateYouTubeMatchCandidate(
+            targetTitle = "체포하겠어",
+            targetArtist = "아일릿",
+            targetDurationSec = 182,
+            altTargetTitles = listOf("You’re Under Arrest"),
+            altTargetArtists = listOf("ILLIT"),
+            candidateTitle = "[#음중풀캠] ILLIT (아일릿) – 체포하겠어 FullCam | 쇼! 음악중심 | MBC261114",
+            candidateArtist = "MBCkpop",
+            candidateDurationSec = 200,
+            candidateIsVideo = true,
+        )
+        assertTrue("Cross-locale ILLIT match must be accepted: $illitOfficial", illitOfficial.isAcceptable)
+        assertTrue("Official MV ($illitOfficial) must strongly beat fullcam ($illitFullcam)", illitOfficial.score > illitFullcam.score + 80)
+
+        val jungKookShort = CustomAppleMusicCharts.evaluateYouTubeMatchCandidate(
+            targetTitle = "Love is Blind",
+            targetArtist = "코드 쿤스트 & 정국",
+            targetDurationSec = 198,
+            altTargetArtists = listOf("CODE KUNST & Jung Kook"),
+            candidateTitle = "귀가 녹아요 #정국 #코드쿤스트 #loveisblind",
+            candidateArtist = "찬란",
+            candidateDurationSec = 62,
+            candidateIsVideo = true,
+        )
+        val jungKookFull = CustomAppleMusicCharts.evaluateYouTubeMatchCandidate(
+            targetTitle = "Love is Blind",
+            targetArtist = "코드 쿤스트 & 정국",
+            targetDurationSec = 198,
+            altTargetArtists = listOf("CODE KUNST & Jung Kook"),
+            candidateTitle = "CODE KUNST - Love is Blind (Lyrics) feat. Jung Kook of BTS",
+            candidateArtist = "BagOnly",
+            candidateDurationSec = 199,
+            candidateIsVideo = true,
+        )
+        assertFalse("Short clip (62s vs 198s) must be rejected: $jungKookShort", jungKookShort.isAcceptable)
+        assertTrue("Full matching track must be accepted: $jungKookFull", jungKookFull.isAcceptable)
+
+        val meomuru = CustomAppleMusicCharts.evaluateYouTubeMatchCandidate(
+            targetTitle = "꿈꾸던 어른이 되었나요?",
+            targetArtist = "머무르",
+            targetDurationSec = 207,
+            altTargetTitles = listOf("The Adult I Dreamed Of"),
+            altTargetArtists = listOf("MEOMURU"),
+            candidateTitle = "The Adult I Dreamed Of",
+            candidateArtist = "MEOMURU",
+            candidateDurationSec = 205,
+            candidateIsVideo = true,
+        )
+        assertTrue("Cross-locale MEOMURU match must be accepted: $meomuru", meomuru.isAcceptable)
+    }
+
+    @Test
+    fun libraryScreen_removesTopDownloadedFilterChipsAndKeepsDownloadsTab() {
+        val srcRoot = java.io.File("src/main/java/com/prism/music").let {
+            if (it.exists()) it else java.io.File("app/src/main/java/com/prism/music")
+        }
+        val content = java.io.File(srcRoot, "ui/screens/LibraryScreen.kt").readText()
+        assertFalse(content.contains("testTag(\"downloadedPlaylists\")"))
+        assertFalse(content.contains("testTag(\"downloadedSongs\")"))
+        assertFalse(content.contains("testTag(\"downloadedAlbums\")"))
+        assertFalse(Regex("R\\.string\\.downloaded\\b").containsMatchIn(content))
+        assertTrue(content.contains("DOWNLOADS(tr(R.string.downloads))"))
+        assertTrue(content.contains("LibraryTile.DOWNLOADS"))
     }
 }
