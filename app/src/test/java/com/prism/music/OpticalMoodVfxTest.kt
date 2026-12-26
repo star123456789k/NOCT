@@ -757,4 +757,98 @@ class OpticalMoodVfxTest {
 
         prefs.edit().clear().commit()
     }
+
+    @Test
+    fun moodAnimState_clearsOutgoingOnFadeOutAndRecoversImmediatelyOnNextTrack() {
+        val anim = com.prism.music.custom.MoodAnimState()
+        val rainRecipe = requireNotNull(MoodVfxRecipeRegistry.recipeForPlayer(com.prism.music.custom.PlayerAtmosphereEffect.RAIN_STREAK))
+        val starRecipe = requireNotNull(MoodVfxRecipeRegistry.recipeForPlayer(com.prism.music.custom.PlayerAtmosphereEffect.STARDUST_VEIL))
+        val dreamRecipe = requireNotNull(MoodVfxRecipeRegistry.recipeForPlayer(com.prism.music.custom.PlayerAtmosphereEffect.DREAM_VEIL))
+
+        // Track A visible at full presence
+        assertTrue(
+            anim.applyMoodChange(
+                atmosphere = com.prism.music.custom.PlayerAtmosphereEffect.RAIN_STREAK,
+                theme = MoodEffectTheme.RAIN,
+                accentActive = false,
+                recipe = rainRecipe,
+            ),
+        )
+        assertEquals(1f, anim.transitionProgress, 0.001f)
+        assertFalse(anim.hasOutgoingMood())
+        anim.presence = 1f
+
+        // Track B starts loading lyrics -> switches to OFF while Track A was visible
+        assertTrue(
+            anim.applyMoodChange(
+                atmosphere = com.prism.music.custom.PlayerAtmosphereEffect.OFF,
+                theme = null,
+                accentActive = false,
+                recipe = null,
+            ),
+        )
+        assertFalse(anim.hasCurrentMood())
+        assertTrue(anim.hasOutgoingMood())
+        assertEquals(0f, anim.transitionProgress, 0.001f)
+
+        // Step for 0.65s (PRESENCE_FADE_OUT_SEC < CROSSFADE_DURATION_SEC = 0.70s)
+        val dt = 0.01f
+        repeat(65) {
+            anim.presence = MoodTransitionPhysics.stepPresence(anim.presence, wantVisible = false, dtSec = dt)
+            anim.transitionProgress = MoodTransitionPhysics.advanceCrossfade(anim.transitionProgress, dtSec = dt)
+        }
+        assertTrue("Presence must hit fade-out threshold by 0.65s", anim.presence <= 0.002f)
+        assertTrue("Crossfade is still < 1.0f at 0.65s (reproduces the original bug condition)", anim.transitionProgress < 1f)
+
+        // On empty-park cleanup, outgoing state must be cleared immediately
+        anim.presence = 0f
+        anim.clearOutgoing()
+        assertFalse(anim.hasOutgoingMood())
+        assertEquals(1f, anim.transitionProgress, 0.001f)
+
+        // Track B resolves to STARDUST_VEIL -> fades in cleanly with no stale outgoing recipe
+        assertTrue(
+            anim.applyMoodChange(
+                atmosphere = com.prism.music.custom.PlayerAtmosphereEffect.STARDUST_VEIL,
+                theme = MoodEffectTheme.NIGHT_SKY,
+                accentActive = false,
+                recipe = starRecipe,
+            ),
+        )
+        assertTrue(anim.hasCurrentMood())
+        assertFalse(anim.hasOutgoingMood())
+        assertEquals(1f, anim.transitionProgress, 0.001f)
+        repeat(60) {
+            anim.presence = MoodTransitionPhysics.stepPresence(anim.presence, wantVisible = true, dtSec = dt)
+        }
+        assertEquals(1f, anim.presence, 0.001f)
+
+        // Same atmosphere resolution after fade-out to OFF also works cleanly
+        assertTrue(anim.applyMoodChange(com.prism.music.custom.PlayerAtmosphereEffect.OFF, null, false, null))
+        anim.presence = 0f
+        anim.clearOutgoing()
+        assertTrue(anim.applyMoodChange(com.prism.music.custom.PlayerAtmosphereEffect.RAIN_STREAK, MoodEffectTheme.RAIN, false, rainRecipe))
+        assertTrue(anim.hasCurrentMood())
+        assertFalse(anim.hasOutgoingMood())
+
+        // Direct switch Track A (visible) -> cached Track B (DREAM_VEIL) cross-dissolves over 700ms
+        anim.presence = 1f
+        assertTrue(
+            anim.applyMoodChange(
+                atmosphere = com.prism.music.custom.PlayerAtmosphereEffect.DREAM_VEIL,
+                theme = MoodEffectTheme.DREAM,
+                accentActive = false,
+                recipe = dreamRecipe,
+            ),
+        )
+        assertTrue(anim.hasOutgoingMood())
+        assertEquals(rainRecipe.id, anim.prevRecipe?.id)
+        assertEquals(0f, anim.transitionProgress, 0.001f)
+        repeat(35) {
+            anim.transitionProgress = MoodTransitionPhysics.advanceCrossfade(anim.transitionProgress, 0.02f)
+        }
+        assertEquals(1f, anim.transitionProgress, 0.001f)
+        anim.clearOutgoing()
+        assertFalse(anim.hasOutgoingMood())
+    }
 }

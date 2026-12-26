@@ -1856,6 +1856,51 @@ internal class MoodAnimState {
     var currentAccentActive: Boolean = false
     var prevAccentActive: Boolean = false
     var transitionProgress: Float = 1f
+
+    fun hasCurrentMood(): Boolean =
+        currentRecipe != null || currentAtmosphere.isActive || currentAccentActive
+
+    fun hasOutgoingMood(): Boolean =
+        prevRecipe != null || prevAtmosphere.isActive || prevAccentActive
+
+    fun clearOutgoing() {
+        prevAtmosphere = PlayerAtmosphereEffect.OFF
+        prevTheme = null
+        prevRecipe = null
+        prevAccentActive = false
+        transitionProgress = 1f
+    }
+
+    fun applyMoodChange(
+        atmosphere: PlayerAtmosphereEffect,
+        theme: MoodEffectTheme?,
+        accentActive: Boolean,
+        recipe: MoodVfxRecipe?,
+    ): Boolean {
+        if (
+            atmosphere == currentAtmosphere &&
+            theme == currentTheme &&
+            accentActive == currentAccentActive &&
+            recipe?.id == currentRecipe?.id
+        ) {
+            return false
+        }
+        val hadVisiblePrevious = hasCurrentMood() && presence > 0.01f
+        if (hadVisiblePrevious) {
+            prevAtmosphere = currentAtmosphere
+            prevTheme = currentTheme
+            prevRecipe = currentRecipe
+            prevAccentActive = currentAccentActive
+            transitionProgress = 0f
+        } else {
+            clearOutgoing()
+        }
+        currentAtmosphere = atmosphere
+        currentTheme = theme
+        currentRecipe = recipe
+        currentAccentActive = accentActive
+        return true
+    }
 }
 
 /**
@@ -1909,11 +1954,17 @@ fun MoodEffectOverlayLayer(
             curationMatch = null
             return@LaunchedEffect
         }
+        val cachedAi = withContext(Dispatchers.IO) {
+            CustomMoodEffects.getCachedAiMatch(context, song.id)
+        }
+        if (cachedAi != null) {
+            curationMatch = cachedAi
+        }
         if (CustomMoodEffects.hasActualLyrics(lyricsLines)) {
             val targetLang = c.settings.current.lyrics.translateTo
             val quick = withContext(Dispatchers.IO) {
                 val transTitle = runCatching { CustomTitleTranslator.getBestCached(context, song, targetLang) }.getOrNull()
-                val match = CustomMoodEffects.getCachedAiMatch(context, song.id)
+                val match = cachedAi
                     ?: CustomMoodEffects.matchByKeywords(context, song, lyricsLines, transTitle)
                 if (match != null) {
                     CustomMoodEffects.recordResolvedMood(context, song, match)
@@ -1930,7 +1981,7 @@ fun MoodEffectOverlayLayer(
                     CustomMoodEffects.recordResolvedMood(context, song, ai)
                 }
             }
-        } else if (!lyricsLoading) {
+        } else if (!lyricsLoading && cachedAi == null) {
             curationMatch = null
         }
     }
@@ -2043,23 +2094,14 @@ fun MoodEffectOverlayLayer(
     val timeProvider = remember(anim) { { anim.timeSec } }
     var canvasMounted by remember { mutableStateOf(false) }
 
-    LaunchedEffect(activeAtmosphere, activeTheme, resolvedAccentMode, activeRecipe) {
-        if (
-            activeAtmosphere != anim.currentAtmosphere ||
-            activeTheme != anim.currentTheme ||
-            resolvedAccentMode != anim.currentAccentActive ||
-            activeRecipe?.id != anim.currentRecipe?.id
-        ) {
-            val hadPrevious = anim.currentRecipe != null || anim.currentAtmosphere.isActive || anim.currentAccentActive
-            anim.prevAtmosphere = anim.currentAtmosphere
-            anim.prevTheme = anim.currentTheme
-            anim.prevRecipe = anim.currentRecipe
-            anim.prevAccentActive = anim.currentAccentActive
-            anim.currentAtmosphere = activeAtmosphere
-            anim.currentTheme = activeTheme
-            anim.currentRecipe = activeRecipe
-            anim.currentAccentActive = resolvedAccentMode
-            anim.transitionProgress = if (!hadPrevious) 1f else 0f
+    LaunchedEffect(song.id, activeAtmosphere, activeTheme, resolvedAccentMode, activeRecipe) {
+        val changed = anim.applyMoodChange(
+            atmosphere = activeAtmosphere,
+            theme = activeTheme,
+            accentActive = resolvedAccentMode,
+            recipe = activeRecipe,
+        )
+        if (changed || (anim.hasCurrentMood() && (!canvasMounted || anim.presence < 0.01f))) {
             moodChangeTick.longValue++
         }
     }
@@ -2068,12 +2110,8 @@ fun MoodEffectOverlayLayer(
     val hasEffect = activeRecipe != null ||
         activeAtmosphere.isActive ||
         resolvedAccentMode ||
-        anim.currentRecipe != null ||
-        anim.prevRecipe != null ||
-        anim.currentAtmosphere.isActive ||
-        anim.prevAtmosphere.isActive ||
-        anim.currentAccentActive ||
-        anim.prevAccentActive
+        anim.hasCurrentMood() ||
+        anim.hasOutgoingMood()
     val activeAnim = visible && lifecycleStarted && !overlayPaused && hasEffect
     val view = LocalView.current
     DisposableEffect(activeAnim && isPlaying, view) {
@@ -2092,7 +2130,9 @@ fun MoodEffectOverlayLayer(
             canvasMounted = false
             return@LaunchedEffect
         }
-        if (!canvasMounted) canvasMounted = true
+        if (!canvasMounted && (anim.hasCurrentMood() || anim.hasOutgoingMood())) {
+            canvasMounted = true
+        }
         val pausedFrameIntervalSec = 1f / 24f
         val pausedIdleParkSec = 45f
         var lastNanos = -1L
@@ -2101,8 +2141,8 @@ fun MoodEffectOverlayLayer(
         var pausedAccumDt = 0f
         var pausedIdleSec = 0f
         while (true) {
-            var keepRunning = true
-            var parked = false
+            var parkForEmpty = false
+            var parkForPausedIdle = false
             withFrameNanos { nowNanos ->
                 val rawDt = if (lastNanos < 0L) (1f / 60f) else ((nowNanos - lastNanos) / 1_000_000_000f).coerceIn(0.002f, 0.035f)
                 lastNanos = nowNanos
@@ -2110,7 +2150,7 @@ fun MoodEffectOverlayLayer(
                 firstFrame = false
                 val dt = smoothDt.coerceIn(0.002f, 0.035f)
 
-                val hasMood = anim.currentRecipe != null || anim.currentAtmosphere.isActive || anim.currentAccentActive
+                val hasMood = anim.hasCurrentMood()
                 val wantVisible = hasMood && visibleRef.value
                 val playingNow = isPlayingRef.value
 
@@ -2121,10 +2161,7 @@ fun MoodEffectOverlayLayer(
                 if (anim.transitionProgress < 1f) {
                     anim.transitionProgress = MoodTransitionPhysics.advanceCrossfade(anim.transitionProgress, dt)
                     if (anim.transitionProgress >= 1f) {
-                        anim.prevAtmosphere = PlayerAtmosphereEffect.OFF
-                        anim.prevTheme = null
-                        anim.prevRecipe = null
-                        anim.prevAccentActive = false
+                        anim.clearOutgoing()
                     }
                 }
 
@@ -2132,10 +2169,13 @@ fun MoodEffectOverlayLayer(
                 CustomMoodEffects.activeVisualPresence = if (hasMood) pEase * anim.pauseAlphaScale else 0f
 
                 if (anim.presence <= 0.002f && !wantVisible) {
+                    anim.presence = 0f
+                    anim.clearOutgoing()
                     CustomMoodEffects.activeVisualPresence = 0f
                     canvasMounted = false
-                    keepRunning = false
+                    parkForEmpty = true
                 } else {
+                    if (!canvasMounted) canvasMounted = true
                     val pauseSettled = !playingNow &&
                         anim.transitionProgress >= 1f &&
                         anim.presence >= 0.999f &&
@@ -2149,7 +2189,7 @@ fun MoodEffectOverlayLayer(
                         pausedIdleSec += dt
                         pausedAccumDt += dt
                         if (pausedIdleSec >= pausedIdleParkSec) {
-                            parked = true
+                            parkForPausedIdle = true
                             return@withFrameNanos
                         }
                         if (pausedAccumDt < pausedFrameIntervalSec) {
@@ -2180,8 +2220,20 @@ fun MoodEffectOverlayLayer(
                     CustomMoodEffects.playerBackdropTick.longValue = frameTick.longValue
                 }
             }
-            if (!keepRunning) break
-            if (parked) {
+            if (parkForEmpty) {
+                val parkedMoodTick = moodChangeTick.longValue
+                snapshotFlow {
+                    moodChangeTick.longValue != parkedMoodTick ||
+                        (anim.hasCurrentMood() && visibleRef.value)
+                }.first { it }
+                if (anim.hasCurrentMood() && visibleRef.value && !canvasMounted) {
+                    canvasMounted = true
+                }
+                lastNanos = -1L
+                firstFrame = true
+                pausedAccumDt = 0f
+                pausedIdleSec = 0f
+            } else if (parkForPausedIdle) {
                 val parkedMoodTick = moodChangeTick.longValue
                 snapshotFlow { isPlayingRef.value || !visibleRef.value || moodChangeTick.longValue != parkedMoodTick }.first { it }
                 lastNanos = -1L

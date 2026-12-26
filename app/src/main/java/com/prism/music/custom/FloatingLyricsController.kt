@@ -11,10 +11,13 @@ import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import android.view.ContextThemeWrapper
+import android.view.Display
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -47,6 +50,7 @@ import com.prism.music.ui.player.defaultTranslateTarget
 import com.prism.music.ui.tv.TvDevice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -108,6 +112,9 @@ class FloatingLyricsController(
     private var currentLyrics: Lyrics? = null
     private var currentTranslation: LyricsTranslator.Translation? = null
     private var currentArtwork: Bitmap? = null
+    private var lastRenderedInstrumental: Boolean? = null
+    private var lastEmptyFetchSongId: String? = null
+    private var lastEmptyFetchAtMs: Long = 0L
 
     // Live drag tracking
     private var dragX: Int = 0
@@ -162,7 +169,11 @@ class FloatingLyricsController(
         visibleJob?.cancel()
         permissionJob?.cancel()
         translateSettingJob?.cancel()
+        pauseHideJob?.cancel()
+        config = FloatingLyricsSettings.get(context)
+        appVisible = c.visible.value
         screenInteractive = power?.isInteractive != false
+        pausedHidden = false
         crossWindowBlurEnabled = queryCrossWindowBlurEnabled()
         registerScreenReceiver()
 
@@ -172,6 +183,8 @@ class FloatingLyricsController(
                 config = next
                 if (next.enabled && !prev.enabled) {
                     pausedHidden = false
+                    pauseHideJob?.cancel()
+                    lastEmptyFetchSongId = null
                 }
                 if (next.showTranslation && !prev.showTranslation && currentLyrics != null) {
                     currentSong?.let { song -> currentLyrics?.let { startTranslation(song, it) } }
@@ -226,6 +239,27 @@ class FloatingLyricsController(
         onPlaybackChanged()
     }
 
+    fun refreshNow() {
+        if (TvDevice.isTv(context)) return
+        val prev = config
+        config = FloatingLyricsSettings.get(context)
+        appVisible = c.visible.value
+        screenInteractive = power?.isInteractive != false
+        if (config.enabled) {
+            pausedHidden = false
+            pauseHideJob?.cancel()
+            lastEmptyFetchSongId = null
+        }
+        if (config.enabled != prev.enabled ||
+            config.showMediaButton != prev.showMediaButton ||
+            config.touchThrough != prev.touchThrough
+        ) {
+            onStateChanged()
+        }
+        syncNotification()
+        updateVisibility(forceRelayout = true)
+    }
+
     fun stop() {
         configJob?.cancel()
         visibleJob?.cancel()
@@ -244,6 +278,9 @@ class FloatingLyricsController(
         currentLyrics = null
         currentTranslation = null
         currentArtwork = null
+        lastRenderedInstrumental = null
+        lastEmptyFetchSongId = null
+        lastEmptyFetchAtMs = 0L
     }
 
     fun onConfigurationChanged() {
@@ -254,27 +291,45 @@ class FloatingLyricsController(
         }
     }
 
-    fun onSongChanged() {
-        if (TvDevice.isTv(context)) return
+    private fun isActivelyPlaying(): Boolean =
+        player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
+
+    private fun currentLyricPositionMs(): Long =
+        (player.currentPosition + c.player.lyricShift.value).coerceAtLeast(0L)
+
+    private fun createOverlayContext(): Context {
+        val overlayBaseCtx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                val dm = context.getSystemService(DisplayManager::class.java)
+                val display = dm?.getDisplay(Display.DEFAULT_DISPLAY)
+                val displayCtx = if (display != null) context.createDisplayContext(display) else context
+                displayCtx.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+            }.recoverCatching {
+                context.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+            }.getOrElse { context }
+        } else {
+            context
+        }
+        return ContextThemeWrapper(overlayBaseCtx, android.R.style.Theme_Translucent_NoTitleBar)
+    }
+
+    private fun ensureCurrentSongSynced(): Boolean {
         val song = player.currentMediaItem?.toSong()
         if (song == null) {
+            if (currentSongId == null && currentSong == null) return false
             currentSongId = null
             loadedResourcesSongId = null
             currentSong = null
             currentLyrics = null
             currentTranslation = null
             currentArtwork = null
+            lastEmptyFetchSongId = null
+            lastEmptyFetchAtMs = 0L
             loadJob?.cancel()
             translateJob?.cancel()
-            syncNotification()
-            updateVisibility()
-            return
+            return true
         }
-        if (song.id == currentSongId) {
-            syncNotification()
-            updateVisibility()
-            return
-        }
+        if (song.id == currentSongId && currentSong != null) return false
 
         currentSongId = song.id
         loadedResourcesSongId = null
@@ -282,6 +337,8 @@ class FloatingLyricsController(
         currentLyrics = null
         currentTranslation = null
         currentArtwork = null
+        lastEmptyFetchSongId = null
+        lastEmptyFetchAtMs = 0L
 
         overlayView?.setArtwork(null)
         overlayView?.updateLyricState(
@@ -291,10 +348,17 @@ class FloatingLyricsController(
             karaokeProgress = 0f,
             songProgress = 0f,
         )
-
+        lastRenderedInstrumental = true
         loadJob?.cancel()
         translateJob?.cancel()
-        if (config.enabled) {
+        return true
+    }
+
+    fun onSongChanged() {
+        if (TvDevice.isTv(context)) return
+        val changed = ensureCurrentSongSynced()
+        val song = currentSong
+        if (changed && song != null && config.enabled) {
             loadSongResources(song)
         }
         syncNotification()
@@ -313,7 +377,7 @@ class FloatingLyricsController(
 
     fun onPlaybackChanged() {
         if (TvDevice.isTv(context)) return
-        val playing = player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
+        val playing = isActivelyPlaying()
         overlayView?.setPlaying(playing)
 
         pauseHideJob?.cancel()
@@ -326,7 +390,7 @@ class FloatingLyricsController(
             if (config.hideWhenPaused) {
                 pauseHideJob = scope.launch(Dispatchers.Main) {
                     delay(PAUSE_HIDE_DELAY_MS)
-                    if (!player.isPlaying) {
+                    if (!isActivelyPlaying()) {
                         pausedHidden = true
                         updateVisibility()
                     }
@@ -339,10 +403,10 @@ class FloatingLyricsController(
         }
     }
 
-    private fun loadSongResources(song: Song) {
+    private fun loadSongResources(song: Song, attachOnReady: Boolean = false) {
         loadJob?.cancel()
         loadedResourcesSongId = song.id
-        loadJob = scope.launch(Dispatchers.Main) {
+        loadJob = scope.launch(Dispatchers.Main, start = CoroutineStart.UNDISPATCHED) {
             // 1. 앨범 아트 로드 (96px 소프트 비트맵)
             launch {
                 val bmp = withContext(Dispatchers.IO) { fetchArtwork(song.thumbnail) }
@@ -354,37 +418,89 @@ class FloatingLyricsController(
 
             // 2. 동기화 가사 로드 (에피소드 제외)
             if (song.isEpisode) {
+                if (attachOnReady && overlayView == null && shouldShowOverlay()) {
+                    attachOverlay()
+                }
+                startTickerIfNeeded()
                 tickOnce()
                 return@launch
             }
-            val cachedSavedLyrics = withContext(Dispatchers.IO) {
-                runCatching { c.lyrics.savedOnly(song) }.getOrNull()
+
+            val fallbackAttach = if (attachOnReady) {
+                launch {
+                    delay(ATTACH_CACHE_WAIT_MS)
+                    if (currentSongId == song.id && overlayView == null && shouldShowOverlay()) {
+                        attachOverlay()
+                        startTickerIfNeeded()
+                        tickOnce()
+                    }
+                }
+            } else {
+                null
             }
+
+            val cachedSynced = withContext(Dispatchers.IO) {
+                runCatching { c.lyrics.savedOnly(song) }.getOrNull()
+            }?.takeIf { isUsableSyncedLyrics(it) }
+            fallbackAttach?.cancel()
             if (currentSongId != song.id) return@launch
 
-            var fetchFailed = false
-            val fetched = cachedSavedLyrics ?: withContext(Dispatchers.IO) {
+            if (cachedSynced != null) {
+                currentLyrics = cachedSynced
+                lastEmptyFetchSongId = null
+                if (overlayView == null && shouldShowOverlay()) {
+                    attachOverlay()
+                }
+                startTickerIfNeeded()
+                tickOnce()
+                applyLayoutUpdate()
+                overlayView?.post { applyLayoutUpdate() }
+                if (config.showTranslation) {
+                    startTranslation(song, cachedSynced)
+                }
+                return@launch
+            }
+
+            if (overlayView == null && shouldShowOverlay()) {
+                attachOverlay()
+                startTickerIfNeeded()
+                tickOnce()
+            }
+
+            val fetched = withContext(Dispatchers.IO) {
                 try {
                     c.lyrics.auto(song)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "Floating lyrics fetch failed for ${song.id}: $e")
-                    fetchFailed = true
                     null
                 }
             }
             if (currentSongId != song.id) return@launch
-            if (fetchFailed) {
-                // Allow a clean retry when overlay visibility/settings update if network was unavailable
+
+            val synced = fetched?.takeIf { isUsableSyncedLyrics(it) }
+            currentLyrics = synced
+            if (synced == null) {
+                // Allow a clean retry when overlay visibility/settings update if network or cache had no synced lyrics
                 loadedResourcesSongId = null
+                lastEmptyFetchSongId = song.id
+                lastEmptyFetchAtMs = SystemClock.elapsedRealtime()
+            } else {
+                lastEmptyFetchSongId = null
             }
 
-            val synced = fetched?.takeIf { it.synced && it.lines.any { line -> line.timeMs >= 0 } }
-            currentLyrics = synced
+            if (overlayView == null && shouldShowOverlay()) {
+                attachOverlay()
+            }
+            startTickerIfNeeded()
             tickOnce()
-            if (synced != null && config.showTranslation) {
-                startTranslation(song, synced)
+            if (synced != null) {
+                applyLayoutUpdate()
+                overlayView?.post { applyLayoutUpdate() }
+                if (config.showTranslation) {
+                    startTranslation(song, synced)
+                }
             }
         }
     }
@@ -445,11 +561,13 @@ class FloatingLyricsController(
         if (keyguard?.isKeyguardLocked == true) return false
         if (!config.showInApp && appVisible) return false
         if (currentSong == null) return false
-        if (config.hideWhenPaused && pausedHidden && !player.isPlaying) return false
+        if (config.hideWhenPaused && pausedHidden && !isActivelyPlaying()) return false
         return player.mediaItemCount > 0
     }
 
     private fun updateVisibility(forceRelayout: Boolean = false) {
+        ensureCurrentSongSynced()
+        screenInteractive = power?.isInteractive != false
         if (!shouldShowOverlay()) {
             tickJob?.cancel()
             tickJob = null
@@ -458,8 +576,21 @@ class FloatingLyricsController(
         }
 
         val song = currentSong
-        if (song != null && loadedResourcesSongId != song.id && loadJob?.isActive != true) {
-            loadSongResources(song)
+        val needsLoad = song != null && shouldLoadResources(
+            songId = song.id,
+            loadedSongId = loadedResourcesSongId,
+            hasSyncedLyrics = currentLyrics != null,
+            loadJobActive = loadJob?.isActive == true,
+            lastEmptySongId = lastEmptyFetchSongId,
+            lastEmptyAtMs = lastEmptyFetchAtMs,
+            nowMs = SystemClock.elapsedRealtime(),
+        )
+        if (song != null && needsLoad) {
+            if (overlayView == null && currentLyrics == null && !song.isEpisode) {
+                loadSongResources(song, attachOnReady = true)
+                return
+            }
+            loadSongResources(song, attachOnReady = false)
         }
 
         if (overlayView == null) {
@@ -476,9 +607,10 @@ class FloatingLyricsController(
         if (!FloatingLyricsSettings.canDrawOverlays(context)) return
 
         crossWindowBlurEnabled = queryCrossWindowBlurEnabled()
+        val themedCtx = createOverlayContext()
 
         val view = FloatingLyricsOverlayView(
-            context = context,
+            context = themedCtx,
             onPrev = {
                 if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem() else player.seekTo(0L)
             },
@@ -528,22 +660,18 @@ class FloatingLyricsController(
             onHudExpandedChanged = {
                 applyLayoutUpdate()
             },
+            onOverlaySizeChanged = {
+                syncWindowOutlineAfterResize()
+            },
         )
 
         crossWindowBlurEnabled = queryCrossWindowBlurEnabled()
         view.setCrossWindowBlurEnabled(crossWindowBlurEnabled)
         view.applyConfig(config)
         view.setArtwork(currentArtwork)
-        view.setPlaying(player.isPlaying)
+        view.setPlaying(isActivelyPlaying())
+        lastRenderedInstrumental = applyLyricStateToView(view)
 
-        val overlayBaseCtx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching {
-                context.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
-            }.getOrElse { context }
-        } else {
-            context
-        }
-        val themedCtx = ContextThemeWrapper(overlayBaseCtx, android.R.style.Theme_Translucent_NoTitleBar)
         val dialog = Dialog(themedCtx, android.R.style.Theme_Translucent_NoTitleBar).apply {
             requestWindowFeature(Window.FEATURE_NO_TITLE)
             setCancelable(false)
@@ -595,7 +723,13 @@ class FloatingLyricsController(
             Log.w(TAG, "Failed to attach floating lyrics overlay: $e")
             runCatching { dialog.dismiss() }
             view.onDetached()
+            lastRenderedInstrumental = null
         }
+    }
+
+    private fun syncWindowOutlineAfterResize() {
+        val window = overlayDialog?.window ?: return
+        window.decorView.invalidateOutline()
     }
 
     private fun applyLayoutUpdate() {
@@ -615,6 +749,10 @@ class FloatingLyricsController(
             attrs.copyFrom(params)
             window.attributes = attrs
             layoutParams = window.attributes
+            view.invalidateOutline()
+            view.requestLayout()
+            window.decorView.invalidateOutline()
+            window.decorView.requestLayout()
         } catch (e: WindowManager.BadTokenException) {
             Log.w(TAG, "Floating lyrics token invalid, detaching: $e")
             detachOverlay()
@@ -661,6 +799,7 @@ class FloatingLyricsController(
         overlayDialog = null
         overlayView = null
         layoutParams = null
+        lastRenderedInstrumental = null
         view?.onDetached()
         runCatching { dialog?.dismiss() }
     }
@@ -823,7 +962,7 @@ class FloatingLyricsController(
     }
 
     private fun startTickerIfNeeded() {
-        if (!player.isPlaying) {
+        if (!isActivelyPlaying()) {
             tickJob?.cancel()
             tickJob = null
             return
@@ -831,7 +970,7 @@ class FloatingLyricsController(
         if (tickJob?.isActive == true) return
         tickJob = scope.launch(Dispatchers.Main) {
             try {
-                while (isActive && player.isPlaying) {
+                while (isActive && isActivelyPlaying()) {
                     if (!FloatingLyricsSettings.canDrawOverlays(context)) {
                         detachOverlay()
                         break
@@ -845,15 +984,14 @@ class FloatingLyricsController(
         }
     }
 
-    private fun tickOnce() {
-        val view = overlayView ?: return
-        val song = currentSong ?: return
-        val pos = c.player.lyricPosition
+    private fun applyLyricStateToView(view: FloatingLyricsOverlayView): Boolean {
+        val song = currentSong
+        val pos = currentLyricPositionMs()
         val duration = player.duration
         val songProgress = if (duration > 0L) (pos.toFloat() / duration.toFloat()).coerceIn(0f, 1f) else 0f
 
         val lyrics = currentLyrics
-        if (lyrics == null || player.currentMediaItem?.mediaId != song.id) {
+        if (song == null || lyrics == null || player.currentMediaItem?.mediaId != song.id) {
             // 가사 로딩 중이거나 가사가 없는 곡 → 우아한 [26.dp 앨범 아트 + 3줄 이퀄라이저] 미니 알약으로 접힘
             view.updateLyricState(
                 primary = "",
@@ -862,7 +1000,7 @@ class FloatingLyricsController(
                 karaokeProgress = 0f,
                 songProgress = songProgress,
             )
-            return
+            return true
         }
 
         val lines = lyrics.lines
@@ -877,7 +1015,7 @@ class FloatingLyricsController(
                 karaokeProgress = 0f,
                 songProgress = songProgress,
             )
-            return
+            return true
         }
 
         val activeLine = line!!
@@ -903,6 +1041,18 @@ class FloatingLyricsController(
             karaokeProgress = karaoke,
             songProgress = songProgress,
         )
+        return false
+    }
+
+    private fun tickOnce() {
+        val view = overlayView ?: return
+        val prevInstrumental = lastRenderedInstrumental
+        val nextInstrumental = applyLyricStateToView(view)
+        lastRenderedInstrumental = nextInstrumental
+        if (prevInstrumental == true && !nextInstrumental) {
+            applyLayoutUpdate()
+            overlayView?.post { applyLayoutUpdate() }
+        }
     }
 
     private fun registerScreenReceiver() {
@@ -931,9 +1081,33 @@ class FloatingLyricsController(
         private const val TAG = "FloatingLyrics"
         private const val TICK_INTERVAL_MS = 60L
         private const val PAUSE_HIDE_DELAY_MS = 3_000L
+        private const val ATTACH_CACHE_WAIT_MS = 150L
         private const val NATIVE_BLUR_RADIUS_DP = 18f
         private const val DOCK_CLEARANCE_DP = 4f
         internal const val DOCK_SNAP_THRESHOLD_DP = 44f
+        internal const val EMPTY_RETRY_COOLDOWN_MS = 3_000L
+
+        internal fun isUsableSyncedLyrics(lyrics: Lyrics?): Boolean =
+            lyrics != null &&
+                lyrics.synced &&
+                lyrics.lines.any { it.timeMs >= 0 && !it.isGap && it.text.isNotBlank() }
+
+        internal fun shouldLoadResources(
+            songId: String,
+            loadedSongId: String?,
+            hasSyncedLyrics: Boolean,
+            loadJobActive: Boolean,
+            lastEmptySongId: String?,
+            lastEmptyAtMs: Long,
+            nowMs: Long,
+        ): Boolean {
+            if (loadJobActive) return false
+            if (loadedSongId != songId) return true
+            if (!hasSyncedLyrics) {
+                return lastEmptySongId != songId || (nowMs - lastEmptyAtMs) >= EMPTY_RETRY_COOLDOWN_MS
+            }
+            return false
+        }
 
         /**
          * [afterIndex] 이후의 첫 번째 비공백 가사 줄을 리스트 복사 없이 O(k) 스캔으로 반환합니다.

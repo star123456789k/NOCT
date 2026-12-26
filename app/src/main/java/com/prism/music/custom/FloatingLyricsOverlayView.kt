@@ -146,6 +146,7 @@ class FloatingLyricsOverlayView(
     private val onDragMove: (dxPx: Float, dyPx: Float) -> Boolean,
     private val onDragEnd: () -> Unit,
     private val onHudExpandedChanged: (Boolean) -> Unit,
+    private val onOverlaySizeChanged: () -> Unit = {},
 ) : FrameLayout(context), LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
 
     private val lifecycleRegistry = LifecycleRegistry(this)
@@ -177,10 +178,6 @@ class FloatingLyricsOverlayView(
 
     private val composeView: ComposeView
     private var pillCornerRadiusPx = NOCT_PILL_CORNER_RADIUS_DP * context.resources.displayMetrics.density
-    private val pillBlurBackgroundDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = pillCornerRadiusPx
-    }
 
     private val autoCollapseRunnable = Runnable { setHudExpanded(false) }
     private val longPressRunnable = Runnable {
@@ -280,10 +277,17 @@ class FloatingLyricsOverlayView(
         refreshDisplayMetrics()
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w != oldw || h != oldh) {
+            invalidateOutline()
+            onOverlaySizeChanged()
+        }
+    }
+
     fun refreshDisplayMetrics() {
         val currentDensity = context.resources.displayMetrics.density.coerceAtLeast(0.5f)
         pillCornerRadiusPx = NOCT_PILL_CORNER_RADIUS_DP * currentDensity
-        pillBlurBackgroundDrawable.cornerRadius = pillCornerRadiusPx
         maxPillWidthDpState = computeMaxPillWidthDp()
         invalidateOutline()
     }
@@ -388,10 +392,11 @@ class FloatingLyricsOverlayView(
     fun buildWindowBlurBackgroundDrawable(): GradientDrawable {
         val fillAlpha = if (configState.touchThrough) NOCT_PILL_LOCKED_ALPHA else NOCT_PILL_BLUR_ALPHA
         val a = (fillAlpha * 255f).roundToInt().coerceIn(0, 255)
-        pillBlurBackgroundDrawable.cornerRadius = pillCornerRadiusPx
-        pillBlurBackgroundDrawable.setColor(android.graphics.Color.argb(a, 0x0B, 0x0B, 0x0F))
-        pillBlurBackgroundDrawable.invalidateSelf()
-        return pillBlurBackgroundDrawable
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = pillCornerRadiusPx
+            setColor(android.graphics.Color.argb(a, 0x0B, 0x0B, 0x0F))
+        }
     }
 
     /**
@@ -399,14 +404,13 @@ class FloatingLyricsOverlayView(
      */
     private fun syncWindowBlurSurface() {
         val nativeBlur = isNativeWindowBlurActive()
+        background = null
         if (nativeBlur) {
-            background = buildWindowBlurBackgroundDrawable()
             clipToOutline = true
             elevation = 10f * context.resources.displayMetrics.density
             invalidateOutline()
             invalidate()
         } else {
-            background = null
             clipToOutline = false
             elevation = 0f
             invalidate()
@@ -986,7 +990,7 @@ internal fun CinemaFloatingSubtitleHud(
         label = "cinema_hud_alpha",
     )
 
-    if (hudAlpha <= 0.01f && !hudExpanded) {
+    if (!showSubtitle && hudAlpha <= 0.01f && !hudExpanded) {
         // Keep tiny invisible anchor during instrumental silence so layout never jumps
         Spacer(Modifier.size(1.dp))
         return

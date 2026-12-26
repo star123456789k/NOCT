@@ -939,7 +939,10 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         // Next pressed (or a song picked) before this one had its say: a skip, for recommendations' sake.
         flushPlayTime(skipped = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)
         applyLiveVideo()
-        val song = mediaItem?.toSong() ?: return
+        val song = mediaItem?.toSong() ?: run {
+            if (::floatingLyrics.isInitialized) floatingLyrics.onSongChanged()
+            return
+        }
         // Disliked songs are passed over when the queue reaches them on its own (tapping one still plays it), and so are
         // artists the listener doesn't want played when a radio or autoplay brought them (a playlist they picked plays as it is).
         val picked = c.queue.source.value.kind == QueueKind.RADIO || player.currentMediaItemIndex >= c.queue.autoplayStart.value.let { if (it < 0) Int.MAX_VALUE else it }
@@ -3201,12 +3204,15 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                     player.seekTo((player.currentPosition + 30_000).coerceAtMost((end - 1_000).coerceAtLeast(0)))
                 }
                 floatingLyricsCommand.customAction -> {
+                    ensureAttachedAndStarted()
                     val ctx = this@PlaybackService
                     val cur = com.prism.music.custom.FloatingLyricsSettings.get(ctx)
                     val hasPerm = com.prism.music.custom.FloatingLyricsSettings.canDrawOverlays(ctx)
                     when {
                         !cur.enabled || !hasPerm -> {
-                            com.prism.music.custom.FloatingLyricsSettings.update(ctx) { it.copy(enabled = true) }
+                            com.prism.music.custom.FloatingLyricsSettings.update(ctx) {
+                                it.copy(enabled = true, touchThrough = false)
+                            }
                             if (!hasPerm) {
                                 runCatching { com.prism.music.ui.lockscreen.LockScreenGate.openPermissionPage(ctx) }
                                 android.widget.Toast.makeText(
@@ -3223,9 +3229,12 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                             com.prism.music.custom.FloatingLyricsSettings.update(ctx) { it.copy(touchThrough = false) }
                         }
                         else -> {
-                            com.prism.music.custom.FloatingLyricsSettings.update(ctx) { it.copy(enabled = false) }
+                            com.prism.music.custom.FloatingLyricsSettings.update(ctx) {
+                                it.copy(enabled = false, touchThrough = false)
+                            }
                         }
                     }
+                    if (::floatingLyrics.isInitialized) floatingLyrics.refreshNow()
                     updateButtons()
                 }
             }

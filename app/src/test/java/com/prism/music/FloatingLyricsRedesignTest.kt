@@ -225,6 +225,7 @@ class FloatingLyricsRedesignTest {
         view.applyConfig(FloatingLyricsConfig(enabled = true, mode = FloatingLyricsMode.OPTICAL_PILL))
         assertTrue(view.isNativeWindowBlurActive())
         val blurDrawable = view.buildWindowBlurBackgroundDrawable()
+        assertTrue("Window blur drawable must not be aliased to overlay view background", view.background !== blurDrawable)
         assertEquals(
             FloatingLyricsOverlayView.NOCT_PILL_CORNER_RADIUS_DP * context.resources.displayMetrics.density,
             blurDrawable.cornerRadius,
@@ -250,5 +251,103 @@ class FloatingLyricsRedesignTest {
         assertTrue(controllerSrc.contains("PowerManager.ACTION_POWER_SAVE_MODE_CHANGED"))
 
         view.onDetached()
+    }
+
+    @Test
+    fun syncedLyricsValidationAndRetryPolicy_handlePlainCacheAndEmptyRetry() {
+        val src = com.prism.music.data.prefs.LyricsSource.LRCLIB
+        val plain = com.prism.music.data.lyrics.Lyrics(
+            source = src,
+            synced = false,
+            lines = listOf(LyricLine(0L, "Unsynced lyric line")),
+        )
+        val blankSynced = com.prism.music.data.lyrics.Lyrics(
+            source = src,
+            synced = true,
+            lines = listOf(LyricLine(0L, "", isGap = true), LyricLine(2_000L, "   ")),
+        )
+        val validSynced = com.prism.music.data.lyrics.Lyrics(
+            source = src,
+            synced = true,
+            lines = listOf(LyricLine(0L, "", isGap = true), LyricLine(3_000L, "Real synced line")),
+        )
+
+        assertFalse(FloatingLyricsController.isUsableSyncedLyrics(null))
+        assertFalse(FloatingLyricsController.isUsableSyncedLyrics(plain))
+        assertFalse(FloatingLyricsController.isUsableSyncedLyrics(blankSynced))
+        assertTrue(FloatingLyricsController.isUsableSyncedLyrics(validSynced))
+
+        val cooldown = FloatingLyricsController.EMPTY_RETRY_COOLDOWN_MS
+        // Initial load always runs unless already in flight
+        assertTrue(
+            FloatingLyricsController.shouldLoadResources(
+                songId = "songA",
+                loadedSongId = null,
+                hasSyncedLyrics = false,
+                loadJobActive = false,
+                lastEmptySongId = null,
+                lastEmptyAtMs = 0L,
+                nowMs = 1_000L,
+            ),
+        )
+        assertFalse(
+            FloatingLyricsController.shouldLoadResources(
+                songId = "songA",
+                loadedSongId = null,
+                hasSyncedLyrics = false,
+                loadJobActive = true,
+                lastEmptySongId = null,
+                lastEmptyAtMs = 0L,
+                nowMs = 1_000L,
+            ),
+        )
+        // Avoid spamming within cooldown after empty result
+        assertFalse(
+            FloatingLyricsController.shouldLoadResources(
+                songId = "songA",
+                loadedSongId = "songA",
+                hasSyncedLyrics = false,
+                loadJobActive = false,
+                lastEmptySongId = "songA",
+                lastEmptyAtMs = 1_000L,
+                nowMs = 1_000L + cooldown - 1L,
+            ),
+        )
+        // Retry allowed once cooldown elapses
+        assertTrue(
+            FloatingLyricsController.shouldLoadResources(
+                songId = "songA",
+                loadedSongId = "songA",
+                hasSyncedLyrics = false,
+                loadJobActive = false,
+                lastEmptySongId = "songA",
+                lastEmptyAtMs = 1_000L,
+                nowMs = 1_000L + cooldown,
+            ),
+        )
+        // Retry allowed immediately when OFF->ON clears lastEmptySongId
+        assertTrue(
+            FloatingLyricsController.shouldLoadResources(
+                songId = "songA",
+                loadedSongId = "songA",
+                hasSyncedLyrics = false,
+                loadJobActive = false,
+                lastEmptySongId = null,
+                lastEmptyAtMs = 1_000L,
+                nowMs = 1_100L,
+            ),
+        )
+        // Already loaded usable synced lyrics for same song -> skip reload
+        assertFalse(
+            FloatingLyricsController.shouldLoadResources(
+                songId = "songA",
+                loadedSongId = "songA",
+                hasSyncedLyrics = true,
+                loadJobActive = false,
+                lastEmptySongId = null,
+                lastEmptyAtMs = 0L,
+                nowMs = 10_000L,
+            ),
+        )
     }
 }
