@@ -1061,6 +1061,37 @@ fun NoctWordmark(
     )
 }
 
+/** Ultra-restrained single-line Home top-left `N O C T` wordmark tokens (`0.dp` extra vertical height). */
+internal val NOCT_HOME_WORDMARK_FONT_SIZE: TextUnit = 13.sp
+internal val NOCT_HOME_WORDMARK_LETTER_SPACING: TextUnit = 0.22.em
+internal const val NOCT_HOME_WORDMARK_ALPHA: Float = 0.85f
+
+/**
+ * Single-line ultra-restrained `N O C T` wordmark placed at Home's top-left, horizontally center-aligned
+ * with the top-right profile avatar circle (`Geist Mono`, `13.sp`, `+0.22em`, `white @ 0.85f`).
+ */
+@Composable
+fun NoctHomeHeaderWordmark(
+    modifier: Modifier = Modifier,
+    color: Color = Color.White.copy(alpha = NOCT_HOME_WORDMARK_ALPHA),
+) {
+    BasicText(
+        text = "NOCT",
+        style = TextStyle(
+            fontFamily = ObsidianFonts.TechnicalMono,
+            fontWeight = FontWeight.Medium,
+            fontSize = NOCT_HOME_WORDMARK_FONT_SIZE,
+            lineHeight = NOCT_HOME_WORDMARK_FONT_SIZE,
+            letterSpacing = NOCT_HOME_WORDMARK_LETTER_SPACING,
+            color = color,
+            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+        ),
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier,
+    )
+}
+
 /**
  * Precision Technical Mono uppercase micro-label (`10.5.sp`, `+0.10.em`, `white @ 0.42f`, `tnum`)
  * for hi-fi audio telemetry, `REWIND 2026`, `UP NEXT`, and section eyebrows.

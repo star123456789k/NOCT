@@ -600,13 +600,19 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     LaunchedEffect(coverDeck, isPlaying, volume.dragging, deckOnTap) {
         if (coverDeck && isPlaying && !volume.dragging && deckOnTap) { delay(5000); coverDeck = false }
     }
-    // Vertical MV overlay chips: obey videoControlsHide + videoButtonsHide faithfully across all 4 VideoControls modes.
+    // Vertical MV overlay chips: tap to reveal and smoothly auto-hide after 3s of inactivity while playing,
+    // while keeping resolveVideoOverlayVisibility semantics intact across all 4 VideoControls modes.
     var videoChips by remember { mutableStateOf(false) }
+    var videoChipsTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(videoMode, settings.view.videoControlsHide, settings.view.videoButtonsHide) {
         videoChips = videoMode && !(settings.view.videoButtonsHide && !settings.view.videoControlsHide)
+        if (videoChips) videoChipsTick++
     }
-    LaunchedEffect(videoChips, isPlaying, videoHidesDeck, videoHidesButtons) {
-        if (videoChips && videoHidesButtons && !videoHidesDeck && isPlaying) { delay(3000); videoChips = false }
+    LaunchedEffect(videoMode, videoChips, videoChipsTick, isPlaying, videoHidesDeck) {
+        if (videoMode && videoChips && !videoHidesDeck && isPlaying) {
+            delay(NOCT_PORTRAIT_MV_OVERLAY_AUTO_HIDE_MS)
+            videoChips = false
+        }
     }
     // Lyrics layout: each song opens on its lyrics once they're in (a song without any stays on the cover).
     val hasLyrics = lyricsState.lyrics != null
@@ -1619,35 +1625,53 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             deckRevealed = coverDeck,
                             chipsToggled = videoChips,
                         )
-                        val chipsAlpha by animateFloatAsState(if (chipsShown) 1f else 0f, tween(200), label = "videoChips")
+                        val chipsAlpha by animateFloatAsState(
+                            targetValue = if (chipsShown) 1f else 0f,
+                            animationSpec = tween(
+                                durationMillis = if (chipsShown) 220 else 320,
+                                easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing,
+                            ),
+                            label = "videoChips",
+                        )
                         val renderOverlayChips: @Composable (Modifier) -> Unit = { chipsModifier ->
-                            if (chipsShown || chipsAlpha > 0f) {
+                            if (chipsShown || chipsAlpha > 0.01f) {
                                 Row(
                                     chipsModifier
                                         .graphicsLayer { alpha = chipsAlpha }
                                         .testTag("videoChips"),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    if (!videoBehind) VideoChip(if (videoFill) VideoFitArrowsIcon else VideoFillArrowsIcon, if (videoFill) tr(R.string.fit_video) else tr(R.string.fill)) { videoFill = !videoFill }
+                                    if (!videoBehind) VideoChip(if (videoFill) VideoFitArrowsIcon else VideoFillArrowsIcon, if (videoFill) tr(R.string.fit_video) else tr(R.string.fill)) {
+                                        if (chipsShown) { videoChipsTick++; videoFill = !videoFill }
+                                    }
                                     if (!wide) VideoChip(if (videoBehind) VideoBoxFrameIcon else VideoBackdropIcon, if (videoBehind) tr(R.string.video_in_a_box) else tr(R.string.full_bleed_video)) {
-                                        c.settings.setVideoFullBleed(!settings.videoFullBleed)
+                                        if (chipsShown) { videoChipsTick++; c.settings.setVideoFullBleed(!settings.videoFullBleed) }
                                     }
                                     if (activity != null) VideoChip(PrismIcons.PictureInPicture, tr(R.string.picture_in_picture)) {
-                                        if (!activity.enterPip()) android.widget.Toast.makeText(
-                                            context, tr(R.string.picture_in_picture_is_off_for), android.widget.Toast.LENGTH_SHORT,
-                                        ).show()
+                                        if (chipsShown) {
+                                            videoChipsTick++
+                                            if (!activity.enterPip()) android.widget.Toast.makeText(
+                                                context, tr(R.string.picture_in_picture_is_off_for), android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
                                     }
-                                    VideoChip(PrismIcons.Fullscreen, tr(R.string.full_screen)) { fullscreenVideo = true }
+                                    VideoChip(PrismIcons.Fullscreen, tr(R.string.full_screen)) {
+                                        if (chipsShown) { videoChipsTick++; fullscreenVideo = true }
+                                    }
                                 }
                             }
                         }
+                        val videoSlotHeight = fullArt + ART_TITLE_GAP / 2
+                        val videoSlotInnerWidth = sleeveMaxWidth.coerceAtLeast(160.dp)
+                        val fittedVideoWidth = minOf(videoSlotInnerWidth, videoSlotHeight * portraitVideoRatio)
+                        val fittedVideoHeight = (fittedVideoWidth / portraitVideoRatio).coerceAtMost(videoSlotHeight)
                         Box(
                             Modifier
                                 // requiredWidth wider than the column overflows equally on
                                 // both sides, so this already reaches both screen edges.
                                 .offset { IntOffset(0, artTop().roundToPx()) }
                                 .requiredWidth(sleeveMaxWidth + PLAYER_GUTTER * 2)
-                                .height(fullArt + ART_TITLE_GAP / 2)
+                                .height(videoSlotHeight)
                                 .graphicsLayer {
                                     clip = false
                                     alpha = 1f - 2f * p()
@@ -1659,17 +1683,23 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                         if (videoHidesDeck) {
                                             val next = !coverDeck
                                             coverDeck = next
-                                            if (videoHidesButtons) videoChips = next
+                                            if (videoHidesButtons) {
+                                                videoChips = next
+                                                if (next) videoChipsTick++
+                                            }
                                         } else {
-                                            videoChips = !videoChips
+                                            val next = !videoChips
+                                            videoChips = next
+                                            if (next) videoChipsTick++
                                         }
                                     })
                                 },
                         ) {
                             if (!videoBehind) {
                                 val videoBreathPhase = rememberObsidianVideoBreathPhase()
-                                // Unclipped frame wrapper sized dynamically to the stream's actual VideoSize ratio (1.0..2.39)
-                                // so square #000000 letterboxes are permanently eliminated and overlay chips align inside the video frame.
+                                // Exact aspect-fitted frame sized to the stream's VideoSize ratio (1.0..2.39)
+                                // clamped within the slot so zero letterbox bars appear and all 4 overlay chips
+                                // stay strictly inside the resized video frame's bottom-right safe area.
                                 val frameModifier = if (videoFill) {
                                     Modifier
                                         .fillMaxSize()
@@ -1677,9 +1707,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 } else {
                                     Modifier
                                         .align(Alignment.Center)
-                                        .fillMaxWidth()
-                                        .padding(horizontal = PLAYER_GUTTER)
-                                        .aspectRatio(portraitVideoRatio)
+                                        .size(width = fittedVideoWidth, height = fittedVideoHeight)
                                 }
                                 Box(frameModifier) {
                                     // 120fps phase-skipping 2-Orb radial glow spreading 120% W x 140% H behind the video frame
@@ -2211,7 +2239,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             song,
                             lyricsState,
                             onChangeSource = { showProviders = true },
-                            modifier = Modifier.padding(bottom = 6.dp),
+                            modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
                             onAnalyze = { showAnalysis = true },
                         )
                         // NOCT 2/5: 4-pill utility bar dismantled — album artwork & floating lyrics breathe in uninterrupted obsidian space.
@@ -2362,7 +2390,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 songTitle = song.title,
                 onDismiss = { showComments = false },
                 modifier = Modifier.fillMaxSize(),
-                hazeState = if (playerGlassOn) playerHaze else null,
+                hazeState = null,
             )
         }
         }
@@ -2370,6 +2398,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
 
     playerSheets()
 }
+
+internal const val NOCT_PORTRAIT_MV_OVERLAY_AUTO_HIDE_MS: Long = 3_000L
 
 /**
  * The status bar's room at the top, also while it's hidden (Hide status bar): the player keeps its place and only the bar

@@ -75,6 +75,10 @@ object AiReplayReportTags {
     const val RETRY_BTN = "ai_replay_retry_button"
 }
 
+/** TitaniumMoonlight-family desaturated Midnight Slate Blue (`#829AB8`, S≈28%) for AI Replay accents. */
+internal val NOCT_AI_REPORT_SLATE_BLUE: Color = Color(0xFF829AB8)
+internal val NOCT_AI_REPORT_SLATE_SECONDARY: Color = Color(0xFF8A97AB)
+
 /**
  * Replay 화면에 자연스럽게 녹아드는 리퀴드 글래스 'AI 개인화 음악 리포트' 카드.
  *
@@ -112,9 +116,9 @@ fun AiReplayReportCard(
         AiTranslationConfigStore.hasAnyConfiguredAiKey(context)
     }
 
-    // Editorial Obsidian monochrome silver accents (blocks khaki/muddy dynamic primary bleed)
-    val accentPrimary = Color(0xFFD8DCE6)
-    val accentTertiary = Color(0xFF9EA6BA)
+    // TitaniumMoonlight-family muted Midnight Slate Blue accents (saturation desaturated 15~20% into #829AB8)
+    val accentPrimary = NOCT_AI_REPORT_SLATE_BLUE
+    val accentTertiary = NOCT_AI_REPORT_SLATE_SECONDARY
 
     var digest by remember(periodKey, countedScopeKey) { mutableStateOf<ReplayReportDigest?>(null) }
     var digestLoading by remember(periodKey, countedScopeKey) { mutableStateOf(true) }
@@ -201,7 +205,7 @@ fun AiReplayReportCard(
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                Color(0xFF8B9DC8).copy(alpha = 0.09f),
+                                NOCT_AI_REPORT_SLATE_BLUE.copy(alpha = 0.08f),
                                 Color.Transparent,
                             ),
                             center = c1,
@@ -353,7 +357,7 @@ fun AiReplayReportCard(
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(accentPrimary.copy(alpha = if (dark) 0.20f else 0.13f))
+                                    .background(accentPrimary.copy(alpha = if (dark) 0.14f else 0.12f))
                                     .then(
                                         with(CustomLiquidGlass) {
                                             Modifier.specularGlassBorder(CircleShape, dark = dark, width = 0.8.dp, accentTint = accentPrimary)

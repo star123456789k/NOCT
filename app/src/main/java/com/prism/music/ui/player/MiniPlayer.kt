@@ -4,11 +4,13 @@ import com.prism.music.R
 import com.prism.music.tr
 import com.prism.music.ui.theme.PrismIcons
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -50,6 +52,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
@@ -336,15 +339,22 @@ fun MiniPlayer(
             )
             Spacer(Modifier.width(12.dp))
             AnimatedContent(
-                s,
-                transitionSpec = { (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 3 } + fadeOut()) },
-                modifier = Modifier.weight(1f),
+                targetState = s,
+                contentKey = { "${it.id}|${it.title}|${it.artistText}" },
+                transitionSpec = { noctMiniPlayerTrackTextTransition() },
+                modifier = Modifier
+                    .weight(1f)
+                    .clipToBounds(),
                 label = "mini",
             ) { playing ->
                 // #328: as the version picked to play in its place, if any.
                 val song = com.prism.music.data.SongVersions.shownOf(playing)
                 val miniTranslated = com.prism.music.custom.CustomTitleTranslator.rememberListTranslatedTitle(song)
-                Column(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clipToBounds(),
+                ) {
                     Text(
                         song.title,
                         maxLines = 1,
@@ -434,6 +444,38 @@ fun MiniPlayer(
             }
         }
     }
+}
+
+internal const val NOCT_MINI_TEXT_EXIT_MS: Int = 90
+internal const val NOCT_MINI_TEXT_ENTER_MS: Int = 180
+internal const val NOCT_MINI_TEXT_ENTER_DELAY_MS: Int = 40
+
+/**
+ * Exit-first sequential fade transition for [MiniPlayer] title/subtitle swaps:
+ * clears the outgoing glyphs (`90ms`, [FastOutLinearInEasing]) before bringing in the next track
+ * (`180ms`, `40ms` delay, [com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing]) with
+ * clipped bounds to guarantee 0% overlapping character ghosting.
+ */
+internal fun noctMiniPlayerTrackTextTransition(): ContentTransform {
+    val silk = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing
+    val enter = fadeIn(
+        tween(
+            durationMillis = NOCT_MINI_TEXT_ENTER_MS,
+            delayMillis = NOCT_MINI_TEXT_ENTER_DELAY_MS,
+            easing = silk,
+        ),
+    )
+    val exit = fadeOut(
+        tween(
+            durationMillis = NOCT_MINI_TEXT_EXIT_MS,
+            easing = FastOutLinearInEasing,
+        ),
+    )
+    return ContentTransform(
+        targetContentEnter = enter,
+        initialContentExit = exit,
+        sizeTransform = SizeTransform(clip = true),
+    )
 }
 
 /** The mini player's progress in [color] (#231); null keeps the split light. Unlike the player it can sit on light glass. */

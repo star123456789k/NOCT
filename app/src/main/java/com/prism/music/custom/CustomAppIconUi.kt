@@ -69,20 +69,27 @@ object CustomAppIconUi {
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Image(
-                painter = painterResource(preset.backgroundRes),
-                contentDescription = null,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .scale(1.5f),
-            )
-            Image(
-                painter = painterResource(preset.foregroundRes),
-                contentDescription = null,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .scale(1.5f),
-            )
+            if (preset == CustomAppIconPreset.NOCT_OBSIDIAN) {
+                com.prism.music.ui.theme.obsidian.NocturneEclipseMark(
+                    modifier = Modifier.fillMaxSize(),
+                    drawBackground = true,
+                )
+            } else {
+                Image(
+                    painter = painterResource(preset.backgroundRes),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scale(1.5f),
+                )
+                Image(
+                    painter = painterResource(preset.foregroundRes),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scale(1.5f),
+                )
+            }
         }
     }
 

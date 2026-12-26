@@ -57,8 +57,8 @@ enum class CustomAppIconPreset(
         alias = ".MainActivity",
         backgroundRes = R.drawable.ic_launcher_background,
         foregroundRes = R.drawable.ic_launcher_foreground,
-        descriptionKo = "시그니처 NOCT 옵시디언 글래스 원반 아이콘",
-        descriptionEn = "Signature NOCT obsidian optical disc icon",
+        descriptionKo = "시그니처 NOCT 초승달 광학 링 (Nocturne Eclipse)",
+        descriptionEn = "Signature NOCT Nocturne Eclipse crescent icon",
     ),
     YTM(
         key = "ytm",

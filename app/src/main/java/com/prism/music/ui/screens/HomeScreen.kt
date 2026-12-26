@@ -798,7 +798,19 @@ private fun HomeTopRow(greeting: String, today: String, showGreeting: Boolean) {
             )
             // Settings, Home screen, Continue line hides it.
             if (settings.home.continueLine) ContextLine()
-        } else Spacer(Modifier.weight(1f))
+        } else Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            com.prism.music.ui.theme.obsidian.NoctHomeHeaderWordmark(
+                color = if (com.prism.music.ui.theme.LocalIsDark.current) {
+                    Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.NOCT_HOME_WORDMARK_ALPHA)
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = com.prism.music.ui.theme.obsidian.NOCT_HOME_WORDMARK_ALPHA)
+                },
+                modifier = Modifier.testTag("noct_brand_wordmark"),
+            )
+        }
         // Podcasts live a tap away from Home (as on Spotify's), in the same quiet round button as Customize.
         // With the top Customize button off, Podcasts moves over into its place, beside the account.
         // Settings → Home screen → "Podcasts button" off (#28): Podcasts opens from Library instead.

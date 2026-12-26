@@ -1,29 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NOCT Obsidian Adaptive Icon Background: deep pitch #09090B obsidian canvas with a
-     restrained upper-left dark slate falloff. -->
+<!-- NOCT Signature Adaptive Icon Background (Nocturne Eclipse): pure deep #09090B obsidian canvas. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Deep #09090B obsidian base -->
+    <!-- Deep #09090B obsidian ground (zero glow smudge) -->
     <path
         android:pathData="M0,0h108v108h-108z"
         android:fillColor="#FF09090B" />
-
-    <!-- Subtle upper-left dark ambient gradient -->
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="28"
-                android:centerY="28"
-                android:gradientRadius="68"
-                android:startColor="#FF13141A"
-                android:centerColor="#FF0C0C10"
-                android:endColor="#0009090B" />
-        </aapt:attr>
-    </path>
 </vector>

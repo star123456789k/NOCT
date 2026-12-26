@@ -1,20 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 13+ Monochrome Themed Icon for NOCT: NOCT Optical Disc & Single 45° Crescent. -->
+<!-- Android 13+ Monochrome Themed Icon for NOCT — Nocturne Eclipse (초승달 광학 링)
+     Exact solid #FFFFFF silhouette matching ic_launcher_foreground.xml (R=22.0 minus 0.90R @ +0.07R,+0.07R). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Clean single optical disc silhouette ring (outer radius 25.55 tangent to crescent) -->
     <path
-        android:pathData="M54,29.35 A24.65,24.65 0 1,0 54,78.65 A24.65,24.65 0 1,0 54,29.35 Z"
-        android:strokeWidth="1.8"
-        android:strokeColor="#FFFFFFFF"
-        android:fillColor="#00000000" />
-
-    <!-- Prominent top-left 45° tapering crescent catchlight -->
-    <path
-        android:pathData="M28.70,57.56 A25.55,25.55 0 0,1 57.56,28.70 A29.0,29.0 0 0,0 28.70,57.56 Z"
-        android:fillColor="#FFFFFFFF" />
+        android:fillType="evenOdd"
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,32 A22,22 0 1,0 54,76 A22,22 0 1,0 54,32 Z M55.54,35.74 A19.8,19.8 0 1,0 55.54,75.34 A19.8,19.8 0 1,0 55.54,35.74 Z" />
 </vector>

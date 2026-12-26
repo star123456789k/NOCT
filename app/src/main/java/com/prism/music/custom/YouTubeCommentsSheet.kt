@@ -85,6 +85,12 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+internal val COMMENTS_SHEET_TOP_CORNER_RADIUS = 28.dp
+internal val COMMENTS_SHEET_SHAPE = RoundedCornerShape(
+    topStart = COMMENTS_SHEET_TOP_CORNER_RADIUS,
+    topEnd = COMMENTS_SHEET_TOP_CORNER_RADIUS,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun YouTubeCommentsSheet(
@@ -94,14 +100,14 @@ fun YouTubeCommentsSheet(
 ) {
     PauseBackgroundEffectsWhileOpen()
     val scope = rememberCoroutineScope()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetShape = COMMENTS_SHEET_SHAPE
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = ObsidianColors.TextPrimary,
         tonalElevation = 0.dp,
         scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
         shape = sheetShape,
@@ -112,7 +118,7 @@ fun YouTubeCommentsSheet(
             modifier = with(CustomLiquidGlass) {
                 Modifier
                     .fillMaxWidth()
-                    .obsidianModalSheetSurface(shape = sheetShape, denseTextOverlay = true)
+                    .obsidianModalSheetSurface(shape = sheetShape, denseTextOverlay = false)
             }
                 .navigationBarsPadding()
                 .padding(bottom = 12.dp)
@@ -142,7 +148,9 @@ fun YouTubeCommentsSheet(
 /**
  * 유튜브 스타일 도킹 댓글 패널:
  * - 상단 영상/앨범 커버 영역 아래 라인에 맞춰 도킹되어 영상·표지·분위기 이펙트·비주얼라이저를 가리지 않고 유지합니다.
- * - 고밀도 딥 스모크(`#0C0C0F @ 0.86f` + `40.dp` 블러, 폴백 `0.96f`)로 하단 재생 화면 텍스트 비침을 완전히 차단합니다.
+ * - 옵션 시트(`ActionSheet` / `PrismSheet`)와 동일한 상단 `28.dp` 곡률 + 무테두리 `white @ 0.22f` 드래그 핸들 +
+ *   상단 곡선부 한정 중앙 집중 타원 캐치라이트(`SheetTopGlow`, `0.75.dp`, 좌우 수직면 `0.00f`)를 적용해
+ *   상단 일자 컷 회귀 없이 매끄럽게 마감합니다.
  */
 @Composable
 fun YouTubeCommentsDockedPanel(
@@ -150,12 +158,12 @@ fun YouTubeCommentsDockedPanel(
     songTitle: String = "",
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    hazeState: dev.chrisbanes.haze.HazeState? = null,
+    @Suppress("UNUSED_PARAMETER") hazeState: dev.chrisbanes.haze.HazeState? = null,
 ) {
     val scope = rememberCoroutineScope()
     val latestOnDismiss by rememberUpdatedState(onDismiss)
     BackHandler { latestOnDismiss() }
-    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val sheetShape = COMMENTS_SHEET_SHAPE
     val dragOffset = remember { androidx.compose.animation.core.Animatable(0f) }
     val dismissThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 110.dp.toPx() }
     val dragToDismissModifier = Modifier.pointerInput(dismissThresholdPx) {
@@ -192,22 +200,17 @@ fun YouTubeCommentsDockedPanel(
         Box(
             modifier = modifier
                 .offset { androidx.compose.ui.unit.IntOffset(0, dragOffset.value.toInt()) }
+                .clip(sheetShape)
                 .clickable(
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                     indication = null,
                 ) { /* Absorb stray taps on empty panel surface without intercepting child buttons or list scroll */ }
-                .obsidianDropShadow(
-                    shape = sheetShape,
-                    color = Color.Black.copy(alpha = 0.65f),
-                    blurRadius = 24.dp,
-                    offsetY = (-4).dp,
-                )
                 .let { base ->
                     with(CustomLiquidGlass) {
                         base.obsidianModalSheetSurface(
                             shape = sheetShape,
-                            denseTextOverlay = true,
-                            hazeState = hazeState,
+                            denseTextOverlay = false,
+                            hazeState = null,
                         )
                     }
                 }
@@ -1370,6 +1373,34 @@ private fun CommentsHeader(
     }
 }
 
+/**
+ * Unified Obsidian monochrome avatar for YouTube comments & replies:
+ * - Renders `#1E1E24` (`ObsidianColors.SurfaceLevel2`) circle + `#9E9EAA` silver person silhouette
+ *   matching Home/Settings (`ObsidianAccountAvatarImage`) whenever no photo exists or YouTube serves
+ *   a flat/pure-white default avatar, keeping the `인기순` pure-white anchor visually uncontested.
+ */
+@Composable
+private fun CommentAuthorAvatar(
+    avatarUrl: String?,
+    size: androidx.compose.ui.unit.Dp,
+    iconSize: androidx.compose.ui.unit.Dp,
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(ObsidianColors.SurfaceLevel2)
+            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2),
+        contentAlignment = Alignment.Center,
+    ) {
+        com.prism.music.ui.screens.ObsidianAccountAvatarImage(
+            url = avatarUrl?.takeIf { it.isNotBlank() },
+            description = null,
+            iconSize = iconSize,
+        )
+    }
+}
+
 @Composable
 private fun CommentRow(
     comment: YouTubeComment,
@@ -1384,33 +1415,12 @@ private fun CommentRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top
     ) {
-        // 프로필 이미지
-        if (comment.authorAvatarUrl != null) {
-            AsyncImage(
-                model = comment.authorAvatarUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = comment.authorName.take(1),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-            }
-        }
+        // 프로필 이미지 (기본/단색/순백 아바타 → #1E1E24 + #9E9EAA 실버 실루엣 통일)
+        CommentAuthorAvatar(
+            avatarUrl = comment.authorAvatarUrl,
+            size = 36.dp,
+            iconSize = 19.dp,
+        )
 
         // 댓글 본문 내용
         Column(modifier = Modifier.weight(1f)) {
@@ -1666,32 +1676,11 @@ private fun ReplyRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top
     ) {
-        if (reply.authorAvatarUrl != null) {
-            AsyncImage(
-                model = reply.authorAvatarUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = reply.authorName.take(1),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
+        CommentAuthorAvatar(
+            avatarUrl = reply.authorAvatarUrl,
+            size = 28.dp,
+            iconSize = 15.dp,
+        )
 
         Column(modifier = Modifier.weight(1f)) {
             Row(

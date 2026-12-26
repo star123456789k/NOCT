@@ -1,21 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NOCT Status-Bar Notification Icon (24dp): Optical Crescent Emblem
-     matching ic_launcher_monochrome.xml cleanly inside 24x24 viewport. -->
+<!-- NOCT Status-Bar Notification Icon (24dp) — Nocturne Eclipse (초승달 광학 링)
+     Exact Boolean Subtract (evenOdd) solid #FFFFFF silhouette (R=9.2 minus 0.90R=8.28 @ +0.07R,+0.07R). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
 
-    <!-- Clean optical disc silhouette ring (outer radius 9.22 tangent to crescent) -->
     <path
-        android:pathData="M12,3.4 A8.60,8.60 0 1,0 12,20.6 A8.60,8.60 0 1,0 12,3.4 Z"
-        android:strokeWidth="1.24"
-        android:strokeColor="#FFFFFFFF"
-        android:fillColor="#00000000" />
-
-    <!-- Razor-sharp 45° top-left crescent catchlight -->
-    <path
-        android:pathData="M2.87,13.28 A9.22,9.22 0 0,1 13.28,2.87 A10.90,10.90 0 0,0 2.87,13.28 Z"
-        android:fillColor="#FFFFFFFF" />
+        android:fillType="evenOdd"
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2.8 A9.2,9.2 0 1,0 12,21.2 A9.2,9.2 0 1,0 12,2.8 Z M12.644,4.364 A8.28,8.28 0 1,0 12.644,20.924 A8.28,8.28 0 1,0 12.644,4.364 Z" />
 </vector>

@@ -154,7 +154,36 @@ internal fun isFlatDefaultAvatarPixels(pixels: IntArray, w: Int, h: Int): Boolea
             ringCount++
         }
     }
-    if (ringCount < 10) return false
+    if (ringCount < 10) {
+        // Handle transparent-perimeter flat monochrome default silhouette icons (e.g., white glyph on alpha 0)
+        var opaqueCount = 0
+        var sumR = 0L; var sumG = 0L; var sumB = 0L
+        for (i in 0 until w * h) {
+            val px = pixels[i]
+            if (((px ushr 24) and 0xFF) >= 200) {
+                sumR += (px ushr 16) and 0xFF
+                sumG += (px ushr 8) and 0xFF
+                sumB += px and 0xFF
+                opaqueCount++
+            }
+        }
+        if (opaqueCount < 12) return true
+        val avgR = (sumR / opaqueCount).toInt()
+        val avgG = (sumG / opaqueCount).toInt()
+        val avgB = (sumB / opaqueCount).toInt()
+        val monoTolSq = 28f * 28f
+        var monoHits = 0
+        for (i in 0 until w * h) {
+            val px = pixels[i]
+            if (((px ushr 24) and 0xFF) >= 200) {
+                val r = (px ushr 16) and 0xFF
+                val g = (px ushr 8) and 0xFF
+                val b = px and 0xFF
+                if (rgbDistSq(r, g, b, avgR, avgG, avgB) <= monoTolSq) monoHits++
+            }
+        }
+        return monoHits >= (opaqueCount * 0.88f).toInt()
+    }
 
     // Component-wise median background color (immune to isolated JPEG/edge outliers)
     val sortedR = ringR.copyOf(ringCount).apply { sort() }

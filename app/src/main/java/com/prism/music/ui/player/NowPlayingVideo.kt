@@ -394,7 +394,12 @@ internal fun FullscreenVideo(
     // #422: a swipe down leaves full screen, as its exit button does (not in picture-in-picture, which has no gestures).
     val leaveAfter = with(androidx.compose.ui.platform.LocalDensity.current) { SidewaysVideo.SWIPE_DOWN_DP.dp.toPx() }
     val exit by androidx.compose.runtime.rememberUpdatedState(onExit)
-    val lyricsBottomPad by animateDpAsState(if (controls && !pip) 96.dp else 20.dp, tween(240), label = "fsLyricsBottom")
+    val lyricsBottomPad by animateDpAsState(
+        if (controls && !pip) NOCT_FULLSCREEN_MV_LYRICS_BOTTOM_CONTROLS_SHOWN_DP
+        else NOCT_FULLSCREEN_MV_LYRICS_BOTTOM_CONTROLS_HIDDEN_DP,
+        tween(240),
+        label = "fsLyricsBottom",
+    )
     Box(
         Modifier.fillMaxSize().background(Color.Black)
             .pointerInput(Unit) { detectTapGestures(onTap = { controls = !controls }, onDoubleTap = { pc.togglePlay() }) }
@@ -530,17 +535,18 @@ internal fun FullscreenVideo(
             }
         }
         if (!pip) {
-            // Subtle 18%-height cinema scrim behind landscape MV subtitles (#000000 @ 0.00f -> 0.35f)
+            // 22%-height theatrical black cinema scrim behind lowered landscape MV subtitles (#000000 @ 0.00f -> 0.45f)
             if (showVideoLyrics && !song.isEpisode && lyricsState.lines.any { it.timeMs >= 0 }) {
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .fillMaxHeight(0.18f)
+                        .fillMaxHeight(0.22f)
                         .drawWithCache {
                             val cinemaScrim = Brush.verticalGradient(
                                 0.00f to Color.Transparent,
-                                1.00f to Color.Black.copy(alpha = 0.35f),
+                                0.48f to Color.Black.copy(alpha = NOCT_FULLSCREEN_MV_CINEMA_SCRIM_ALPHA * 0.44f),
+                                1.00f to Color.Black.copy(alpha = NOCT_FULLSCREEN_MV_CINEMA_SCRIM_ALPHA),
                             )
                             onDrawBehind { drawRect(cinemaScrim) }
                         },
@@ -561,6 +567,10 @@ internal fun FullscreenVideo(
         }
     }
 }
+
+internal val NOCT_FULLSCREEN_MV_LYRICS_BOTTOM_CONTROLS_HIDDEN_DP = 8.dp
+internal val NOCT_FULLSCREEN_MV_LYRICS_BOTTOM_CONTROLS_SHOWN_DP = 84.dp
+internal const val NOCT_FULLSCREEN_MV_CINEMA_SCRIM_ALPHA: Float = 0.45f
 
 /** A seek shown over the cover: [steps] in a row of [step] seconds each, back or [ahead]. */
 internal data class SeekFlash(val ahead: Boolean, val steps: Int, val at: Long, val step: Int = 10)

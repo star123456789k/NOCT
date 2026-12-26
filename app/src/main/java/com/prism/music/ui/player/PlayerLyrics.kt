@@ -213,6 +213,32 @@ internal val OBSIDIAN_LYRIC_OVERFLOW_FADE_WIDTH = 36.dp
 internal const val NOCT_LYRIC_SWAP_EXIT_MS: Int = 100
 internal const val NOCT_LYRIC_SWAP_ENTER_MS: Int = 220
 internal const val NOCT_LYRIC_SWAP_ENTER_DELAY_MS: Int = 60
+internal const val NOCT_FULLSCREEN_MV_SUBTITLE_SHADOW_ALPHA: Float = 0.40f
+internal val NOCT_FULLSCREEN_MV_SUBTITLE_SHADOW_BLUR_DP = 4.dp
+internal val NOCT_LYRICS_BOTTOM_FADE_CLEARANCE_DP = 16.dp
+internal val NOCT_LYRICS_BOTTOM_FADE_SPAN_DP = 64.dp
+
+/**
+ * Computes vertical `BlendMode.DstIn` fade stops `(fadeStartFrac, fadeEndFrac)` for full-screen lyrics
+ * so `alpha = 0f` finishes strictly [clearancePx] (`16.dp`) ABOVE the bottom edge (above the 3 bottom
+ * pills `AI 해석 · 표시 · 번역` when controls are visible), preventing any lyric overlap behind the pills.
+ */
+internal fun computeLyricsBottomFadeStops(
+    heightPx: Float,
+    controlsOpen: Boolean,
+    clearancePx: Float,
+    fadeSpanPx: Float,
+): Pair<Float, Float> {
+    if (heightPx <= 1f) return if (controlsOpen) 0.78f to 0.94f else 0.70f to 0.88f
+    val clampedClearance = clearancePx.coerceIn(0f, heightPx * 0.30f)
+    val fadeEndPx = (heightPx - clampedClearance).coerceIn(heightPx * 0.62f, heightPx)
+    val rawEndFrac = (fadeEndPx / heightPx).coerceIn(0.62f, 0.96f)
+    val endFrac = if (controlsOpen) rawEndFrac else minOf(0.90f, rawEndFrac)
+    val effectiveSpanPx = maxOf(fadeSpanPx.coerceAtLeast(1f), heightPx * 0.14f)
+    val rawStartFrac = ((endFrac * heightPx - effectiveSpanPx) / heightPx).coerceIn(0.25f, (endFrac - 0.06f).coerceAtLeast(0.25f))
+    val startFrac = if (controlsOpen) rawStartFrac else minOf(0.72f, rawStartFrac)
+    return startFrac to endFrac
+}
 
 /**
  * Sequential lyric-line swap transition: quickly clears the outgoing line (`100ms`,
@@ -1034,8 +1060,34 @@ internal fun lyricScrollTargetPx(progress: Float, contentWidthPx: Int, viewportW
 }
 
 /**
+ * Computes normalized left/right `16.dp` edge fade strengths (`0f..1f`) for marquee lyric rows
+ * (both original line 1 and translation line 2):
+ * - Non-overflowing short lines (`overflowPx <= 1f`) strictly return `0f to 0f`.
+ * - Stationary lines (`scrollPx <= 0.5f`, i.e. `scrollOffset == 0`) strictly keep the leading edge
+ *   at `0f` (OFF, zero dimming of the first character) while fading the trailing edge at `1f`.
+ * - Actively scrolling lines smoothly ramp the leading edge to `1f` and fade both left and right edges
+ *   across `16.dp` (`OBSIDIAN_MARQUEE_EDGE_FADE_WIDTH`).
+ */
+internal fun computeProgressLyricEdgeFades(
+    overflowPx: Float,
+    scrollPx: Float,
+    fadePx: Float,
+    rampPx: Float = (fadePx * 0.25f).coerceAtLeast(1f),
+    rtl: Boolean = false,
+): Pair<Float, Float> {
+    if (overflowPx <= 1f || fadePx <= 1f) return 0f to 0f
+    val clamped = scrollPx.coerceIn(0f, overflowPx)
+    val safeRamp = rampPx.coerceAtLeast(1f)
+    val startFade = if (clamped <= 0.5f) 0f else ((clamped - 0.5f) / safeRamp).coerceIn(0f, 1f)
+    val remaining = (overflowPx - clamped).coerceAtLeast(0f)
+    val endFade = if (remaining <= 0.5f) 0f else if (clamped <= 0.5f) 1f else ((remaining - 0.5f) / safeRamp).coerceIn(0f, 1f)
+    return if (rtl) endFade to startFade else startFade to endFade
+}
+
+/**
  * 한 줄에 들어오지 않는 긴 가사를 폰트 축소 없이 원래 크기 그대로 표시하고,
- * [progressProvider] 진행률에 맞춰 부드럽게 수평 스크롤하며 좌우 끝에 페이드 마스크를 적용합니다.
+ * [progressProvider] 진행률에 맞춰 부드럽게 수평 스크롤하며 좌우 끝에 `16.dp` `BlendMode.DstIn`
+ * 알파 페이드 마스크를 적용합니다. (원문 1번째 줄 · 발음 · 번역문 2번째 줄 공통 적용)
  */
 @Composable
 private fun ProgressScrollingLyricRow(
@@ -1049,7 +1101,7 @@ private fun ProgressScrollingLyricRow(
 ) {
     val latestProgress by rememberUpdatedState(progressProvider)
     var viewportWidthPx by remember { mutableIntStateOf(0) }
-    var contentWidthPx by remember { mutableIntStateOf(0) }
+    var contentWidthPx by remember(lineKey) { mutableIntStateOf(0) }
     val overflowPx = (contentWidthPx - viewportWidthPx).coerceAtLeast(0).toFloat()
     val smoothScrollPx = remember(lineKey) { mutableFloatStateOf(0f) }
 
@@ -1107,8 +1159,10 @@ private fun ProgressScrollingLyricRow(
         Modifier
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithCache {
-                val fadePx = 22.dp.toPx().coerceAtMost(size.width * 0.22f)
-                val rightStart = size.width - fadePx
+                val fadePx = com.prism.music.ui.theme.obsidian.OBSIDIAN_MARQUEE_EDGE_FADE_WIDTH.toPx()
+                    .coerceAtMost(size.width * 0.35f)
+                val rampPx = minOf(fadePx * 0.25f, 4.dp.toPx()).coerceAtLeast(1f)
+                val rightStart = (size.width - fadePx).coerceAtLeast(0f)
                 val fullLeftBrush = if (fadePx > 1f) {
                     Brush.horizontalGradient(
                         0f to Color.Transparent,
@@ -1133,12 +1187,16 @@ private fun ProgressScrollingLyricRow(
                 onDrawWithContent {
                     drawContent()
                     if (fadePx <= 1f) return@onDrawWithContent
-                    val cur = smoothScrollPx.floatValue.coerceIn(0f, overflowPx)
-                    val startFadeFrac = (cur / fadePx).coerceIn(0f, 1f)
-                    val endFadeFrac = ((overflowPx - cur) / fadePx).coerceIn(0f, 1f)
-                    val leftFade = if (rtl) endFadeFrac else startFadeFrac
-                    val rightFade = if (rtl) startFadeFrac else endFadeFrac
-                    if (leftFade > 0.01f) {
+                    val liveOverflowPx = (contentWidthPx - viewportWidthPx).coerceAtLeast(0).toFloat()
+                    if (liveOverflowPx <= 1f) return@onDrawWithContent
+                    val (leftFade, rightFade) = computeProgressLyricEdgeFades(
+                        overflowPx = liveOverflowPx,
+                        scrollPx = smoothScrollPx.floatValue,
+                        fadePx = fadePx,
+                        rampPx = rampPx,
+                        rtl = rtl,
+                    )
+                    if (leftFade > 0.005f) {
                         val q = (leftFade * 255f).roundToInt().coerceIn(0, 255)
                         val brush = if (q >= 254) {
                             fullLeftBrush
@@ -1163,7 +1221,7 @@ private fun ProgressScrollingLyricRow(
                             )
                         }
                     }
-                    if (rightFade > 0.01f) {
+                    if (rightFade > 0.005f) {
                         val q = (rightFade * 255f).roundToInt().coerceIn(0, 255)
                         val brush = if (q >= 254) {
                             fullRightBrush
@@ -1218,8 +1276,10 @@ private fun ProgressScrollingLyricRow(
                     }
                 }
                 .graphicsLayer {
-                    if (overflowPx > 1f) {
-                        translationX = if (rtl) smoothScrollPx.floatValue else -smoothScrollPx.floatValue
+                    val liveOverflow = (contentWidthPx - viewportWidthPx).coerceAtLeast(0).toFloat()
+                    if (liveOverflow > 1f) {
+                        val cur = smoothScrollPx.floatValue.coerceIn(0f, liveOverflow)
+                        translationX = if (rtl) cur else -cur
                     }
                 },
         ) {
@@ -1329,12 +1389,15 @@ fun FullscreenVideoLyricsOverlay(
     val instrumental = current == null || current.isGap
     val rawText = if (instrumental) "" else current!!.text
 
-    val cinemaShadow = remember {
-        androidx.compose.ui.graphics.Shadow(
-            color = Color.Black.copy(alpha = 0.90f),
-            offset = Offset(0f, 2f),
-            blurRadius = 10f,
-        )
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val cinemaShadow = remember(density) {
+        with(density) {
+            androidx.compose.ui.graphics.Shadow(
+                color = Color.Black.copy(alpha = NOCT_FULLSCREEN_MV_SUBTITLE_SHADOW_ALPHA),
+                offset = Offset(0f, 1.dp.toPx()),
+                blurRadius = NOCT_FULLSCREEN_MV_SUBTITLE_SHADOW_BLUR_DP.toPx(),
+            )
+        }
     }
     val baseFontSize = 18.sp * fsOrigScale
     val transFontSize = 18.sp * fsTransScale
@@ -2193,30 +2256,41 @@ fun LyricsPanel(
         delay(LYRIC_RESETTLE_MS)
         if (synced && !browsing && placed && lead >= 0) listState.settleLine(lead, look.position > 0f, animate = true)
     }
-    val bottomFadeStart = if (controlsOpen) 0.85f else 0.72f
-    val bottomFadeEnd = if (controlsOpen) 1.0f else 0.90f
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
             .padding(bottom = if (controlsOpen) 0.dp else 36.dp)
+            .clipToBounds()
             .nestedScroll(controlsOnScroll)
             .pointerInput(controlsOpen) { if (!controlsOpen) detectTapGestures { onRevealControls() } }
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithCache {
+                val clearancePx = NOCT_LYRICS_BOTTOM_FADE_CLEARANCE_DP.toPx()
+                val fadeSpanPx = NOCT_LYRICS_BOTTOM_FADE_SPAN_DP.toPx()
+                val (bottomFadeStart, bottomFadeEnd) = computeLyricsBottomFadeStops(
+                    heightPx = size.height,
+                    controlsOpen = controlsOpen,
+                    clearancePx = clearancePx,
+                    fadeSpanPx = fadeSpanPx,
+                )
                 val fadeBrush = Brush.verticalGradient(
-                    0f to Color.Transparent,
+                    0.00f to Color.Transparent,
                     0.11f to Color.Black,
                     bottomFadeStart to Color.Black,
                     bottomFadeEnd to Color.Transparent,
+                    1.00f to Color.Transparent,
                 )
                 onDrawWithContent {
                     drawContent()
                     drawRect(fadeBrush, blendMode = BlendMode.DstIn)
                 }
             },
-        // Lower down, room for the last line to settle (lifted, #341, it needs a little more than the rest of the page).
-        contentPadding = PaddingValues(top = settleAt, bottom = if (look.position == 0f) 420.dp else maxOf(420.dp, maxHeight)),
+        // Lower down, extra room above the elevated bottom fade zone so the last lyric line settles cleanly without colliding with bottom pills.
+        contentPadding = PaddingValues(
+            top = settleAt,
+            bottom = if (look.position == 0f) maxOf(420.dp, maxHeight * 0.65f + 72.dp) else maxOf(420.dp, maxHeight + 48.dp),
+        ),
     ) {
         itemsIndexed(lines) { index, line ->
             if (!synced && line.text.startsWith("[") && line.text.endsWith("]")) {

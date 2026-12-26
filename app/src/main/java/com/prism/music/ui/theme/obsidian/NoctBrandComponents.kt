@@ -93,8 +93,91 @@ internal object NoctSplashState {
     var consumed: Boolean = false
 }
 
+/** NOCT Signature Brand Mark — 「Nocturne Eclipse」 (초승달 광학 링) mathematical constants. */
+val NOCT_ECLIPSE_BG_COLOR: Color = Color(0xFF09090B)
+val NOCT_ECLIPSE_CORE_COLOR: Color = Color(0xFF060608)
+const val NOCT_ECLIPSE_OUTER_RADIUS_RATIO: Float = 22.0f / 72.0f
+const val NOCT_ECLIPSE_INNER_RADIUS_RATIO: Float = 0.90f
+const val NOCT_ECLIPSE_INNER_OFFSET_RATIO: Float = 0.07f
+const val NOCT_ECLIPSE_RING_END_ALPHA: Float = 0.12f
+private const val INV_SQRT_2: Float = 0.70710677f
+
 /**
- * Ultra-lightweight, non-blocking 0.4s NOCT Optical Glass Disc + 45° Silver Crescent launch dissolve.
+ * Reusable zero-allocation NOCT Signature Brand Mark — 「Nocturne Eclipse」.
+ *
+ * Exact Boolean Subtract geometry (zero center dot, zero uniform stroke ring, zero radial glow):
+ * - Background (optional): deep `#09090B` obsidian
+ * - Outer circle: center `(cx, cy)`, radius `R` (`22/72` = `61.1%` diameter of visible icon box)
+ * - Inner cutout: center `(cx + 0.07R, cy + 0.07R)`, radius `0.90R`, filled `#060608` pure black
+ * - Asymmetric crescent optical ring (`Outer − Inner`): 45° diagonal linear gradient
+ *   `#FFFFFF` (10:30) → `#FFFFFF @ 0.12f` (4:30)
+ */
+@Composable
+fun NocturneEclipseMark(
+    modifier: Modifier = Modifier,
+    drawBackground: Boolean = true,
+    outerRadiusRatio: Float = NOCT_ECLIPSE_OUTER_RADIUS_RATIO,
+    alphaProvider: () -> Float = { 1f },
+    scaleProvider: () -> Float = { 1f },
+) {
+    Box(
+        modifier = modifier
+            .drawWithCache {
+                val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                val outerR = (size.minDimension * outerRadiusRatio).coerceAtLeast(1f)
+                val innerR = outerR * NOCT_ECLIPSE_INNER_RADIUS_RATIO
+                val shift = outerR * NOCT_ECLIPSE_INNER_OFFSET_RATIO
+                val innerCenter = Offset(center.x + shift, center.y + shift)
+
+                val outerPath = Path().apply {
+                    addOval(androidx.compose.ui.geometry.Rect(center = center, radius = outerR))
+                }
+                val innerPath = Path().apply {
+                    addOval(androidx.compose.ui.geometry.Rect(center = innerCenter, radius = innerR))
+                }
+                val eclipseRingPath = Path.combine(PathOperation.Difference, outerPath, innerPath)
+
+                val diag = outerR * INV_SQRT_2
+                val ringGradient = Brush.linearGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.White,
+                        1.0f to Color.White.copy(alpha = NOCT_ECLIPSE_RING_END_ALPHA),
+                    ),
+                    start = Offset(center.x - diag, center.y - diag),
+                    end = Offset(center.x + diag, center.y + diag),
+                )
+
+                onDrawBehind {
+                    val a = alphaProvider().coerceIn(0f, 1f)
+                    if (a <= 0.002f) return@onDrawBehind
+                    if (drawBackground) {
+                        drawRect(color = NOCT_ECLIPSE_BG_COLOR.copy(alpha = a))
+                    }
+                    val s = scaleProvider()
+                    withTransform({
+                        if (s != 1f) scale(scaleX = s, scaleY = s, pivot = center)
+                    }) {
+                        // Deep #060608 eclipse moon sphere — complete silence, zero center dot
+                        drawCircle(
+                            color = NOCT_ECLIPSE_CORE_COLOR,
+                            radius = innerR,
+                            center = innerCenter,
+                            alpha = a,
+                        )
+                        // Boolean Subtract asymmetric crescent optical ring
+                        drawPath(
+                            path = eclipseRingPath,
+                            brush = ringGradient,
+                            alpha = a,
+                        )
+                    }
+                }
+            },
+    )
+}
+
+/**
+ * Ultra-lightweight, non-blocking 0.4s NOCT 「Nocturne Eclipse」 crescent optical ring launch dissolve.
  *
  * - Never intercepts pointer events (touches pass straight through to Home).
  * - Matches Android 12+ `#09090B` system SplashScreen canvas seamlessly with zero flash.
@@ -112,12 +195,12 @@ fun NoctSplashOverlay(
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         NoctSplashState.consumed = true
-        // 0.00 -> 0.40 (160ms): optical disc & 45° silver crescent breathe alive on #09090B obsidian
+        // 0.00 -> 0.40 (160ms): Nocturne Eclipse crescent optical ring breathes alive on #09090B obsidian
         progress.animateTo(
             targetValue = 0.40f,
             animationSpec = tween(durationMillis = NOCT_SPLASH_BLOOM_MS, easing = FastOutSlowInEasing),
         )
-        // 0.40 -> 1.00 (240ms): optical disc & obsidian veil dissolve smoothly into Home
+        // 0.40 -> 1.00 (240ms): Nocturne Eclipse mark & obsidian veil dissolve smoothly into Home
         progress.animateTo(
             targetValue = 1.00f,
             animationSpec = tween(durationMillis = NOCT_SPLASH_FADEOUT_MS, easing = FastOutSlowInEasing),
@@ -131,99 +214,27 @@ fun NoctSplashOverlay(
             .testTag("noct_splash_overlay")
             .drawWithCache {
                 val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                val unitPx = 1.45.dp.toPx()
-                val discRadius = 25.5f * unitPx
-                val planeRadius = 23.6f * unitPx
-                val rimRadius = 25.25f * unitPx
-                val rimStrokePx = 1.25f * unitPx
-                val peakPos = Offset(center.x - 18.03f * unitPx, center.y - 18.03f * unitPx)
+                val outerR = 32.dp.toPx()
+                val innerR = outerR * NOCT_ECLIPSE_INNER_RADIUS_RATIO
+                val shift = outerR * NOCT_ECLIPSE_INNER_OFFSET_RATIO
+                val innerCenter = Offset(center.x + shift, center.y + shift)
 
-                val haloRadius = 38f * unitPx
-                val haloBrush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.00f to Color(0x44F4F7FF),
-                        0.50f to Color(0x16D2DCF2),
-                        1.00f to Color.Transparent,
-                    ),
-                    center = peakPos,
-                    radius = haloRadius * 0.65f,
-                )
-
-                val discBrush = Brush.linearGradient(
-                    colorStops = arrayOf(
-                        0.00f to Color(0xFF262733),
-                        0.45f to Color(0xFF15161D),
-                        1.00f to Color(0xFF0B0B0F),
-                    ),
-                    start = Offset(center.x - 18f * unitPx, center.y - 18f * unitPx),
-                    end = Offset(center.x + 18f * unitPx, center.y + 18f * unitPx),
-                )
-                val planeBrush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.00f to Color(0xFF1F202A),
-                        0.58f to Color(0xFF121218),
-                        1.00f to Color(0xFF0B0B0F),
-                    ),
-                    center = Offset(center.x - 12f * unitPx, center.y - 12f * unitPx),
-                    radius = 32f * unitPx,
-                )
-                val rimRingBrush = Brush.linearGradient(
-                    colorStops = arrayOf(
-                        0.00f to Color.White,
-                        0.48f to Color(0xF0F3F6FC),
-                        1.00f to Color(0xE0E6ECF5),
-                    ),
-                    start = Offset(center.x - 20f * unitPx, center.y - 20f * unitPx),
-                    end = Offset(center.x + 20f * unitPx, center.y + 20f * unitPx),
-                )
-
-                // Exact tapering crescent strictly along top-left 45° rim
-                val crescentOuter = Path().apply {
-                    addOval(
-                        androidx.compose.ui.geometry.Rect(
-                            center = center,
-                            radius = 25.55f * unitPx,
-                        ),
-                    )
+                val outerPath = Path().apply {
+                    addOval(androidx.compose.ui.geometry.Rect(center = center, radius = outerR))
                 }
-                val crescentInner = Path().apply {
-                    val shift = 3.465f * unitPx
-                    addOval(
-                        androidx.compose.ui.geometry.Rect(
-                            center = Offset(center.x + shift, center.y + shift),
-                            radius = 28.77f * unitPx,
-                        ),
-                    )
+                val innerPath = Path().apply {
+                    addOval(androidx.compose.ui.geometry.Rect(center = innerCenter, radius = innerR))
                 }
-                val crescentPath = Path.combine(PathOperation.Difference, crescentOuter, crescentInner)
-                val crescentBrush = Brush.radialGradient(
+                val eclipseRingPath = Path.combine(PathOperation.Difference, outerPath, innerPath)
+
+                val diag = outerR * INV_SQRT_2
+                val eclipseRingBrush = Brush.linearGradient(
                     colorStops = arrayOf(
-                        0.00f to Color.White,
-                        0.52f to Color(0xF5F8FCFF),
-                        1.00f to Color(0xE0FFFFFF),
+                        0.0f to Color.White,
+                        1.0f to Color.White.copy(alpha = NOCT_ECLIPSE_RING_END_ALPHA),
                     ),
-                    center = peakPos,
-                    radius = 22.5f * unitPx,
-                )
-                val centerAuraRadius = 5.4f * unitPx
-                val centerAuraBrush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.00f to Color(0x3DFFFFFF),
-                        0.50f to Color(0x12E8EEFF),
-                        1.00f to Color.Transparent,
-                    ),
-                    center = center,
-                    radius = centerAuraRadius,
-                )
-                val centerDotRadius = 1.65f * unitPx
-                val centerDotBrush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.00f to Color.White,
-                        0.55f to Color(0xF2F6FAFF),
-                        1.00f to Color(0xE0FFFFFF),
-                    ),
-                    center = Offset(center.x - 0.4f * unitPx, center.y - 0.4f * unitPx),
-                    radius = 1.95f * unitPx,
+                    start = Offset(center.x - diag, center.y - diag),
+                    end = Offset(center.x + diag, center.y + diag),
                 )
 
                 onDrawBehind {
@@ -232,59 +243,28 @@ fun NoctSplashOverlay(
                     val bloomPhase = (t / 0.40f).coerceIn(0f, 1f)
 
                     // Veil dissolves smoothly into Home without blocking interaction
-                    val veilAlpha = (1f - fadePhase) * 0.92f
+                    val veilAlpha = (1f - fadePhase) * 0.94f
                     if (veilAlpha > 0.002f) {
-                        drawRect(color = ObsidianColors.Canvas.copy(alpha = veilAlpha))
+                        drawRect(color = NOCT_ECLIPSE_BG_COLOR.copy(alpha = veilAlpha))
                     }
 
-                    // Breathing scale (0.94 -> 1.00 -> 1.04) and optical glass disc luminance
+                    // Breathing scale (0.94 -> 1.00 -> 1.04) and Nocturne Eclipse crescent luminance
                     val scale = lerp(0.94f, 1.04f, t)
-                    val discAlpha = lerp(0.32f, 1.0f, bloomPhase) * (1f - fadePhase)
-                    if (discAlpha > 0.004f) {
+                    val markAlpha = lerp(0.28f, 1.0f, bloomPhase) * (1f - fadePhase)
+                    if (markAlpha > 0.004f) {
                         withTransform({
                             scale(scaleX = scale, scaleY = scale, pivot = center)
                         }) {
                             drawCircle(
-                                brush = haloBrush,
-                                radius = haloRadius,
-                                center = peakPos,
-                                alpha = discAlpha,
-                            )
-                            drawCircle(
-                                brush = discBrush,
-                                radius = discRadius,
-                                center = center,
-                                alpha = discAlpha,
-                            )
-                            drawCircle(
-                                brush = planeBrush,
-                                radius = planeRadius,
-                                center = center,
-                                alpha = discAlpha,
-                            )
-                            drawCircle(
-                                brush = rimRingBrush,
-                                radius = rimRadius,
-                                center = center,
-                                alpha = discAlpha,
-                                style = Stroke(width = rimStrokePx),
+                                color = NOCT_ECLIPSE_CORE_COLOR,
+                                radius = innerR,
+                                center = innerCenter,
+                                alpha = markAlpha,
                             )
                             drawPath(
-                                path = crescentPath,
-                                brush = crescentBrush,
-                                alpha = discAlpha,
-                            )
-                            drawCircle(
-                                brush = centerAuraBrush,
-                                radius = centerAuraRadius,
-                                center = center,
-                                alpha = discAlpha,
-                            )
-                            drawCircle(
-                                brush = centerDotBrush,
-                                radius = centerDotRadius,
-                                center = center,
-                                alpha = discAlpha,
+                                path = eclipseRingPath,
+                                brush = eclipseRingBrush,
+                                alpha = markAlpha,
                             )
                         }
                     }

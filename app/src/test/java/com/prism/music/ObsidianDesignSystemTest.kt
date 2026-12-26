@@ -1125,16 +1125,25 @@ class ObsidianDesignSystemTest {
             )
         }
 
-        // 5. Sculpted Obsidian Optical Glass Disc + 45° Silver Crescent icon assets replace Folded-Platinum N & bullseye rings
+        // 5. Nocturne Eclipse (evenOdd Boolean Subtract crescent optical ring, zero center dot, zero glow smudge)
+        val bgIconXml = java.io.File("src/main/res/drawable/ic_launcher_background.xml").readText()
         val fgIconXml = java.io.File("src/main/res/drawable/ic_launcher_foreground.xml").readText()
         val monoIconXml = java.io.File("src/main/res/drawable/ic_launcher_monochrome.xml").readText()
         val notifIconXml = java.io.File("src/main/res/drawable/ic_notification.xml").readText()
-        assertTrue(fgIconXml.contains("Sculpted Obsidian Optical Glass Disc"))
+        assertTrue(bgIconXml.contains("#FF09090B"))
+        assertFalse("Background must not contain blurry radial glow smudge", bgIconXml.contains("radial"))
+        assertTrue(fgIconXml.contains("Nocturne Eclipse"))
+        assertTrue(fgIconXml.contains("android:fillType=\"evenOdd\""))
+        assertTrue(fgIconXml.contains("#FF060608"))
         assertFalse(fgIconXml.contains("Folded-Platinum 'N' Monogram"))
         assertFalse(fgIconXml.contains("concentric micro-grooves"))
-        assertTrue(monoIconXml.contains("NOCT Optical Disc"))
+        assertTrue(monoIconXml.contains("Nocturne Eclipse"))
+        assertTrue(monoIconXml.contains("android:fillType=\"evenOdd\""))
+        assertFalse(monoIconXml.contains("android:strokeWidth"))
         assertFalse(monoIconXml.contains("Architectural 'N' Monogram"))
-        assertTrue(notifIconXml.contains("Optical Crescent Emblem"))
+        assertTrue(notifIconXml.contains("Nocturne Eclipse"))
+        assertTrue(notifIconXml.contains("android:fillType=\"evenOdd\""))
+        assertFalse(notifIconXml.contains("android:strokeWidth"))
         assertFalse(notifIconXml.contains("The Prism mark"))
 
         // 6. Compatibility invariant: applicationId and package namespace remain preserved
@@ -1282,20 +1291,39 @@ class ObsidianDesignSystemTest {
             if (it.exists()) it else java.io.File("app/src/main/java/com/prism/music")
         }
 
-        // 1. High-contrast NOCT launcher icon (360° silver-white ring 0.88..1.0 + 45° crescent + center pin-light)
+        // 1. Nocturne Eclipse brand mark (exact Boolean Subtract evenOdd crescent, #060608 core, 0 center dots, 0 blurry glows)
         val fgXml = java.io.File(resRoot, "drawable/ic_launcher_foreground.xml").readText()
-        assertTrue(fgXml.contains("Sculpted Obsidian Optical Glass Disc"))
-        assertTrue(fgXml.contains("android:strokeWidth=\"1.25\""))
-        assertTrue(fgXml.contains("#E0E6ECF5"))
-        assertTrue(fgXml.contains("Central razor-sharp micro pin-light dot"))
+        assertTrue(fgXml.contains("Nocturne Eclipse"))
+        assertTrue(fgXml.contains("android:fillType=\"evenOdd\""))
+        assertTrue(fgXml.contains("A22,22"))
+        assertTrue(fgXml.contains("A19.8,19.8"))
+        assertTrue(fgXml.contains("55.54,35.74"))
+        assertTrue(fgXml.contains("#FF060608"))
+        assertTrue(fgXml.contains("#FFFFFFFF"))
+        assertTrue(fgXml.contains("#1FFFFFFF"))
+        assertFalse("Foreground must not contain 360-degree stroke ring", fgXml.contains("android:strokeWidth"))
+        assertFalse("Foreground must not contain blurry radial glow smudge", fgXml.contains("android:type=\"radial\""))
+        assertFalse("Foreground must not contain center dot", fgXml.contains("pin-light"))
         val densities = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
         for (d in densities) {
-            assertTrue("Missing mipmap-$d/ic_launcher.png", java.io.File(resRoot, "mipmap-$d/ic_launcher.png").length() > 500)
-            assertTrue("Missing mipmap-$d/ic_launcher_round.png", java.io.File(resRoot, "mipmap-$d/ic_launcher_round.png").length() > 500)
+            assertTrue("Missing mipmap-$d/ic_launcher.png", java.io.File(resRoot, "mipmap-$d/ic_launcher.png").length() > 1_000)
+            assertTrue("Missing mipmap-$d/ic_launcher_round.png", java.io.File(resRoot, "mipmap-$d/ic_launcher_round.png").length() > 1_000)
         }
+        assertEquals(Color(0xFF09090B), com.prism.music.ui.theme.obsidian.NOCT_ECLIPSE_BG_COLOR)
+        assertEquals(Color(0xFF060608), com.prism.music.ui.theme.obsidian.NOCT_ECLIPSE_CORE_COLOR)
+        assertEquals(22.0f / 72.0f, com.prism.music.ui.theme.obsidian.NOCT_ECLIPSE_OUTER_RADIUS_RATIO, 0.0001f)
+        assertEquals(0.90f, com.prism.music.ui.theme.obsidian.NOCT_ECLIPSE_INNER_RADIUS_RATIO, 0.0001f)
+        assertEquals(0.07f, com.prism.music.ui.theme.obsidian.NOCT_ECLIPSE_INNER_OFFSET_RATIO, 0.0001f)
+        assertEquals(0.12f, com.prism.music.ui.theme.obsidian.NOCT_ECLIPSE_RING_END_ALPHA, 0.0001f)
         val brandComp = java.io.File(srcRoot, "ui/theme/obsidian/NoctBrandComponents.kt").readText()
-        assertTrue(brandComp.contains("rimRingBrush"))
-        assertTrue(brandComp.contains("centerDotBrush"))
+        assertTrue(brandComp.contains("fun NocturneEclipseMark("))
+        assertTrue(brandComp.contains("eclipseRingBrush"))
+        assertFalse("Splash overlay must remove legacy uniform rimRingBrush", brandComp.contains("rimRingBrush"))
+        assertFalse("Splash overlay must remove legacy centerDotBrush", brandComp.contains("centerDotBrush"))
+        assertFalse("Splash overlay must remove legacy centerAuraBrush", brandComp.contains("centerAuraBrush"))
+        assertFalse("Splash overlay must remove legacy haloBrush", brandComp.contains("haloBrush"))
+        val customIconUi = java.io.File(srcRoot, "custom/CustomAppIconUi.kt").readText()
+        assertTrue(customIconUi.contains("NocturneEclipseMark("))
 
         // 2. Sequential lyrics swap (100ms fast exit -> 60ms delay + 220ms NoctSilkEasing enter) & 16dp marquee fade
         assertEquals(100, com.prism.music.ui.player.NOCT_LYRIC_SWAP_EXIT_MS)
@@ -1596,5 +1624,99 @@ class ObsidianDesignSystemTest {
             val text = java.io.File(srcRoot, rel).readText()
             assertTrue("Expected bottom contentPadding clearance in $rel", text.contains("bottom = bottomPadding"))
         }
+    }
+
+    @Test
+    fun noct20FinalOneShotPolish_verifiesAllSevenFixesAndReplayStatGuard() {
+        val srcRoot = java.io.File("src/main/java/com/prism/music")
+
+        // §0. Strict invariant: Replay auxiliary Stat() stays tabular TechnicalMono (never Instrument Serif),
+        // while >= 32.sp hero numerals retain EditorialSerif.
+        val replaySrc = java.io.File(srcRoot, "ui/screens/ReplayScreen.kt").readText()
+        val statSection = replaySrc.substringAfter("private fun Stat(").substringBefore("@Composable")
+        assertFalse("Replay auxiliary Stat() must never use Instrument Serif", statSection.contains("EditorialSerif"))
+        assertTrue("Replay auxiliary Stat() must keep TechnicalMono tabular numerals", statSection.contains("ObsidianFonts.TechnicalMono"))
+        assertTrue("Replay hero (>= 32.sp) retains EditorialSerif", replaySrc.contains("numberSize = 50.sp") && replaySrc.contains("ObsidianFonts.EditorialSerif"))
+        assertTrue(replaySrc.contains("fontFeatureSettings = \"tnum\""))
+
+        // #1. Comment sheet top curve (24~28.dp), borderless drag handle, SheetTopGlow, and monochrome default avatars
+        assertTrue(com.prism.music.custom.COMMENTS_SHEET_TOP_CORNER_RADIUS in 24.dp..28.dp)
+        val commentsSrc = java.io.File(srcRoot, "custom/YouTubeCommentsSheet.kt").readText()
+        assertTrue(commentsSrc.contains("CustomLiquidGlass.GlassDragHandle()"))
+        assertTrue(commentsSrc.contains("denseTextOverlay = false"))
+        assertTrue(commentsSrc.contains("CommentAuthorAvatar("))
+        assertTrue(commentsSrc.contains("ObsidianAccountAvatarImage("))
+        assertFalse("Comments avatars must not fall back to bright primaryContainer", commentsSrc.contains("background(MaterialTheme.colorScheme.primaryContainer)"))
+        // Transparent-perimeter pure-white silhouette icon is also caught by flat default avatar guard
+        val whiteOnTransparent = IntArray(32 * 32) { idx ->
+            val x = idx % 32
+            val y = idx / 32
+            if (x in 10..21 && y in 8..23) 0xFFFFFFFF.toInt() else 0x00000000
+        }
+        assertTrue(com.prism.music.ui.screens.isFlatDefaultAvatarPixels(whiteOnTransparent, 32, 32))
+
+        // #2. Full lyrics bottom DstIn fade ends 12~16.dp ABOVE the 3 bottom pills (alpha=0f before reaching buttons)
+        assertTrue(com.prism.music.ui.player.NOCT_LYRICS_BOTTOM_FADE_CLEARANCE_DP in 12.dp..16.dp)
+        val (fadeStartOpen, fadeEndOpen) = com.prism.music.ui.player.computeLyricsBottomFadeStops(
+            heightPx = 1000f,
+            controlsOpen = true,
+            clearancePx = 48f,
+            fadeSpanPx = 192f,
+        )
+        assertTrue("Bottom fade end must finish strictly above 1.0f ($fadeEndOpen)", fadeEndOpen <= 0.96f)
+        assertTrue("Bottom fade start must precede fade end ($fadeStartOpen < $fadeEndOpen)", fadeStartOpen < fadeEndOpen - 0.10f)
+        val playerLyricsSrc = java.io.File(srcRoot, "ui/player/PlayerLyrics.kt").readText()
+        assertTrue(playerLyricsSrc.contains("1.00f to Color.Transparent"))
+
+        // #3. MiniPlayer text transition: clipToBounds + sequential exit-first fade (90ms fadeOut -> 180ms fadeIn after 40ms)
+        assertEquals(90, com.prism.music.ui.player.NOCT_MINI_TEXT_EXIT_MS)
+        assertEquals(180, com.prism.music.ui.player.NOCT_MINI_TEXT_ENTER_MS)
+        assertEquals(40, com.prism.music.ui.player.NOCT_MINI_TEXT_ENTER_DELAY_MS)
+        val miniPlayerSrc = java.io.File(srcRoot, "ui/player/MiniPlayer.kt").readText()
+        assertTrue(miniPlayerSrc.contains(".clipToBounds()"))
+        assertTrue(miniPlayerSrc.contains("noctMiniPlayerTrackTextTransition()"))
+        assertFalse("MiniPlayer must not cross-slide old and new track text", miniPlayerSrc.contains("slideInHorizontally"))
+
+        // #4. Marquee lyrics: both original & translation lines use 16.dp left/right DstIn fade, with left=0f when stationary or short
+        assertEquals(16.dp, com.prism.music.ui.theme.obsidian.OBSIDIAN_MARQUEE_EDGE_FADE_WIDTH)
+        assertEquals(
+            0f to 0f,
+            com.prism.music.ui.player.computeProgressLyricEdgeFades(overflowPx = 0f, scrollPx = 0f, fadePx = 48f),
+        )
+        assertEquals(
+            0f to 1f,
+            com.prism.music.ui.player.computeProgressLyricEdgeFades(overflowPx = 120f, scrollPx = 0f, fadePx = 48f, rtl = false),
+        )
+        assertEquals(
+            1f to 1f,
+            com.prism.music.ui.player.computeProgressLyricEdgeFades(overflowPx = 120f, scrollPx = 40f, fadePx = 48f, rtl = false),
+        )
+        assertEquals(
+            1f to 0f,
+            com.prism.music.ui.player.computeProgressLyricEdgeFades(overflowPx = 120f, scrollPx = 120f, fadePx = 48f, rtl = false),
+        )
+        assertTrue(playerLyricsSrc.contains("OBSIDIAN_MARQUEE_EDGE_FADE_WIDTH"))
+
+        // #5. MV Mode: portrait 16:9 3s auto-hide + fullscreen subtitles lowered 12.dp, scrim 0.45f, shadow 0.40f / 4.dp blur
+        assertEquals(3_000L, com.prism.music.ui.player.NOCT_PORTRAIT_MV_OVERLAY_AUTO_HIDE_MS)
+        assertEquals(8.dp, com.prism.music.ui.player.NOCT_FULLSCREEN_MV_LYRICS_BOTTOM_CONTROLS_HIDDEN_DP)
+        assertEquals(84.dp, com.prism.music.ui.player.NOCT_FULLSCREEN_MV_LYRICS_BOTTOM_CONTROLS_SHOWN_DP)
+        assertTrue(com.prism.music.ui.player.NOCT_FULLSCREEN_MV_CINEMA_SCRIM_ALPHA in 0.42f..0.48f)
+        assertEquals(0.40f, com.prism.music.ui.player.NOCT_FULLSCREEN_MV_SUBTITLE_SHADOW_ALPHA, 0.001f)
+        assertEquals(4.dp, com.prism.music.ui.player.NOCT_FULLSCREEN_MV_SUBTITLE_SHADOW_BLUR_DP)
+
+        // #6. Home top-left single-line N O C T wordmark (Geist Mono 13.sp, +0.22em, white@0.85f)
+        assertEquals(13f, com.prism.music.ui.theme.obsidian.NOCT_HOME_WORDMARK_FONT_SIZE.value, 0.001f)
+        assertEquals(0.22f, com.prism.music.ui.theme.obsidian.NOCT_HOME_WORDMARK_LETTER_SPACING.value, 0.001f)
+        assertEquals(0.85f, com.prism.music.ui.theme.obsidian.NOCT_HOME_WORDMARK_ALPHA, 0.001f)
+        val homeSrc = java.io.File(srcRoot, "ui/screens/HomeScreen.kt").readText()
+        assertTrue(homeSrc.contains("NoctHomeHeaderWordmark("))
+
+        // #7. AI Replay report blue accent desaturated into TitaniumMoonlight Midnight Slate Blue (#829AB8)
+        assertEquals(Color(0xFF829AB8), com.prism.music.custom.NOCT_AI_REPORT_SLATE_BLUE)
+        val slateHsl = FloatArray(3)
+        ColorUtils.colorToHSL(com.prism.music.custom.NOCT_AI_REPORT_SLATE_BLUE.toArgb(), slateHsl)
+        assertTrue("Expected muted slate blue saturation <= 0.34f, got ${slateHsl[1]}", slateHsl[1] <= 0.34f)
+        assertFalse("ReplayScreen must not retain overly saturated #9CB4FF glow", replaySrc.contains("0xFF9CB4FF"))
     }
 }

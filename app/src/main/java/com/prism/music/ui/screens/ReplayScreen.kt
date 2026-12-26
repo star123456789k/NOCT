@@ -839,8 +839,8 @@ private fun HeroCard(d: ReplayData, period: Period, notYet: Boolean, loading: Bo
                 val baseFill = REPLAY_HERO_BASE_COLOR
                 val auroraTopRight = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0.00f to Color(0xFF7B8EC8).copy(alpha = 0.16f),
-                        0.55f to Color(0xFF475480).copy(alpha = 0.06f),
+                        0.00f to com.prism.music.custom.NOCT_AI_REPORT_SLATE_BLUE.copy(alpha = 0.13f),
+                        0.55f to Color(0xFF4A596D).copy(alpha = 0.05f),
                         1.00f to Color.Transparent,
                     ),
                     center = Offset(size.width * 0.88f, size.height * 0.08f),
@@ -1483,7 +1483,7 @@ private fun ClockSection(period: Period, held: MutableState<ClockData?>, still: 
     }
     val emptyClockCell = Color(0xFF1A1A20)
     val silverClockCell = Color(0xFFD6DAE4)
-    val glowAccent = Color(0xFF9CB4FF)
+    val glowAccent = com.prism.music.custom.NOCT_AI_REPORT_SLATE_BLUE
     Column(Modifier.fillMaxWidth().testTag(ReplayTags.CLOCK)) {
         Box(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().recordCard(layer, ObsidianColors.Canvas).padding(bottom = 12.dp)) {
