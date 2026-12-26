@@ -51,6 +51,7 @@ data class ObsidianMoodPalette(
     val orb2RadiusFraction: Float,
     val accent: Color,
     val isTitaniumMoonlight: Boolean = false,
+    val isHighLuminanceArtwork: Boolean = false,
 ) {
     companion object {
         /**
@@ -76,13 +77,17 @@ data class ObsidianMoodPalette(
             orb2RadiusFraction = 0.88f,
             accent = Color(0xFFAAB6C8),
             isTitaniumMoonlight = true,
+            isHighLuminanceArtwork = false,
         )
     }
 }
 
+/** Mean perceptual luminance threshold (`L > 0.80f`) for pure-white cover edge treatment. */
+const val OBSIDIAN_HIGH_LUMINANCE_ARTWORK_THRESHOLD: Float = 0.80f
+
 /**
- * Dynamic color extraction pipeline with Muddy Zone rejection, safe HSL clamping,
- * Titanium Moonlight achromatic fallback, and `LruCache<String, ObsidianMoodPalette>` memoization.
+ * Dynamic color extraction pipeline with Muddy Zone rejection, neon green/lime per-Hue clamping,
+ * safe HSL clamping, high-luminance cover detection, Titanium Moonlight fallback, and LRU cache.
  */
 object ObsidianMoodExtractor {
     private const val ANALYSIS_SIZE_PX = 64
@@ -97,6 +102,10 @@ object ObsidianMoodExtractor {
     private const val CLAMP_SAT_MAX = 0.75f
     private const val CLAMP_LIGHT_MIN = 0.32f
     private const val CLAMP_LIGHT_MAX = 0.50f
+    const val NEON_GREEN_HUE_MIN = 75f
+    const val NEON_GREEN_HUE_MAX = 150f
+    const val NEON_GREEN_SAT_MAX = 0.55f
+    const val NEON_GREEN_LIGHT_MAX = 0.38f
 
     private val cache = object : LruCache<String, ObsidianMoodPalette>(CACHE_MAX_ENTRIES) {}
 
@@ -130,16 +139,39 @@ object ObsidianMoodExtractor {
     }
 
     /**
+     * Computes mean Rec.709 perceptual luminance (`0f..1f`) across non-transparent pixels.
+     */
+    fun computeMeanLuminance(pixels: IntArray): Float {
+        if (pixels.isEmpty()) return 0f
+        var sum = 0.0
+        var count = 0
+        for (pixel in pixels) {
+            val alpha = (pixel ushr 24) and 0xFF
+            if (alpha < 128) continue
+            val r = ((pixel ushr 16) and 0xFF) / 255.0
+            val g = ((pixel ushr 8) and 0xFF) / 255.0
+            val b = (pixel and 0xFF) / 255.0
+            sum += 0.2126 * r + 0.7152 * g + 0.0722 * b
+            count++
+        }
+        return if (count > 0) (sum / count).toFloat().coerceIn(0f, 1f) else 0f
+    }
+
+    /**
      * Clamps surviving color into the safe cinematic OLED envelope:
-     * `Saturation ∈ [0.45, 0.75]`, `Lightness ∈ [0.32, 0.50]`.
+     * - General hues: `Saturation ∈ [0.45, 0.75]`, `Lightness ∈ [0.32, 0.50]`.
+     * - Neon green / lime (`Hue ∈ [75°, 150°]`, e.g. `brat`): stricter `S <= 0.55f`, `L <= 0.38f`.
      */
     fun clampSurvivingColor(argb: Int): Color {
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(argb or (0xFF shl 24), hsl)
+        val h = ((hsl[0] % 360f) + 360f) % 360f
+        val satMax = if (h in NEON_GREEN_HUE_MIN..NEON_GREEN_HUE_MAX) NEON_GREEN_SAT_MAX else CLAMP_SAT_MAX
+        val lightMax = if (h in NEON_GREEN_HUE_MIN..NEON_GREEN_HUE_MAX) NEON_GREEN_LIGHT_MAX else CLAMP_LIGHT_MAX
         val clamped = floatArrayOf(
-            hsl[0],
-            hsl[1].coerceIn(CLAMP_SAT_MIN, CLAMP_SAT_MAX),
-            hsl[2].coerceIn(CLAMP_LIGHT_MIN, CLAMP_LIGHT_MAX),
+            h,
+            hsl[1].coerceIn(CLAMP_SAT_MIN, satMax),
+            hsl[2].coerceIn(CLAMP_LIGHT_MIN, lightMax),
         )
         return Color(ColorUtils.HSLToColor(clamped))
     }
@@ -155,9 +187,15 @@ object ObsidianMoodExtractor {
         darkVibrantRgb: Int?,
         mutedRgb: Int?,
         saturatedPixelRatio: Float = 1f,
+        meanLuminance: Float = 0f,
     ): ObsidianMoodPalette {
+        val highLum = meanLuminance > OBSIDIAN_HIGH_LUMINANCE_ARTWORK_THRESHOLD
         if (saturatedPixelRatio < MIN_SATURATED_PIXEL_RATIO) {
-            return ObsidianMoodPalette.TitaniumMoonlight
+            return if (highLum) {
+                ObsidianMoodPalette.TitaniumMoonlight.copy(isHighLuminanceArtwork = true)
+            } else {
+                ObsidianMoodPalette.TitaniumMoonlight
+            }
         }
 
         val orderedCandidates = listOfNotNull(
@@ -169,7 +207,11 @@ object ObsidianMoodExtractor {
 
         val surviving = orderedCandidates.filterNot(::isRejectedColor)
         if (surviving.isEmpty()) {
-            return ObsidianMoodPalette.TitaniumMoonlight
+            return if (highLum) {
+                ObsidianMoodPalette.TitaniumMoonlight.copy(isHighLuminanceArtwork = true)
+            } else {
+                ObsidianMoodPalette.TitaniumMoonlight
+            }
         }
 
         val primaryColor = clampSurvivingColor(surviving.first())
@@ -198,6 +240,7 @@ object ObsidianMoodExtractor {
             orb2RadiusFraction = 0.88f,
             accent = primaryColor,
             isTitaniumMoonlight = false,
+            isHighLuminanceArtwork = highLum,
         )
     }
 
@@ -231,9 +274,14 @@ object ObsidianMoodExtractor {
         }
         val createdScaled = scaled !== bitmap
         return try {
-            val saturatedRatio = measureSaturatedPixelRatio(scaled)
+            val (saturatedRatio, meanLuminance) = measurePixelStats(scaled)
+            val highLum = meanLuminance > OBSIDIAN_HIGH_LUMINANCE_ARTWORK_THRESHOLD
             if (saturatedRatio < MIN_SATURATED_PIXEL_RATIO) {
-                return ObsidianMoodPalette.TitaniumMoonlight
+                return if (highLum) {
+                    ObsidianMoodPalette.TitaniumMoonlight.copy(isHighLuminanceArtwork = true)
+                } else {
+                    ObsidianMoodPalette.TitaniumMoonlight
+                }
             }
             val palette = Palette.from(scaled)
                 .clearFilters()
@@ -246,6 +294,7 @@ object ObsidianMoodExtractor {
                 darkVibrantRgb = palette.darkVibrantSwatch?.rgb,
                 mutedRgb = palette.mutedSwatch?.rgb,
                 saturatedPixelRatio = saturatedRatio,
+                meanLuminance = meanLuminance,
             )
         } finally {
             if (createdScaled) {
@@ -283,11 +332,11 @@ object ObsidianMoodExtractor {
         return palette
     }
 
-    private fun measureSaturatedPixelRatio(bitmap: Bitmap): Float {
+    private fun measurePixelStats(bitmap: Bitmap): Pair<Float, Float> {
         val w = bitmap.width
         val h = bitmap.height
         val total = w * h
-        if (total <= 0) return 0f
+        if (total <= 0) return 0f to 0f
         val pixels = IntArray(total)
         bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
         val hsl = FloatArray(3)
@@ -301,7 +350,7 @@ object ObsidianMoodExtractor {
                 saturatedCount++
             }
         }
-        return saturatedCount.toFloat() / total.toFloat()
+        return (saturatedCount.toFloat() / total.toFloat()) to computeMeanLuminance(pixels)
     }
 
     private fun hueDistance(argbA: Int, argbB: Int): Float {
@@ -317,8 +366,10 @@ object ObsidianMoodExtractor {
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(primary.toArgb(), hsl)
         val shiftedHue = (hsl[0] + 28f) % 360f
-        val secondarySat = (hsl[1] * 0.82f).coerceIn(CLAMP_SAT_MIN, CLAMP_SAT_MAX)
-        val secondaryLight = (hsl[2] * 0.78f).coerceIn(CLAMP_LIGHT_MIN, CLAMP_LIGHT_MAX)
+        val satMax = if (shiftedHue in NEON_GREEN_HUE_MIN..NEON_GREEN_HUE_MAX) NEON_GREEN_SAT_MAX else CLAMP_SAT_MAX
+        val lightMax = if (shiftedHue in NEON_GREEN_HUE_MIN..NEON_GREEN_HUE_MAX) NEON_GREEN_LIGHT_MAX else CLAMP_LIGHT_MAX
+        val secondarySat = (hsl[1] * 0.82f).coerceIn(CLAMP_SAT_MIN, satMax)
+        val secondaryLight = (hsl[2] * 0.78f).coerceIn(CLAMP_LIGHT_MIN, lightMax)
         return Color(ColorUtils.HSLToColor(floatArrayOf(shiftedHue, secondarySat, secondaryLight)))
     }
 }
@@ -369,6 +420,7 @@ fun lerpObsidianMoodPalette(
         orb2RadiusFraction = androidx.compose.ui.util.lerp(start.orb2RadiusFraction, stop.orb2RadiusFraction, t),
         accent = androidx.compose.ui.graphics.lerp(start.accent, stop.accent, t),
         isTitaniumMoonlight = stop.isTitaniumMoonlight,
+        isHighLuminanceArtwork = if (t < 0.5f) start.isHighLuminanceArtwork else stop.isHighLuminanceArtwork,
     )
 }
 

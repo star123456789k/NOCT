@@ -328,6 +328,7 @@ class FloatingLyricsOverlayView(
         if (crossWindowBlurSupported == enabled) return
         crossWindowBlurSupported = enabled
         syncWindowBlurSurface()
+        invalidateOutline()
     }
 
     fun applyConfig(config: FloatingLyricsConfig) {
@@ -539,6 +540,10 @@ class FloatingLyricsOverlayView(
         const val NOCT_PILL_MAX_WIDTH_FRACTION: Float = 0.86f
         const val NOCT_PILL_BLUR_ALPHA: Float = 0.86f
         const val NOCT_PILL_FALLBACK_ALPHA: Float = 0.90f
+        val NOCT_PILL_FALLBACK_TOP_COLOR: Color = Color(0xFF1E1E24)
+        val NOCT_PILL_FALLBACK_BOTTOM_COLOR: Color = Color(0xFF111115)
+        const val NOCT_PILL_FALLBACK_TOP_ALPHA: Float = 0.94f
+        const val NOCT_PILL_FALLBACK_BOTTOM_ALPHA: Float = 0.96f
         const val NOCT_PILL_LOCKED_ALPHA: Float = 0.70f
         const val HUD_AUTO_COLLAPSE_MS: Long = 3_000L
         private const val LONG_PRESS_MS: Long = 480L
@@ -719,10 +724,22 @@ internal fun OpticalLyricsPillSurface(
             )
             .drawWithCache {
                 val rPx = cornerDp.toPx().coerceAtMost(size.height * 0.5f)
-                val catchlightStrokePx = 0.75.dp.toPx()
-                val outerRimStrokePx = 0.75.dp.toPx()
+                val catchlightStrokePx = com.prism.music.ui.theme.obsidian.snapObsidianStrokePx(0.75.dp.toPx())
+                val outerRimStrokePx = com.prism.music.ui.theme.obsidian.snapObsidianStrokePx(0.75.dp.toPx())
                 val progressHeightPx = 1.5.dp.toPx()
                 val progressBottomMarginPx = 2.dp.toPx()
+
+                // Anodized Smoked Obsidian live fallback (#1E1E24 @ 0.94f -> #111115 @ 0.96f)
+                val anodizedFallbackBrush = Brush.verticalGradient(
+                    0.00f to FloatingLyricsOverlayView.NOCT_PILL_FALLBACK_TOP_COLOR.copy(
+                        alpha = if (locked) 0.78f else FloatingLyricsOverlayView.NOCT_PILL_FALLBACK_TOP_ALPHA,
+                    ),
+                    1.00f to FloatingLyricsOverlayView.NOCT_PILL_FALLBACK_BOTTOM_COLOR.copy(
+                        alpha = if (locked) 0.82f else FloatingLyricsOverlayView.NOCT_PILL_FALLBACK_BOTTOM_ALPHA,
+                    ),
+                    startY = 0f,
+                    endY = size.height,
+                )
 
                 // NOCT Signature 0.75dp top-center elliptical pure-white catchlight (0.24f -> 0.04f)
                 val catchlightBrush = buildTopEllipticalCatchlight(
@@ -760,10 +777,10 @@ internal fun OpticalLyricsPillSurface(
                         }
                     }
 
-                    // Smoked Obsidian fill (#0B0B0F @ 86% blur / 90% fallback / 70% locked)
+                    // Anodized Smoked Obsidian fallback (#1E1E24 @ 0.94f -> #111115 @ 0.96f) when cross-window blur is off
                     if (!useNativeBlurSurface) {
                         drawRoundRect(
-                            color = NoctObsidianGlassBase.copy(alpha = bgAlpha),
+                            brush = anodizedFallbackBrush,
                             cornerRadius = CornerRadius(rPx, rPx),
                         )
                     }

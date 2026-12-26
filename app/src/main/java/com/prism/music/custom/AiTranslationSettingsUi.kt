@@ -82,8 +82,8 @@ object AiTranslationSettingsUi {
     }
 
     private val StatusHealthyGreen = Color(0xFF22C55E)
-    private val StatusCooldownAmber = Color(0xFFF59E0B)
-    private val StatusErrorRed = Color(0xFFEF4444)
+    private val StatusCooldownAmber = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticWarning
+    private val StatusErrorRed = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError
     private val StatusUnconfiguredGray = Color(0xFF94A3B8)
 
     @Composable

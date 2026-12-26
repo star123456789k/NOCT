@@ -336,9 +336,11 @@ fun classicTypography(family: FontFamily, titleFamily: FontFamily = family, weig
     )
 }
 
-/** The app's type for [s]: locked to NOCT's clean default sans-serif alongside TechnicalMono & EditorialSerif. */
-fun appTypography(s: AppSettings): Typography =
-    prismTypography(FontFamily.Default, FontFamily.Default, weightShift = 0, tracking = 0f).hyphenated()
+/** The app's type for [s]: locked to NOCT's Pretendard JP sans-serif alongside TechnicalMono & EditorialSerif. */
+fun appTypography(s: AppSettings): Typography {
+    val sans = com.prism.music.ui.theme.obsidian.ObsidianFonts.PrimarySans
+    return prismTypography(sans, sans, weightShift = 0, tracking = 0f).hyphenated()
+}
 
 val MonoStyle = TextStyle(
     fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
@@ -409,6 +411,15 @@ fun themeColors(s: AppSettings, dark: Boolean, seed: Color, dynamic: ((Boolean) 
             surfaceContainerHigh = com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2,
             surfaceContainerHighest = com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel3,
             surfaceVariant = com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2,
+            onBackground = com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary,
+            onSurface = com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary,
+            onSurfaceVariant = com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary,
+            primary = com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorFill,
+            onPrimary = com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorInk,
+            error = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError,
+            onError = com.prism.music.ui.theme.obsidian.ObsidianColors.PureWhite,
+            errorContainer = com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1,
+            onErrorContainer = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError,
         )
     } else {
         neutral
@@ -475,8 +486,8 @@ fun PrismTheme(
 
     val ui = remember(settings.corners, settings.shapes, settings.uiDensity, settings.cardSize, settings.titleSize, settings.reduceMotion) { PrismUi.from(settings) }
     val typography = remember { appTypography(AppSettings()) }
-    val bodyFontFamily = FontFamily.Default
-    val titleFontFamily = FontFamily.Default
+    val bodyFontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.PrimarySans
+    val titleFontFamily = bodyFontFamily
     val lyricsFont: FontFamily? = null
     val density = LocalDensity.current
     val scaled = remember(density, settings.textScale) { Density(density.density, density.fontScale * settings.textScale) }

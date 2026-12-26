@@ -60,6 +60,7 @@ object CustomSettings {
     private const val KEY_VOCAL_REACTIVE_LYRICS = "vocal_reactive_lyrics"
     private const val KEY_MOOD_EFFECT_ENABLED = "mood_effect_enabled"
     private const val KEY_MOOD_EFFECT_OVERRIDE = "mood_effect_override"
+    private const val KEY_MOOD_EFFECT_V2_MIGRATED = "mood_effect_v2_migrated"
     private const val KEY_LYRICS_TRANS_BRIGHTNESS = "lyrics_trans_brightness"
     private const val KEY_DISABLE_DRC = "disable_drc"
 
@@ -87,7 +88,7 @@ object CustomSettings {
     const val DEFAULT_BASS_HAPTIC_BT_DELAY_MS = 180
 
     const val DEFAULT_VOCAL_REACTIVE_LYRICS = false
-    const val DEFAULT_MOOD_EFFECT_ENABLED = true
+    const val DEFAULT_MOOD_EFFECT_ENABLED = false
     const val DEFAULT_MOOD_EFFECT_INTENSITY = 1 // Fixed balanced intensity
     const val DEFAULT_MOOD_EFFECT_OVERRIDE = ""
 
@@ -533,6 +534,39 @@ object CustomSettings {
         getVocalReactiveLyricsFlow(context).value = enabled
     }
 
+    /**
+     * NOCT v2.0 안전 마이그레이션:
+     * - 기본값을 `OFF`로 내리되, 기존 v1 기기에서 명시적으로 켜 두거나 고정 테마를 선택해 둔 사용자는
+     *   설정을 잃지 않고 대응하는 5종 추상 광학 대기로 안전하게 이전합니다.
+     */
+    @Synchronized
+    fun migrateMoodEffectV2IfNeeded(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_MOOD_EFFECT_V2_MIGRATED, false)) return
+        val hasExplicitEnabled = prefs.contains(KEY_MOOD_EFFECT_ENABLED)
+        val rawOverride = prefs.getString(KEY_MOOD_EFFECT_OVERRIDE, "")?.trim().orEmpty()
+        val editor = prefs.edit()
+        if (rawOverride.isNotBlank()) {
+            val mapped = PlayerAtmosphereEffect.fromStoredOrLegacy(rawOverride)
+            when {
+                mapped == PlayerAtmosphereEffect.OFF -> {
+                    editor.putBoolean(KEY_MOOD_EFFECT_ENABLED, false)
+                    editor.putString(KEY_MOOD_EFFECT_OVERRIDE, "")
+                }
+                mapped != null -> {
+                    editor.putString(KEY_MOOD_EFFECT_OVERRIDE, mapped.name)
+                    if (!hasExplicitEnabled) {
+                        editor.putBoolean(KEY_MOOD_EFFECT_ENABLED, true)
+                    }
+                }
+                else -> {
+                    editor.putString(KEY_MOOD_EFFECT_OVERRIDE, "")
+                }
+            }
+        }
+        editor.putBoolean(KEY_MOOD_EFFECT_V2_MIGRATED, true).apply()
+    }
+
     private fun getMoodEffectEnabledFlow(context: Context): MutableStateFlow<Boolean> {
         return _moodEffectEnabledFlow ?: synchronized(this) {
             _moodEffectEnabledFlow ?: MutableStateFlow(isMoodEffectEnabled(context)).also {
@@ -545,11 +579,13 @@ object CustomSettings {
         getMoodEffectEnabledFlow(context.applicationContext)
 
     fun isMoodEffectEnabled(context: Context): Boolean {
+        migrateMoodEffectV2IfNeeded(context)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getBoolean(KEY_MOOD_EFFECT_ENABLED, DEFAULT_MOOD_EFFECT_ENABLED)
     }
 
     fun setMoodEffectEnabled(context: Context, enabled: Boolean) {
+        migrateMoodEffectV2IfNeeded(context)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putBoolean(KEY_MOOD_EFFECT_ENABLED, enabled).apply()
         getMoodEffectEnabledFlow(context).value = enabled
@@ -567,15 +603,30 @@ object CustomSettings {
         getMoodEffectOverrideFlow(context.applicationContext)
 
     fun getMoodEffectOverride(context: Context): String {
+        migrateMoodEffectV2IfNeeded(context)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getString(KEY_MOOD_EFFECT_OVERRIDE, DEFAULT_MOOD_EFFECT_OVERRIDE) ?: DEFAULT_MOOD_EFFECT_OVERRIDE
     }
 
     fun setMoodEffectOverride(context: Context, themeName: String) {
-        val clean = themeName.trim()
+        migrateMoodEffectV2IfNeeded(context)
+        val trimmed = themeName.trim()
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_MOOD_EFFECT_OVERRIDE, clean).apply()
-        getMoodEffectOverrideFlow(context).value = clean
+        if (trimmed.isBlank()) {
+            prefs.edit().putString(KEY_MOOD_EFFECT_OVERRIDE, "").apply()
+            getMoodEffectOverrideFlow(context).value = ""
+            return
+        }
+        val mapped = PlayerAtmosphereEffect.fromStoredOrLegacy(trimmed)
+        if (mapped == PlayerAtmosphereEffect.OFF) {
+            prefs.edit().putString(KEY_MOOD_EFFECT_OVERRIDE, "").apply()
+            getMoodEffectOverrideFlow(context).value = ""
+            setMoodEffectEnabled(context, false)
+        } else {
+            val normalized = mapped?.name.orEmpty()
+            prefs.edit().putString(KEY_MOOD_EFFECT_OVERRIDE, normalized).apply()
+            getMoodEffectOverrideFlow(context).value = normalized
+        }
     }
 
     /** Resets all custom settings displayed on Settings → Lyrics & Sing back to NOCT defaults. */
@@ -605,6 +656,7 @@ object CustomSettings {
     }
 
     fun reload(context: Context) {
+        migrateMoodEffectV2IfNeeded(context)
         _stripTranslationFlow?.value = isStripTranslationEnabled(context)
         _stripLyricsScaleFlow?.value = getStripLyricsScale(context)
         _stripTransScaleFlow?.value = getStripTransScale(context)

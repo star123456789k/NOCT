@@ -2903,4 +2903,267 @@ object MoodVfxRecipeRegistry {
             }
         }
     }
+
+    // =========================================================================
+    // NOCT 디자인 헌법 v2.0 — 플레이어 전용 추상 광학 대기 5종 (`peakAlpha <= 0.25f`)
+    // =========================================================================
+
+    const val MIN_PLAYER_ATMOSPHERE_ALPHA: Float = 0.12f
+    const val MAX_PLAYER_ATMOSPHERE_ALPHA: Float = 0.25f
+
+    data class PlayerNoLyricsAtmosphereResolution(
+        val category: AccentFallbackCategory,
+        val atmosphere: com.prism.music.custom.PlayerAtmosphereEffect,
+        val recipe: MoodVfxRecipe,
+    )
+
+    /**
+     * 플레이어 전용 절제 광학 레시피 5종:
+     * 모든 레이어의 알파 상한을 `0.25f` 이하로 잠가 앨범 아트·가사·타이포와 경쟁하지 않는 공기감만 유지합니다.
+     */
+    val PLAYER_ATMOSPHERE_RECIPES: Map<com.prism.music.custom.PlayerAtmosphereEffect, MoodVfxRecipe> = mapOf(
+        // 1. 빗결 (Rain Streak): 극도로 절제된 사선 미세 빛줄기
+        com.prism.music.custom.PlayerAtmosphereEffect.RAIN_STREAK to MoodVfxRecipe(
+            id = "noct_v2_rain_streak",
+            peakAlpha = 0.22f,
+            spatialMaskStrength = 0.55f,
+            veil = VeilCausticsLayerConfig(
+                mode = VeilMode.MIST_DRIFT,
+                layerCount = 2,
+                primaryRgb = 0x334155,
+                secondaryRgb = 0x64748B,
+                tertiaryRgb = 0x94A3B8,
+                peakAlpha = 0.11f,
+                speed = 0.26f,
+                yStartNorm = 0.08f,
+                yEndNorm = 0.88f,
+            ),
+            streak = StreakLayerConfig(
+                mode = StreakMode.RAIN_DIAGONAL,
+                count = 28,
+                angleDeg = 15f,
+                speedNormPerSec = 1.28f,
+                widthDp = 0.85f,
+                minLengthDp = 22f,
+                maxLengthDp = 46f,
+                alphaMin = 0.10f,
+                alphaMax = 0.22f,
+                primaryRgb = 0xE2E8F0,
+                secondaryRgb = 0xCBD5E1,
+                tertiaryRgb = 0xFFFFFF,
+                windGustAmp = 0.04f,
+            ),
+            bokeh = DofBokehLayerConfig(
+                motion = BokehMotion.FALL_SINE,
+                farCount = 0,
+                farAlpha = 0f,
+                midCount = 0,
+                midAlpha = 0f,
+                nearCount = 3,
+                nearMinRadiusDp = 20f,
+                nearMaxRadiusDp = 28f,
+                nearAlpha = 0.11f,
+                primaryRgb = 0xBAE6FD,
+                secondaryRgb = 0xE2E8F0,
+                tertiaryRgb = 0x94A3B8,
+                speedNormPerSec = 0.040f,
+                swayAmpNorm = 0.008f,
+                edgeBiasOnly = true,
+                twinkleMinAlpha = 0f,
+                twinkleMaxAlpha = 0f,
+            ),
+        ),
+        // 2. 설경 보케 (Soft Snow DOF): 느리게 떠다니는 저밀도 3중 심도 보케
+        com.prism.music.custom.PlayerAtmosphereEffect.SOFT_SNOW_DOF to MoodVfxRecipe(
+            id = "noct_v2_soft_snow_dof",
+            peakAlpha = 0.23f,
+            spatialMaskStrength = 0.55f,
+            veil = VeilCausticsLayerConfig(
+                mode = VeilMode.CLOUD_STRATA,
+                layerCount = 2,
+                primaryRgb = 0x94A3B8,
+                secondaryRgb = 0x475569,
+                tertiaryRgb = 0xCBD5E1,
+                peakAlpha = 0.10f,
+                speed = 0.10f,
+                yStartNorm = 0.02f,
+                yEndNorm = 0.58f,
+                topDawnGlowRgb = 0xCBD5E1,
+                topDawnGlowAlpha = 0.09f,
+            ),
+            bokeh = DofBokehLayerConfig(
+                motion = BokehMotion.FALL_SINE,
+                farCount = 18,
+                farRadiusDp = 1.5f,
+                farAlpha = 0.22f,
+                midCount = 10,
+                midRadiusDp = 3.4f,
+                midAlpha = 0.17f,
+                nearCount = 3,
+                nearMinRadiusDp = 20f,
+                nearMaxRadiusDp = 28f,
+                nearAlpha = 0.09f,
+                primaryRgb = 0xFFFFFF,
+                secondaryRgb = 0xE0F2FE,
+                tertiaryRgb = 0xBAE6FD,
+                speedNormPerSec = 0.042f,
+                swayAmpNorm = 0.034f,
+                twinkleMinAlpha = 0f,
+                twinkleMaxAlpha = 0f,
+            ),
+        ),
+        // 3. 별빛 성단 (Stardust Veil): 극세사 핀포인트 별빛 명멸 + 아주 드문 은빛 유성
+        com.prism.music.custom.PlayerAtmosphereEffect.STARDUST_VEIL to MoodVfxRecipe(
+            id = "noct_v2_stardust_veil",
+            peakAlpha = 0.24f,
+            spatialMaskStrength = 0.55f,
+            veil = VeilCausticsLayerConfig(
+                mode = VeilMode.CLOUD_STRATA,
+                layerCount = 2,
+                primaryRgb = 0x1E293B,
+                secondaryRgb = 0x312E81,
+                tertiaryRgb = 0x0F172A,
+                peakAlpha = 0.09f,
+                speed = 0.08f,
+                yStartNorm = 0.0f,
+                yEndNorm = 0.56f,
+                topDawnGlowRgb = 0x312E81,
+                topDawnGlowAlpha = 0.08f,
+            ),
+            bokeh = DofBokehLayerConfig(
+                motion = BokehMotion.TWINKLE_PINPOINT,
+                farAlpha = 0.20f,
+                midAlpha = 0.14f,
+                nearAlpha = 0.08f,
+                primaryRgb = 0xF8FAFC,
+                secondaryRgb = 0xC7D2FE,
+                tertiaryRgb = 0xBAE6FD,
+                yMinNorm = 0.02f,
+                yMaxNorm = 0.54f,
+                twinkleMinAlpha = 0.07f,
+                twinkleMaxAlpha = 0.24f,
+                microDensityCount = 64,
+            ),
+            streak = StreakLayerConfig(
+                mode = StreakMode.METEOR_PERIODIC,
+                count = 1,
+                widthDp = 0.95f,
+                minLengthDp = 42f,
+                maxLengthDp = 76f,
+                alphaMin = 0.14f,
+                alphaMax = 0.24f,
+                primaryRgb = 0xFFFFFF,
+                secondaryRgb = 0xC7D2FE,
+                tertiaryRgb = 0xE2E8F0,
+                yMinNorm = 0.04f,
+                yMaxNorm = 0.36f,
+                periodMinSec = 9.0f,
+                periodMaxSec = 14.0f,
+            ),
+        ),
+        // 4. 유리창 물방울 (Glass Raindrop): `이별`에서 검증된 유리창 위 느린 투명 물방울 궤적
+        com.prism.music.custom.PlayerAtmosphereEffect.GLASS_RAINDROP to MoodVfxRecipe(
+            id = "noct_v2_glass_raindrop",
+            peakAlpha = 0.24f,
+            spatialMaskStrength = 0.55f,
+            veil = VeilCausticsLayerConfig(
+                mode = VeilMode.MIST_DRIFT,
+                layerCount = 2,
+                primaryRgb = 0x475569,
+                secondaryRgb = 0x1E3A8A,
+                tertiaryRgb = 0x64748B,
+                peakAlpha = 0.11f,
+                speed = 0.13f,
+                yStartNorm = 0.20f,
+                yEndNorm = 0.90f,
+            ),
+            flare = FlareHaloLayerConfig(
+                mode = FlareMode.RIM_GLOW_BACKLIGHT,
+                primaryRgb = 0x334155,
+                secondaryRgb = 0x1E3A8A,
+                peakAlpha = 0.14f,
+                anchorXNorm = 0.50f,
+                anchorYNorm = 0.56f,
+                speed = 0.18f,
+                radiusFraction = 0.76f,
+            ),
+            analog = AnalogTextureLayerConfig(
+                mode = AnalogMode.GLASS_DROPLET_TRAILS,
+                primaryRgb = 0xE0F2FE,
+                secondaryRgb = 0x93C5FD,
+                peakAlpha = 0.24f,
+                densityCount = 3,
+                speed = 0.28f,
+            ),
+        ),
+        // 5. 실크 오로라 (Dream Veil): 중력을 거스르는 미세 부유 먼지 + 은은한 실크 광막
+        com.prism.music.custom.PlayerAtmosphereEffect.DREAM_VEIL to MoodVfxRecipe(
+            id = "noct_v2_dream_veil",
+            peakAlpha = 0.23f,
+            spatialMaskStrength = 0.55f,
+            veil = VeilCausticsLayerConfig(
+                mode = VeilMode.AURORA_CURTAIN,
+                layerCount = 3,
+                primaryRgb = 0xDDD6FE,
+                secondaryRgb = 0xE2E8F0,
+                tertiaryRgb = 0xBAE6FD,
+                peakAlpha = 0.20f,
+                speed = 0.14f,
+                yStartNorm = 0.03f,
+                yEndNorm = 0.68f,
+            ),
+            bokeh = DofBokehLayerConfig(
+                motion = BokehMotion.RISE_BUOYANT,
+                farCount = 24,
+                farRadiusDp = 1.35f,
+                farAlpha = 0.22f,
+                midCount = 8,
+                midRadiusDp = 3.0f,
+                midAlpha = 0.15f,
+                nearCount = 2,
+                nearMinRadiusDp = 18f,
+                nearMaxRadiusDp = 24f,
+                nearAlpha = 0.08f,
+                primaryRgb = 0xF8FAFC,
+                secondaryRgb = 0xDDD6FE,
+                tertiaryRgb = 0xBAE6FD,
+                speedNormPerSec = 0.024f,
+                swayAmpNorm = 0.028f,
+                twinkleMinAlpha = 0f,
+                twinkleMaxAlpha = 0f,
+            ),
+        ),
+    )
+
+    fun recipeForPlayer(effect: com.prism.music.custom.PlayerAtmosphereEffect): MoodVfxRecipe? =
+        if (!effect.isActive) null else PLAYER_ATMOSPHERE_RECIPES[effect]
+
+    fun recipeForPlayerMood(theme: MoodEffectTheme): MoodVfxRecipe =
+        PLAYER_ATMOSPHERE_RECIPES.getValue(com.prism.music.custom.PlayerAtmosphereEffect.fromMoodTheme(theme))
+
+    fun resolvePlayerNoLyricsAtmosphere(
+        palette: ObsidianMoodPalette?,
+        fallbackAccent: Color = Color.Unspecified,
+        songSeed: String = "",
+    ): PlayerNoLyricsAtmosphereResolution {
+        val category = classifyAccentCategory(palette, fallbackAccent)
+        val pickSecond = (songSeed.hashCode() and 1) == 1
+        val atmosphere = when (category) {
+            AccentFallbackCategory.COOL_BLUE_CYAN ->
+                if (pickSecond) com.prism.music.custom.PlayerAtmosphereEffect.GLASS_RAINDROP
+                else com.prism.music.custom.PlayerAtmosphereEffect.STARDUST_VEIL
+            AccentFallbackCategory.WARM_RED_ORANGE_GOLD ->
+                if (pickSecond) com.prism.music.custom.PlayerAtmosphereEffect.SOFT_SNOW_DOF
+                else com.prism.music.custom.PlayerAtmosphereEffect.DREAM_VEIL
+            AccentFallbackCategory.PURPLE_MAGENTA_NEON ->
+                com.prism.music.custom.PlayerAtmosphereEffect.DREAM_VEIL
+            AccentFallbackCategory.ACHROMATIC_TITANIUM ->
+                com.prism.music.custom.PlayerAtmosphereEffect.STARDUST_VEIL
+        }
+        return PlayerNoLyricsAtmosphereResolution(
+            category = category,
+            atmosphere = atmosphere,
+            recipe = PLAYER_ATMOSPHERE_RECIPES.getValue(atmosphere),
+        )
+    }
 }

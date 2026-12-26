@@ -115,9 +115,10 @@ class ObsidianDesignSystemTest {
         assertEquals(fonts.TechnicalMono, typo.technicalRank.fontFamily)
         assertTrue(typo.technicalMicro.fontSize.value in 10.5f..11.0f)
         assertEquals(0.10.em, typo.technicalMicro.letterSpacing)
-        assertEquals(Color.White.copy(alpha = 0.52f), ObsidianColors.TechnicalMicroInk)
+        assertEquals(Color(0xFF868692), ObsidianColors.TechnicalMicroInk)
 
         assertEquals(fonts.EditorialSerif, typo.editorialWordmark.fontFamily)
+        assertTrue(typo.editorialWordmark.fontSize.value >= 32f)
         assertEquals(fonts.EditorialSerif, typo.editorialTitle.fontFamily)
         assertEquals(fonts.EditorialSerif, typo.editorialHeroNumber.fontFamily)
     }
@@ -217,9 +218,9 @@ class ObsidianDesignSystemTest {
         val sepSpan = subtitle.spanStyles[1].item
         val translatedSpan = subtitle.spanStyles[2].item
 
-        // Line 1 is 100% white; Line 2 artist is ~50% gray, translated title is ~70% silver (strictly softer than Line 1)
-        assertEquals(0.50f, artistSpan.color.alpha, 0.01f)
-        assertEquals(0.36f, sepSpan.color.alpha, 0.01f)
+        // Line 1 is #EFEFF4; Line 2 artist is ~54% readable metadata, separator is 28% decorative, translated title is ~70% silver
+        assertEquals(0.54f, artistSpan.color.alpha, 0.01f)
+        assertEquals(0.28f, sepSpan.color.alpha, 0.01f)
         assertEquals(0.70f, translatedSpan.color.alpha, 0.01f)
         assertTrue(translatedSpan.color.alpha > artistSpan.color.alpha)
         assertTrue(translatedSpan.color.alpha < 1.0f)
@@ -349,6 +350,19 @@ class ObsidianDesignSystemTest {
         }
         assertTrue(com.prism.music.ui.player.ObsidianMoodSymbols.AutoSparkle.root.size > 0)
         assertTrue(com.prism.music.ui.player.ObsidianMoodSymbols.AccentRing.root.size > 0)
+        val atmoMap = com.prism.music.ui.player.ObsidianMoodSymbols.allAtmosphereSymbols()
+        assertEquals(6, atmoMap.size)
+        for ((atmo, vector) in atmoMap) {
+            assertTrue("Vector for ${atmo.name} should have non-empty nodes", vector.root.size > 0)
+            assertEquals(24.dp, vector.defaultWidth)
+            assertEquals(24.dp, vector.defaultHeight)
+        }
+        val srcRoot = java.io.File("src/main/java/com/prism/music").let {
+            if (it.exists()) it else java.io.File("app/src/main/java/com/prism/music")
+        }
+        val playerOptionsSrc = java.io.File(srcRoot, "ui/player/PlayerOptions.kt").readText()
+        assertTrue(playerOptionsSrc.contains("PlayerAtmosphereEffect.ACTIVE_EFFECTS"))
+        assertFalse(playerOptionsSrc.contains("items(com.prism.music.custom.MoodEffectTheme.entries"))
     }
 
     @Test
@@ -390,12 +404,12 @@ class ObsidianDesignSystemTest {
         assertEquals(50.sp, firstNum.fontSize)
         assertEquals(com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif, firstNum.fontFamily)
         assertEquals(FontWeight.Normal, firstNum.fontWeight)
-        assertEquals(ObsidianColors.TextPrimary, firstNum.color)
+        assertEquals(ObsidianColors.PureWhite, firstNum.color)
         assertEquals("tnum", firstNum.fontFeatureSettings)
         assertTrue(firstGap.fontSize.value in 7f..9f)
 
         assertEquals((50f * 0.60f).sp, firstUnit.fontSize)
-        assertEquals(androidx.compose.ui.text.font.FontFamily.Default, firstUnit.fontFamily)
+        assertEquals(com.prism.music.ui.theme.obsidian.ObsidianFonts.PrimarySans, firstUnit.fontFamily)
         assertEquals(FontWeight.Medium, firstUnit.fontWeight)
 
         assertEquals(50.sp, secondNum.fontSize)
@@ -405,7 +419,7 @@ class ObsidianDesignSystemTest {
         assertTrue(secondGap.fontSize.value in 7f..9f)
 
         assertEquals((50f * 0.60f).sp, secondUnit.fontSize)
-        assertEquals(androidx.compose.ui.text.font.FontFamily.Default, secondUnit.fontFamily)
+        assertEquals(com.prism.music.ui.theme.obsidian.ObsidianFonts.PrimarySans, secondUnit.fontFamily)
         assertEquals(FontWeight.Medium, secondUnit.fontWeight)
     }
 
@@ -419,12 +433,12 @@ class ObsidianDesignSystemTest {
         assertEquals(Color.White.copy(alpha = 0.05f), tokens.DividerColor)
         assertEquals(12.sp, tokens.SectionHeaderSize)
         assertEquals(0.05.em, tokens.SectionHeaderTracking)
-        assertEquals(Color(0xFF7E7E8A), tokens.SectionHeaderColor)
+        assertEquals(Color(0xFF868692), tokens.SectionHeaderColor)
         assertEquals(15.sp, tokens.MenuTitleSize)
-        assertEquals(Color(0xFFF4F4F6), tokens.MenuTitleColor)
+        assertEquals(Color(0xFFEFEFF4), tokens.MenuTitleColor)
         assertEquals(13.sp, tokens.SubtitleValueSize)
-        assertEquals(Color(0xFF80808C), tokens.SubtitleValueColor)
-        assertEquals(Color.White.copy(alpha = 0.22f), tokens.ChevronColor)
+        assertEquals(Color(0xFF868692), tokens.SubtitleValueColor)
+        assertEquals(Color.White.copy(alpha = 0.28f), tokens.ChevronColor)
         assertEquals(4, tokens.MaxItemsPerCard)
 
         val sections = com.prism.music.ui.screens.settings.splitSettingsRootSections(
@@ -522,8 +536,8 @@ class ObsidianDesignSystemTest {
             ),
         )
         val lockedType = com.prism.music.ui.theme.appTypography(legacyFontSettings)
-        assertEquals(androidx.compose.ui.text.font.FontFamily.Default, lockedType.bodyLarge.fontFamily)
-        assertEquals(androidx.compose.ui.text.font.FontFamily.Default, lockedType.headlineSmall.fontFamily)
+        assertEquals(com.prism.music.ui.theme.obsidian.ObsidianFonts.PrimarySans, lockedType.bodyLarge.fontFamily)
+        assertEquals(com.prism.music.ui.theme.obsidian.ObsidianFonts.PrimarySans, lockedType.headlineSmall.fontFamily)
         assertEquals(0.0.em, lockedType.bodyLarge.letterSpacing)
 
         val tabKeys = com.prism.music.ui.screens.settings.tabsMiniPlayerLookKeys
@@ -606,8 +620,8 @@ class ObsidianDesignSystemTest {
         assertEquals(0.08.em, com.prism.music.ui.player.NOCT_QUALITY_LETTER_SPACING)
         assertEquals(" · ", com.prism.music.ui.player.NOCT_QUALITY_SEPARATOR)
         assertEquals(Color.White.copy(alpha = 0.60f), com.prism.music.ui.player.NOCT_QUALITY_CODEC_COLOR)
-        assertEquals(Color.White.copy(alpha = 0.20f), com.prism.music.ui.player.NOCT_QUALITY_SEPARATOR_COLOR)
-        assertEquals(Color.White.copy(alpha = 0.50f), com.prism.music.ui.player.NOCT_QUALITY_DETAIL_COLOR)
+        assertEquals(Color.White.copy(alpha = 0.28f), com.prism.music.ui.player.NOCT_QUALITY_SEPARATOR_COLOR)
+        assertEquals(Color.White.copy(alpha = 0.54f), com.prism.music.ui.player.NOCT_QUALITY_DETAIL_COLOR)
         assertEquals(3.5.dp, com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_DOT_SIZE)
         assertEquals(6.dp, com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_GLOW_RADIUS)
         assertEquals(Color(0xFFE2C08D), com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_DOT_COLOR)
@@ -749,7 +763,7 @@ class ObsidianDesignSystemTest {
         // 3. Album-Centered 3D Volumetric Backlight + #070709 Top/Bottom Vignette + 2% Film Grain
         assertEquals(Color(0xFF070709), com.prism.music.ui.theme.obsidian.OBSIDIAN_VIGNETTE_COLOR)
         assertEquals(0.80f, com.prism.music.ui.theme.obsidian.OBSIDIAN_VOLUMETRIC_CORE_WEIGHT, 0.001f)
-        assertEquals(0.02f, com.prism.music.ui.theme.obsidian.OBSIDIAN_FILM_GRAIN_STRENGTH, 0.001f)
+        assertEquals(0.010f, com.prism.music.ui.theme.obsidian.OBSIDIAN_FILM_GRAIN_STRENGTH, 0.001f)
         assertTrue(com.prism.music.ui.theme.obsidian.OBSIDIAN_BACKDROP_AGSL.contains("uVignetteColor"))
         assertTrue(com.prism.music.ui.theme.obsidian.OBSIDIAN_BACKDROP_AGSL.contains("coreBloom"))
         assertTrue(com.prism.music.ui.theme.obsidian.OBSIDIAN_BACKDROP_AGSL.contains("filmGrain"))
@@ -1202,7 +1216,9 @@ class ObsidianDesignSystemTest {
 
         // 6. Pitch-black album cover 0.5dp top pin-light rim placed outside/before clip & enabled in heroMode
         val nowPlaying = java.io.File(root, "ui/player/NowPlaying.kt").readText()
-        assertTrue(nowPlaying.contains(".obsidianArtworkTopRim(shape = artShape)\n                                .clip(artShape)"))
+        assertTrue(nowPlaying.contains(".obsidianArtworkTopRim("))
+        assertTrue(nowPlaying.contains("isHighLuminanceArtwork = rawObsidianMood.isHighLuminanceArtwork"))
+        assertTrue(nowPlaying.indexOf(".obsidianArtworkTopRim(") < nowPlaying.indexOf(".clip(artShape)"))
         assertTrue(nowPlaying.contains(".obsidianHeroTopPinRim("))
         assertEquals(0.12f, com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA, 0.001f)
     }
@@ -1375,7 +1391,7 @@ class ObsidianDesignSystemTest {
 
         // WidePlayer places obsidianArtworkTopRim outside clip matching NowPlaying
         val widePlayer = java.io.File(srcRoot, "ui/player/WidePlayer.kt").readText()
-        assertTrue(widePlayer.contains(".obsidianArtworkTopRim(shape = shape)\n                    .clip(shape)"))
+        assertTrue(widePlayer.contains(".obsidianArtworkTopRim(shape = shape, isHighLuminanceArtwork = wideVideoMood.isHighLuminanceArtwork)\n                    .clip(shape)"))
     }
 
     @Test
@@ -1427,8 +1443,6 @@ class ObsidianDesignSystemTest {
         // 4. Optical 57:43 golden ratio, zero-clipping mini-lyrics layout & enlarged album artwork (+16.dp extra)
         val defaultArtBoxBottom = com.prism.music.ui.player.noctStripTopPadding(com.prism.music.custom.CustomSettings.DEFAULT_STRIP_TOP_GAP.dp)
         assertEquals(16.dp, defaultArtBoxBottom)
-        // Visual gaps: above = 4dp (header tail) + 16dp (artBox bottom) + 7dp (strip top) = 27dp;
-        // below = 4dp (strip bottom) + 16.5dp (ThinSlider upper half) = 20.5dp -> 27 / 47.5 = 56.8% : 43.2%
         val visualAbove = 4f + defaultArtBoxBottom.value + com.prism.music.ui.player.NOCT_STRIP_TOP_PAD.value
         val visualBelow = com.prism.music.ui.player.NOCT_STRIP_BOTTOM_PAD.value + 16.5f
         val topRatio = visualAbove / (visualAbove + visualBelow)
@@ -1446,5 +1460,141 @@ class ObsidianDesignSystemTest {
         assertFalse("Display & Translation section header must be removed", optionsSrc.contains("표시 및 번역"))
         assertFalse("Info & Diagnostics section header must be removed", optionsSrc.contains("정보 및 진단"))
         assertTrue("All song options rows must render inside a single untitled ActionGroup", optionsSrc.contains("ActionGroup(null, unifiedRows)"))
+    }
+
+    @Test
+    fun noctDesignConstitutionV2_verifiesAllFiveCoreUpgrades() {
+        val srcRoot = java.io.File("src/main/java/com/prism/music").let {
+            if (it.exists()) it else java.io.File("app/src/main/java/com/prism/music")
+        }
+        val resRoot = java.io.File("src/main/res").let {
+            if (it.exists()) it else java.io.File("app/src/main/res")
+        }
+
+        // §0. Fixed OLED surfaces unchanged
+        assertEquals(Color(0xFF09090B), ObsidianColors.Canvas)
+        assertEquals(Color(0xFF141417), ObsidianColors.SurfaceLevel1)
+        assertEquals(Color(0xFF1E1E24), ObsidianColors.SurfaceLevel2)
+        assertEquals(Color(0xFF282830), ObsidianColors.SurfaceLevel3)
+
+        // §1. Color hierarchy v2.0 & Semantic Micro-LEDs
+        assertEquals(Color(0xFFEFEFF4), ObsidianColors.TextPrimary)
+        assertEquals(Color(0xFFFFFFFF), ObsidianColors.PureWhite)
+        assertEquals(Color(0xFF868692), ObsidianColors.TextSecondary)
+        assertEquals(Color(0xFF868692), ObsidianColors.TextTertiary)
+        assertTrue(ObsidianColors.DecorativeSymbol.alpha in 0.25f..0.32f)
+        assertEquals(Color(0xFFD65A5A), ObsidianColors.SemanticError)
+        assertEquals(Color(0xFFD49A5A), ObsidianColors.SemanticWarning)
+        assertEquals(ObsidianColors.SemanticError, ObsidianColors().error)
+        assertEquals(ObsidianColors.SemanticWarning, ObsidianColors().warning)
+
+        // WCAG contrast of #868692 >= 5.0 against both #09090B (Level 0) and #141417 (Level 1)
+        val cCanvas = ColorUtils.calculateContrast(ObsidianColors.TextSecondary.toArgb(), ObsidianColors.Canvas.toArgb())
+        val cLevel1 = ColorUtils.calculateContrast(ObsidianColors.TextSecondary.toArgb(), ObsidianColors.SurfaceLevel1.toArgb())
+        assertTrue("Expected #868692 contrast >= 5.0 on #09090B, got $cCanvas", cCanvas >= 5.0)
+        assertTrue("Expected #868692 contrast >= 5.0 on #141417, got $cLevel1", cLevel1 >= 5.0)
+
+        // No wide errorContainer fills in updated banners
+        assertFalse(java.io.File(srcRoot, "custom/FloatingLyricsSettingsUi.kt").readText().contains("errorContainer"))
+        assertFalse(java.io.File(srcRoot, "ui/screens/settings/BackupAboutParts.kt").readText().contains("errorContainer"))
+        assertFalse(java.io.File(srcRoot, "custom/CustomProxySheet.kt").readText().contains("errorContainer"))
+        assertFalse(java.io.File(srcRoot, "custom/YouTubeCommentsSheet.kt").readText().contains("errorContainer"))
+
+        // §2. Pretendard JP bundled & Instrument Serif >= 32.sp hard floor
+        val fontFile = java.io.File(resRoot, "font/pretendard_jp.ttf")
+        assertTrue("pretendard_jp.ttf should be bundled offline", fontFile.exists() && fontFile.length() > 1_000_000L)
+        assertEquals(32f, com.prism.music.ui.theme.obsidian.OBSIDIAN_EDITORIAL_SERIF_MIN_SP, 0.001f)
+        assertTrue(ObsidianTypography.create().editorialWordmark.fontSize.value >= 32f)
+        assertNotEquals(
+            com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif,
+            ObsidianTypography.resolveEditorialSerifFamily(28f),
+        )
+        assertEquals(
+            com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif,
+            ObsidianTypography.resolveEditorialSerifFamily(32f),
+        )
+        val replaySrc = java.io.File(srcRoot, "ui/screens/ReplayScreen.kt").readText()
+        assertFalse("Replay Stat() must not use EditorialSerif at 28.sp", replaySrc.contains("editorialHeroNumber.copy(\n        fontSize = 28.sp"))
+        val coverUiSrc = java.io.File(srcRoot, "custom/CustomAestheticCoverUi.kt").readText()
+        assertFalse("Cover studio preset chip must not use EditorialSerif below 32.sp", coverUiSrc.contains("fontFamily = ObsidianFonts.EditorialSerif"))
+
+        // §3. Dual Spatial Density
+        assertTrue(com.prism.music.ui.theme.obsidian.ObsidianDensity.GallerySectionSpacing in 28.dp..32.dp)
+        assertTrue(com.prism.music.ui.theme.obsidian.ObsidianDensity.InstrumentRowHeight in 56.dp..60.dp)
+        assertTrue(java.io.File(srcRoot, "ui/components/Components.kt").readText().contains("ObsidianDensity.InstrumentRowHeight"))
+        assertTrue(java.io.File(srcRoot, "ui/player/PlayerQueue.kt").readText().contains("ObsidianDensity.InstrumentRowHeight"))
+
+        // §4. 4-Stage Haptic Grammar (NoctHaptics)
+        assertEquals(4, com.prism.music.ui.theme.obsidian.NoctHapticPattern.entries.size)
+        assertTrue(com.prism.music.ui.theme.obsidian.NOCT_HAPTIC_SCRUBBER_DEBOUNCE_MS in 40L..45L)
+        assertEquals(0.35f, com.prism.music.ui.theme.obsidian.NOCT_HAPTIC_LYRIC_MICRO_TAP_SCALE, 0.001f)
+        assertEquals(45, com.prism.music.ui.theme.obsidian.NOCT_HAPTIC_PLAYLIST_ADD_DELAY_MS)
+        assertTrue(java.io.File(srcRoot, "ui/player/NoctTransportGlyphs.kt").readText().contains("haptics.playPauseToggle()"))
+        assertTrue(java.io.File(srcRoot, "ui/player/MiniPlayer.kt").readText().contains("haptics.playPauseToggle()"))
+        assertTrue(java.io.File(srcRoot, "ui/player/PlayerControls.kt").readText().contains("haptics.scrubberDragTick()"))
+        assertTrue(java.io.File(srcRoot, "ui/player/PlayerLyrics.kt").readText().contains("haptics.lyricMicroTap()"))
+        assertTrue(java.io.File(srcRoot, "ui/components/Components.kt").readText().contains("noctHaptics.playlistAddedConfirm()"))
+
+        // §5. 5 Rendering Safeguards
+        // 5.1 Film grain 0.8~1.2%
+        assertTrue(com.prism.music.ui.theme.obsidian.OBSIDIAN_FILM_GRAIN_STRENGTH in 0.008f..0.012f)
+        // 5.2 Physical pixel snapping
+        assertEquals(2f, com.prism.music.ui.theme.obsidian.snapObsidianStrokePx(1.0f), 0.001f)
+        assertEquals(2f, com.prism.music.ui.theme.obsidian.snapObsidianStrokePx(1.5f), 0.001f)
+        assertEquals(2f, com.prism.music.ui.theme.obsidian.snapObsidianStrokePx(2.25f), 0.001f)
+        assertEquals(3f, com.prism.music.ui.theme.obsidian.snapObsidianStrokePx(3.0f), 0.001f)
+        // 5.3 Neon green / lime Hue [75, 150] clamp
+        val bratLime = ColorUtils.HSLToColor(floatArrayOf(92f, 0.98f, 0.62f))
+        val clampedBrat = ObsidianMoodExtractor.clampSurvivingColor(bratLime)
+        val bratHsl = FloatArray(3)
+        ColorUtils.colorToHSL(clampedBrat.toArgb(), bratHsl)
+        assertTrue("Expected brat lime S <= 0.55f, got ${bratHsl[1]}", bratHsl[1] <= 0.56f)
+        assertTrue("Expected brat lime L <= 0.38f, got ${bratHsl[2]}", bratHsl[2] <= 0.39f)
+        // Non-green vivid blue still allows higher envelope (L > 0.38f, S > 0.55f)
+        val vividBlue = ColorUtils.HSLToColor(floatArrayOf(220f, 0.95f, 0.72f))
+        val clampedBlue = ObsidianMoodExtractor.clampSurvivingColor(vividBlue)
+        val blueHsl = FloatArray(3)
+        ColorUtils.colorToHSL(clampedBlue.toArgb(), blueHsl)
+        assertTrue("Expected vivid blue S > 0.60f, got ${blueHsl[1]}", blueHsl[1] > 0.60f)
+        assertTrue("Expected vivid blue L > 0.42f, got ${blueHsl[2]}", blueHsl[2] > 0.42f)
+        // 5.4 Ultra-high-luminance pure-white cover (L > 0.80f) detection even on TitaniumMoonlight fallback
+        val whitePixels = IntArray(16) { 0xFFFFFFFF.toInt() }
+        val meanWhiteLum = ObsidianMoodExtractor.computeMeanLuminance(whitePixels)
+        assertTrue(meanWhiteLum > 0.99f)
+        val pureWhitePalette = ObsidianMoodExtractor.extractFromSwatchRgb(
+            vibrantRgb = null,
+            lightVibrantRgb = null,
+            darkVibrantRgb = null,
+            mutedRgb = null,
+            saturatedPixelRatio = 0.0f,
+            meanLuminance = meanWhiteLum,
+        )
+        assertTrue(pureWhitePalette.isTitaniumMoonlight)
+        assertTrue(pureWhitePalette.isHighLuminanceArtwork)
+        assertEquals(0.08f, com.prism.music.ui.theme.obsidian.OBSIDIAN_HIGH_LUM_INNER_BORDER_ALPHA, 0.001f)
+        assertEquals(0.5.dp, com.prism.music.ui.theme.obsidian.OBSIDIAN_HIGH_LUM_INNER_BORDER_WIDTH)
+        // 5.5 Scrim touch passthrough (zero pointerInput / clickable in ObsidianComponents scrims)
+        val obsCompSrc = java.io.File(srcRoot, "ui/theme/obsidian/ObsidianComponents.kt").readText()
+        val scrimSection = obsCompSrc.substringAfter("fun ObsidianTopFadeScrim(").substringBefore("const val OBSIDIAN_ARTIST_ALPHA")
+        assertFalse("Top/bottom scrims must never intercept touches", scrimSection.contains("pointerInput"))
+        assertFalse("Top/bottom scrims must never be clickable", scrimSection.contains("clickable"))
+        val topLevelScreens = listOf(
+            "ui/screens/HomeScreen.kt",
+            "ui/screens/LibraryScreen.kt",
+            "ui/screens/SearchScreen.kt",
+            "ui/screens/SearchLanding.kt",
+            "ui/screens/CollectionScreen.kt",
+            "ui/screens/ArtistScreen.kt",
+            "ui/screens/ReplayScreen.kt",
+            "ui/screens/settings/SettingsPageScaffold.kt",
+            "ui/screens/LocalMusicScreen.kt",
+            "ui/screens/UploadsScreen.kt",
+            "ui/screens/SavedWhilePlayingScreen.kt",
+            "ui/screens/LibrarySearchScreen.kt",
+        )
+        topLevelScreens.forEach { rel ->
+            val text = java.io.File(srcRoot, rel).readText()
+            assertTrue("Expected bottom contentPadding clearance in $rel", text.contains("bottom = bottomPadding"))
+        }
     }
 }

@@ -154,6 +154,134 @@ enum class MoodEffectTheme(
     }
 }
 
+/**
+ * NOCT 디자인 헌법 v2.0 플레이어 전용 추상 광학 대기 이펙트 6종 (`OFF` + 활성 5종).
+ * - 보관함 `분위기별 모음`의 60종 [MoodEffectTheme] AI 분류 자산은 그대로 보존하고,
+ *   메인 플레이어 시각 연출은 이 5가지 절제된 추상 광학 대기(최대 알파 `0.25f`)로만 수렴시킵니다.
+ */
+enum class PlayerAtmosphereEffect(
+    val labelKo: String,
+    val labelEn: String,
+    val subtitleKo: String,
+    val subtitleEn: String,
+) {
+    OFF("없음", "Off", "순수 백라이트 · 기본값", "Pure backlight · Default"),
+    RAIN_STREAK("빗결", "Rain Streak", "극도로 절제된 사선 미세 빛줄기", "Restrained diagonal fine light streaks"),
+    SOFT_SNOW_DOF("설경 보케", "Soft Snow DOF", "느리게 떠다니는 저밀도 3중 심도 보케", "Slow low-density 3-tier depth bokeh"),
+    STARDUST_VEIL("별빛 성단", "Stardust Veil", "극세사 핀포인트 별빛 명멸 · 드문 은빛 유성", "Pinpoint starlight shimmer · rare silver meteor"),
+    GLASS_RAINDROP("유리창 물방울", "Glass Raindrop", "유리창 위 느린 투명 물방울 궤적", "Slow clear glass raindrop trails"),
+    DREAM_VEIL("실크 오로라", "Dream Veil", "미세 부유 먼지 · 은은한 실크 광막", "Floating micro dust · soft silk veil");
+
+    val label: String
+        get() = com.prism.music.trBi(labelKo, labelEn)
+
+    val subtitle: String
+        get() = com.prism.music.trBi(subtitleKo, subtitleEn)
+
+    val isActive: Boolean
+        get() = this != OFF
+
+    companion object {
+        val ACTIVE_EFFECTS: List<PlayerAtmosphereEffect> = listOf(
+            RAIN_STREAK,
+            SOFT_SNOW_DOF,
+            STARDUST_VEIL,
+            GLASS_RAINDROP,
+            DREAM_VEIL,
+        )
+
+        /** 60종 AI 분위기 분류 결과를 5종 추상 광학 대기로 완전 매핑 (누락 없음). */
+        fun fromMoodTheme(theme: MoodEffectTheme): PlayerAtmosphereEffect = when (theme) {
+            // 빗결 (Rain Streak) — 10종
+            MoodEffectTheme.RAIN,
+            MoodEffectTheme.CITY_RAIN,
+            MoodEffectTheme.STORM,
+            MoodEffectTheme.THUNDER_CLOUD,
+            MoodEffectTheme.MIDNIGHT_DRIVE,
+            MoodEffectTheme.NEON_CITY,
+            MoodEffectTheme.CYBER,
+            MoodEffectTheme.FIRE_SPARKS,
+            MoodEffectTheme.DESERT,
+            MoodEffectTheme.BAMBOO_WIND,
+            -> RAIN_STREAK
+
+            // 설경 보케 (Soft Snow DOF) — 14종
+            MoodEffectTheme.SNOW,
+            MoodEffectTheme.BLIZZARD,
+            MoodEffectTheme.WINTER,
+            MoodEffectTheme.SNOWY_NIGHT,
+            MoodEffectTheme.CHERRY_BLOSSOM,
+            MoodEffectTheme.SPRING,
+            MoodEffectTheme.AUTUMN,
+            MoodEffectTheme.DANDELION,
+            MoodEffectTheme.WISTERIA,
+            MoodEffectTheme.SUNFLOWER,
+            MoodEffectTheme.FOREST,
+            MoodEffectTheme.LOVE,
+            MoodEffectTheme.FIREFLY,
+            MoodEffectTheme.LANTERN,
+            -> SOFT_SNOW_DOF
+
+            // 별빛 성단 (Stardust Veil) — 14종
+            MoodEffectTheme.NIGHT_SKY,
+            MoodEffectTheme.COSMIC_DUST,
+            MoodEffectTheme.SPACE,
+            MoodEffectTheme.METEOR_SHOWER,
+            MoodEffectTheme.MOONLIGHT,
+            MoodEffectTheme.BLOOD_MOON,
+            MoodEffectTheme.FIREWORKS,
+            MoodEffectTheme.FIRE,
+            MoodEffectTheme.GOLD_LUXURY,
+            MoodEffectTheme.CRYSTAL_PRISM,
+            MoodEffectTheme.SUN_GLINT,
+            MoodEffectTheme.CLUB,
+            MoodEffectTheme.ANIME_MAGIC,
+            MoodEffectTheme.SUMMER,
+            -> STARDUST_VEIL
+
+            // 유리창 물방울 (Glass Raindrop) — 10종
+            MoodEffectTheme.BREAKUP,
+            MoodEffectTheme.COFFEE_CAFE,
+            MoodEffectTheme.CHERRY_WINE,
+            MoodEffectTheme.VINYL_LOUNGE,
+            MoodEffectTheme.NOSTALGIA,
+            MoodEffectTheme.ROSE,
+            MoodEffectTheme.CANDLELIGHT,
+            MoodEffectTheme.WATER_RIPPLE,
+            MoodEffectTheme.UNDERWATER,
+            MoodEffectTheme.MIDNIGHT_OCEAN,
+            -> GLASS_RAINDROP
+
+            // 실크 오로라 (Dream Veil) — 12종
+            MoodEffectTheme.DREAM,
+            MoodEffectTheme.AURORA,
+            MoodEffectTheme.MIST_FOG,
+            MoodEffectTheme.CLOUD_SKY,
+            MoodEffectTheme.PASTEL_CLOUDS,
+            MoodEffectTheme.DAWN,
+            MoodEffectTheme.SUNSET,
+            MoodEffectTheme.GOLDEN_HOUR,
+            MoodEffectTheme.RAINBOW,
+            MoodEffectTheme.OCEAN,
+            MoodEffectTheme.BUTTERFLY,
+            MoodEffectTheme.PAPER_PLANE,
+            -> DREAM_VEIL
+        }
+
+        fun fromKey(raw: String?): PlayerAtmosphereEffect? {
+            if (raw.isNullOrBlank()) return null
+            val trimmed = raw.trim()
+            val norm = trimmed.uppercase()
+            return entries.firstOrNull {
+                it.name == norm || it.labelKo == trimmed || it.labelEn.equals(trimmed, ignoreCase = true)
+            }
+        }
+
+        fun fromStoredOrLegacy(raw: String?): PlayerAtmosphereEffect? =
+            fromKey(raw) ?: MoodEffectTheme.fromKey(raw)?.let(::fromMoodTheme)
+    }
+}
+
 data class MoodMatchResult(
     val theme: MoodEffectTheme,
     val keyword: String,
@@ -196,6 +324,9 @@ object CustomMoodEffects {
 
     private val _moodCollectionsVersion = MutableStateFlow(0)
     val moodCollectionsVersion: StateFlow<Int> = _moodCollectionsVersion
+
+    private val _activeAtmosphereFlow = MutableStateFlow(PlayerAtmosphereEffect.OFF)
+    val activeAtmosphereFlow: StateFlow<PlayerAtmosphereEffect> = _activeAtmosphereFlow
 
     private val overlayPauseLock = Any()
     private var overlayPauseCount = 0
@@ -300,6 +431,11 @@ object CustomMoodEffects {
         _activeMoodFlow.value = null
         _activeCustomRecipeFlow.value = null
         _noLyricsAccentFlow.value = false
+        _activeAtmosphereFlow.value = PlayerAtmosphereEffect.OFF
+    }
+
+    fun updateActiveAtmosphere(atmosphere: PlayerAtmosphereEffect) {
+        _activeAtmosphereFlow.value = atmosphere
     }
 
     fun updateActiveCustomRecipe(recipe: MoodVfxRecipe?) {
@@ -1711,6 +1847,8 @@ internal class MoodAnimState {
     var speedScale: Float = 1f
     var pauseAlphaScale: Float = 1f
     var timeSec: Float = 0f
+    var currentAtmosphere: PlayerAtmosphereEffect = PlayerAtmosphereEffect.OFF
+    var prevAtmosphere: PlayerAtmosphereEffect = PlayerAtmosphereEffect.OFF
     var currentTheme: MoodEffectTheme? = null
     var prevTheme: MoodEffectTheme? = null
     var currentRecipe: MoodVfxRecipe? = null
@@ -1721,8 +1859,8 @@ internal class MoodAnimState {
 }
 
 /**
- * 재생 화면 배경 위로 라이카 시네마 광학 물리(Optical Physics) 6대 공용 엔진 기반 60종 분위기 이펙트를 출력하는 컴포저블.
- * - 가사 없는 곡(연주곡/분석 불가)은 [ObsidianMoodPalette] 색온도·채도 기반 4종 광학 테마로 자동 매칭됩니다.
+ * 재생 화면 배경 위로 NOCT v2.0 절제 추상 광학 대기 5종(최대 알파 `0.25f`)을 출력하는 컴포저블.
+ * - 보관함 `분위기별 모음`용 60종 AI/가사 분류 파이프라인은 플레이어 이펙트 ON/OFF와 독립적으로 계속 동작합니다.
  * - 모든 파티클/셰이더는 사전 할당 풀([OpticalParticlePool])로 관리되며 Draw 단계 람다 `() -> Float`로 0 Recomposition · 0 Allocation을 유지합니다.
  */
 @Composable
@@ -1763,38 +1901,15 @@ fun MoodEffectOverlayLayer(
     val intensityLevel = CustomSettings.DEFAULT_MOOD_EFFECT_INTENSITY
     val overrideName = CustomSettings.rememberMoodEffectOverride()
 
-    if (!enabled || inkLight || reduceMotion) {
-        LaunchedEffect(enabled, inkLight, reduceMotion) {
-            CustomMoodEffects.activeVisualPresence = 0f
-            if (!enabled) {
-                CustomMoodEffects.clearActiveMood()
-            }
-        }
-        return
-    }
-
+    // 1) 보관함 `분위기별 모음` 60종 AI/키워드 큐레이션 분류는 플레이어 시각 효과 ON/OFF와 무관하게 계속 동작
     val lyricsKey = lyricsLines.size
-    var resolvedMatch by remember(song.id, overrideName) { mutableStateOf<MoodMatchResult?>(null) }
-    var resolvedAccentMode by remember(song.id, overrideName) { mutableStateOf(false) }
-    var resolvedCustomRecipe by remember(song.id, overrideName) { mutableStateOf<MoodVfxRecipe?>(null) }
-
-    LaunchedEffect(song.id, lyricsKey, lyricsLoading, overrideName) {
-        val manual = MoodEffectTheme.fromKey(overrideName)
-        if (manual != null) {
-            val res = MoodMatchResult(manual, manual.label, com.prism.music.trBi("직접 고정 선택", "Manual selection"))
-            resolvedMatch = res
-            resolvedCustomRecipe = null
-            resolvedAccentMode = false
-            CustomMoodEffects.setNoLyricsAccentMode(false)
-            CustomMoodEffects.updateActiveMood(res)
-            CustomMoodEffects.markResolved(song.id, overrideName)
+    var curationMatch by remember(song.id) { mutableStateOf<MoodMatchResult?>(null) }
+    LaunchedEffect(song.id, lyricsKey, lyricsLoading) {
+        if (song.isEpisode || song.isLive) {
+            curationMatch = null
             return@LaunchedEffect
         }
-
         if (CustomMoodEffects.hasActualLyrics(lyricsLines)) {
-            resolvedAccentMode = false
-            resolvedCustomRecipe = null
-            CustomMoodEffects.setNoLyricsAccentMode(false)
             val targetLang = c.settings.current.lyrics.translateTo
             val quick = withContext(Dispatchers.IO) {
                 val transTitle = runCatching { CustomTitleTranslator.getBestCached(context, song, targetLang) }.getOrNull()
@@ -1806,59 +1921,105 @@ fun MoodEffectOverlayLayer(
                 match
             }
             if (quick != null) {
-                resolvedMatch = quick
-                CustomMoodEffects.updateActiveMood(quick)
+                curationMatch = quick
             }
-
             val ai = CustomMoodEffects.classifyWithAiIfAvailable(context, c.http, song, lyricsLines)
             if (ai != null) {
-                resolvedMatch = ai
-                resolvedAccentMode = false
-                resolvedCustomRecipe = null
+                curationMatch = ai
                 withContext(Dispatchers.IO) {
                     CustomMoodEffects.recordResolvedMood(context, song, ai)
                 }
-                CustomMoodEffects.updateActiveMood(ai)
-            } else if (quick == null) {
-                // 가사 분석 결과가 없는 경우 정적 배경 대신 강조색 기반 4종 광학 테마로 자동 연결
-                resolvedAccentMode = true
-                CustomMoodEffects.setNoLyricsAccentMode(true)
             }
+        } else if (!lyricsLoading) {
+            curationMatch = null
+        }
+    }
+
+    val manualAtmosphere = remember(overrideName) {
+        if (overrideName.isBlank()) null else PlayerAtmosphereEffect.fromStoredOrLegacy(overrideName)
+    }
+
+    // 2) 기본값 OFF 또는 경량 모드에서는 광학 파티클 풀·120Hz 프레임 루프·캔버스를 전혀 할당하지 않음
+    if (!enabled || inkLight || reduceMotion || manualAtmosphere == PlayerAtmosphereEffect.OFF) {
+        LaunchedEffect(enabled, inkLight, reduceMotion, manualAtmosphere) {
+            CustomMoodEffects.activeVisualPresence = 0f
+            if (!enabled || manualAtmosphere == PlayerAtmosphereEffect.OFF) {
+                CustomMoodEffects.clearActiveMood()
+            } else {
+                CustomMoodEffects.updateActiveAtmosphere(PlayerAtmosphereEffect.OFF)
+            }
+        }
+        return
+    }
+
+    // 3) 플레이어 전용 5종 추상 광학 대기 해석 (자동 매칭 시 60종 AI 결과 → 5종으로 우아하게 매핑)
+    var resolvedMatch by remember(song.id, overrideName) { mutableStateOf<MoodMatchResult?>(null) }
+    var resolvedAccentMode by remember(song.id, overrideName) { mutableStateOf(false) }
+    var resolvedAtmosphere by remember(song.id, overrideName) { mutableStateOf(PlayerAtmosphereEffect.OFF) }
+    var resolvedCustomRecipe by remember(song.id, overrideName) { mutableStateOf<MoodVfxRecipe?>(null) }
+
+    LaunchedEffect(song.id, overrideName, manualAtmosphere, curationMatch, lyricsLoading) {
+        if (manualAtmosphere != null && manualAtmosphere.isActive) {
+            val legacyTheme = MoodEffectTheme.fromKey(overrideName)
+            resolvedMatch = legacyTheme?.let {
+                MoodMatchResult(it, it.label, com.prism.music.trBi("직접 고정 선택", "Manual selection"))
+            }
+            resolvedAtmosphere = manualAtmosphere
+            resolvedCustomRecipe = MoodVfxRecipeRegistry.recipeForPlayer(manualAtmosphere)
+            resolvedAccentMode = false
+            CustomMoodEffects.setNoLyricsAccentMode(false)
+            CustomMoodEffects.updateActiveCustomRecipe(resolvedCustomRecipe)
+            CustomMoodEffects.updateActiveMood(resolvedMatch)
+            CustomMoodEffects.updateActiveAtmosphere(manualAtmosphere)
+            CustomMoodEffects.markResolved(song.id, overrideName)
+            return@LaunchedEffect
+        }
+
+        val curated = curationMatch
+        if (curated != null) {
+            val mapped = PlayerAtmosphereEffect.fromMoodTheme(curated.theme)
+            resolvedMatch = curated
+            resolvedAtmosphere = mapped
+            resolvedCustomRecipe = MoodVfxRecipeRegistry.recipeForPlayer(mapped)
+            resolvedAccentMode = false
+            CustomMoodEffects.setNoLyricsAccentMode(false)
+            CustomMoodEffects.updateActiveCustomRecipe(resolvedCustomRecipe)
+            CustomMoodEffects.updateActiveMood(curated)
+            CustomMoodEffects.updateActiveAtmosphere(mapped)
             CustomMoodEffects.markResolved(song.id, overrideName)
         } else if (!lyricsLoading) {
-            // 가사 조회 완료 후 가사가 없는 곡(연주곡 등)은 ObsidianMoodPalette 색온도·채도 기반 4종 자동 매칭
             resolvedAccentMode = true
             CustomMoodEffects.setNoLyricsAccentMode(true)
             CustomMoodEffects.markResolved(song.id, overrideName)
         } else {
-            // 가사 로딩 중에는 잘못된 키워드가 깜빡이지 않도록 잠시 대기
             resolvedMatch = null
+            resolvedAtmosphere = PlayerAtmosphereEffect.OFF
             resolvedCustomRecipe = null
             resolvedAccentMode = false
+            CustomMoodEffects.updateActiveAtmosphere(PlayerAtmosphereEffect.OFF)
         }
     }
 
     LaunchedEffect(resolvedAccentMode, obsidianPalette, accentColor, song.id) {
         if (resolvedAccentMode) {
-            val fallback = MoodVfxRecipeRegistry.resolveNoLyricsAccentFallback(
+            val fallback = MoodVfxRecipeRegistry.resolvePlayerNoLyricsAtmosphere(
                 palette = obsidianPalette,
                 fallbackAccent = accentColor,
                 songSeed = song.id,
             )
-            val fallbackMatch = fallback.toMatchResult()
-            resolvedMatch = fallbackMatch
+            resolvedMatch = null
+            resolvedAtmosphere = fallback.atmosphere
             resolvedCustomRecipe = fallback.recipe
             CustomMoodEffects.updateActiveCustomRecipe(fallback.recipe)
-            CustomMoodEffects.updateActiveMood(fallbackMatch)
-        } else {
-            resolvedCustomRecipe = null
-            CustomMoodEffects.updateActiveCustomRecipe(null)
+            CustomMoodEffects.updateActiveMood(null)
+            CustomMoodEffects.updateActiveAtmosphere(fallback.atmosphere)
         }
     }
 
     val activeTheme = resolvedMatch?.theme
-    val activeRecipe: MoodVfxRecipe? = remember(activeTheme, resolvedCustomRecipe) {
-        resolvedCustomRecipe ?: activeTheme?.let { MoodVfxRecipeRegistry.recipeFor(it) }
+    val activeAtmosphere = resolvedAtmosphere
+    val activeRecipe: MoodVfxRecipe? = remember(activeAtmosphere, resolvedCustomRecipe) {
+        resolvedCustomRecipe ?: MoodVfxRecipeRegistry.recipeForPlayer(activeAtmosphere)
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var lifecycleStarted by remember(lifecycle) {
@@ -1882,16 +2043,19 @@ fun MoodEffectOverlayLayer(
     val timeProvider = remember(anim) { { anim.timeSec } }
     var canvasMounted by remember { mutableStateOf(false) }
 
-    LaunchedEffect(activeTheme, resolvedAccentMode, activeRecipe) {
+    LaunchedEffect(activeAtmosphere, activeTheme, resolvedAccentMode, activeRecipe) {
         if (
+            activeAtmosphere != anim.currentAtmosphere ||
             activeTheme != anim.currentTheme ||
             resolvedAccentMode != anim.currentAccentActive ||
             activeRecipe?.id != anim.currentRecipe?.id
         ) {
-            val hadPrevious = anim.currentRecipe != null || anim.currentTheme != null || anim.currentAccentActive
+            val hadPrevious = anim.currentRecipe != null || anim.currentAtmosphere.isActive || anim.currentAccentActive
+            anim.prevAtmosphere = anim.currentAtmosphere
             anim.prevTheme = anim.currentTheme
             anim.prevRecipe = anim.currentRecipe
             anim.prevAccentActive = anim.currentAccentActive
+            anim.currentAtmosphere = activeAtmosphere
             anim.currentTheme = activeTheme
             anim.currentRecipe = activeRecipe
             anim.currentAccentActive = resolvedAccentMode
@@ -1902,12 +2066,12 @@ fun MoodEffectOverlayLayer(
 
     val overlayPaused by CustomMoodEffects.overlayPausedFlow.collectAsState()
     val hasEffect = activeRecipe != null ||
-        activeTheme != null ||
+        activeAtmosphere.isActive ||
         resolvedAccentMode ||
         anim.currentRecipe != null ||
         anim.prevRecipe != null ||
-        anim.currentTheme != null ||
-        anim.prevTheme != null ||
+        anim.currentAtmosphere.isActive ||
+        anim.prevAtmosphere.isActive ||
         anim.currentAccentActive ||
         anim.prevAccentActive
     val activeAnim = visible && lifecycleStarted && !overlayPaused && hasEffect
@@ -1946,7 +2110,7 @@ fun MoodEffectOverlayLayer(
                 firstFrame = false
                 val dt = smoothDt.coerceIn(0.002f, 0.035f)
 
-                val hasMood = anim.currentRecipe != null || anim.currentTheme != null || anim.currentAccentActive
+                val hasMood = anim.currentRecipe != null || anim.currentAtmosphere.isActive || anim.currentAccentActive
                 val wantVisible = hasMood && visibleRef.value
                 val playingNow = isPlayingRef.value
 
@@ -1957,6 +2121,7 @@ fun MoodEffectOverlayLayer(
                 if (anim.transitionProgress < 1f) {
                     anim.transitionProgress = MoodTransitionPhysics.advanceCrossfade(anim.transitionProgress, dt)
                     if (anim.transitionProgress >= 1f) {
+                        anim.prevAtmosphere = PlayerAtmosphereEffect.OFF
                         anim.prevTheme = null
                         anim.prevRecipe = null
                         anim.prevAccentActive = false
@@ -2031,7 +2196,7 @@ fun MoodEffectOverlayLayer(
 
     val intensityMul = when (intensityLevel) {
         0 -> 0.68f
-        2 -> 1.22f
+        2 -> 1.00f
         else -> 1.00f
     }
 
@@ -2043,17 +2208,21 @@ fun MoodEffectOverlayLayer(
                     @Suppress("UNUSED_VARIABLE")
                     val tick = frameTick.longValue
                     val playingNow = isPlayingRef.value
-                    val eGlow = if (playingNow) (emotionTrackerRef.value?.glowLuminanceMultiplier() ?: 1f) else 1f
+                    val eGlow = if (playingNow) (emotionTrackerRef.value?.glowLuminanceMultiplier() ?: 1f).coerceIn(0.82f, 1.0f) else 1f
                     val eAmp = if (playingNow) (emotionTrackerRef.value?.auraAmplitudeMultiplier() ?: 1f) else 0f
                     val pEase = MoodTransitionPhysics.smoothEase(anim.presence)
-                    val vis = (visibility().coerceIn(0f, 1f) * pEase * anim.pauseAlphaScale * intensityMul * eGlow).coerceIn(0f, 1.30f)
+                    val vis = (visibility().coerceIn(0f, 1f) * pEase * anim.pauseAlphaScale * intensityMul * eGlow).coerceIn(0f, 1.0f)
                     if (vis <= 0.005f) return@onDrawBehind
 
                     val pT = anim.transitionProgress.coerceIn(0f, 1f)
                     val outWeight = MoodTransitionPhysics.outgoingDissolveWeight(pT)
                     val inWeight = MoodTransitionPhysics.incomingDissolveWeight(pT)
-                    val oldRecipe = anim.prevRecipe ?: anim.prevTheme?.let { MoodVfxRecipeRegistry.recipeFor(it) }
-                    val newRecipe = anim.currentRecipe ?: anim.currentTheme?.let { MoodVfxRecipeRegistry.recipeFor(it) }
+                    val oldRecipe = anim.prevRecipe
+                        ?: anim.prevAtmosphere.takeIf { it.isActive }?.let { MoodVfxRecipeRegistry.recipeForPlayer(it) }
+                        ?: anim.prevTheme?.let { MoodVfxRecipeRegistry.recipeForPlayerMood(it) }
+                    val newRecipe = anim.currentRecipe
+                        ?: anim.currentAtmosphere.takeIf { it.isActive }?.let { MoodVfxRecipeRegistry.recipeForPlayer(it) }
+                        ?: anim.currentTheme?.let { MoodVfxRecipeRegistry.recipeForPlayerMood(it) }
                     val bb = if (playingNow) bassBounceProvider().coerceIn(0f, 1.5f) else 0f
                     val rms = if (playingNow) (rmsProvider().coerceIn(0f, 1f) * eAmp).coerceIn(0f, 1f) else 0f
                     val mh = if (playingNow) (midHighProvider().coerceIn(0f, 1f) * eAmp).coerceIn(0f, 1f) else 0f
@@ -2070,6 +2239,7 @@ fun MoodEffectOverlayLayer(
                                 bassBounce = bb,
                                 coverCenterYFraction = coverCenterYFraction,
                                 lightSurface = false,
+                                maxAlphaCap = MoodVfxRecipeRegistry.MAX_PLAYER_ATMOSPHERE_ALPHA,
                             )
                         }
                     }
@@ -2085,6 +2255,7 @@ fun MoodEffectOverlayLayer(
                                 bassBounce = bb,
                                 coverCenterYFraction = coverCenterYFraction,
                                 lightSurface = false,
+                                maxAlphaCap = MoodVfxRecipeRegistry.MAX_PLAYER_ATMOSPHERE_ALPHA,
                             )
                         }
                     }
@@ -2108,8 +2279,8 @@ class GlobalAppMoodState {
 val LocalGlobalAppMoodState = compositionLocalOf<GlobalAppMoodState?> { null }
 
 /**
- * MainActivity 루트에서 한 번만 실행되어 현재 재생 곡의 분위기를 해석하고,
- * 재생 화면이 앱을 가리지 않는 동안 [GlobalAppMoodState]의 파티클을 단일 루프로 진행시킵니다.
+ * MainActivity 루트에서 한 번만 실행되어 현재 재생 곡의 60종 분위기를 보관함 큐레이션 인덱스에 반영하고,
+ * 플레이어 이펙트가 켜져 있는 경우에만 [PlayerAtmosphereEffect] 활성 상태를 동기화합니다.
  */
 @Composable
 fun GlobalAppMoodDriver(
@@ -2134,16 +2305,46 @@ fun GlobalAppMoodDriver(
     val playerUsesWhite = settings.player.background == com.prism.music.data.prefs.PlayerBackground.WHITE
     LaunchedEffect(song?.id, enabled, overrideName, playerOpen, playerUsesWhite) {
         val curSong = song
-        if (!enabled || curSong == null) {
+        if (curSong == null) {
             CustomMoodEffects.clearActiveMood()
             return@LaunchedEffect
         }
-        val manual = MoodEffectTheme.fromKey(overrideName)
-        if (manual != null) {
-            val res = MoodMatchResult(manual, manual.label, com.prism.music.trBi("직접 고정 선택", "Manual selection"))
-            CustomMoodEffects.setNoLyricsAccentMode(false)
-            CustomMoodEffects.updateActiveMood(res)
-            CustomMoodEffects.markResolved(curSong.id, overrideName)
+        val manualAtmo = if (overrideName.isBlank()) null else PlayerAtmosphereEffect.fromStoredOrLegacy(overrideName)
+        if (!enabled) {
+            CustomMoodEffects.clearActiveMood()
+            if (curSong.isEpisode || curSong.isLive) return@LaunchedEffect
+            // 플레이어 연출은 꺼 두되, 로컬 캐시 기반 60종 보관함 `분위기별 모음` 인덱싱은 0-네트워크로 조용히 유지
+            withContext(Dispatchers.IO) {
+                val cached = CustomMoodEffects.getCachedAiMatch(context, curSong.id)
+                if (cached != null) {
+                    CustomMoodEffects.recordResolvedMood(context, curSong, cached)
+                    return@withContext
+                }
+                val lines = runCatching { c.lyrics.savedOnly(curSong)?.lines.orEmpty() }.getOrDefault(emptyList())
+                if (CustomMoodEffects.hasActualLyrics(lines)) {
+                    val targetLang = c.settings.current.lyrics.translateTo
+                    val transTitle = runCatching { CustomTitleTranslator.getBestCached(context, curSong, targetLang) }.getOrNull()
+                    CustomMoodEffects.matchByKeywords(context, curSong, lines, transTitle)?.let { match ->
+                        CustomMoodEffects.recordResolvedMood(context, curSong, match)
+                    }
+                }
+            }
+            return@LaunchedEffect
+        }
+        if (manualAtmo != null) {
+            if (!manualAtmo.isActive) {
+                CustomMoodEffects.clearActiveMood()
+            } else {
+                val legacyTheme = MoodEffectTheme.fromKey(overrideName)
+                CustomMoodEffects.setNoLyricsAccentMode(false)
+                CustomMoodEffects.updateActiveMood(
+                    legacyTheme?.let {
+                        MoodMatchResult(it, it.label, com.prism.music.trBi("직접 고정 선택", "Manual selection"))
+                    },
+                )
+                CustomMoodEffects.updateActiveAtmosphere(manualAtmo)
+                CustomMoodEffects.markResolved(curSong.id, overrideName)
+            }
             return@LaunchedEffect
         }
         if (playerOpen && !playerUsesWhite) {
@@ -2159,6 +2360,7 @@ fun GlobalAppMoodDriver(
         if (cachedInstant != null) {
             CustomMoodEffects.setNoLyricsAccentMode(false)
             CustomMoodEffects.updateActiveMood(cachedInstant)
+            CustomMoodEffects.updateActiveAtmosphere(PlayerAtmosphereEffect.fromMoodTheme(cachedInstant.theme))
             CustomMoodEffects.markResolved(curSong.id, overrideName)
             return@LaunchedEffect
         }
@@ -2189,6 +2391,7 @@ fun GlobalAppMoodDriver(
             }
             if (quick != null) {
                 CustomMoodEffects.updateActiveMood(quick)
+                CustomMoodEffects.updateActiveAtmosphere(PlayerAtmosphereEffect.fromMoodTheme(quick.theme))
             } else {
                 CustomMoodEffects.updateActiveMood(null)
                 CustomMoodEffects.setNoLyricsAccentMode(true)

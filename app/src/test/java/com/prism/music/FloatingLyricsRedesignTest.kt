@@ -235,10 +235,19 @@ class FloatingLyricsRedesignTest {
         view.applyConfig(FloatingLyricsConfig(enabled = true, mode = FloatingLyricsMode.CINEMA_HUD))
         assertFalse(view.isNativeWindowBlurActive())
 
-        // Unsupported device falls back cleanly
+        // Unsupported device falls back cleanly to Anodized Smoked Obsidian (#1E1E24@0.94f -> #111115@0.96f)
         view.applyConfig(FloatingLyricsConfig(enabled = true, mode = FloatingLyricsMode.OPTICAL_PILL))
         view.setCrossWindowBlurEnabled(false)
         assertFalse(view.isNativeWindowBlurActive())
+        assertEquals(Color(0xFF1E1E24), FloatingLyricsOverlayView.NOCT_PILL_FALLBACK_TOP_COLOR)
+        assertEquals(Color(0xFF111115), FloatingLyricsOverlayView.NOCT_PILL_FALLBACK_BOTTOM_COLOR)
+        assertEquals(0.94f, FloatingLyricsOverlayView.NOCT_PILL_FALLBACK_TOP_ALPHA, 0.001f)
+        assertEquals(0.96f, FloatingLyricsOverlayView.NOCT_PILL_FALLBACK_BOTTOM_ALPHA, 0.001f)
+
+        val controllerSrc = java.io.File("src/main/java/com/prism/music/custom/FloatingLyricsController.kt").let {
+            if (it.exists()) it else java.io.File("app/src/main/java/com/prism/music/custom/FloatingLyricsController.kt")
+        }.readText()
+        assertTrue(controllerSrc.contains("PowerManager.ACTION_POWER_SAVE_MODE_CHANGED"))
 
         view.onDetached()
     }

@@ -708,7 +708,11 @@ fun ResultRow(item: BrowseItem, onLongClick: (() -> Unit)? = null, swipe: Boolea
     val menu = rememberPlayMenu()
     val longPress = onLongClick ?: item.playable()?.let { p -> { menu(p) } }
     Row(
-        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = longPress).padding(horizontal = 16.dp, vertical = ui.gap(7.dp)),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = com.prism.music.ui.theme.obsidian.ObsidianDensity.InstrumentRowHeight)
+            .combinedClickable(onClick = onClick, onLongClick = longPress)
+            .padding(horizontal = 16.dp, vertical = ui.gap(com.prism.music.ui.theme.obsidian.ObsidianDensity.InstrumentRowVerticalPadding)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Artwork(

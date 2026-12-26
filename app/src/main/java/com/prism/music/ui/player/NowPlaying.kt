@@ -1286,6 +1286,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         )
                     }
                     .obsidianHeroTopPinRim(
+                        isHighLuminanceArtwork = rawObsidianMood.isHighLuminanceArtwork,
                         alphaProvider = {
                             if (CoverFlight.flying) 0f
                             else heroVisible() * (1f - canvasCover) * coverOverCanvas(canvasBehind, canvasBehindShown, p())
@@ -1834,7 +1835,10 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                         intensityProvider = { shadowIntensityState.value },
                                     ) else Modifier,
                                 )
-                                .obsidianArtworkTopRim(shape = artShape)
+                                .obsidianArtworkTopRim(
+                                    shape = artShape,
+                                    isHighLuminanceArtwork = rawObsidianMood.isHighLuminanceArtwork,
+                                )
                                 .clip(artShape)
                                 .background(ObsidianColors.SurfaceLevel1),
                             contentAlignment = Alignment.Center,
@@ -2038,6 +2042,15 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             val showHeaderAddPlaylist = !addPlaylistBelow && !song.isEpisode && !song.isRss
                             val inAnyPlaylist = if (showHeaderAddPlaylist) rememberSongInAnyPlaylist(song) else false
                             if (showHeaderAddPlaylist) {
+                                val noctHaptics = com.prism.music.ui.theme.obsidian.rememberNoctHaptics()
+                                val prevSavedState = remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+                                LaunchedEffect(song.id, inAnyPlaylist) {
+                                    val prev = prevSavedState.value
+                                    if (prev != null && prev.first == song.id && !prev.second && inAnyPlaylist) {
+                                        noctHaptics.playlistAddedConfirm()
+                                    }
+                                    prevSavedState.value = song.id to inAnyPlaylist
+                                }
                                 NoctHeaderActionGlyph(
                                     icon = if (inAnyPlaylist) PrismIcons.Check else PrismIcons.Add,
                                     description = tr(R.string.add_to_playlist),

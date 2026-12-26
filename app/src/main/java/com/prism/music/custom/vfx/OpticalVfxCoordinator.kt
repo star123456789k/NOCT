@@ -28,6 +28,7 @@ internal object OpticalVfxCoordinator {
         bassBounce: Float,
         coverCenterYFraction: Float = 0.35f,
         lightSurface: Boolean = false,
+        maxAlphaCap: Float = MoodVfxRecipeRegistry.MAX_PLAYER_ATMOSPHERE_ALPHA,
     ) {
         if (vis <= 0.005f) return
         val w = size.width
@@ -39,6 +40,7 @@ internal object OpticalVfxCoordinator {
         val nc = drawContext.canvas.nativeCanvas
         val maskStrength = recipe.spatialMaskStrength
         pool.setLightSurface(lightSurface)
+        pool.maxRenderAlpha = maxAlphaCap.coerceIn(0f, 1f)
 
         // 1. Atmospheric Veils / Clouds / Aurora / Ocean / Caustics / Ripples
         recipe.veil?.let { cfg ->

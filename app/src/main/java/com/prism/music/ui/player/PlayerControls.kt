@@ -242,7 +242,10 @@ fun ThinSlider(
             quietNow.any { m -> (last < m) != (v < m) } ||
             chaptersNow.any { m -> (last < m) != (v < m) }
         )
-        if (hitDialDetent || hitAux) haptics.dialTick()
+        val hitPrecisionStep = !hitDialDetent && !hitAux && last >= 0f &&
+            lyricMarksNow.isEmpty() && marksNow.isEmpty() &&
+            kotlin.math.floor(last * 24f) != kotlin.math.floor(v * 24f)
+        if (hitDialDetent || hitAux || hitPrecisionStep) haptics.scrubberDragTick()
         last = v
     }
     val onChange by androidx.compose.runtime.rememberUpdatedState(onValueChange)
@@ -917,7 +920,7 @@ private fun BoxScope.LegacyBestPartChip(): Boolean {
             .combinedClickable(
                 onClickLabel = tr(R.string.skip_to_the_best_part), onLongClickLabel = tr(R.string.set_your_own_best_part),
                 onLongClick = { haptics.tick(); BestPartEditor.open = true },
-            ) { haptics.tick(); pc.seekToLyric(start) }
+            ) { haptics.lyricMicroTap(); pc.seekToLyric(start) }
             .padding(horizontal = 10.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1098,7 +1101,7 @@ private fun PlayDisc(isPlaying: Boolean, isLoading: Boolean, filled: Boolean, si
             .liquidGlassPress(pressed, scaleDown = 0.93f)
             .clip(CircleShape)
             .semantics { contentDescription = discLabel }
-            .clickable(pressed, indication = null, role = Role.Button, onClickLabel = discLabel) { haptics.click(); onClick() },
+            .clickable(pressed, indication = null, role = Role.Button, onClickLabel = discLabel) { haptics.playPauseToggle(); onClick() },
         contentAlignment = Alignment.Center,
     ) {
         val discContent: @Composable () -> Unit = {
@@ -2393,8 +2396,8 @@ fun qualityText(stats: com.prism.music.playback.NerdStats): String {
 val NOCT_QUALITY_TEXT_SIZE = 10.5.sp
 val NOCT_QUALITY_LETTER_SPACING = 0.08.em
 val NOCT_QUALITY_CODEC_COLOR = Color.White.copy(alpha = 0.60f)
-val NOCT_QUALITY_SEPARATOR_COLOR = Color.White.copy(alpha = 0.20f)
-val NOCT_QUALITY_DETAIL_COLOR = Color.White.copy(alpha = 0.50f)
+val NOCT_QUALITY_SEPARATOR_COLOR = Color.White.copy(alpha = 0.28f)
+val NOCT_QUALITY_DETAIL_COLOR = Color.White.copy(alpha = 0.54f)
 const val NOCT_QUALITY_SEPARATOR = " · "
 val NOCT_QUALITY_LOSSLESS_DOT_SIZE = 3.5.dp
 val NOCT_QUALITY_LOSSLESS_GLOW_RADIUS = 6.dp

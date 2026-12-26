@@ -41,7 +41,7 @@ internal fun DuplicatesSheet(groups: List<Duplicates.Group>, youTube: Boolean, o
                 trp(R.plurals.n_songs_are_here_more_than_once, groups.size), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
-            LazyColumn(Modifier.weight(1f, fill = false)) {
+            LazyColumn(Modifier.weight(1f, fill = false), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
                 groups.forEachIndexed { i, g ->
                     // The extra copies first: they're what goes.
                     g.extras.forEachIndexed { k, s -> item("x:$i:$k") { SongRow(s, trailingInfo = tr(R.string.extra_copy)) {} } }

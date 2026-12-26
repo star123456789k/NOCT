@@ -454,6 +454,7 @@ fun PlayerOptionsSheet(
                 val moodEffectEnabled = com.prism.music.custom.CustomSettings.rememberMoodEffectEnabled()
                 val moodEffectOverride = com.prism.music.custom.CustomSettings.rememberMoodEffectOverride()
                 val activeMood by com.prism.music.custom.CustomMoodEffects.activeMoodFlow.collectAsState()
+                val activeAtmosphere by com.prism.music.custom.CustomMoodEffects.activeAtmosphereFlow.collectAsState()
                 val noLyricsAccent by com.prism.music.custom.CustomMoodEffects.noLyricsAccentFlow.collectAsState()
                 val hapticPreview = remember(context) { BassHapticEngine(context.applicationContext) }
                 VisualizerModeQuickCard(
@@ -463,6 +464,7 @@ fun PlayerOptionsSheet(
                     moodEffectEnabled = moodEffectEnabled,
                     moodEffectOverride = moodEffectOverride,
                     activeMood = activeMood,
+                    activeAtmosphere = activeAtmosphere,
                     noLyricsAccent = noLyricsAccent,
                     pausedNotice = null,
                     onSetVisualizerOn = { on ->
@@ -574,6 +576,7 @@ private fun VisualizerModeQuickCard(
     moodEffectEnabled: Boolean,
     moodEffectOverride: String,
     activeMood: com.prism.music.custom.MoodMatchResult?,
+    activeAtmosphere: com.prism.music.custom.PlayerAtmosphereEffect,
     noLyricsAccent: Boolean,
     pausedNotice: String?,
     onSetVisualizerOn: (Boolean) -> Unit,
@@ -744,19 +747,32 @@ private fun VisualizerModeQuickCard(
         }
     }
 
-    // 3. 분위기 이펙트 그룹 (슬림 우측 토글 스위치 + 활성 시 서브 칩에만 순백 하이라이트)
+    // 3. 분위기 이펙트 그룹 (기본 OFF · 추상 광학 대기 6종 + 자동 매칭, 최대 알파 0.25f)
     OptionSectionCard(com.prism.music.trBi("분위기 이펙트", "Mood Effects")) {
+        val pinnedAtmosphere = remember(moodEffectOverride) {
+            if (moodEffectOverride.isBlank()) null
+            else com.prism.music.custom.PlayerAtmosphereEffect.fromStoredOrLegacy(moodEffectOverride)
+        }
         val statusIcon: ImageVector? = when {
-            !moodEffectEnabled -> null
-            activeMood != null -> ObsidianMoodSymbols.of(activeMood.theme)
+            !moodEffectEnabled -> ObsidianMoodSymbols.of(com.prism.music.custom.PlayerAtmosphereEffect.OFF)
+            pinnedAtmosphere != null -> ObsidianMoodSymbols.of(pinnedAtmosphere)
+            activeAtmosphere.isActive -> ObsidianMoodSymbols.of(activeAtmosphere)
             noLyricsAccent -> ObsidianMoodSymbols.AccentRing
             else -> ObsidianMoodSymbols.AutoSparkle
         }
         val statusLabel = when {
-            !moodEffectEnabled -> com.prism.music.trBi("꺼짐", "Off")
-            activeMood != null -> activeMood.theme.label
-            noLyricsAccent -> com.prism.music.trBi("강조 색상 이펙트", "Accent color effect")
-            else -> com.prism.music.trBi("키워드 탐색 중", "Scanning keywords")
+            !moodEffectEnabled -> com.prism.music.trBi("없음 · 순수 백라이트", "Off · Pure backlight")
+            pinnedAtmosphere != null -> "${pinnedAtmosphere.label} · ${pinnedAtmosphere.subtitle}"
+            activeAtmosphere.isActive && activeMood != null -> com.prism.music.trBi(
+                "자동 매칭 · ${activeAtmosphere.label} (${activeMood.theme.label})",
+                "Auto Match · ${activeAtmosphere.label} (${activeMood.theme.label})",
+            )
+            activeAtmosphere.isActive -> com.prism.music.trBi(
+                "자동 매칭 · ${activeAtmosphere.label}",
+                "Auto Match · ${activeAtmosphere.label}",
+            )
+            noLyricsAccent -> com.prism.music.trBi("자동 매칭 · 강조색 광학 대기", "Auto Match · Accent atmosphere")
+            else -> com.prism.music.trBi("자동 매칭 · 분위기 분석 중", "Auto Match · Analyzing mood")
         }
         val statusTint = if (moodEffectEnabled) ObsidianColors.TextPrimary else ObsidianColors.TextSecondary
 
@@ -778,7 +794,7 @@ private fun VisualizerModeQuickCard(
         ) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(
-                    text = com.prism.music.trBi("곡 분위기 자동 이펙트 (AI·가사)", "Auto Song Mood Effects (AI · Lyrics)"),
+                    text = com.prism.music.trBi("추상 광학 대기 (최대 25%)", "Optical Atmosphere (Max 25%)"),
                     style = MaterialTheme.typography.labelLarge,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
@@ -806,6 +822,7 @@ private fun VisualizerModeQuickCard(
                         fontWeight = if (moodEffectEnabled) FontWeight.Medium else FontWeight.Normal,
                         color = statusTint,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -814,72 +831,105 @@ private fun VisualizerModeQuickCard(
                 onCheckedChange = null,
             )
         }
-        if (moodEffectEnabled) {
-            Spacer(Modifier.height(10.dp))
-            LazyRow(
-                modifier = Modifier.fillMaxWidth().testTag("mood_effects_chip_row"),
-                contentPadding = PaddingValues(horizontal = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                item(key = "mood_auto") {
-                    val isAuto = moodEffectOverride.isBlank()
-                    val chipShape = com.prism.music.ui.theme.AppCorners.Pill
-                    val contentColor = optionPillContentColor(isAuto)
-                    Row(
-                        modifier = optionPillMod(chipShape, isAuto) {
-                            if (!isAuto) {
-                                haptics.click()
-                                onSelectMoodOverride("")
-                            }
-                        }
-                            .padding(horizontal = 11.dp, vertical = 6.dp)
-                            .testTag("mood_chip_auto"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = ObsidianMoodSymbols.AutoSparkle,
-                            contentDescription = null,
-                            tint = contentColor,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = com.prism.music.trBi("자동 매칭", "Auto Match"),
-                            fontSize = 11.5.sp,
-                            fontWeight = if (isAuto) FontWeight.SemiBold else FontWeight.Medium,
-                            color = contentColor,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                items(com.prism.music.custom.MoodEffectTheme.entries, key = { it.name }) { theme ->
-                    val active = moodEffectOverride == theme.name
-                    val chipShape = com.prism.music.ui.theme.AppCorners.Pill
-                    val contentColor = optionPillContentColor(active)
-                    Row(
-                        modifier = optionPillMod(chipShape, active) {
+        Spacer(Modifier.height(10.dp))
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().testTag("mood_effects_chip_row"),
+            contentPadding = PaddingValues(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item(key = "mood_off") {
+                val isOff = !moodEffectEnabled
+                val chipShape = com.prism.music.ui.theme.AppCorners.Pill
+                val contentColor = optionPillContentColor(isOff)
+                Row(
+                    modifier = optionPillMod(chipShape, isOff) {
+                        if (!isOff) {
                             haptics.click()
-                            onSelectMoodOverride(if (active) "" else theme.name)
+                            onSetMoodEffectEnabled(false)
                         }
-                            .padding(horizontal = 11.dp, vertical = 6.dp)
-                            .testTag("mood_chip_${theme.name.lowercase()}"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = ObsidianMoodSymbols.of(theme),
-                            contentDescription = null,
-                            tint = contentColor,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = theme.label,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = contentColor,
-                            maxLines = 1,
-                        )
                     }
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                        .testTag("mood_chip_off"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = ObsidianMoodSymbols.of(com.prism.music.custom.PlayerAtmosphereEffect.OFF),
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = com.prism.music.custom.PlayerAtmosphereEffect.OFF.label,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (isOff) FontWeight.SemiBold else FontWeight.Medium,
+                        color = contentColor,
+                        maxLines = 1,
+                    )
+                }
+            }
+            item(key = "mood_auto") {
+                val isAuto = moodEffectEnabled && moodEffectOverride.isBlank()
+                val chipShape = com.prism.music.ui.theme.AppCorners.Pill
+                val contentColor = optionPillContentColor(isAuto)
+                Row(
+                    modifier = optionPillMod(chipShape, isAuto) {
+                        haptics.click()
+                        onSetMoodEffectEnabled(true)
+                        onSelectMoodOverride("")
+                    }
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                        .testTag("mood_chip_auto"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = ObsidianMoodSymbols.AutoSparkle,
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = com.prism.music.trBi("자동 매칭", "Auto Match"),
+                        fontSize = 11.5.sp,
+                        fontWeight = if (isAuto) FontWeight.SemiBold else FontWeight.Medium,
+                        color = contentColor,
+                        maxLines = 1,
+                    )
+                }
+            }
+            items(com.prism.music.custom.PlayerAtmosphereEffect.ACTIVE_EFFECTS, key = { it.name }) { atmo ->
+                val active = moodEffectEnabled && pinnedAtmosphere == atmo
+                val chipShape = com.prism.music.ui.theme.AppCorners.Pill
+                val contentColor = optionPillContentColor(active)
+                Row(
+                    modifier = optionPillMod(chipShape, active) {
+                        haptics.click()
+                        if (active) {
+                            onSelectMoodOverride("")
+                        } else {
+                            onSetMoodEffectEnabled(true)
+                            onSelectMoodOverride(atmo.name)
+                        }
+                    }
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                        .testTag("mood_chip_${atmo.name.lowercase()}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = ObsidianMoodSymbols.of(atmo),
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = atmo.label,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        color = contentColor,
+                        maxLines = 1,
+                    )
                 }
             }
         }

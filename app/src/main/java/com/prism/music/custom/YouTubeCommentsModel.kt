@@ -150,7 +150,7 @@ object CustomCommentIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).apply {
-            path(fill = SolidColor(Color(0xFFE53935))) {
+            path(fill = SolidColor(com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError)) {
                 moveTo(12f, 21.35f)
                 lineTo(10.55f, 20.03f)
                 curveTo(5.4f, 15.36f, 2f, 12.28f, 2f, 8.5f)

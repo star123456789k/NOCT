@@ -331,7 +331,7 @@ private fun ReplayDatesSheet(onPick: (Period) -> Unit, onDismiss: () -> Unit) {
                 tr(R.string.a_month), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp),
             )
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+            LazyColumn(Modifier.heightIn(max = 420.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                 items(months.size, key = { months[it].key }) { i ->
                     val m = months[i]
                     Text(
@@ -760,13 +760,21 @@ internal fun buildEditorialListenTimeAnnotatedString(
     rawText: String,
     numberSize: TextUnit = 48.sp,
     unitScale: Float = REPLAY_HERO_UNIT_SCALE,
-    numberColor: Color = ObsidianColors.TextPrimary,
+    numberColor: Color = ObsidianColors.PureWhite,
     unitColor: Color = ObsidianColors.TextSecondary,
     numberFontFamily: androidx.compose.ui.text.font.FontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif,
-    unitFontFamily: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.Default,
+    unitFontFamily: androidx.compose.ui.text.font.FontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.PrimarySans,
 ): AnnotatedString = buildAnnotatedString {
+    val effectiveNumberFamily = if (
+        numberFontFamily == com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif &&
+        numberSize.value < com.prism.music.ui.theme.obsidian.OBSIDIAN_EDITORIAL_SERIF_MIN_SP
+    ) {
+        com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono
+    } else {
+        numberFontFamily
+    }
     val numberStyle = SpanStyle(
-        fontFamily = numberFontFamily,
+        fontFamily = effectiveNumberFamily,
         fontSize = numberSize,
         fontWeight = FontWeight.Normal,
         color = numberColor,
@@ -908,12 +916,12 @@ private fun HeroCard(d: ReplayData, period: Period, notYet: Boolean, loading: Bo
             }
             Spacer(Modifier.height(14.dp))
             val rawDurationText = total.text(anim.value.toLong())
-            val unitFontFamily = MaterialTheme.typography.bodyLarge.fontFamily ?: androidx.compose.ui.text.font.FontFamily.Default
+            val unitFontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.PrimarySans
             val editorialDuration = buildEditorialListenTimeAnnotatedString(
                 rawText = rawDurationText,
                 numberSize = 50.sp,
                 unitScale = REPLAY_HERO_UNIT_SCALE,
-                numberColor = ObsidianColors.TextPrimary,
+                numberColor = ObsidianColors.PureWhite,
                 unitColor = ObsidianColors.TextSecondary,
                 numberFontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif,
                 unitFontFamily = unitFontFamily,
@@ -1087,10 +1095,12 @@ private fun Color.compositeDark(amount: Float = 0.7f): Color = Color(red * (1 - 
 
 @Composable
 private fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
-    val valueStyle = ObsidianTheme.typography.editorialHeroNumber.copy(
-        fontSize = 28.sp,
-        lineHeight = 32.sp,
-        fontWeight = FontWeight.Normal,
+    val valueStyle = ObsidianTheme.typography.statNumber.copy(
+        fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+        fontSize = 24.sp,
+        lineHeight = 28.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = (-0.02).em,
         fontFeatureSettings = "tnum",
     )
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {

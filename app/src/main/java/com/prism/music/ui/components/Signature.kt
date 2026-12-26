@@ -48,8 +48,15 @@ fun signatureStyle(type: ArtistType, sizeSp: Float, align: TextAlign = TextAlign
     // Standard is the plain headline, so it's in the font picked for Prism (#139: it was Google Sans Flex on a Pixel and
     // Android's own font elsewhere, whatever the listener had chosen). The other styles are typefaces of their own.
     val appFont = MaterialTheme.typography.headlineLarge.fontFamily
+    val resolvedFamily = when {
+        type.key == com.prism.music.ui.theme.ArtistTypography.standard.key && appFont != null -> appFont
+        type.family == com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif &&
+            sizeSp < com.prism.music.ui.theme.obsidian.OBSIDIAN_EDITORIAL_SERIF_MIN_SP ->
+            appFont ?: com.prism.music.ui.theme.obsidian.ObsidianFonts.PrimarySans
+        else -> type.family
+    }
     val base = TextStyle(
-        fontFamily = if (type.key == com.prism.music.ui.theme.ArtistTypography.standard.key && appFont != null) appFont else type.family,
+        fontFamily = resolvedFamily,
         fontWeight = type.weight,
         fontStyle = if (type.italic) FontStyle.Italic else FontStyle.Normal,
         fontSize = sizeSp.sp,
@@ -145,7 +152,12 @@ fun ArtistSignature(
 /** A one-line sample of a signature, for the style picker. */
 @Composable
 fun SignatureSample(name: String, type: ArtistType, modifier: Modifier = Modifier) {
-    val size = (type.size * 0.62f).coerceAtMost(34f)
+    val rawSize = (type.size * 0.62f).coerceAtMost(34f)
+    val size = if (type.key == com.prism.music.ui.theme.ArtistTypography.editorial.key) {
+        rawSize.coerceAtLeast(com.prism.music.ui.theme.obsidian.OBSIDIAN_EDITORIAL_SERIF_MIN_SP)
+    } else {
+        rawSize
+    }
     Text(
         if (type.caps) name.uppercase() else name, modifier,
         style = signatureStyle(type, size, TextAlign.Start).let { if (type.effect == SignatureEffect.GLOW) it else it.copy(shadow = null) },

@@ -69,15 +69,15 @@ internal object SettingsEditorialTokens {
 
     val SectionHeaderSize = 12.sp
     val SectionHeaderTracking = 0.05.em
-    val SectionHeaderColor = Color(0xFF7E7E8A)
+    val SectionHeaderColor = ObsidianColors.TextSecondary
 
     val MenuTitleSize = 15.sp
-    val MenuTitleColor = Color(0xFFF4F4F6)
+    val MenuTitleColor = ObsidianColors.TextPrimary
 
     val SubtitleValueSize = 13.sp
-    val SubtitleValueColor = Color(0xFF80808C)
+    val SubtitleValueColor = ObsidianColors.TextSecondary
 
-    val ChevronColor = Color.White.copy(alpha = 0.22f)
+    val ChevronColor = ObsidianColors.DecorativeSymbol
 }
 
 /** Whether a settings card is drawn as glass (true) or as a plain, solid surface (false: Performance mode, plain pages). */

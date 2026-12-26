@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -769,10 +770,10 @@ private fun AutoplayHeading(hasTracks: Boolean) {
         Icon(PrismIcons.Autoplay, null, tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Column {
-            Text(tr(R.string.autoplay), style = MaterialTheme.typography.titleMedium, color = Color.White)
+            Text(tr(R.string.autoplay), style = MaterialTheme.typography.titleMedium, color = com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary)
             Text(
                 if (hasTracks) tr(R.string.similar_music_plays_next) else tr(R.string.similar_music_will_play_after_your),
-                style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.55f),
+                style = MaterialTheme.typography.bodyMedium, color = com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary,
             )
         }
     }
@@ -834,14 +835,14 @@ internal fun QueueRow(
     val rowInteraction = remember { MutableInteractionSource() }
     val rowIndication = androidx.compose.foundation.LocalIndication.current
     Row(
-        modifier.fillMaxWidth().then(swipe)
+        modifier.fillMaxWidth().heightIn(min = com.prism.music.ui.theme.obsidian.ObsidianDensity.InstrumentRowHeight).then(swipe)
             .graphicsLayer {
                 translationX = slide.value
                 alpha = 1f - (-slide.value / size.width.coerceAtLeast(1f)).coerceIn(0f, 0.7f)
             }
             .clip(rowShape)
             // #488, #559: the line starts under the words (after the handle or tick, and the cover).
-            .listRowLook(listRows, position, Color.White, lineStart = (if (pick != null) 30.dp else if (dragHandle != null) 24.dp else 0.dp) + 56.dp)
+            .listRowLook(listRows, position, Color.White, lineStart = (if (pick != null) 30.dp else if (dragHandle != null) 24.dp else 0.dp) + 58.dp)
             .then(if (pick == true) Modifier.background(Color.White.copy(alpha = 0.1f)) else Modifier)
             .combinedClickable(
                 interactionSource = rowInteraction,
@@ -849,7 +850,7 @@ internal fun QueueRow(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(vertical = 6.dp),
+            .padding(vertical = com.prism.music.ui.theme.obsidian.ObsidianDensity.InstrumentRowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (pick != null) {
@@ -860,7 +861,7 @@ internal fun QueueRow(
             Box(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .size(width = 32.dp, height = 48.dp)
+                    .size(width = 32.dp, height = com.prism.music.ui.theme.obsidian.ObsidianDensity.InstrumentRowArtworkSize)
                     .offset(x = (-4).dp)
                     .then(dragHandle),
                 contentAlignment = Alignment.Center,
@@ -870,7 +871,7 @@ internal fun QueueRow(
             Spacer(Modifier.width(2.dp))
         }
         val thumbShape = RoundedCornerShape(10.dp)
-        Box(Modifier.size(44.dp)) {
+        Box(Modifier.size(com.prism.music.ui.theme.obsidian.ObsidianDensity.InstrumentRowArtworkSize)) {
             AsyncImage(
                 hiRes(com.prism.music.data.PlaylistCovers.artOf(song), 226),
                 null,
@@ -885,7 +886,13 @@ internal fun QueueRow(
             // #328: as the version picked to play in its place, if any.
             val shown = com.prism.music.data.SongVersions.shownOf(song)
             val translatedTitle = com.prism.music.custom.CustomTitleTranslator.rememberListTranslatedTitle(shown)
-            Text(shown.title, style = MaterialTheme.typography.titleMedium, color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.94f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                shown.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (isCurrent) com.prism.music.ui.theme.obsidian.ObsidianColors.PureWhite else com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             val queueSubtitle = com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(
                 artist = shown.artistText,
                 translatedTitle = translatedTitle,

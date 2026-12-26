@@ -296,7 +296,7 @@ internal object DofBokehEngine {
             val pxRadius = (0.75f + pool.microSize[i] * 0.75f) * (if (d > 2.2f) 1.35f else 1.0f)
             fillP.shader = null
             fillP.colorFilter = null
-            fillP.color = argb(rgb, alpha)
+            fillP.color = argb(rgb, pool.clampAlpha(alpha))
             nc.drawCircle(cx, cy, pxRadius, fillP)
 
             if (i % 8 == 0 && scint > 0.64f) {
@@ -389,7 +389,7 @@ internal object DofBokehEngine {
             } else {
                 fillP.shader = null
                 fillP.colorFilter = null
-                fillP.color = argb(rgb, alpha)
+                fillP.color = argb(rgb, pool.clampAlpha(alpha))
                 nc.drawCircle(cx, cy, rPx, fillP)
             }
         }

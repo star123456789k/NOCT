@@ -984,12 +984,23 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                     DownloadedCollections(visible, sort, query, filtered = genreFilter != null || query.isNotBlank() || downloadKind != DownloadKind.ALL)
                 }
                 if (ready != null && type != CollectionType.DOWNLOADS) item("offline") {
-                    Text(
-                        trp(R.plurals.offline_n_of_songs, songs.size, ready.size, songs.size) +
-                            if (live.offline && !live.fromPhone) tr(R.string.as_it_was_when_you_last) else "",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                    Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
-                    )
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        com.prism.music.ui.theme.obsidian.ObsidianMicroLedDot(
+                            color = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticWarning,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            trp(R.plurals.offline_n_of_songs, songs.size, ready.size, songs.size) +
+                                if (live.offline && !live.fromPhone) tr(R.string.as_it_was_when_you_last) else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticWarning,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
                 if (!sideBySide) item("play") { playRow() }
                 // Songs a smart playlist's Sound rules can't see yet, and Measure now (1.8.3).

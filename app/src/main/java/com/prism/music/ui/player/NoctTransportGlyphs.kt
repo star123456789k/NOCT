@@ -286,7 +286,7 @@ fun NoctPlayPausePad(
                 enabled = !isLoading,
                 onClickLabel = label,
             ) {
-                haptics.tick()
+                haptics.playPauseToggle()
                 onClick()
             },
         contentAlignment = Alignment.Center,

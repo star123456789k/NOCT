@@ -30,6 +30,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import com.prism.music.ui.theme.PrismIcons
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -387,25 +388,30 @@ object FloatingLyricsSettingsUi {
         onGrantClick: () -> Unit,
         onOpenAppInfoClick: () -> Unit,
     ) {
+        val bannerShape = RoundedCornerShape(16.dp)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f))
-                .border(
-                    width = 0.75.dp,
-                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.4f),
-                    shape = RoundedCornerShape(16.dp),
-                )
+                .clip(bannerShape)
+                .background(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1)
+                .obsidianSpecularStroke(bannerShape, com.prism.music.ui.theme.obsidian.ObsidianStrokeTier.Level1)
                 .padding(14.dp),
         ) {
-            Text(
-                text = trBi("'다른 앱 위에 표시' 권한이 필요합니다", "'Display over other apps' permission required"),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.error,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                com.prism.music.ui.theme.obsidian.ObsidianMicroLedDot(
+                    color = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticWarning,
+                )
+                Text(
+                    text = trBi("'다른 앱 위에 표시' 권한이 필요합니다", "'Display over other apps' permission required"),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticWarning,
+                )
+            }
             Spacer(Modifier.height(4.dp))
             Text(
                 text = if (LockScreenGate.mayBeRestricted) {

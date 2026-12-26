@@ -250,7 +250,7 @@ internal object AnalogTextureEngine {
             val mask = OpticalSpatialMask.factor(gxNorm, gyNorm, maskStrength)
             val ga = (cfg.peakAlpha * 0.36f * vis * mask).coerceIn(0f, 0.24f)
             if (ga <= 0.01f) continue
-            fillP.color = argb(cfg.primaryRgb, ga)
+            fillP.color = argb(cfg.primaryRgb, pool.clampAlpha(ga))
             nc.drawCircle(gxNorm * w, gyNorm * h, 0.85f * d, fillP)
         }
     }
@@ -296,7 +296,7 @@ internal object AnalogTextureEngine {
                     pool.screenStrokePaint.shader = null
                     pool.screenStrokePaint.colorFilter = null
                     pool.screenStrokePaint.strokeWidth = 0.70f * d
-                    pool.screenStrokePaint.color = argb(lineRgb, lineA)
+                    pool.screenStrokePaint.color = argb(lineRgb, pool.clampAlpha(lineA))
                     nc.drawLine(0f, y, w, y, pool.screenStrokePaint)
                 }
             }

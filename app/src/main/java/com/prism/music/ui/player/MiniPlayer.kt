@@ -397,11 +397,11 @@ fun MiniPlayer(
                         .clip(CircleShape)
                         .background(scheme.onSurface)
                         .then(pillBorderMod)
-                        .clickable(interactionSource = playInteraction, indication = androidx.compose.foundation.LocalIndication.current) { haptics.click(); pc.togglePlay() },
+                        .clickable(interactionSource = playInteraction, indication = androidx.compose.foundation.LocalIndication.current) { haptics.playPauseToggle(); pc.togglePlay() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(if (playing) PrismIcons.Pause else PrismIcons.Play, tr(R.string.play_pause), Modifier.size(24.dp), tint = scheme.surface) }
             } else {
-                IconButton(onClick = { haptics.click(); pc.togglePlay() }) {
+                IconButton(onClick = { haptics.playPauseToggle(); pc.togglePlay() }) {
                     Icon(if (playing) PrismIcons.Pause else PrismIcons.Play, tr(R.string.play_pause), Modifier.size(if (style == MiniPlayerStyle.SLIM) 26.dp else 28.dp))
                 }
             }

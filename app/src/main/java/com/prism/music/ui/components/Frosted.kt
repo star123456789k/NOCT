@@ -283,7 +283,7 @@ fun FrostedBackdrop(
             frost?.image, shown, if (tintFilter != null) null else palette, bg, heroHeight.toPx(), heroScroll(), parallax, dark, pureBlack,
             bleed, mono, ambient, tintFilter,
         )
-        drawRect(grainBrush, alpha = if (dark) 0.12f else 0.08f)
+        drawRect(grainBrush, alpha = if (dark) 0.08f else 0.06f)
     }
 }
 
@@ -308,7 +308,7 @@ private fun BakedFrost(
                         frost?.image, if (frost != null) 1f else 0f, palette, bg, heroHeight.toPx(), 0f, parallax, dark, pureBlack,
                         bleed, mono, ambient, tintFilter,
                     )
-                    drawRect(grainBrush, alpha = if (dark) 0.12f else 0.08f)
+                    drawRect(grainBrush, alpha = if (dark) 0.08f else 0.06f)
                 }
             }.getOrNull()
         } ?: value

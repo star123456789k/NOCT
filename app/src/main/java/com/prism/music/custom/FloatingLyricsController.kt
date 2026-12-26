@@ -123,7 +123,21 @@ class FloatingLyricsController(
                 }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                     screenInteractive = true
+                    val blurNow = queryCrossWindowBlurEnabled()
+                    if (crossWindowBlurEnabled != blurNow) {
+                        crossWindowBlurEnabled = blurNow
+                        overlayView?.setCrossWindowBlurEnabled(blurNow)
+                        applyLayoutUpdate()
+                    }
                     updateVisibility()
+                }
+                PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> {
+                    val blurNow = queryCrossWindowBlurEnabled()
+                    if (crossWindowBlurEnabled != blurNow) {
+                        crossWindowBlurEnabled = blurNow
+                        overlayView?.setCrossWindowBlurEnabled(blurNow)
+                        applyLayoutUpdate()
+                    }
                 }
             }
         }
@@ -516,6 +530,7 @@ class FloatingLyricsController(
             },
         )
 
+        crossWindowBlurEnabled = queryCrossWindowBlurEnabled()
         view.setCrossWindowBlurEnabled(crossWindowBlurEnabled)
         view.applyConfig(config)
         view.setArtwork(currentArtwork)
@@ -896,6 +911,7 @@ class FloatingLyricsController(
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         }
         runCatching {
             // Exported on purpose: ACTION_USER_PRESENT is sent by System UI (protected broadcast),

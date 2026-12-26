@@ -394,8 +394,8 @@ fun CustomProxySheet(
                 val res = testResult
                 if (res != null) {
                     val isOk = res is CustomProxyManager.ProxyTestResult.Success
-                    val containerColor = if (isOk) cs.primaryContainer.copy(alpha = 0.72f) else cs.errorContainer.copy(alpha = 0.78f)
-                    val contentColor = if (isOk) cs.onPrimaryContainer else cs.onErrorContainer
+                    val containerColor = if (isOk) cs.primaryContainer.copy(alpha = 0.72f) else com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2
+                    val contentColor = if (isOk) cs.onPrimaryContainer else com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError
                     val text = when (res) {
                         is CustomProxyManager.ProxyTestResult.Success -> res.message
                         is CustomProxyManager.ProxyTestResult.Failure -> res.reason
@@ -412,6 +412,9 @@ fun CustomProxySheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            if (!isOk) {
+                                com.prism.music.ui.theme.obsidian.ObsidianMicroLedDot(color = contentColor)
+                            }
                             Icon(
                                 imageVector = if (isOk) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
                                 contentDescription = null,

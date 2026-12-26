@@ -36,34 +36,9 @@ internal class DialHapticDebounce(
     }
 }
 
-/** Player haptics, gated by the Haptics setting. */
+/** Player haptics, gated by the Haptics setting, backed by [com.prism.music.ui.theme.obsidian.NoctHaptics]. */
 class Haptics(private val view: View, private val enabled: () -> Boolean) {
-    private val dialDebounce = DialHapticDebounce()
-
-    private val vibrator: Vibrator? by lazy(LazyThreadSafetyMode.NONE) {
-        val ctx = view.context
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ctx.getSystemService(VibratorManager::class.java)?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        }
-    }
-
-    private val lowTickEffect: VibrationEffect? by lazy(LazyThreadSafetyMode.NONE) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@lazy null
-        val v = vibrator ?: return@lazy null
-        if (!v.hasVibrator()) return@lazy null
-        val supported = runCatching {
-            v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
-        }.getOrDefault(false)
-        if (!supported) return@lazy null
-        runCatching {
-            VibrationEffect.startComposition()
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, NOCT_DIAL_HAPTIC_SCALE)
-                .compose()
-        }.getOrNull()
-    }
+    private val noct = com.prism.music.ui.theme.obsidian.NoctHaptics(view, enabled)
 
     private fun buzz(constant: Int) {
         if (enabled()) view.performHapticFeedback(constant)
@@ -75,25 +50,22 @@ class Haptics(private val view: View, private val enabled: () -> Boolean) {
     /** A lighter tick, for toggles and small controls. */
     fun tick() = buzz(HapticFeedbackConstants.CLOCK_TICK)
 
+    /** 1. Play/Pause toggle — heavy low-end thud (`PRIMITIVE_THUD` or weighted `PRIMITIVE_CLICK`). */
+    fun playPauseToggle(nowMs: Long = SystemClock.elapsedRealtime()) = noct.playPauseToggle(nowMs)
+
     /**
-     * NOCT 4/5 restrained Hi-Fi dial detent tick for scrubber lyric boundaries & start/end edges:
-     * - API 30+ supported hardware: `VibrationEffect.Composition.PRIMITIVE_LOW_TICK` at scale `0.5f`.
-     * - Legacy / unsupported hardware: safe fallback to `HapticFeedbackConstants.CLOCK_TICK`.
-     * - Debounced (`45ms`) so rapid scrubbing stays tactile and crisp.
+     * 2. NOCT restrained Hi-Fi dial detent tick for scrubber drag & lyric boundaries (`45ms` debounce).
      */
-    fun dialTick(nowMs: Long = SystemClock.elapsedRealtime()) {
-        if (!enabled()) return
-        if (!dialDebounce.shouldTrigger(nowMs)) return
-        val effect = lowTickEffect
-        val v = vibrator
-        if (effect != null && v != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching { v.vibrate(effect) }.onFailure {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            }
-        } else {
-            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        }
-    }
+    fun dialTick(nowMs: Long = SystemClock.elapsedRealtime()) = noct.scrubberDragTick(nowMs)
+
+    /** Alias for [dialTick] matching the v2.0 haptic grammar name. */
+    fun scrubberDragTick(nowMs: Long = SystemClock.elapsedRealtime()) = noct.scrubberDragTick(nowMs)
+
+    /** 3. Lyrics line snap / timeline tap — ultra-light micro tap (`PRIMITIVE_TICK @ 0.35f`). */
+    fun lyricMicroTap(nowMs: Long = SystemClock.elapsedRealtime()) = noct.lyricMicroTap(nowMs)
+
+    /** 4. Playlist add complete (`+` → `✓`) — distinct 2-step confirmation pulse (`45ms` gap). */
+    fun playlistAddedConfirm(nowMs: Long = SystemClock.elapsedRealtime()) = noct.playlistAddedConfirm(nowMs)
 
     /** A swipe crossed the point where letting go changes the song. */
     fun threshold() = buzz(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE else HapticFeedbackConstants.CONTEXT_CLICK)

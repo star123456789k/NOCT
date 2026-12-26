@@ -431,8 +431,8 @@ fun AestheticCoverStudioSheet(
                         val chipLabelStyle = when (preset) {
                             CoverFontPreset.GROTESK -> ObsidianTheme.typography.labelLarge
                             CoverFontPreset.EDITORIAL_SERIF -> ObsidianTheme.typography.labelLarge.copy(
-                                fontFamily = ObsidianFonts.EditorialSerif,
-                                fontWeight = FontWeight.Normal,
+                                fontFamily = ObsidianFonts.PrimarySans,
+                                fontWeight = FontWeight.Medium,
                             )
                             CoverFontPreset.TECHNICAL_MONO -> ObsidianTheme.typography.labelTabular.copy(
                                 fontFamily = ObsidianFonts.TechnicalMono,

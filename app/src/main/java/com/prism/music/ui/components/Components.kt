@@ -178,7 +178,12 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, strapline: Strin
                 color = if (dark) com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary else scheme.onSurface,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (onMore != null) Icon(PrismIcons.ChevronRight, tr(R.string.see_all), Modifier.size(26.dp), tint = scheme.onSurfaceVariant)
+            if (onMore != null) Icon(
+                PrismIcons.ChevronRight,
+                tr(R.string.see_all),
+                Modifier.size(26.dp),
+                tint = if (dark) com.prism.music.ui.theme.obsidian.ObsidianColors.DecorativeSymbol else scheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -335,7 +340,8 @@ fun SongRowLayout(
     Row(
         modifier
             .fillMaxWidth()
-            .listRowLook(view.listRows, position, scheme.onSurface, lineStart = if (index != null) 116.dp else 78.dp)
+            .heightIn(min = com.prism.music.ui.theme.obsidian.ObsidianDensity.InstrumentRowHeight)
+            .listRowLook(view.listRows, position, scheme.onSurface, lineStart = if (index != null) 114.dp else 76.dp)
             .then(if (pick == true) Modifier.background(scheme.onSurface.copy(alpha = 0.08f)) else Modifier)
             .combinedClickable(
                 interactionSource = rowInteraction,
@@ -345,7 +351,12 @@ fun SongRowLayout(
             )
             .then(if (pick != null) Modifier.semantics { selected = pick } else Modifier)
             .then(if (playing) Modifier.semantics { stateDescription = tr(R.string.now_playing) } else Modifier)
-            .padding(start = 16.dp, end = 4.dp, top = ui.gap(6.dp), bottom = ui.gap(6.dp)),
+            .padding(
+                start = 16.dp,
+                end = 4.dp,
+                top = ui.gap(com.prism.music.ui.theme.obsidian.ObsidianDensity.InstrumentRowVerticalPadding),
+                bottom = ui.gap(com.prism.music.ui.theme.obsidian.ObsidianDensity.InstrumentRowVerticalPadding),
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (index != null) {
@@ -360,7 +371,12 @@ fun SongRowLayout(
                 )
             }
         }
-        Artwork(com.prism.music.data.PlaylistCovers.artOf(song), Modifier.size(48.dp), art, size = 226)
+        Artwork(
+            com.prism.music.data.PlaylistCovers.artOf(song),
+            Modifier.size(com.prism.music.ui.theme.obsidian.ObsidianDensity.InstrumentRowArtworkSize),
+            art,
+            size = 226,
+        )
         Spacer(Modifier.width(14.dp))
         val rowCrystalShadow: androidx.compose.ui.graphics.Shadow? = null
         val rowIconShadow: Modifier = Modifier
@@ -1191,12 +1207,13 @@ fun PlaylistPicker(songs: List<Song>, what: String, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     // L5 (#430): the playlists ticked to add to at once.
     var ticked by remember { mutableStateOf(emptySet<String>()) }
+    val noctHaptics = com.prism.music.ui.theme.obsidian.rememberNoctHaptics()
     fun toast(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
     if (creating) {
         NewPlaylistDialog(onDismiss = { creating = false; onDismiss() }, local = !signedIn) { name, privacy ->
             creating = false
             onDismiss()
-            if (!signedIn) { c.prismLibrary.create(name, songs); toast(tr(R.string.added_to, name)); return@NewPlaylistDialog }
+            if (!signedIn) { c.prismLibrary.create(name, songs); noctHaptics.playlistAddedConfirm(); toast(tr(R.string.added_to, name)); return@NewPlaylistDialog }
             c.scope.launch(kotlinx.coroutines.Dispatchers.Main) {
                 // A long list (Liked songs, a big playlist) goes in 50 at a time after the first: one request with
                 // thousands of songs could be refused.
@@ -1204,6 +1221,7 @@ fun PlaylistPicker(songs: List<Song>, what: String, onDismiss: () -> Unit) {
                 toast(if (made != null) tr(R.string.added_to, name) else tr(R.string.couldn_t_make_the_playlist))
                 if (made != null) {
                     com.prism.music.data.PlaylistMembership.noteAdded(made.first, ids)
+                    noctHaptics.playlistAddedConfirm()
                     c.library.created(made.first, name, made.second)
                 }
             }
@@ -1298,6 +1316,7 @@ fun PlaylistPicker(songs: List<Song>, what: String, onDismiss: () -> Unit) {
                             }
                             if (com.prism.music.data.PrismLibrary.isPrismList(p.id)) {
                                 val added = c.prismLibrary.add(p.id, songs)
+                                if (added > 0) noctHaptics.playlistAddedConfirm()
                                 toast(
                                     when {
                                         added == 0 -> tr(R.string.already_in, p.title)
@@ -1315,6 +1334,7 @@ fun PlaylistPicker(songs: List<Song>, what: String, onDismiss: () -> Unit) {
                                 // #246: the next time the sheet opens it says they're in, though the kept copy predates them.
                                 result.getOrNull()?.takeIf { it.added + it.alreadyThere > 0 }?.let { com.prism.music.data.PlaylistMembership.noteAdded(p.id, ids) }
                                 if ((result.getOrNull()?.added ?: 0) > 0) {
+                                    noctHaptics.playlistAddedConfirm()
                                     c.library.playlistChanged(p.id)
                                     // L3 (#608): kept downloaded, what went in comes down now.
                                     c.scope.launch(kotlinx.coroutines.Dispatchers.IO) { c.keptPlaylists.added(p.id, songs) }
@@ -1327,7 +1347,7 @@ fun PlaylistPicker(songs: List<Song>, what: String, onDismiss: () -> Unit) {
             if (ticked.isNotEmpty()) PrismButton(
                 {
                     val targets = mine.filter { it.id in ticked }
-                    close { c.scope.launch(kotlinx.coroutines.Dispatchers.Main) { addToMany(c, targets, songs, ::toast) } }
+                    close { c.scope.launch(kotlinx.coroutines.Dispatchers.Main) { addToMany(c, targets, songs, ::toast, onAdded = { noctHaptics.playlistAddedConfirm() }) } }
                 },
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp).testTag("addToTicked"),
             ) { Text(com.prism.music.trp(R.plurals.add_to_n_playlists, ticked.size, ticked.size)) }
@@ -1362,7 +1382,13 @@ internal suspend fun makeYouTubePlaylist(ytm: com.prism.music.data.innertube.You
  * L5 (1.8.8.5, #430): adds [songs] to every playlist in [targets]; one message and one Undo for all of them. Undo takes
  * out only what went in: songs a playlist had before stay in it.
  */
-internal suspend fun addToMany(c: com.prism.music.AppContainer, targets: List<PlaylistItem>, songs: List<Song>, toast: (String) -> Unit) {
+internal suspend fun addToMany(
+    c: com.prism.music.AppContainer,
+    targets: List<PlaylistItem>,
+    songs: List<Song>,
+    toast: (String) -> Unit,
+    onAdded: () -> Unit = {},
+) {
     val io = kotlinx.coroutines.Dispatchers.IO
     val ids = songs.map { it.id }.distinct()
     val undos = mutableListOf<suspend () -> Unit>()
@@ -1390,6 +1416,7 @@ internal suspend fun addToMany(c: com.prism.music.AppContainer, targets: List<Pl
     }
     if (failed.isNotEmpty()) toast(tr(R.string.couldn_t_add_to, failed.joinToString(", ")))
     if (into == 0) { if (failed.isEmpty()) toast(tr(R.string.already_in_those_playlists)); return }
+    onAdded()
     c.looks.offerUndo(com.prism.music.trp(R.plurals.added_to_n_playlists, into, into)) {
         c.scope.launch(kotlinx.coroutines.Dispatchers.Main) { undos.forEach { runCatching { it() } } }
     }

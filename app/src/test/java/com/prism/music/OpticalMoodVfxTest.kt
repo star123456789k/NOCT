@@ -587,4 +587,174 @@ class OpticalMoodVfxTest {
 
         bitmap.recycle()
     }
+
+    @Test
+    fun playerAtmosphereV2_curates6ModesMapsAll60ThemesAndEnforcesMaxAlpha025() {
+        // 1. All 60 Library curation moods stay intact
+        assertEquals(60, MoodEffectTheme.entries.size)
+
+        // 2. Player selector is strictly 6 curated modes (OFF + 5 active optical atmospheres)
+        val allAtmo = com.prism.music.custom.PlayerAtmosphereEffect.entries
+        val activeAtmo = com.prism.music.custom.PlayerAtmosphereEffect.ACTIVE_EFFECTS
+        assertEquals(6, allAtmo.size)
+        assertEquals(5, activeAtmo.size)
+        assertFalse(activeAtmo.contains(com.prism.music.custom.PlayerAtmosphereEffect.OFF))
+
+        // 3. Exhaustive 60 -> 5 mapping with every active atmosphere populated
+        val mappedCounts = mutableMapOf<com.prism.music.custom.PlayerAtmosphereEffect, Int>()
+        for (theme in MoodEffectTheme.entries) {
+            val mapped = com.prism.music.custom.PlayerAtmosphereEffect.fromMoodTheme(theme)
+            assertTrue("Theme $theme must map to an active optical atmosphere, got $mapped", mapped.isActive)
+            mappedCounts[mapped] = (mappedCounts[mapped] ?: 0) + 1
+        }
+        assertEquals(60, mappedCounts.values.sum())
+        for (a in activeAtmo) {
+            assertTrue("Active atmosphere $a should receive mapped MoodEffectTheme entries", (mappedCounts[a] ?: 0) > 0)
+        }
+
+        // 4. Every player recipe & no-lyrics fallback stays strictly <= 0.25f across ALL alpha fields
+        val cap = MoodVfxRecipeRegistry.MAX_PLAYER_ATMOSPHERE_ALPHA
+        assertEquals(0.25f, cap, 0.0001f)
+        assertEquals(null, MoodVfxRecipeRegistry.recipeForPlayer(com.prism.music.custom.PlayerAtmosphereEffect.OFF))
+
+        fun assertRecipeAlphaCapped(recipe: com.prism.music.custom.vfx.MoodVfxRecipe) {
+            assertTrue("${recipe.id} must compose >= 2 layers", recipe.activeLayerCount >= 2)
+            assertTrue("${recipe.id}.peakAlpha=${recipe.peakAlpha} > $cap", recipe.peakAlpha <= cap)
+            recipe.streak?.let {
+                assertTrue("${recipe.id}.streak.alphaMin=${it.alphaMin} > $cap", it.alphaMin <= cap)
+                assertTrue("${recipe.id}.streak.alphaMax=${it.alphaMax} > $cap", it.alphaMax <= cap)
+            }
+            recipe.secondaryStreak?.let {
+                assertTrue("${recipe.id}.secondaryStreak.alphaMin=${it.alphaMin} > $cap", it.alphaMin <= cap)
+                assertTrue("${recipe.id}.secondaryStreak.alphaMax=${it.alphaMax} > $cap", it.alphaMax <= cap)
+            }
+            recipe.bokeh?.let {
+                assertTrue("${recipe.id}.bokeh.farAlpha=${it.farAlpha} > $cap", it.farAlpha <= cap)
+                assertTrue("${recipe.id}.bokeh.midAlpha=${it.midAlpha} > $cap", it.midAlpha <= cap)
+                assertTrue("${recipe.id}.bokeh.nearAlpha=${it.nearAlpha} > $cap", it.nearAlpha <= cap)
+                assertTrue("${recipe.id}.bokeh.twinkleMinAlpha=${it.twinkleMinAlpha} > $cap", it.twinkleMinAlpha <= cap)
+                assertTrue("${recipe.id}.bokeh.twinkleMaxAlpha=${it.twinkleMaxAlpha} > $cap", it.twinkleMaxAlpha <= cap)
+            }
+            recipe.secondaryBokeh?.let {
+                assertTrue("${recipe.id}.secondaryBokeh.farAlpha=${it.farAlpha} > $cap", it.farAlpha <= cap)
+                assertTrue("${recipe.id}.secondaryBokeh.midAlpha=${it.midAlpha} > $cap", it.midAlpha <= cap)
+                assertTrue("${recipe.id}.secondaryBokeh.nearAlpha=${it.nearAlpha} > $cap", it.nearAlpha <= cap)
+                assertTrue("${recipe.id}.secondaryBokeh.twinkleMinAlpha=${it.twinkleMinAlpha} > $cap", it.twinkleMinAlpha <= cap)
+                assertTrue("${recipe.id}.secondaryBokeh.twinkleMaxAlpha=${it.twinkleMaxAlpha} > $cap", it.twinkleMaxAlpha <= cap)
+            }
+            recipe.veil?.let {
+                assertTrue("${recipe.id}.veil.peakAlpha=${it.peakAlpha} > $cap", it.peakAlpha <= cap)
+                assertTrue("${recipe.id}.veil.topDawnGlowAlpha=${it.topDawnGlowAlpha} > $cap", it.topDawnGlowAlpha <= cap)
+            }
+            recipe.secondaryVeil?.let {
+                assertTrue("${recipe.id}.secondaryVeil.peakAlpha=${it.peakAlpha} > $cap", it.peakAlpha <= cap)
+                assertTrue("${recipe.id}.secondaryVeil.topDawnGlowAlpha=${it.topDawnGlowAlpha} > $cap", it.topDawnGlowAlpha <= cap)
+            }
+            recipe.tumble?.let {
+                assertTrue("${recipe.id}.tumble.alphaMin=${it.alphaMin} > $cap", it.alphaMin <= cap)
+                assertTrue("${recipe.id}.tumble.alphaMax=${it.alphaMax} > $cap", it.alphaMax <= cap)
+                assertTrue("${recipe.id}.tumble.foregroundAlpha=${it.foregroundAlpha} > $cap", it.foregroundAlpha <= cap)
+                assertTrue("${recipe.id}.tumble.rimLightAlpha=${it.rimLightAlpha} > $cap", it.rimLightAlpha <= cap)
+            }
+            recipe.flare?.let {
+                assertTrue("${recipe.id}.flare.peakAlpha=${it.peakAlpha} > $cap", it.peakAlpha <= cap)
+            }
+            recipe.secondaryFlare?.let {
+                assertTrue("${recipe.id}.secondaryFlare.peakAlpha=${it.peakAlpha} > $cap", it.peakAlpha <= cap)
+            }
+            recipe.analog?.let {
+                assertTrue("${recipe.id}.analog.peakAlpha=${it.peakAlpha} > $cap", it.peakAlpha <= cap)
+            }
+        }
+
+        for (atmo in activeAtmo) {
+            val recipe = requireNotNull(MoodVfxRecipeRegistry.recipeForPlayer(atmo))
+            assertRecipeAlphaCapped(recipe)
+        }
+        val noLyricsSeeds = listOf("a", "b")
+        for (color in listOf(Color(0xFF38BDF8), Color(0xFFF59E0B), Color(0xFFC084FC))) {
+            for (seed in noLyricsSeeds) {
+                val fb = MoodVfxRecipeRegistry.resolvePlayerNoLyricsAtmosphere(null, color, seed)
+                assertTrue(fb.atmosphere.isActive)
+                assertRecipeAlphaCapped(fb.recipe)
+            }
+        }
+        val titaniumFb = MoodVfxRecipeRegistry.resolvePlayerNoLyricsAtmosphere(
+            ObsidianMoodPalette.TitaniumMoonlight,
+            ObsidianMoodPalette.TitaniumMoonlight.accent,
+            "mono",
+        )
+        assertTrue(titaniumFb.atmosphere.isActive)
+        assertRecipeAlphaCapped(titaniumFb.recipe)
+
+        // 5. Runtime Draw-phase hard ceiling test at peak audio intensity
+        val bitmap = Bitmap.createBitmap(360, 780, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val pool = OpticalParticlePool()
+        pool.maxRenderAlpha = cap
+        pool.resetAlphaTelemetry()
+
+        val sampleTimes = floatArrayOf(0.0f, 1.85f, 3.7f, 10.2f)
+        for (atmo in activeAtmo) {
+            val recipe = requireNotNull(MoodVfxRecipeRegistry.recipeForPlayer(atmo))
+            for (t in sampleTimes) {
+                val mask = recipe.spatialMaskStrength
+                recipe.veil?.let { VeilCausticsEngine.draw(canvas, 360f, 780f, 3f, t, 1.0f, 1.0f, 1.5f, mask, it, pool, 0.34f) }
+                recipe.flare?.let { FlareHaloEngine.draw(canvas, 360f, 780f, 3f, t, 1.0f, 1.0f, 1.0f, 1.5f, 0.34f, mask, it, pool) }
+                recipe.bokeh?.let { DofBokehEngine.draw(canvas, 360f, 780f, 3f, t, 1.0f, 1.0f, 1.0f, 1.5f, mask, it, pool, 0.34f) }
+                recipe.streak?.let { StreakEngine.draw(canvas, 360f, 780f, 3f, t, 1.0f, 1.0f, 1.0f, 1.5f, mask, it, pool, 0.34f) }
+                recipe.tumble?.let { TumbleSilhouetteEngine.draw(canvas, 360f, 780f, 3f, t, 1.0f, 1.0f, mask, it, pool, 0.34f) }
+                recipe.analog?.let { AnalogTextureEngine.draw(canvas, 360f, 780f, 3f, t, 1.0f, mask, it, pool, 0.34f) }
+            }
+        }
+        assertTrue(
+            "Observed peak alpha must stay visible yet strictly <= 0.25f, got ${pool.peakObservedAlpha}",
+            pool.peakObservedAlpha in 0.05f..cap,
+        )
+        bitmap.recycle()
+    }
+
+    @Test
+    fun playerAtmosphereV2_defaultsOffAndMigratesExplicitExistingUserSettingsSafely() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = ctx.getSharedPreferences("star_custom_prefs", android.content.Context.MODE_PRIVATE)
+
+        // Case 1: Fresh install -> OFF default
+        prefs.edit().clear().commit()
+        assertFalse(com.prism.music.custom.CustomSettings.DEFAULT_MOOD_EFFECT_ENABLED)
+        assertFalse(com.prism.music.custom.CustomSettings.isMoodEffectEnabled(ctx))
+        assertEquals("", com.prism.music.custom.CustomSettings.getMoodEffectOverride(ctx))
+
+        // Case 2: Existing user explicitly enabled -> preserved
+        prefs.edit().clear().putBoolean("mood_effect_enabled", true).commit()
+        assertTrue(com.prism.music.custom.CustomSettings.isMoodEffectEnabled(ctx))
+        assertEquals("", com.prism.music.custom.CustomSettings.getMoodEffectOverride(ctx))
+
+        // Case 3: Existing user explicitly disabled -> preserved
+        prefs.edit().clear().putBoolean("mood_effect_enabled", false).commit()
+        assertFalse(com.prism.music.custom.CustomSettings.isMoodEffectEnabled(ctx))
+
+        // Case 4: Existing user pinned legacy mood CHERRY_BLOSSOM without explicit enabled flag -> enabled + SOFT_SNOW_DOF
+        prefs.edit().clear().putString("mood_effect_override", "CHERRY_BLOSSOM").commit()
+        assertTrue(com.prism.music.custom.CustomSettings.isMoodEffectEnabled(ctx))
+        assertEquals(
+            com.prism.music.custom.PlayerAtmosphereEffect.SOFT_SNOW_DOF.name,
+            com.prism.music.custom.CustomSettings.getMoodEffectOverride(ctx),
+        )
+
+        // Case 5: Existing user pinned legacy mood BREAKUP -> GLASS_RAINDROP
+        prefs.edit().clear().putString("mood_effect_override", "BREAKUP").commit()
+        assertTrue(com.prism.music.custom.CustomSettings.isMoodEffectEnabled(ctx))
+        assertEquals(
+            com.prism.music.custom.PlayerAtmosphereEffect.GLASS_RAINDROP.name,
+            com.prism.music.custom.CustomSettings.getMoodEffectOverride(ctx),
+        )
+
+        // Case 6: Implicit default (no enabled key, blank override) -> v2.0 OFF
+        prefs.edit().clear().putString("mood_effect_override", "").commit()
+        assertFalse(com.prism.music.custom.CustomSettings.isMoodEffectEnabled(ctx))
+        assertEquals("", com.prism.music.custom.CustomSettings.getMoodEffectOverride(ctx))
+
+        prefs.edit().clear().commit()
+    }
 }

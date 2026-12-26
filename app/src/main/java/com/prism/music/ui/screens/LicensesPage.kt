@@ -69,6 +69,7 @@ private fun libraries(): List<Library> = listOf(
     Library(tr(R.string.time_zone_places_zone1970_tab_backward), tr(R.string.the_tz_database_contributors), tr(R.string.public_domain), "tzdata", "https://www.iana.org/time-zones"),
     Library(tr(R.string.geist_mono_the_mono_font), tr(R.string.the_geist_project_authors), tr(R.string.sil_open_font_license_1_1), "geist_mono", "https://github.com/vercel/geist-font"),
     Library("Instrument Serif", "The Instrument Serif Project Authors", tr(R.string.sil_open_font_license_1_1), "instrument_serif", "https://github.com/Instrument/instrument-serif"),
+    Library("Pretendard JP", "Kil Hyung-jin (orioncactus)", tr(R.string.sil_open_font_license_1_1), "pretendard_jp", "https://github.com/orioncactus/pretendard"),
     Library(tr(R.string.atkinson_hyperlegible_next_the_legible_font), tr(R.string.the_atkinson_hyperlegible_next_project_authors), tr(R.string.sil_open_font_license_1_1), "atkinson_hyperlegible_next", "https://github.com/googlefonts/atkinson-hyperlegible-next"),
     Library(tr(R.string.opendyslexic_the_dyslexia_friendly_font), tr(R.string.abbie_gonzalez), tr(R.string.sil_open_font_license_1_1), "opendyslexic", "https://github.com/antijingoist/opendyslexic"),
 )

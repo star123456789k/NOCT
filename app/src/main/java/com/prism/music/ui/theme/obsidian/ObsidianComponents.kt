@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -222,6 +224,17 @@ internal fun ellipticalCatchlightAlphaAt(
     }
 }
 
+/** Ultra-fine dark inner border applied only to pure-white / high-luminance artwork (`L > 0.80f`). */
+const val OBSIDIAN_HIGH_LUM_INNER_BORDER_ALPHA: Float = 0.08f
+val OBSIDIAN_HIGH_LUM_INNER_BORDER_WIDTH: Dp = 0.5.dp
+
+/**
+ * Physical pixel snapping for `0.75.dp` elliptical catchlight strokes so hairline edges stay
+ * razor-uniform across every Android DPI bucket (`max(1.5f, rawPx).roundToInt().toFloat()`).
+ */
+fun snapObsidianStrokePx(rawPx: Float): Float =
+    kotlin.math.max(1.5f, rawPx).roundToInt().toFloat()
+
 /**
  * Cached `0.75.dp` Top-Centered Elliptical Catchlight stroke rendered inside [Modifier.drawWithCache].
  *
@@ -237,7 +250,7 @@ fun Modifier.obsidianSpecularStroke(
 ): Modifier {
     if (tier == ObsidianStrokeTier.None) return this
     return drawWithCache {
-        val widthPx = strokeWidth.toPx()
+        val widthPx = snapObsidianStrokePx(strokeWidth.toPx())
         val halfStroke = widthPx * 0.5f
         val insetSize = Size(
             width = (size.width - widthPx).coerceAtLeast(0f),
@@ -322,68 +335,85 @@ fun Modifier.obsidianSpecularStroke(
 
 /**
  * NOCT 3/5 Gallery Pin-Spotlight Top Rim (`0.5.dp`) cached inside [Modifier.drawWithCache]:
- * - Catches an ultra-fine overhead pin-light reflection (`white @ 0.12f -> 0.00f`, horizontally
- *   centered across top edge) + crisp `0.5.dp` rim stroke strictly along the top rim of the LP artwork sleeve.
- * - Preserves a whisper-quiet protective silhouette (`<= 0.05f`, default `0.04f`) around left, right, and bottom
- *   edges so completely pitch-black album covers never vanish into the obsidian ground.
+ * - Standard/dark covers: catches an ultra-fine overhead pin-light reflection (`white @ 0.12f -> 0.00f`)
+ *   + whisper-quiet protective silhouette (`<= 0.05f`, default `0.04f`) around side/bottom edges.
+ * - High-luminance pure-white covers ([isHighLuminanceArtwork] == true, `L > 0.80f`): preserves 100%
+ *   original pixels with zero dimming, disables the white pin-light wash, and draws only an ultra-fine
+ *   `0.5.dp` `#000000 @ 0.08f` inner border for crisp edge separation.
  */
 fun Modifier.obsidianArtworkTopRim(
     shape: Shape,
     strokeWidth: Dp = OBSIDIAN_GALLERY_RIM_STROKE_WIDTH,
     topPeakAlpha: Float = OBSIDIAN_GALLERY_RIM_TOP_ALPHA,
     silhouetteAlpha: Float = OBSIDIAN_GALLERY_RIM_SILHOUETTE_ALPHA,
+    isHighLuminanceArtwork: Boolean = false,
 ): Modifier = drawWithCache {
-    val widthPx = strokeWidth.toPx()
+    val effectiveStrokeDp = if (isHighLuminanceArtwork) OBSIDIAN_HIGH_LUM_INNER_BORDER_WIDTH else strokeWidth
+    val widthPx = effectiveStrokeDp.toPx()
     val halfStroke = widthPx * 0.5f
     val insetSize = Size(
         width = (size.width - widthPx).coerceAtLeast(0f),
         height = (size.height - widthPx).coerceAtLeast(0f),
     )
     val safeSilhouette = silhouetteAlpha.coerceIn(0f, 0.05f)
-    val rimBrush = ellipticalCatchlightBrush(
-        width = insetSize.width,
-        height = insetSize.height,
-        rxFraction = 0.56f,
-        ryPx = maxOf(insetSize.height * 0.14f, 20.dp.toPx()),
-        colorStops = arrayOf(
-            0.00f to Color.White.copy(alpha = topPeakAlpha),
-            0.40f to Color.White.copy(alpha = (topPeakAlpha * 0.52f).coerceAtLeast(safeSilhouette)),
-            0.84f to Color.White.copy(alpha = safeSilhouette),
-            1.00f to Color.White.copy(alpha = safeSilhouette),
-        ),
-    )
+    val rimBrush = if (isHighLuminanceArtwork) {
+        SolidColor(Color.Black.copy(alpha = OBSIDIAN_HIGH_LUM_INNER_BORDER_ALPHA))
+    } else {
+        ellipticalCatchlightBrush(
+            width = insetSize.width,
+            height = insetSize.height,
+            rxFraction = 0.56f,
+            ryPx = maxOf(insetSize.height * 0.14f, 20.dp.toPx()),
+            colorStops = arrayOf(
+                0.00f to Color.White.copy(alpha = topPeakAlpha),
+                0.40f to Color.White.copy(alpha = (topPeakAlpha * 0.52f).coerceAtLeast(safeSilhouette)),
+                0.84f to Color.White.copy(alpha = safeSilhouette),
+                1.00f to Color.White.copy(alpha = safeSilhouette),
+            ),
+        )
+    }
     val pinHeightPx = 1.5.dp.toPx()
     val pinWashPeak = (topPeakAlpha * 0.36f).coerceIn(0f, 0.05f)
-    val pinBrush = ellipticalCatchlightBrush(
-        width = size.width,
-        height = size.height,
-        rxFraction = 0.42f,
-        ryPx = pinHeightPx,
-        colorStops = arrayOf(
-            0.00f to Color.White.copy(alpha = pinWashPeak),
-            0.55f to Color.White.copy(alpha = pinWashPeak * 0.35f),
-            1.00f to Color.Transparent,
-        ),
-    )
+    val pinBrush = if (isHighLuminanceArtwork) {
+        null
+    } else {
+        ellipticalCatchlightBrush(
+            width = size.width,
+            height = size.height,
+            rxFraction = 0.42f,
+            ryPx = pinHeightPx,
+            colorStops = arrayOf(
+                0.00f to Color.White.copy(alpha = pinWashPeak),
+                0.55f to Color.White.copy(alpha = pinWashPeak * 0.35f),
+                1.00f to Color.Transparent,
+            ),
+        )
+    }
     val outerOutline = shape.createOutline(size, layoutDirection, this)
-    val outerClipPath = Path().apply {
-        when (outerOutline) {
-            is Outline.Rounded -> addRoundRect(outerOutline.roundRect)
-            is Outline.Rectangle -> addRect(outerOutline.rect)
-            is Outline.Generic -> addPath(outerOutline.path)
+    val outerClipPath = if (pinBrush != null) {
+        Path().apply {
+            when (outerOutline) {
+                is Outline.Rounded -> addRoundRect(outerOutline.roundRect)
+                is Outline.Rectangle -> addRect(outerOutline.rect)
+                is Outline.Generic -> addPath(outerOutline.path)
+            }
         }
+    } else {
+        null
     }
     val outline = shape.createOutline(insetSize, layoutDirection, this)
     val stroke = Stroke(width = widthPx)
     onDrawWithContent {
         drawContent()
         if (insetSize.width > 0f && insetSize.height > 0f) {
-            clipPath(outerClipPath) {
-                drawRect(
-                    brush = pinBrush,
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, pinHeightPx),
-                )
+            if (pinBrush != null && outerClipPath != null) {
+                clipPath(outerClipPath) {
+                    drawRect(
+                        brush = pinBrush,
+                        topLeft = Offset.Zero,
+                        size = Size(size.width, pinHeightPx),
+                    )
+                }
             }
             drawContext.canvas.save()
             drawContext.canvas.translate(halfStroke, halfStroke)
@@ -396,43 +426,56 @@ fun Modifier.obsidianArtworkTopRim(
 /**
  * Full-bleed `heroMode` top-edge `0.5.dp` Gallery Pin-Spotlight Rim (`white @ 0.12f -> 0.00f`,
  * horizontally centered) rendered strictly in Draw phase with zero clip attenuation.
+ * When [isHighLuminanceArtwork] is true (`L > 0.80f`), the white pin-light is disabled and only
+ * an ultra-fine `0.5.dp` `#000000 @ 0.08f` top hairline is drawn.
  */
 fun Modifier.obsidianHeroTopPinRim(
     strokeWidth: Dp = OBSIDIAN_GALLERY_RIM_STROKE_WIDTH,
+    isHighLuminanceArtwork: Boolean = false,
     alphaProvider: () -> Float = { 1f },
 ): Modifier = drawWithCache {
-    val widthPx = strokeWidth.toPx()
+    val widthPx = (if (isHighLuminanceArtwork) OBSIDIAN_HIGH_LUM_INNER_BORDER_WIDTH else strokeWidth).toPx()
     val pinHeightPx = 2.5.dp.toPx()
-    val pinWashBrush = ellipticalCatchlightBrush(
-        width = size.width,
-        height = size.height,
-        rxFraction = 0.44f,
-        ryPx = pinHeightPx,
-        colorStops = arrayOf(
-            0.00f to Color.White.copy(alpha = OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA),
-            0.55f to Color.White.copy(alpha = OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA * 0.35f),
+    val pinWashBrush = if (isHighLuminanceArtwork) {
+        null
+    } else {
+        ellipticalCatchlightBrush(
+            width = size.width,
+            height = size.height,
+            rxFraction = 0.44f,
+            ryPx = pinHeightPx,
+            colorStops = arrayOf(
+                0.00f to Color.White.copy(alpha = OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA),
+                0.55f to Color.White.copy(alpha = OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA * 0.35f),
+                1.00f to Color.Transparent,
+            ),
+        )
+    }
+    val topLineBrush = if (isHighLuminanceArtwork) {
+        SolidColor(Color.Black.copy(alpha = OBSIDIAN_HIGH_LUM_INNER_BORDER_ALPHA))
+    } else {
+        Brush.horizontalGradient(
+            0.00f to Color.Transparent,
+            0.20f to Color.White.copy(alpha = 0.04f),
+            0.50f to Color.White.copy(alpha = OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA),
+            0.80f to Color.White.copy(alpha = 0.04f),
             1.00f to Color.Transparent,
-        ),
-    )
-    val topLineBrush = Brush.horizontalGradient(
-        0.00f to Color.Transparent,
-        0.20f to Color.White.copy(alpha = 0.04f),
-        0.50f to Color.White.copy(alpha = OBSIDIAN_GALLERY_PINLIGHT_TOP_ALPHA),
-        0.80f to Color.White.copy(alpha = 0.04f),
-        1.00f to Color.Transparent,
-        startX = 0f,
-        endX = size.width,
-    )
+            startX = 0f,
+            endX = size.width,
+        )
+    }
     onDrawWithContent {
         drawContent()
         val a = alphaProvider().coerceIn(0f, 1f)
         if (a > 0.005f && size.width > 1f) {
-            drawRect(
-                brush = pinWashBrush,
-                topLeft = Offset.Zero,
-                size = Size(size.width, pinHeightPx),
-                alpha = a,
-            )
+            if (pinWashBrush != null) {
+                drawRect(
+                    brush = pinWashBrush,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, pinHeightPx),
+                    alpha = a,
+                )
+            }
             drawLine(
                 brush = topLineBrush,
                 start = Offset(0f, widthPx * 0.5f),
@@ -907,18 +950,42 @@ fun ObsidianBottomVignetteScrim(
     )
 }
 
-/** Standard 3-tier song subtitle opacity constants for OLED readability without glare. */
-const val OBSIDIAN_ARTIST_ALPHA: Float = 0.50f
-const val OBSIDIAN_SEPARATOR_ALPHA: Float = 0.36f
+/** Standard 3-tier song subtitle opacity constants for OLED readability without glare (v2.0). */
+const val OBSIDIAN_ARTIST_ALPHA: Float = 0.54f
+const val OBSIDIAN_SEPARATOR_ALPHA: Float = 0.28f
 const val OBSIDIAN_TRANSLATED_TITLE_ALPHA: Float = 0.70f
+
+/**
+ * Vacuum-tube filament Semantic Micro-LED status dot (NO wide colored background boxes).
+ * Renders a soft radial outer halo (`color @ 0.24f`) and crisp inner filament dot strictly in `drawBehind`.
+ */
+@Composable
+fun ObsidianMicroLedDot(
+    color: Color,
+    size: Dp = 6.dp,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = size, minHeight = size)
+            .size(size)
+            .drawBehind {
+                val r = this.size.minDimension * 0.5f
+                val c = Offset(this.size.width * 0.5f, this.size.height * 0.5f)
+                drawCircle(color = color.copy(alpha = 0.24f), radius = r * 1.65f, center = c)
+                drawCircle(color = color, radius = r, center = c)
+            },
+    )
+}
 
 /**
  * Builds a single-baseline [AnnotatedString] for a song item's 2nd line (`artist · translatedTitle`).
  *
  * Hierarchy:
- * - Line 1 (song title): 100% pure white (`#FFFFFF`)
- * - Line 2 artist: ~50% muted gray (`OBSIDIAN_ARTIST_ALPHA`)
- * - Line 2 translated title: ~70% silver (`OBSIDIAN_TRANSLATED_TITLE_ALPHA`, Medium) — softer than Line 1
+ * - Line 1 (song title): `#EFEFF4` (94% off-white)
+ * - Line 2 artist: ~54% readable metadata (`OBSIDIAN_ARTIST_ALPHA`)
+ * - Line 2 separator `·`: ~28% decorative symbol (`OBSIDIAN_SEPARATOR_ALPHA`)
+ * - Line 2 translated title: ~70% silver (`OBSIDIAN_TRANSLATED_TITLE_ALPHA`, Medium)
  */
 fun buildSongSubtitleAnnotatedString(
     artist: String? = null,
@@ -957,19 +1024,34 @@ fun buildSongSubtitleAnnotatedString(
 }
 
 /**
- * Signature Editorial Serif (`Instrument Serif`) wordmark for the `NOCT` hi-fi brand identity.
+ * Signature `NOCT` brand wordmark:
+ * - `>= 32.sp`: Editorial Serif (`Instrument Serif`).
+ * - `< 32.sp`: automatically switches to `Geist Mono` Medium (`+0.14.em` tracking) to satisfy
+ *   the v2.0 `Instrument Serif >= 32.sp` OLED hard floor.
  */
 @Composable
 fun NoctWordmark(
     modifier: Modifier = Modifier,
-    fontSize: TextUnit = 24.sp,
+    fontSize: TextUnit = OBSIDIAN_EDITORIAL_SERIF_MIN_SP.sp,
     color: Color = ObsidianColors.TextPrimary,
 ) {
-    val style = ObsidianTheme.typography.editorialWordmark.copy(
-        fontSize = fontSize,
-        lineHeight = fontSize * 1.08f,
-        color = color,
-    )
+    val useSerif = fontSize.value >= OBSIDIAN_EDITORIAL_SERIF_MIN_SP
+    val style = if (useSerif) {
+        ObsidianTheme.typography.editorialWordmark.copy(
+            fontSize = fontSize,
+            lineHeight = fontSize * 1.08f,
+            color = color,
+        )
+    } else {
+        ObsidianTheme.typography.technicalMicro.copy(
+            fontFamily = ObsidianFonts.TechnicalMono,
+            fontWeight = FontWeight.Medium,
+            fontSize = fontSize,
+            lineHeight = fontSize * 1.12f,
+            letterSpacing = 0.14.em,
+            color = color,
+        )
+    }
     BasicText(
         text = "NOCT",
         style = style,

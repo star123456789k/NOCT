@@ -679,10 +679,14 @@ private fun OfflineNote() {
         Modifier.padding(start = 16.dp, end = 16.dp, top = ui.gap(14.dp)).fillMaxWidth().pane(ui.shape(16.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(PrismIcons.CloudOff, null, tint = MaterialTheme.colorScheme.onSurface)
-        Spacer(Modifier.width(14.dp))
+        com.prism.music.ui.theme.obsidian.ObsidianMicroLedDot(
+            color = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticWarning,
+        )
+        Spacer(Modifier.width(10.dp))
+        Icon(PrismIcons.CloudOff, null, tint = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticWarning)
+        Spacer(Modifier.width(12.dp))
         Column {
-            Text(tr(R.string.you_re_offline), style = MaterialTheme.typography.titleSmall)
+            Text(tr(R.string.you_re_offline), style = MaterialTheme.typography.titleSmall, color = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticWarning)
             Text(tr(R.string.home_shows_the_music_on_this), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -775,7 +779,8 @@ private fun HomeTopRow(greeting: String, today: String, showGreeting: Boolean) {
                     color = if (com.prism.music.ui.theme.LocalIsDark.current) com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.testTag("noct_brand_wordmark"),
                 )
-                com.prism.music.ui.components.Eyebrow("· $today")
+                com.prism.music.ui.components.Eyebrow("·", color = com.prism.music.ui.theme.obsidian.ObsidianColors.DecorativeSymbol)
+                com.prism.music.ui.components.Eyebrow(today, color = com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary)
             }
             Spacer(Modifier.height(4.dp))
             com.prism.music.ui.components.ObsidianTabEyebrow("HOME")

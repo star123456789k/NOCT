@@ -15,6 +15,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -23,16 +24,48 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.prism.music.R
 
+/** Hard floor (sp) for `Instrument Serif` to prevent thin-stroke OLED pixel breakup. */
+const val OBSIDIAN_EDITORIAL_SERIF_MIN_SP: Float = 32f
+
 /**
  * Bundled OFL signature font families for NOCT's hybrid typography system.
  *
  * All font files are packaged locally under `res/font/` for zero-FOUT offline rendering:
+ * - [PrimarySans]: `pretendard_jp.ttf` (variable weight axis) for body copy, Korean/Japanese/Latin
+ *   track titles, and general UI text.
  * - [TechnicalMono]: `geist_mono.ttf` (variable weight axis) for hi-fi DAC telemetry, timestamps,
  *   chart ranks, and uppercase technical micro-labels.
- * - [EditorialSerif]: `instrument_serif.ttf` (Regular) for the `NOCT` wordmark, editorial titles,
- *   and giant hero numerals.
+ * - [EditorialSerif]: `instrument_serif.ttf` (Regular) strictly locked to `>= 32.sp` display anchors.
  */
 object ObsidianFonts {
+    private val primaryWeights = listOf(100, 200, 300, 400, 500, 600, 700, 800, 900)
+
+    @OptIn(ExperimentalTextApi::class)
+    val PrimarySans: FontFamily = FontFamily(
+        primaryWeights.map { w ->
+            Font(
+                R.font.pretendard_jp,
+                FontWeight(w),
+                FontStyle.Normal,
+                variationSettings = FontVariation.Settings(FontVariation.weight(w)),
+            )
+        },
+    )
+
+    @OptIn(ExperimentalTextApi::class)
+    val PrimarySansAxis: FontFamily by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        FontFamily(
+            (200..700 step 20).map { w ->
+                Font(
+                    R.font.pretendard_jp,
+                    FontWeight(w),
+                    FontStyle.Normal,
+                    variationSettings = FontVariation.Settings(FontVariation.weight(w)),
+                )
+            },
+        )
+    }
+
     @OptIn(ExperimentalTextApi::class)
     val TechnicalMono: FontFamily = FontFamily(
         Font(
@@ -63,10 +96,26 @@ object ObsidianFonts {
 }
 
 /**
+ * Dual spatial density tokens for NOCT v2.0:
+ * - Gallery Density (`28~32.dp`): spacious editorial section rhythm (Home, Replay, Player, Settings).
+ * - Instrument Density (`56~60.dp`): studio-console precision row height (Playlist, Queue, Search).
+ */
+object ObsidianDensity {
+    val GallerySectionSpacing: Dp = 30.dp
+    val InstrumentRowMinHeight: Dp = 56.dp
+    val InstrumentRowHeight: Dp = 58.dp
+    val InstrumentRowMaxHeight: Dp = 60.dp
+    val InstrumentRowArtworkSize: Dp = 46.dp
+    val InstrumentRowVerticalPadding: Dp = 5.dp
+}
+
+/**
  * Independent OLED-safe color palette for the Cinematic Obsidian & Smoked Optical Glass system.
  *
  * Pure black (#000000) is strictly avoided on all UI surfaces to prevent OLED black-smearing and
- * crush. Material 3 `tonalElevation` overlays are never applied to Obsidian surfaces.
+ * crush. Surface fixed Hex values (`#09090B`, `#141417`, `#1E1E24`, `#282830`) are locked.
+ * General primary text uses `#EFEFF4` (94% off-white) to curb OLED halation while reserving
+ * `#FFFFFF` ([PureWhite] / [AnchorFill]) exclusively for per-screen focal anchors.
  */
 @Immutable
 data class ObsidianColors(
@@ -83,29 +132,37 @@ data class ObsidianColors(
     /** Level 3: Pressed, hovered, or elevated top popover state (#282830). */
     val surface3: Color = Color(0xFF282830),
     /** High-Contrast Anchor fill: 1 key focal CTA per screen (#FFFFFF). */
-    val anchorFill: Color = Color(0xFFFFFFFF),
+    val anchorFill: Color = AnchorFill,
     /** High-Contrast Anchor ink: pure black text/icon over #FFFFFF anchor (#000000). */
-    val anchorContent: Color = Color(0xFF000000),
+    val anchorContent: Color = AnchorInk,
+    /** Exclusive 100% pure-white focal anchor ink/fill (#FFFFFF). */
+    val pureWhite: Color = PureWhite,
     /** Anodized Smoked Obsidian top fill (#1E1E24 @ 94%). */
     val smokedGlassTop: Color = Color(0xFF1E1E24).copy(alpha = 0.94f),
     /** Anodized Smoked Obsidian bottom fill (#111115 @ 96%). */
     val smokedGlassBottom: Color = Color(0xFF111115).copy(alpha = 0.96f),
     /** Anodized Smoked Obsidian drop shadow color (#000000 @ 65%). */
     val smokedGlassShadow: Color = Color(0xFF000000).copy(alpha = 0.65f),
-    /** Strict luminance tier 1: Primary ink (100% #FFFFFF). */
-    val textPrimary: Color = Color(0xFFFFFFFF),
-    /** Strict luminance tier 2: Secondary silver ink (~70% luminance). */
-    val textSecondary: Color = Color(0xFFB3B3BC),
-    /** Strict luminance tier 3: Tertiary quiet gray ink tuned for WCAG AA contrast. */
-    val textTertiary: Color = Color(0xFF8E8E9A),
-    /** Technical Mono uppercase micro-label ink (`white @ 52%`, WCAG AA tuned). */
-    val technicalMicroInk: Color = Color.White.copy(alpha = 0.52f),
+    /** Strict luminance tier 1: General primary ink (94% off-white #EFEFF4). */
+    val textPrimary: Color = TextPrimary,
+    /** Strict luminance tier 2: Readable secondary metadata (#868692, 50-55%, >= 5:1 contrast). */
+    val textSecondary: Color = TextSecondary,
+    /** Strict luminance tier 3: Readable quiet metadata (#868692, >= 5:1 contrast). */
+    val textTertiary: Color = TextTertiary,
+    /** Decorative-only glyph ink (`white @ 28%` for separators `·`, chevrons `>`, eyebrows). */
+    val decorativeSymbol: Color = DecorativeSymbol,
+    /** Technical Mono uppercase micro-label ink (#868692, outdoor legibility). */
+    val technicalMicroInk: Color = TechnicalMicroInk,
     /** Dynamic accent derived from the current track's [ObsidianMoodPalette]. */
     val accent: Color = ObsidianMoodPalette.TitaniumMoonlight.accent,
     /** Hairline divider tone for subtle internal separation. */
     val divider: Color = Color.White.copy(alpha = 0.08f),
-    /** Semantic error highlight. */
-    val error: Color = Color(0xFFFF6B7A),
+    /** Vacuum-tube filament Semantic Micro-LED error/delete token (#D65A5A). */
+    val error: Color = SemanticError,
+    /** Vacuum-tube filament Semantic Micro-LED warning/offline token (#D49A5A). */
+    val warning: Color = SemanticWarning,
+    val semanticError: Color = SemanticError,
+    val semanticWarning: Color = SemanticWarning,
 ) {
     val surfaceLevel3: Color get() = surface3
 
@@ -127,13 +184,25 @@ data class ObsidianColors(
         val AnchorFill: Color = Color(0xFFFFFFFF)
         val AnchorInk: Color = Color(0xFF000000)
 
-        /** 3-tier luminance ink tokens. */
-        val TextPrimary: Color = Color(0xFFFFFFFF)
-        val TextSecondary: Color = Color(0xFFB3B3BC)
-        val TextTertiary: Color = Color(0xFF8E8E9A)
+        /** 100% pure-white anchor reserved for focal CTAs, active tabs, lyric sweep, scrubber head, hero numerals. */
+        val PureWhite: Color = Color(0xFFFFFFFF)
 
-        /** Technical Mono micro-label ink (`white @ 0.52f`, WCAG AA tuned). */
-        val TechnicalMicroInk: Color = Color.White.copy(alpha = 0.52f)
+        /** v2.0 ink hierarchy tokens. */
+        val TextPrimary: Color = Color(0xFFEFEFF4)
+        val TextSecondary: Color = Color(0xFF868692)
+        val TextTertiary: Color = Color(0xFF868692)
+
+        /** Decorative-only symbols (`·`, `>`, minor eyebrow chrome) suppressed to 28%. */
+        val DecorativeSymbol: Color = Color.White.copy(alpha = 0.28f)
+
+        /** Technical Mono micro-label ink (#868692, outdoor contrast >= 5:1). */
+        val TechnicalMicroInk: Color = Color(0xFF868692)
+
+        /** Vacuum-tube filament Semantic Micro-LED tokens (text, line icons, micro dots ONLY). */
+        val SemanticError: Color = Color(0xFFD65A5A)
+        val SemanticWarning: Color = Color(0xFFD49A5A)
+        val Error: Color = SemanticError
+        val Warning: Color = SemanticWarning
 
         /** Top-Only Specular vertical gradient stroke stops. */
         val StrokeLevel1Top: Color = Color.White.copy(alpha = 0.09f)
@@ -229,8 +298,18 @@ data class ObsidianTypography(
             }
         }
 
+        /**
+         * Locks `Instrument Serif` strictly to `>= 32.sp`; smaller sizes fall back to [fallback]
+         * (`Geist Mono` by default, or `Pretendard JP` where specified) to avoid OLED thin-stroke breakup.
+         */
+        fun resolveEditorialSerifFamily(
+            fontSizeSp: Float,
+            fallback: FontFamily = ObsidianFonts.TechnicalMono,
+        ): FontFamily =
+            if (fontSizeSp >= OBSIDIAN_EDITORIAL_SERIF_MIN_SP) ObsidianFonts.EditorialSerif else fallback
+
         fun create(
-            bodyFamily: FontFamily = FontFamily.Default,
+            bodyFamily: FontFamily = ObsidianFonts.PrimarySans,
             titleFamily: FontFamily = bodyFamily,
             monoFamily: FontFamily = ObsidianFonts.TechnicalMono,
             editorialSerifFamily: FontFamily = ObsidianFonts.EditorialSerif,
@@ -273,7 +352,7 @@ data class ObsidianTypography(
                 labelTabular = token(11.5f, 15f, FontWeight.Medium, 0.03f, monoFamily, tabular = true),
                 technicalMicro = token(10.5f, 14f, FontWeight.Medium, 0.10f, monoFamily, tabular = true),
                 technicalRank = token(13f, 17f, FontWeight.Medium, 0.04f, monoFamily, tabular = true),
-                editorialWordmark = token(24f, 26f, FontWeight.Normal, 0.04f, editorialSerifFamily),
+                editorialWordmark = token(OBSIDIAN_EDITORIAL_SERIF_MIN_SP, 34f, FontWeight.Normal, 0.04f, editorialSerifFamily),
                 editorialTitle = token(36f, 40f, FontWeight.Normal, -0.01f, editorialSerifFamily),
                 editorialHeroNumber = token(50f, 54f, FontWeight.Normal, -0.015f, editorialSerifFamily, tabular = true),
             )
@@ -350,7 +429,7 @@ object ObsidianTheme {
 @Composable
 fun ObsidianTheme(
     moodPalette: ObsidianMoodPalette = ObsidianMoodPalette.TitaniumMoonlight,
-    bodyFontFamily: FontFamily = FontFamily.Default,
+    bodyFontFamily: FontFamily = ObsidianFonts.PrimarySans,
     titleFontFamily: FontFamily = bodyFontFamily,
     monoFontFamily: FontFamily = ObsidianFonts.TechnicalMono,
     editorialSerifFontFamily: FontFamily = ObsidianFonts.EditorialSerif,

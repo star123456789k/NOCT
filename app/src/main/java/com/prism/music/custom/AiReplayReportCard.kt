@@ -936,17 +936,26 @@ private fun ErrorInlineNotice(
         modifier = Modifier
             .fillMaxWidth()
             .clip(errShape)
-            .background(CustomLiquidGlass.recessedGlassFill(dark, scheme.error, 0.38f))
-            .then(with(CustomLiquidGlass) { Modifier.specularGlassBorder(errShape, dark = true, width = 0.75.dp, accentTint = scheme.error) })
+            .background(ObsidianColors.SurfaceLevel1)
+            .obsidianSpecularStroke(errShape, ObsidianStrokeTier.Level1)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodySmall,
-            lineHeight = 19.sp,
-            color = scheme.onSurface.copy(alpha = 0.90f),
-        )
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            com.prism.music.ui.theme.obsidian.ObsidianMicroLedDot(
+                color = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                lineHeight = 19.sp,
+                color = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError,
+            )
+        }
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,

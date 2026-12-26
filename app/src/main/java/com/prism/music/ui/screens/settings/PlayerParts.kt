@@ -297,12 +297,12 @@ internal fun playerCustomChanges(context: android.content.Context): List<String>
     }
     val moodOn = cs.isMoodEffectEnabled(context)
     if (moodOn != cs.DEFAULT_MOOD_EFFECT_ENABLED) {
-        add(resetLine(com.prism.music.trBi("곡 분위기 자동 이펙트 (AI · 가사)", "Auto song mood effects (AI · lyrics)"), onOff(moodOn), onOff(cs.DEFAULT_MOOD_EFFECT_ENABLED)))
+        add(resetLine(com.prism.music.trBi("플레이어 추상 광학 대기", "Player optical atmosphere"), onOff(moodOn), onOff(cs.DEFAULT_MOOD_EFFECT_ENABLED)))
     }
     val moodOverride = cs.getMoodEffectOverride(context)
     if (moodOverride != cs.DEFAULT_MOOD_EFFECT_OVERRIDE) {
-        val label = com.prism.music.custom.MoodEffectTheme.fromKey(moodOverride)?.label ?: moodOverride
-        add(resetLine(com.prism.music.trBi("분위기 테마 고정", "Pinned mood theme"), label, com.prism.music.trBi("자동", "Auto")))
+        val label = com.prism.music.custom.PlayerAtmosphereEffect.fromStoredOrLegacy(moodOverride)?.label ?: moodOverride
+        add(resetLine(com.prism.music.trBi("광학 대기 고정", "Pinned optical atmosphere"), label, com.prism.music.trBi("자동 매칭", "Auto Match")))
     }
 }
 

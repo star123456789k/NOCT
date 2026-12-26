@@ -1322,7 +1322,7 @@ private fun CommentsHeader(
                             .heightIn(min = 48.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isBatchTranslating) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                                if (isBatchTranslating) com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2
                                 else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
                             )
                             .clickable(onClick = onToggleBatchTranslate)
@@ -1332,17 +1332,20 @@ private fun CommentsHeader(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         if (isBatchTranslating) {
+                            com.prism.music.ui.theme.obsidian.ObsidianMicroLedDot(
+                                color = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError,
+                            )
                             Icon(
                                 imageVector = PrismIcons.Close,
                                 contentDescription = trBi("일괄 번역 중단", "Stop batch translation"),
                                 modifier = Modifier.size(15.dp),
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                tint = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError,
                             )
                             Text(
                                 text = trBi("중단 %d/%d", "Stop %d/%d", batchTranslateDone, batchTranslateTotal),
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                color = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError,
                                 maxLines = 1,
                             )
                         } else {
@@ -1587,7 +1590,7 @@ private fun CommentRow(
                         imageVector = CustomCommentIcons.Heart,
                         contentDescription = trBi("크리에이터 하트", "Creator heart"),
                         modifier = Modifier.size(14.dp),
-                        tint = Color(0xFFE53935)
+                        tint = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError
                     )
                 }
             }
@@ -1835,7 +1838,7 @@ private fun ReplyRow(
                         imageVector = CustomCommentIcons.Heart,
                         contentDescription = trBi("크리에이터 하트", "Creator heart"),
                         modifier = Modifier.size(12.dp),
-                        tint = Color(0xFFE53935)
+                        tint = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError
                     )
                 }
             }

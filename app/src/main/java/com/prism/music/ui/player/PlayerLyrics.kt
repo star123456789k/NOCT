@@ -2078,9 +2078,27 @@ fun LyricsPanel(
     var browsing by remember { mutableStateOf(false) }
     var placed by remember(state.song.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val haptics = rememberHaptics()
 
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) browsing = true }
+    }
+    LaunchedEffect(listState, synced) {
+        if (!synced) return@LaunchedEffect
+        var lastCentered = -1
+        snapshotFlow {
+            if (!browsing || !listState.isScrollInProgress) -1
+            else {
+                val info = listState.layoutInfo
+                val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2
+                info.visibleItemsInfo.minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - middle) }?.index ?: -1
+            }
+        }.collect { centered ->
+            if (centered >= 0 && lastCentered >= 0 && centered != lastCentered) {
+                haptics.lyricMicroTap()
+            }
+            lastCentered = centered
+        }
     }
     val steady = settings.behavior.lyricsSteady
     LaunchedEffect(browsing, listState.isScrollInProgress, isPlaying, steady) {
@@ -2229,7 +2247,7 @@ fun LyricsPanel(
                     line, lines.getOrNull(index + 1)?.timeMs ?: line.endMs, clock, isActive, alpha,
                     centred = settings.lyrics.align == com.prism.music.data.prefs.LyricsAlign.CENTER,
                     note = settings.lyricsGapMark == com.prism.music.data.prefs.LyricsGapMark.NOTE,
-                ) { c.player.seekToLyric(line.timeMs) }
+                ) { haptics.lyricMicroTap(); c.player.seekToLyric(line.timeMs) }
                 return@itemsIndexed
             }
             val centred = settings.lyrics.align == com.prism.music.data.prefs.LyricsAlign.CENTER
@@ -2301,7 +2319,7 @@ fun LyricsPanel(
                     .blur(blur, BlurredEdgeTreatment.Unbounded)
                     // The line being sung reads as selected (TalkBack, and the tests: #308).
                     .semantics { selected = isActive }
-                    .clickable(press, indication = null, enabled = synced && !hidden) { c.player.seekToLyric(line.timeMs); browsing = false },
+                    .clickable(press, indication = null, enabled = synced && !hidden) { haptics.lyricMicroTap(); c.player.seekToLyric(line.timeMs); browsing = false },
             ) {
                 // #399: the tap's ripple keeps its rounded box, behind the words: clipped to it, the words lost a glow
                 // and the edges of wide sung letters.

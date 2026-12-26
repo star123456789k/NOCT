@@ -845,7 +845,7 @@ fun AiSongAnalysisSheet(
                     // 429 등으로 경량 모델(Tier 1)로 자동 전환된 경우에만 하단 컴팩트 재해석 힌트 바 표시
                     AnimatedVisibility(visible = data.downgraded) {
                         val barDark = com.prism.music.ui.theme.LocalIsDark.current
-                        val barAccent = Color(0xFFF59E0B)
+                        val barAccent = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticWarning
                         val barShape = RoundedCornerShape(16.dp)
                         Row(
                             modifier = Modifier

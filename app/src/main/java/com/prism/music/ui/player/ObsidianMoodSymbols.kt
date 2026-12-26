@@ -311,6 +311,42 @@ internal object ObsidianMoodSymbols {
         -> LoungeCup
     }
 
+    /** Minimal crossed circle for Off ("없음"). */
+    val AtmosphereOff: ImageVector = symbol("AtmosphereOff") {
+        moveTo(12f, 4f); arcTo(8f, 8f, 0f, true, true, 11.99f, 4f)
+        moveTo(6.4f, 17.6f); lineTo(17.6f, 6.4f)
+    }
+
+    /** Restrained diagonal fine light streaks for Rain Streak ("빗결"). */
+    val RainStreak: ImageVector = symbol("RainStreak") {
+        moveTo(8.5f, 4.5f); lineTo(5.5f, 13.5f)
+        moveTo(14.5f, 4.5f); lineTo(10.5f, 16.5f)
+        moveTo(19f, 8.5f); lineTo(16f, 18.5f)
+    }
+
+    /** Soft vertical-ribbon silk aurora for Dream Veil ("실크 오로라"). */
+    val SilkAurora: ImageVector = symbol("SilkAurora") {
+        moveTo(4.5f, 17.5f)
+        curveTo(7.5f, 11f, 9.5f, 11f, 12f, 15.5f)
+        curveTo(14.5f, 11f, 16.5f, 7f, 19.5f, 6.5f)
+        moveTo(4.5f, 11.5f)
+        curveTo(7.5f, 6.5f, 10.5f, 6.5f, 13.5f, 10.5f)
+    }
+
+    /** Monochrome symbol mapper for the 6 curated v2.0 player optical atmosphere modes. */
+    fun of(atmosphere: com.prism.music.custom.PlayerAtmosphereEffect): ImageVector = when (atmosphere) {
+        com.prism.music.custom.PlayerAtmosphereEffect.OFF -> AtmosphereOff
+        com.prism.music.custom.PlayerAtmosphereEffect.RAIN_STREAK -> RainStreak
+        com.prism.music.custom.PlayerAtmosphereEffect.SOFT_SNOW_DOF -> SnowFlake
+        com.prism.music.custom.PlayerAtmosphereEffect.STARDUST_VEIL -> NightStars
+        com.prism.music.custom.PlayerAtmosphereEffect.GLASS_RAINDROP -> RainDrop
+        com.prism.music.custom.PlayerAtmosphereEffect.DREAM_VEIL -> SilkAurora
+    }
+
+    /** Returns the full curated player atmosphere->symbol map (6 entries). */
+    fun allAtmosphereSymbols(): Map<com.prism.music.custom.PlayerAtmosphereEffect, ImageVector> =
+        com.prism.music.custom.PlayerAtmosphereEffect.entries.associateWith(::of)
+
     /** Returns the full theme->symbol map (used for exhaustive unit test verification). */
     fun allThemeSymbols(): Map<MoodEffectTheme, ImageVector> =
         MoodEffectTheme.entries.associateWith(::of)

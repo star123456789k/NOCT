@@ -331,6 +331,23 @@ internal class OpticalParticlePool {
     private val screenXfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
     private var configuredLightSurface = false
 
+    /** Hard per-draw alpha ceiling enforced across all 6 optical engines (v2.0 player mode = `0.25f`). */
+    var maxRenderAlpha: Float = 1.0f
+
+    /** Telemetry peak alpha observed after clamping during the most recent draw pass (0-GC). */
+    var peakObservedAlpha: Float = 0f
+
+    fun resetAlphaTelemetry() {
+        peakObservedAlpha = 0f
+    }
+
+    fun clampAlpha(alpha: Float): Float {
+        val cap = maxRenderAlpha.coerceIn(0f, 1f)
+        val clamped = alpha.coerceIn(0f, cap)
+        if (clamped > peakObservedAlpha) peakObservedAlpha = clamped
+        return clamped
+    }
+
     // Zero-boxing primitive RGB -> PorterDuffColorFilter cache (0 Integer boxing, 0 steady-state GC at 120fps)
     private val filterKeys = IntArray(MAX_FILTER_CACHE) { -1 }
     private val filterValues = arrayOfNulls<ColorFilter>(MAX_FILTER_CACHE)
@@ -440,7 +457,7 @@ internal class OpticalParticlePool {
         paint: AndroidPaint = addFillPaint,
         rotDeg: Float = 0f,
     ) {
-        val a = alpha.coerceIn(0f, 1f)
+        val a = clampAlpha(alpha)
         if (a <= 0.004f || radiusX <= 0.4f || radiusY <= 0.4f) return
         shaderMatrix.reset()
         shaderMatrix.setScale(radiusX, radiusY)
@@ -482,7 +499,7 @@ internal class OpticalParticlePool {
         alpha: Float,
         paint: AndroidPaint = addFillPaint,
     ) {
-        val a = alpha.coerceIn(0f, 1f)
+        val a = clampAlpha(alpha)
         if (a <= 0.004f || halfW <= 0.5f || halfL <= 0.5f) return
         shaderMatrix.reset()
         shaderMatrix.setScale(halfW, halfL)
@@ -517,12 +534,12 @@ internal class OpticalParticlePool {
         coronaAlphaScale: Float = 0.30f,
         corePaint: AndroidPaint = addStrokePaint,
     ) {
-        val a = alpha.coerceIn(0f, 1f)
+        val a = clampAlpha(alpha)
         if (a <= 0.005f || strokeWidthPx <= 0.2f) return
         // Pass 1: Wide soft optical corona halo
         screenStrokePaint.shader = null
         screenStrokePaint.colorFilter = null
-        val ca = (a * coronaAlphaScale).coerceIn(0f, 1f)
+        val ca = clampAlpha(a * coronaAlphaScale)
         if (ca > 0.004f) {
             screenStrokePaint.color = argb(rgb, ca)
             screenStrokePaint.strokeWidth = strokeWidthPx * coronaWidthMul
@@ -552,11 +569,11 @@ internal class OpticalParticlePool {
         coronaAlphaScale: Float = 0.32f,
         corePaint: AndroidPaint = addStrokePaint,
     ) {
-        val a = alpha.coerceIn(0f, 1f)
+        val a = clampAlpha(alpha)
         if (a <= 0.005f || radiusPx <= 0.5f || strokeWidthPx <= 0.2f) return
         screenStrokePaint.shader = null
         screenStrokePaint.colorFilter = null
-        val ca = (a * coronaAlphaScale).coerceIn(0f, 1f)
+        val ca = clampAlpha(a * coronaAlphaScale)
         if (ca > 0.004f) {
             screenStrokePaint.color = argb(rgb, ca)
             screenStrokePaint.strokeWidth = strokeWidthPx * coronaWidthMul
@@ -586,11 +603,11 @@ internal class OpticalParticlePool {
         coronaAlphaScale: Float = 0.32f,
         corePaint: AndroidPaint = addStrokePaint,
     ) {
-        val a = alpha.coerceIn(0f, 1f)
+        val a = clampAlpha(alpha)
         if (a <= 0.005f || strokeWidthPx <= 0.2f) return
         screenStrokePaint.shader = null
         screenStrokePaint.colorFilter = null
-        val ca = (a * coronaAlphaScale).coerceIn(0f, 1f)
+        val ca = clampAlpha(a * coronaAlphaScale)
         if (ca > 0.004f) {
             screenStrokePaint.color = argb(rgb, ca)
             screenStrokePaint.strokeWidth = strokeWidthPx * coronaWidthMul
@@ -618,7 +635,7 @@ internal class OpticalParticlePool {
         strokeWidthPx: Float,
         paint: AndroidPaint = addStrokePaint,
     ) {
-        val a = alpha.coerceIn(0f, 1f)
+        val a = clampAlpha(alpha)
         if (a <= 0.005f || strokeWidthPx <= 0.25f) return
         val dx = x1 - x0
         val dy = y1 - y0
@@ -632,13 +649,13 @@ internal class OpticalParticlePool {
         // Pass 1: Soft Leica outer corona halation (Screen blend keeps lyrics clean)
         screenStrokePaint.shader = null
         screenStrokePaint.colorFilter = null
-        val bodyCoronaA = a * 0.22f
+        val bodyCoronaA = clampAlpha(a * 0.22f)
         if (bodyCoronaA > 0.004f) {
             screenStrokePaint.color = argb(rgb, bodyCoronaA)
             screenStrokePaint.strokeWidth = strokeWidthPx * 3.1f
             nc.drawLine(p1x, p1y, x1, y1, screenStrokePaint)
         }
-        val headCoronaA = a * 0.30f
+        val headCoronaA = clampAlpha(a * 0.30f)
         if (headCoronaA > 0.004f) {
             screenStrokePaint.color = argb(rgb, headCoronaA)
             screenStrokePaint.strokeWidth = strokeWidthPx * 4.2f
@@ -649,15 +666,15 @@ internal class OpticalParticlePool {
         paint.shader = null
         paint.colorFilter = null
         // Gossamer tail
-        paint.color = argb(rgb, a * 0.18f)
+        paint.color = argb(rgb, clampAlpha(a * 0.18f))
         paint.strokeWidth = strokeWidthPx * 0.46f
         nc.drawLine(x0, y0, p1x, p1y, paint)
         // Lower-mid taper
-        paint.color = argb(rgb, a * 0.46f)
+        paint.color = argb(rgb, clampAlpha(a * 0.46f))
         paint.strokeWidth = strokeWidthPx * 0.72f
         nc.drawLine(p1x, p1y, p2x, p2y, paint)
         // Upper-mid luminous body
-        paint.color = argb(rgb, a * 0.80f)
+        paint.color = argb(rgb, clampAlpha(a * 0.80f))
         paint.strokeWidth = strokeWidthPx * 0.92f
         nc.drawLine(p2x, p2y, p3x, p3y, paint)
         // Razor-crisp head
@@ -682,7 +699,7 @@ internal class OpticalParticlePool {
         strokePaint: AndroidPaint = addStrokePaint,
         fillPaint: AndroidPaint = addFillPaint,
     ) {
-        val a = alpha.coerceIn(0f, 1f)
+        val a = clampAlpha(alpha)
         if (a <= 0.01f || armH <= 1f) return
         // Soft Gaussian corona backing so glints bloom like cinema star filters, never digital crosses
         val coronaR = (armH * 0.72f).coerceAtLeast(strokeWidthPx * 3.8f)
@@ -695,7 +712,7 @@ internal class OpticalParticlePool {
             drawTaperedStreak(nc, cx, cy + armV, cx, cy, rgb, a * 0.84f, strokeWidthPx * 0.85f, strokePaint)
         }
         val coreR = (armH * 0.24f).coerceAtLeast(strokeWidthPx * 1.4f)
-        drawRadialUnit(nc, cx, cy, coreR, coreR, 0xFFFFFF, (a * 1.08f).coerceAtMost(1f), unitPinpointShader, fillPaint)
+        drawRadialUnit(nc, cx, cy, coreR, coreR, 0xFFFFFF, clampAlpha(a * 1.08f), unitPinpointShader, fillPaint)
     }
 
     private fun seedDeterministicPool() {

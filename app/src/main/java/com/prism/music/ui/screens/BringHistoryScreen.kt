@@ -186,7 +186,7 @@ fun BringHistoryScreen(bottomPadding: Dp) {
                     PrismTextButton(onClick = { skipPlaylists = emptySet() }) { Text(tr(R.string.all)) }
                     PrismTextButton(onClick = { skipPlaylists = lists.indices.toSet() }) { Text(tr(R.string.none)) }
                 }
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
                     items(lists.size) { i ->
                         Toggle(lists[i].name, trp(R.plurals.n_songs, lists[i].tracks.size), i !in skipPlaylists) { on ->
                             skipPlaylists = if (on) skipPlaylists - i else skipPlaylists + i

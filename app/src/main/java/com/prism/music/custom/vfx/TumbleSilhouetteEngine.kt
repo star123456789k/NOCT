@@ -175,7 +175,7 @@ internal object TumbleSilhouetteEngine {
 
             fillP.shader = null
             fillP.colorFilter = null
-            fillP.color = argb(rgb, if (isFg) alpha * 0.50f else alpha)
+            fillP.color = argb(rgb, pool.clampAlpha(if (isFg) alpha * 0.50f else alpha))
             nc.save()
             nc.translate(cx, cy)
             nc.rotate(rotDeg)
@@ -189,14 +189,14 @@ internal object TumbleSilhouetteEngine {
                     strokeP.shader = null
                     strokeP.colorFilter = null
                     strokeP.strokeWidth = 7.5f
-                    strokeP.color = argb(cfg.rimLightRgb, rimA)
+                    strokeP.color = argb(cfg.rimLightRgb, pool.clampAlpha(rimA))
                     nc.drawPath(path, strokeP)
                 } else if (specularFlash > 0.42f) {
                     val catchA = (alpha * 0.56f * specularFlash).coerceIn(0f, 0.38f)
                     strokeP.shader = null
                     strokeP.colorFilter = null
                     strokeP.strokeWidth = 5.5f
-                    strokeP.color = argb(0xFFFFFF, catchA)
+                    strokeP.color = argb(0xFFFFFF, pool.clampAlpha(catchA))
                     nc.drawPath(path, strokeP)
                 }
             }
@@ -295,15 +295,15 @@ internal object TumbleSilhouetteEngine {
             screenStrokeP.shader = null
             screenStrokeP.colorFilter = null
             screenStrokeP.strokeWidth = 16.0f
-            screenStrokeP.color = argb(rgb, alpha * 0.36f)
+            screenStrokeP.color = argb(rgb, pool.clampAlpha(alpha * 0.36f))
 
             fillP.shader = null
             fillP.colorFilter = null
-            fillP.color = argb(lerpRgb(rgb, 0xFFFFFF, (1f - flap) * 0.24f), alpha * 0.74f)
+            fillP.color = argb(lerpRgb(rgb, 0xFFFFFF, (1f - flap) * 0.24f), pool.clampAlpha(alpha * 0.74f))
             strokeP.shader = null
             strokeP.colorFilter = null
             strokeP.strokeWidth = 5.5f
-            strokeP.color = argb(0xFFFFFF, alpha * (0.54f + 0.26f * (1f - flap)))
+            strokeP.color = argb(0xFFFFFF, pool.clampAlpha(alpha * (0.54f + 0.26f * (1f - flap))))
 
             // Upper arched luminous wing (soft corona edge + translucent light fill + crisp rim)
             nc.save()

@@ -1117,11 +1117,13 @@ private fun DrawScope.drawCoverTypography(config: AestheticCoverConfig, textMeas
         }
         CoverFontPreset.EDITORIAL_SERIF -> {
             val titlePx = w * (baseTitleScale * 1.18f)
+            val titleSp = titlePx / density
+            val useSerif = titleSp >= com.prism.music.ui.theme.obsidian.OBSIDIAN_EDITORIAL_SERIF_MIN_SP || w >= 512f
             TextStyle(
                 color = ink,
-                fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif,
-                fontWeight = FontWeight.Normal,
-                fontSize = (titlePx / density).sp,
+                fontFamily = if (useSerif) com.prism.music.ui.theme.obsidian.ObsidianFonts.EditorialSerif else com.prism.music.ui.theme.obsidian.ObsidianFonts.PrimarySans,
+                fontWeight = if (useSerif) FontWeight.Normal else FontWeight.SemiBold,
+                fontSize = titleSp.sp,
                 lineHeight = (titlePx * 1.02f / density).sp,
                 letterSpacing = (-0.01).em,
                 textAlign = align,

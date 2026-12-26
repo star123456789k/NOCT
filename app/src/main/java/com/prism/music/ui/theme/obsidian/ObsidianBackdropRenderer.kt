@@ -28,7 +28,7 @@ const val OBSIDIAN_VOLUMETRIC_CORE_WEIGHT: Float = 0.80f
 const val OBSIDIAN_SECONDARY_AURA_SCALE: Float = 0.42f
 const val OBSIDIAN_TOP_VIGNETTE_MAX_ALPHA: Float = 0.86f
 const val OBSIDIAN_BOTTOM_VIGNETTE_MAX_ALPHA: Float = 0.94f
-const val OBSIDIAN_FILM_GRAIN_STRENGTH: Float = 0.02f
+const val OBSIDIAN_FILM_GRAIN_STRENGTH: Float = 0.010f
 
 /**
  * Single-pass AGSL shader for API 33+ (Android 13+):
@@ -254,7 +254,7 @@ private fun Modifier.obsidianBackdropLegacy(
     }
     val grainPaint = Paint().apply {
         color = Color.White
-        alpha = 0.022f
+        alpha = OBSIDIAN_FILM_GRAIN_STRENGTH
         shader = noiseShader
         asFrameworkPaint().isDither = true
     }

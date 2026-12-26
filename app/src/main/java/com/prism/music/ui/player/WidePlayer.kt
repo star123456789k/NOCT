@@ -373,13 +373,13 @@ private fun WideCover(
             },
         contentAlignment = Alignment.Center,
     ) {
+        val wideVideoMood = com.prism.music.ui.theme.obsidian.rememberObsidianMoodPalette(
+            com.prism.music.data.PlaylistCovers.artOf(song),
+        )
         if (videoMode) {
             val rawVideoRatio by pc.videoAspectRatio.collectAsState()
             val wideVideoRatio = com.prism.music.playback.clampPortraitVideoAspectRatio(rawVideoRatio)
             val videoBreathPhase = rememberObsidianVideoBreathPhase()
-            val wideVideoMood = com.prism.music.ui.theme.obsidian.rememberObsidianMoodPalette(
-                com.prism.music.data.PlaylistCovers.artOf(song),
-            )
             Box(Modifier.fillMaxWidth().aspectRatio(wideVideoRatio)) {
                 ObsidianVideoBreathingGlow(
                     palette = wideVideoMood,
@@ -434,7 +434,7 @@ private fun WideCover(
                         offsetY = com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_OFFSET_Y,
                         intensityProvider = { shadowIntensityState.value },
                     )
-                    .obsidianArtworkTopRim(shape = shape)
+                    .obsidianArtworkTopRim(shape = shape, isHighLuminanceArtwork = wideVideoMood.isHighLuminanceArtwork)
                     .clip(shape)
                     .background(ObsidianColors.SurfaceLevel1),
                 contentAlignment = Alignment.Center,
@@ -614,6 +614,15 @@ internal fun PlayerCredits(
         }
         Spacer(Modifier.width(4.dp))
         if (showAddPlaylist) {
+            val noctHaptics = com.prism.music.ui.theme.obsidian.rememberNoctHaptics()
+            val prevSavedState = remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+            LaunchedEffect(song.id, inAnyPlaylist) {
+                val prev = prevSavedState.value
+                if (prev != null && prev.first == song.id && !prev.second && inAnyPlaylist) {
+                    noctHaptics.playlistAddedConfirm()
+                }
+                prevSavedState.value = song.id to inAnyPlaylist
+            }
             NoctHeaderActionGlyph(
                 icon = if (inAnyPlaylist) PrismIcons.Check else PrismIcons.Add,
                 description = tr(R.string.add_to_playlist),

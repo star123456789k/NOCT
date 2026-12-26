@@ -193,5 +193,6 @@ class StockDefaultSettingsTest {
         assertEquals(1.2181402f, CustomSettings.DEFAULT_STRIP_TRANS_SCALE, 1e-5f)
         assertEquals(23.87476f, CustomSettings.DEFAULT_STRIP_TOP_GAP, 1e-5f)
         assertEquals(0.91927946f, CustomSettings.DEFAULT_LYRICS_TRANS_BRIGHTNESS, 1e-5f)
+        assertFalse(CustomSettings.DEFAULT_MOOD_EFFECT_ENABLED)
     }
 }

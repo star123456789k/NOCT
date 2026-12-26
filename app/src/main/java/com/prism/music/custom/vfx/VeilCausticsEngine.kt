@@ -210,7 +210,7 @@ internal object VeilCausticsEngine {
             val screenFillP = pool.screenFillPaint
             screenFillP.shader = null
             screenFillP.colorFilter = null
-            screenFillP.color = argb(rgb, fillA)
+            screenFillP.color = argb(rgb, pool.clampAlpha(fillA))
             nc.drawPath(path, screenFillP)
 
             // Multi-pass Leica silk sheen: wide soft Screen under-crest corona + refined silver-cyan crest core
@@ -220,12 +220,12 @@ internal object VeilCausticsEngine {
             screenStrokeP.shader = null
             screenStrokeP.colorFilter = null
             screenStrokeP.strokeWidth = (6.2f + 2.0f * frac) * d
-            screenStrokeP.color = argb(rgb, crestA * 0.34f)
+            screenStrokeP.color = argb(rgb, pool.clampAlpha(crestA * 0.34f))
             nc.drawPath(crestPath, screenStrokeP)
             strokeP.shader = null
             strokeP.colorFilter = null
             strokeP.strokeWidth = (1.15f + 0.40f * frac) * d
-            strokeP.color = argb(crestRgb, crestA)
+            strokeP.color = argb(crestRgb, pool.clampAlpha(crestA))
             nc.drawPath(crestPath, strokeP)
 
             // Delicate moonlit foam-glint shimmer riding along wave crest peaks
@@ -621,10 +621,10 @@ internal object VeilCausticsEngine {
             screenStrokeP.shader = null
             screenStrokeP.colorFilter = null
             screenStrokeP.strokeWidth = (9.2f + (b % 2) * 3.2f) * d
-            screenStrokeP.color = argb(rgb, alpha * 0.36f)
+            screenStrokeP.color = argb(rgb, pool.clampAlpha(alpha * 0.36f))
             nc.drawPath(path, screenStrokeP)
             strokeP.strokeWidth = (2.0f + (b % 2) * 1.0f) * d
-            strokeP.color = argb(lerpRgb(rgb, 0xFFFFFF, 0.20f), alpha * 0.84f)
+            strokeP.color = argb(lerpRgb(rgb, 0xFFFFFF, 0.20f), pool.clampAlpha(alpha * 0.84f))
             nc.drawPath(path, strokeP)
         }
     }
@@ -894,10 +894,10 @@ internal object VeilCausticsEngine {
                         screenStrokeP.shader = null
                         screenStrokeP.colorFilter = null
                         screenStrokeP.strokeWidth = (6.8f + frac * 5.2f) * d
-                        screenStrokeP.color = argb(rgb, segA * 0.36f)
+                        screenStrokeP.color = argb(rgb, pool.clampAlpha(segA * 0.36f))
                         nc.drawLine(prevX, prevY, x, y, screenStrokeP)
                         strokeP.strokeWidth = (1.6f + (1f - frac) * 0.9f) * d
-                        strokeP.color = argb(coreRgb, segA * 0.66f)
+                        strokeP.color = argb(coreRgb, pool.clampAlpha(segA * 0.66f))
                         nc.drawLine(prevX, prevY, x, y, strokeP)
                     }
                 }

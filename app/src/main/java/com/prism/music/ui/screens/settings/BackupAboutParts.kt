@@ -65,15 +65,11 @@ internal fun SelfTestSheet(checks: () -> List<SelfTestCheck>, share: (String) ->
     val done = total > 0 && finished == total
 
     val okTint = Color(0xFF2E9E5B)
-    val problemTint = scheme.error
+    val problemTint = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError
 
     RowsSheet(tr(R.string.selftest_title), onDismiss, info = tr(R.string.selftest_info)) {
-        // Summary / live progress banner
-        val bannerBg = when {
-            !done -> scheme.surfaceContainerHigh
-            problemCount > 0 -> scheme.errorContainer.copy(alpha = 0.55f)
-            else -> okTint.copy(alpha = 0.14f)
-        }
+        // Summary / live progress banner (neutral obsidian container — micro LED & icon carry status)
+        val bannerBg = scheme.surfaceContainerHigh
         val bannerTitle = when {
             !done -> com.prism.music.trBi("재생 환경 진단 중... ($finished/$total)", "Checking playback environment... ($finished/$total)")
             problemCount == 0 -> com.prism.music.trBi("모든 항목이 정상입니다", "Everything looks good")
@@ -99,11 +95,20 @@ internal fun SelfTestSheet(checks: () -> List<SelfTestCheck>, share: (String) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!done) {
                     com.prism.music.ui.theme.obsidian.NoctLoadingRing(Modifier.size(18.dp), color = scheme.primary)
+                } else if (problemCount > 0) {
+                    com.prism.music.ui.theme.obsidian.ObsidianMicroLedDot(color = problemTint, size = 7.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        PrismIcons.Close,
+                        contentDescription = null,
+                        tint = problemTint,
+                        modifier = Modifier.size(18.dp),
+                    )
                 } else {
                     Icon(
-                        if (problemCount > 0) PrismIcons.Close else PrismIcons.CheckCircle,
+                        PrismIcons.CheckCircle,
                         contentDescription = null,
-                        tint = if (problemCount > 0) problemTint else okTint,
+                        tint = okTint,
                         modifier = Modifier.size(20.dp),
                     )
                 }

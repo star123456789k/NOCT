@@ -101,10 +101,11 @@ private val CARD_HEIGHT = 156.dp
 fun ReplayCard(d: ReplayCardData, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val ui = LocalUi.current
     val shape = ui.card
-    val unitFamily = MaterialTheme.typography.bodyLarge.fontFamily ?: androidx.compose.ui.text.font.FontFamily.Default
+    val unitFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.PrimarySans
     val heroText = buildEditorialListenTimeAnnotatedString(
         rawText = d.total,
         numberSize = 38.sp,
+        numberColor = ObsidianColors.PureWhite,
         unitFontFamily = unitFamily,
     )
     val baseTextStyle = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.editorialHeroNumber.copy(

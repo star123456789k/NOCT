@@ -1572,7 +1572,7 @@ private fun SongsFromSheet(
         Column(Modifier.padding(bottom = 16.dp).testTag("songsFromSheet")) {
             Text(tr(R.string.songs_from), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp))
             Text(tr(R.string.your_likes_stay_as_they_are), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 8.dp))
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(bottom = 16.dp)) {
                 item { Tick(tr(R.string.liked_songs), null, liked, "from:liked") { liked = !liked } }
                 items(playlists.size, key = { playlists[it].id }) { i ->
                     val p = playlists[i]
