@@ -34,6 +34,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.prism.music.BuildConfig
 import com.prism.music.R
 import com.prism.music.tr
 import com.prism.music.ui.LocalNavigator
@@ -48,6 +51,7 @@ import com.prism.music.ui.theme.AppCorners
 import com.prism.music.ui.theme.LocalUi
 import com.prism.music.ui.theme.PrismIcons
 import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianFonts
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 
@@ -201,7 +205,7 @@ object GuideTours {
         category = com.prism.music.trBi("사운드 · 옵션", "Sound & Effects"),
         icon = PrismIcons.Equalizer,
         title = com.prism.music.trBi("플레이어 옵션에서 사운드·효과 제어", "Open Player Sound & Effects Menu"),
-        caption = com.prism.music.trBi("⋯ 메뉴에서 서브우퍼 저음 햅틱, 비주얼라이저, 60종 분위기 이펙트와 AI 분석을 바로 조절해요.", "Adjust subwoofer haptics, visualizer, 60 mood effects, and AI insights from the ⋯ menu."),
+        caption = com.prism.music.trBi("⋯ 메뉴에서 서브우퍼 저음 햅틱, 비주얼라이저, 5종 광학 대기 이펙트(자동 매칭)와 AI 분석을 바로 조절해요.", "Adjust subwoofer haptics, visualizer, 5 optical atmospheres (auto-match), and AI insights from the ⋯ menu."),
         missionHint = com.prism.music.trBi("곡 제목 옆 ⋯ 버튼을 눌러 옵션 시트를 열어 보세요", "Tap ⋯ next to the track title to open options"),
         done = { it.playerOptionsOpen },
         prep = {
@@ -296,13 +300,18 @@ object GuideTours {
  * shown.
  */
 @Composable
-fun GuideScreen(bottomPadding: Dp, onFirstSteps: (() -> Unit)? = null) {
+fun GuideScreen(
+    bottomPadding: Dp,
+    onFirstSteps: (() -> Unit)? = null,
+    onWhatsNew: (() -> Unit)? = null,
+) {
     val nav = LocalNavigator.current
     GuideContent(
         bottomPadding = bottomPadding,
         onFirstSteps = onFirstSteps,
         onTopic = { nav.go(Routes.guideTopic(it.name.lowercase())) },
         onShowMe = { nav.go(it) },
+        onWhatsNew = onWhatsNew,
     )
 }
 
@@ -317,13 +326,14 @@ internal fun guideMatchingCards(query: String): List<Pair<TourTopic, TourStep>> 
     }
 }
 
-/** The Guide's page: Interactive First Steps hero, search line, topics with interactive badges, and direct matching cards. */
+/** The Guide's page: Interactive First Steps hero, search line, topics with interactive badges, quick gestures, and matching cards. */
 @Composable
 fun GuideContent(
     bottomPadding: Dp,
     onFirstSteps: (() -> Unit)?,
     onTopic: (TourTopic) -> Unit,
     onShowMe: (String) -> Unit = {},
+    onWhatsNew: (() -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val topics = remember(query) { guideTopics(query) }
@@ -343,6 +353,20 @@ fun GuideContent(
                 onClick = onFirstSteps,
             )
         }
+        if (onWhatsNew != null && query.isBlank()) {
+            group(null, key = "guide:whatsNewGroup") {
+                LinkRow(
+                    com.prism.music.trBi("NOCT 2.0 새로운 기능 다시 보기", "Replay NOCT 2.0 Highlights"),
+                    value = "v${BuildConfig.VERSION_NAME}",
+                    info = com.prism.music.trBi(
+                        "NOCT 2.0의 핵심 디자인·AI·광학 변경 사항 카드를 다시 확인합니다.",
+                        "Revisit the flagship NOCT 2.0 design, AI, and optical feature cards.",
+                    ),
+                    icon = PrismIcons.Spatial,
+                    onClick = onWhatsNew,
+                )
+            }
+        }
         item("guide:search") {
             SearchField(query, tr(R.string.guide_search_hint), { query = it }, Modifier.padding(bottom = 14.dp).testTag(GuideTags.SEARCH))
         }
@@ -350,7 +374,7 @@ fun GuideContent(
             item("guide:nothing") {
                 Text(
                     tr(R.string.guide_nothing_found), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag(GuideTags.NOTHING),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium, color = ObsidianColors.TextSecondary,
                 )
             }
         } else {
@@ -370,18 +394,84 @@ fun GuideContent(
                     }
                 }
             }
+            if (query.isBlank()) {
+                item("guide:gestures") {
+                    QuickGesturesCard()
+                }
+            }
             if (matchingCards.isNotEmpty()) {
                 item("guide:matches:header") {
                     Text(
                         com.prism.music.trBi("검색된 안내 카드 (%d)", "Matching guides (%d)", matchingCards.size),
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = ObsidianColors.TextSecondary,
                         modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 8.dp),
                     )
                 }
                 matchingCards.forEachIndexed { idx, (topic, card) ->
                     item("guide:match:$idx") { GuideCard(card, onShowMe, topicLabel = topic.title) }
                 }
+            }
+        }
+    }
+}
+
+/** Compact NOCT 2.0 quick-gesture reference card rendered on Obsidian Level 1 glass. */
+@Composable
+private fun QuickGesturesCard() {
+    val shape = LocalUi.current.shape(20.dp)
+    val items = listOf(
+        "SWIPE" to com.prism.music.trBi("앨범 커버 좌우 스와이프로 이전 / 다음 곡 이동", "Swipe left/right on cover to skip tracks"),
+        "2× TAP" to com.prism.music.trBi("커버 좌우 두 번 탭으로 10초 앞뒤 탐색", "Double-tap cover sides to seek ±10s"),
+        "TAP LINE" to com.prism.music.trBi("실시간 가사 줄을 탭해 해당 시점으로 즉시 이동", "Tap any synced lyric line to jump there"),
+        "1-TAP / HOLD" to com.prism.music.trBi("플로팅 가사: 1탭 미니 HUD · 길게 눌러 앱 열기", "Floating lyrics: 1-tap mini HUD, long-press open app"),
+        "TOP DOCK" to com.prism.music.trBi("플로팅 가사를 상단 끝으로 끌어 펀치홀 옆에 도킹", "Drag floating lyrics to top edge to dock by punch-hole"),
+    )
+    Column(
+        Modifier
+            .padding(top = 6.dp, bottom = 14.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(ObsidianColors.SurfaceLevel1)
+            .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
+            .padding(horizontal = 16.dp, vertical = 15.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            com.prism.music.trBi("빠른 제스처 & 단축 팁", "Quick Gestures & Tips"),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = ObsidianColors.TextPrimary,
+            modifier = Modifier.semantics { heading() },
+        )
+        items.forEach { (keyLabel, description) ->
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    Modifier
+                        .clip(AppCorners.SmallShape)
+                        .background(ObsidianColors.SurfaceLevel2)
+                        .border(0.75.dp, Color.White.copy(alpha = 0.10f), AppCorners.SmallShape)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        keyLabel,
+                        fontFamily = ObsidianFonts.TechnicalMono,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.05.em,
+                        color = ObsidianColors.TextPrimary,
+                    )
+                }
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ObsidianColors.TextSecondary,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -458,7 +548,7 @@ private fun InteractiveOfferCard(
             Text(
                 badge,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.92f),
+                color = ObsidianColors.TextPrimary,
                 fontWeight = FontWeight.SemiBold,
             )
         }
@@ -471,13 +561,13 @@ private fun InteractiveOfferCard(
                     title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = ObsidianColors.TextPrimary,
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
                     line,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = ObsidianColors.TextSecondary,
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -489,7 +579,6 @@ private fun InteractiveOfferCard(
 /** One tour card as the Guide shows it: Obsidian surface, icon, title, release label, points, and Show me. */
 @Composable
 internal fun GuideCard(step: TourStep, onShowMe: (String) -> Unit, topicLabel: String? = null) {
-    val scheme = MaterialTheme.colorScheme
     val shape = LocalUi.current.shape(20.dp)
     Column(
         Modifier
@@ -511,7 +600,7 @@ internal fun GuideCard(step: TourStep, onShowMe: (String) -> Unit, topicLabel: S
                     .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(step.icon, null, tint = Color.White, modifier = Modifier.size(21.dp))
+                Icon(step.icon, null, tint = ObsidianColors.TextPrimary, modifier = Modifier.size(21.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -519,7 +608,7 @@ internal fun GuideCard(step: TourStep, onShowMe: (String) -> Unit, topicLabel: S
                     step.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = scheme.onSurface,
+                    color = ObsidianColors.TextPrimary,
                     modifier = Modifier.semantics { heading() },
                 )
                 val meta = listOfNotNull(
@@ -527,11 +616,20 @@ internal fun GuideCard(step: TourStep, onShowMe: (String) -> Unit, topicLabel: S
                     Tour.versionNames[step.since]?.let { tr(R.string.guide_since, it) },
                 ).joinToString(" · ")
                 if (meta.isNotEmpty()) {
-                    Text(meta, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                    Text(
+                        meta,
+                        fontFamily = ObsidianFonts.TechnicalMono,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            letterSpacing = 0.03.em,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = ObsidianColors.TextSecondary,
+                    )
                 }
             }
         }
-        Text(step.body, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface.copy(alpha = 0.92f))
+        Text(step.body, style = MaterialTheme.typography.bodyMedium, color = ObsidianColors.TextPrimary.copy(alpha = 0.94f))
         step.points.forEach { p ->
             Row(verticalAlignment = Alignment.Top) {
                 Box(
@@ -539,15 +637,15 @@ internal fun GuideCard(step: TourStep, onShowMe: (String) -> Unit, topicLabel: S
                         .padding(top = 8.dp)
                         .size(5.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.52f)),
+                        .background(Color.White.copy(alpha = 0.30f)),
                 )
                 Spacer(Modifier.width(11.dp))
-                Text(p, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                Text(p, style = MaterialTheme.typography.bodyMedium, color = ObsidianColors.TextSecondary)
             }
         }
         step.showMe?.let { route ->
             PrismTextButton(onClick = { onShowMe(route) }) {
-                Text(tr(R.string.show_me), color = Color.White.copy(alpha = 0.90f))
+                Text(tr(R.string.show_me), color = ObsidianColors.TextPrimary.copy(alpha = 0.90f))
             }
         }
     }

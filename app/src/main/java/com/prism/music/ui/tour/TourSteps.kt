@@ -137,6 +137,10 @@ private const val V1_8_7_6 = 67
 const val V1_8_8 = 68
 /** Prism 1.8.8.5 (build 70; 69 went to the 1.8.8.1 fix): your queue, your way, and a tidier Library. */
 const val V1_8_8_5 = 70
+/** NOCT 2.0 core guide cards (grouped under "2.0" in the Guide). */
+const val V2_0_CORE = 1999
+/** NOCT 2.0 headline release (build 2000+: the 2 flagship cards shown in What's New). */
+const val V2_0 = 2000
 
     /**
      * 1.8.8's headline card (`tour_188_mix_*`) is worded from what Mix ships (2026-11-22, in all languages). Its Show me
@@ -152,6 +156,7 @@ const val V1_8_8_5 = 70
         V1_7_7 to "1.7.7", V1_7_8 to "1.7.8", V1_7_9 to "1.7.9", V1_7_9_2 to "1.7.9.2", V1_8_0 to "1.8.0", V1_8_1 to "1.8.1",
         V1_8_2 to "1.8.2", V1_8_3 to "1.8.3", V1_8_4 to "1.8.4", V1_8_5 to "1.8.5", V1_8_6 to "1.8.6", V1_8_7 to "1.8.7",
         V1_8_7_5 to "1.8.7.5", V1_8_7_6 to "1.8.7.6", V1_8_8 to "1.8.8", V1_8_8_5 to "1.8.8.5",
+        V2_0_CORE to "2.0", V2_0 to "2.0",
     )
 
     /**
@@ -973,20 +978,20 @@ const val V1_8_8_5 = 70
             topic = TourTopic.PLAYING,
         ),
         TourStep(
-            V1_8_8_5, PrismIcons.Translate,
+            V2_0, PrismIcons.Translate,
             com.prism.music.trBi("AI 가사 번역 · 곡명 번역 · AI 곡 해석", "AI Lyrics, Title Translation & Song Insights"),
             com.prism.music.trBi(
-                "외국어 곡의 가사와 제목을 자연스러운 한국어로 감상하고, 곡의 배경과 가사 의미를 AI로 바로 살펴볼 수 있습니다.",
-                "Enjoy natural translations of foreign lyrics and song titles, and explore song backgrounds and line-by-line meanings with AI.",
+                "BYOK 기반 Gemini·OpenAI 연동으로 외국어 가사와 제목을 자연스럽게 번역하고, 곡의 감정 흐름과 배경을 AI로 깊이 살펴보세요.",
+                "Connect your own Gemini or OpenAI key (AES-256-GCM encrypted) for natural translations, section emotion arcs, and deep song insights.",
             ),
             listOf(
                 com.prism.music.trBi(
-                    "설정 › 가사에서 Google 번역 또는 AI 번역(Gemini · OpenAI)을 선택하고 곡명 번역을 켜세요.",
-                    "Choose Google Translate or AI translation (Gemini · OpenAI) in Settings › Lyrics and enable title translation.",
+                    "설정 › 가사에서 Google 번역 또는 AI 번역(Gemini · OpenAI)을 선택하고 곡명 번역을 켜세요. API 키는 Android Keystore AES-256-GCM으로 기기 내 암호화됩니다.",
+                    "Choose Google Translate or AI translation (Gemini · OpenAI) in Settings › Lyrics. API keys are encrypted locally via Android Keystore AES-256-GCM.",
                 ),
                 com.prism.music.trBi(
-                    "재생 화면 메뉴의 AI 곡 분석으로 곡 분위기·배경·핵심 가사 해설을 확인하고, 번역 제목 직접 입력 및 다시 번역도 할 수 있습니다.",
-                    "Open AI Song Analysis from the player to inspect mood, background, and key lyric commentary—or edit and retranslate titles anytime.",
+                    "재생 화면 메뉴의 AI 곡 분석으로 구간별 감정 곡선·배경·핵심 가사 해설·공유 카드를 확인하고, 일본어 한자 글리프도 선명하게 렌더링됩니다.",
+                    "Open AI Song Insights from the player for section-driven emotion arcs, commentary, and shareable PNG cards—with crisp Pretendard JP kanji rendering.",
                 ),
                 com.prism.music.trBi(
                     "재생바 위 스트립 가사, 전체화면 영상 가사 크기와 번역 가사 명도를 원하는 비율로 세밀하게 조절하세요.",
@@ -1002,10 +1007,10 @@ const val V1_8_8_5 = 70
             topic = TourTopic.LYRICS,
         ),
         TourStep(
-            V1_8_8_5, PrismIcons.Lyrics,
+            V2_0_CORE, PrismIcons.Lyrics,
             com.prism.music.trBi("NOCT 옵티컬 필 & 시네마 HUD 플로팅 가사", "NOCT Optical Pill & Cinema HUD Floating Lyrics"),
             com.prism.music.trBi(
-                "다른 앱 위에서도 하이파이 HUD처럼 자연스럽게 녹아드는 2종 시그니처 플로팅 가사와 실시간 오디오 효과를 즐길 수 있습니다.",
+                "다른 앱 위에서도 하이파이 HUD처럼 자연스럽게 녹아드는 2종 시그니처 플로팅 가사를 즐길 수 있습니다.",
                 "Enjoy two signature floating lyric modes—Optical Pill and Cinema HUD—designed to blend seamlessly over any app.",
             ),
             listOf(
@@ -1014,12 +1019,12 @@ const val V1_8_8_5 = 70
                     "NOCT Optical Pill: dynamically resizes to fit each lyric line and smoothly collapses into a compact album-art pill during instrumentals.",
                 ),
                 com.prism.music.trBi(
-                    "시네마 HUD 모드와 Android 12+ 배경 블러 안전 처리, 터치 통과(위치 잠금), 투명도 및 일시정지 자동 숨김을 지원합니다.",
-                    "Includes Cinema HUD mode, clean rounded Android 12+ glass blur, touch pass-through lock, opacity control, and auto-hide on pause.",
+                    "시네마 HUD 모드, 카메라 펀치홀 상단 자석 도킹, 1탭 미니 HUD 제어·길게 눌러 앱 열기, 위치 잠금 및 일시정지 자동 숨김을 지원합니다.",
+                    "Includes Cinema HUD mode, punch-hole top docking, 1-tap mini HUD / long-press open app, touch-through lock, and auto-hide on pause.",
                 ),
                 com.prism.music.trBi(
-                    "전역 화면 가장자리 분위기 링과 보컬 성량 연동 타이포로 음악의 고조감을 시각적으로 함께 느껴 보세요.",
-                    "Pair with the Global Edge Mood Ring and vocal-reactive lyric typography for responsive visual immersion.",
+                    "Android 12+ 크로스윈도우 블러가 꺼지는 절전 모드 등에서는 즉시 아노다이징 옵시디언 폴백으로 전환되며, 알림바 버튼으로 한 번에 켜고 끌 수 있습니다.",
+                    "Automatically switches to smoked Obsidian fallback whenever cross-window blur is disabled, with instant one-tap toggling from the notification bar.",
                 ),
             ),
             listOf(PrismIcons.Lyrics, PrismIcons.Palette),
@@ -1027,24 +1032,24 @@ const val V1_8_8_5 = 70
             topic = TourTopic.LYRICS,
         ),
         TourStep(
-            V1_8_8_5, PrismIcons.Palette,
-            com.prism.music.trBi("NOCT 시그니처 모션 · 옵시디언 & 아이콘", "NOCT Signature Motion, Obsidian & Icons"),
+            V2_0, PrismIcons.Palette,
+            com.prism.music.trBi("NOCT 2.0 옵시디언 디자인 · 초승달 광학 링 · 모션", "NOCT 2.0 Obsidian Design, Nocturne Eclipse & Motion"),
             com.prism.music.trBi(
-                "유령 겹침 없는 시퀀셜 탭 전환, 3D 뎁스 패럴랙스, 스모크드 옵티컬 글래스 질감과 런처 아이콘을 한곳에서 정리할 수 있습니다.",
-                "Experience ghost-free sequential tab transitions, 3D depth parallax, Smoked Optical Glass surfaces, and custom launcher icons.",
+                "디자인 헌법 v2.0의 고정 옵시디언 표면, 정밀 타이포그래피, 4단계 햅틱, 그리고 새 시그니처 마크 「Nocturne Eclipse」를 담았습니다.",
+                "Refined with Design Constitution v2.0 Obsidian surfaces, curated typography, 4-tier haptics, and the 「Nocturne Eclipse」 crescent optical ring.",
             ),
             listOf(
                 com.prism.music.trBi(
-                    "시퀀셜 옵시디언 페이드-스루와 3D 계층 진입 모션, CoverFlight 플레이어 리프트로 120fps에서도 묵직하고 또렷한 화면 전환을 제공합니다.",
-                    "Sequential tab fade-through, 3D hierarchy depth push, and CoverFlight player lift deliver crisp 120fps motion without text overlap.",
+                    "Pretendard JP 본문·Geist Mono(고정폭 숫자)·Instrument Serif(32sp 이상 전용) 위계와 #EFEFF4 / #868692 명도 대비, 시맨틱 마이크로 LED(#D65A5A·#D49A5A)를 적용했습니다.",
+                    "Pairs Pretendard JP, Geist Mono (tnum), and Instrument Serif (locked >= 32sp) with #EFEFF4 / #868692 ink contrast and Semantic Micro-LED indicators.",
                 ),
                 com.prism.music.trBi(
-                    "설정 › 테마 및 색상에서 '움직임 줄이기'와 NOCT 브랜드 라벨, 시그니처 NOCT Obsidian 런처 아이콘을 자유롭게 설정하세요.",
-                    "Customize Reduce Motion, NOCT branding, and the signature NOCT Obsidian launcher icon under Settings › Theme & Colors.",
+                    "120fps 시퀀셜 탭 전환·CoverFlight 리프트·4단계 NoctHaptics 다이얼/확인 진동으로 모든 터치에 정제된 손맛을 제공합니다.",
+                    "120fps sequential tab transitions, CoverFlight player lift, and 4-tier NoctHaptics deliver crisp, tactile studio feedback.",
                 ),
                 com.prism.music.trBi(
-                    "상태바 알림 아이콘 스타일과 텍스트 대비 옵션으로 어떤 환경에서도 깔끔한 시인성을 유지할 수 있습니다.",
-                    "Fine-tune notification status-bar icons and high-contrast text options for clear readability anywhere.",
+                    "런처·스플래시·알림바·시작 화면 전역이 「Nocturne Eclipse」 초승달 광학 링으로 통일되었으며, 설정 › 테마 및 색상에서 '움직임 줄이기'와 아이콘을 변경할 수 있습니다.",
+                    "Unified 「Nocturne Eclipse」 crescent optical ring across launcher, splash, notifications, welcome, and About—customizable under Settings › Theme & Colors.",
                 ),
             ),
             listOf(PrismIcons.Palette, PrismIcons.Category),
@@ -1052,24 +1057,24 @@ const val V1_8_8_5 = 70
             topic = TourTopic.LOOKS,
         ),
         TourStep(
-            V1_8_8_5, PrismIcons.PlayCircle,
-            com.prism.music.trBi("60종 라이카 광학 분위기 이펙트 & 비주얼라이저", "60 Leica Optical Mood Effects & Visualizer"),
+            V2_0_CORE, PrismIcons.PlayCircle,
+            com.prism.music.trBi("5종 추상 광학 대기 & 60종 무드 자동 매칭", "5 Curated Optical Atmospheres & Mood Matching"),
             com.prism.music.trBi(
-                "6대 공용 광학 물리 엔진과 Spatial Masking으로 가사 가독성을 지키면서도 60종 곡 분위기를 영화처럼 연출합니다.",
-                "Powered by 6 optical physics engines with Spatial Masking, matching 60 atmospheric moods while keeping lyrics razor-sharp.",
+                "앨범 아트와 가사를 방해하지 않도록 기본 꺼짐으로 설계된 5종 추상 광학 대기 이펙트와 60종 무드 자동 매칭을 제공합니다.",
+                "Designed OFF by default so album art stays undisturbed—5 restrained abstract optical scenes paired with 60-mood auto-matching.",
             ),
             listOf(
                 com.prism.music.trBi(
-                    "비·눈·벚꽃·유성우·윤슬·골든아워·네온 보케 등 60종 이펙트를 가사·AI 분석으로 자동 매칭하며, 상단·좌우 가장자리에서 또렷하게 빛납니다.",
-                    "Auto-matches 60 optical scenes—rain, snow, cherry blossoms, meteor showers, golden hour, neon bokeh—with crisp peripheral visibility.",
+                    "빗결·설경 보케·별빛 성단·유리창 물방울·실크 오로라 5종만 선별해 피크 알파를 25% 이하로 엄격히 절제했습니다.",
+                    "Five refined scenes—Rain Streak, Soft Snow DOF, Stardust Veil, Glass Raindrop, and Silk Aurora—strictly capped at 25% peak opacity.",
                 ),
                 com.prism.music.trBi(
-                    "Spatial Masking 중앙 보호 마스킹으로 가사와 플레이어 컨트롤 영역의 가독성을 1%도 해치지 않습니다.",
-                    "Spatial Masking gently softens the central lyric and control zone so text readability stays pristine.",
+                    "자동 매칭을 켜면 60종 AI 곡 분위기 분류 결과가 가장 어울리는 추상 광학 대기 1종으로 곡 전환 즉시 부드럽게 크로스 디졸브됩니다.",
+                    "Auto-Match maps all 60 AI song moods into the best-fitting optical atmosphere with instant 700ms cross-dissolve on track changes.",
                 ),
                 com.prism.music.trBi(
-                    "설정 › 플레이어나 재생 화면 ⋯ 메뉴에서 분위기 이펙트, 앱 전역 표시, 클래식 비주얼라이저를 바로 제어하세요.",
-                    "Control mood effects, global background mode, and the accent-adaptive visualizer from Settings › Player or the ⋯ menu.",
+                    "풍부한 60종 AI 무드 분류는 플레이어 장식이 아니라 보관함 › '분위기별 모음' 큐레이션 자산으로 온전히 보존됩니다.",
+                    "Full 60-mood AI curation remains preserved in Library › Mood Collections for discovering and grouping your music.",
                 ),
             ),
             listOf(PrismIcons.Palette, PrismIcons.PlayCircle),
@@ -1077,7 +1082,7 @@ const val V1_8_8_5 = 70
             topic = TourTopic.PLAYING,
         ),
         TourStep(
-            V1_8_8_5, PrismIcons.Touch,
+            V2_0_CORE, PrismIcons.Touch,
             com.prism.music.trBi("플레이어 하단 버튼 · 동영상 & 댓글 전환 · 제스처", "Player Controls, Video & Comments, Gestures"),
             com.prism.music.trBi(
                 "가사·동영상·댓글·재생목록을 한 손으로 빠르게 전환하고, 커버 스와이프와 10초 더블탭으로 직관적으로 조작해 보세요.",
@@ -1085,16 +1090,16 @@ const val V1_8_8_5 = 70
             ),
             listOf(
                 com.prism.music.trBi(
-                    "하단 버튼바에서 [가사 · 동영상 · 댓글 · 재생목록]을 즉시 오가며 뮤직비디오와 청취자 댓글을 끊김 없이 감상할 수 있습니다.",
-                    "Switch effortlessly across [Lyrics · Video · Comments · Queue] in the bottom bar without interrupting playback.",
+                    "세로 16:9 MV는 영상 탭 시 오버레이가 나타나고 3초 무조작 시 자동 숨김되며, 가로 전체화면 MV는 시네마 스크림과 드롭 섀도우 자막을 제공합니다.",
+                    "Portrait 16:9 MV auto-hides overlay controls after 3 seconds of inactivity; fullscreen MV adds cinema scrim and crisp shadowed subtitles.",
+                ),
+                com.prism.music.trBi(
+                    "댓글 시트에서 인기순·최신순 정렬, 전체 번역, AI 핵심 반응 요약을 재생 컨트롤 겹침 없이 깔끔하게 이용할 수 있습니다.",
+                    "Browse docked YouTube comments with Top/Newest sort, batch translation, and AI summaries without obstructing playback controls.",
                 ),
                 com.prism.music.trBi(
                     "앨범 커버 좌우 스와이프로 이전·다음 곡 이동, 좌우 두 번 탭으로 10초 앞뒤 탐색이 가능합니다.",
                     "Swipe left/right on the artwork to skip tracks, or double-tap either side to seek 10 seconds.",
-                ),
-                com.prism.music.trBi(
-                    "설정 › 제스처 및 버튼에서 하단 액션바 구성과 스와이프 동작을 원하는 대로 커스터마이징하세요.",
-                    "Customize the bottom action bar layout and swipe gestures anytime under Settings › Gestures & Buttons.",
                 ),
             ),
             listOf(PrismIcons.PlayCircle, PrismIcons.Touch),
@@ -1102,7 +1107,7 @@ const val V1_8_8_5 = 70
             topic = TourTopic.PLAYING,
         ),
         TourStep(
-            V1_8_8_5, PrismIcons.Equalizer,
+            V2_0_CORE, PrismIcons.Equalizer,
             com.prism.music.trBi("서브우퍼 저음 햅틱 & 싱크 미세 조절", "Subwoofer Bass Haptics & Sync Calibration"),
             com.prism.music.trBi(
                 "저음 타격과 깊은 베이스 드랍에 맞춰 기기가 묵직하게 울리는 전역 서브우퍼 햅틱을 지원합니다.",
@@ -1123,24 +1128,24 @@ const val V1_8_8_5 = 70
             topic = TourTopic.SOUND,
         ),
         TourStep(
-            V1_8_8_5, PrismIcons.LibraryFilled,
-            com.prism.music.trBi("분위기별 모음 · 인기곡 재생수 · 차트", "Mood Collections, Play Counts & Charts"),
+            V2_0_CORE, PrismIcons.LibraryFilled,
+            com.prism.music.trBi("60종 분위기별 모음 · 인기곡 재생수 · 차트 매칭", "60-Mood Collections, Play Counts & Charts"),
             com.prism.music.trBi(
                 "보관함과 아티스트 페이지에서 음악을 더 직관적으로 탐색하고 정리할 수 있는 기능들이 강화되었습니다.",
                 "Discover and organize your music more intuitively across Library, Explore, and Artist pages.",
             ),
             listOf(
                 com.prism.music.trBi(
-                    "보관함의 '분위기별 모음'에서 비·새벽·설렘·드라이브 등 곡 분위기별로 자동 분류된 노래들을 바로 감상하세요.",
-                    "Browse auto-grouped Mood Collections in Library—rain, dawn, romance, midnight drive, and more.",
+                    "보관함의 '분위기별 모음'에서 비·새벽·설렘·드라이브 등 60종 AI 무드로 자동 분류된 노래들을 바로 감상하세요.",
+                    "Browse auto-grouped 60-mood AI collections in Library—rain, dawn, romance, midnight drive, and more.",
                 ),
                 com.prism.music.trBi(
                     "아티스트 페이지의 인기곡 목록에서 각 곡의 음원 재생수를 함께 확인할 수 있습니다.",
                     "View total stream play counts directly alongside top songs on Artist pages.",
                 ),
                 com.prism.music.trBi(
-                    "YouTube Music·Apple Music 차트 탐색과 아티스트 정렬 이름 편집으로 내 보관함을 깔끔하게 관리하세요.",
-                    "Explore YouTube Music and Apple Music charts, and customize sort artist names to keep your library tidy.",
+                    "YouTube Music·Apple Music 차트 탐색(정밀 후보 매칭으로 원곡 우선 재생)과 아티스트 정렬 이름 편집으로 내 보관함을 깔끔하게 관리하세요.",
+                    "Explore YouTube Music and Apple Music charts with scored original-track matching, plus custom artist sort names.",
                 ),
             ),
             listOf(PrismIcons.LibraryFilled, PrismIcons.Stats),
@@ -1148,7 +1153,7 @@ const val V1_8_8_5 = 70
             topic = TourTopic.LIBRARY,
         ),
         TourStep(
-            V1_8_8_5, PrismIcons.Info,
+            V2_0_CORE, PrismIcons.Info,
             com.prism.music.trBi("자동 업데이트 · 재생 진단 · 오픈소스 출처", "Auto Updates, Diagnostics & Open Source"),
             com.prism.music.trBi(
                 "원본 Prism(GNU GPL-3.0)을 기반으로 제작된 수정 버전으로, 인앱 업데이트와 재생 환경 진단을 지원합니다.",

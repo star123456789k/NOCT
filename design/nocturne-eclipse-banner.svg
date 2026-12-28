@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-label="NOCT — Nocturne Eclipse Banner">
+  <defs>
+    <linearGradient id="surfaceTopCatchlight" x1="120" y1="0" x2="1080" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.03" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.03" />
+    </linearGradient>
+    <linearGradient id="bannerEclipseGrad" x1="166.26" y1="106.26" x2="273.74" y2="213.74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.12" />
+    </linearGradient>
+    <radialGradient id="obsidianAmbient" cx="220" cy="145" r="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A6B8CC" stop-opacity="0.07" />
+      <stop offset="52%" stop-color="#FFFFFF" stop-opacity="0.02" />
+      <stop offset="100%" stop-color="#09090B" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- OLED Obsidian #09090B card ground -->
+  <rect x="0.5" y="0.5" width="1199" height="319" rx="28" fill="#09090B" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1" />
+  <rect x="0.5" y="0.5" width="1199" height="319" rx="28" fill="url(#obsidianAmbient)" />
+  <!-- Top-center optical catchlight hairline -->
+  <line x1="160" y1="1" x2="1040" y2="1" stroke="url(#surfaceTopCatchlight)" stroke-width="1.25" stroke-linecap="round" />
+
+  <!-- Exact Nocturne Eclipse mark (outer R=76 at (220,160), inner 0.90R=68.4 at (225.32,165.32), core #060608) -->
+  <circle cx="225.32" cy="165.32" r="68.4" fill="#060608" />
+  <path
+    fill-rule="evenodd"
+    fill="url(#bannerEclipseGrad)"
+    d="M 220,84 A 76,76 0 1,0 220,236 A 76,76 0 1,0 220,84 Z M 225.32,96.92 A 68.4,68.4 0 1,0 225.32,233.72 A 68.4,68.4 0 1,0 225.32,96.92 Z"
+  />
+
+  <!-- Wordmark & v2.0 metadata -->
+  <text
+    x="362"
+    y="152"
+    fill="#FFFFFF"
+    font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Pretendard JP', 'Segoe UI', sans-serif"
+    font-size="76"
+    font-weight="600"
+    letter-spacing="22"
+  >NOCT</text>
+  <text
+    x="365"
+    y="198"
+    fill="#EFEFF4"
+    font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Pretendard JP', 'Segoe UI', sans-serif"
+    font-size="20"
+    font-weight="500"
+    letter-spacing="4.2"
+  >CINEMATIC OBSIDIAN HI-FI MUSIC CLIENT</text>
+  <line x1="365" y1="224" x2="1080" y2="224" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1" />
+  <text
+    x="365"
+    y="256"
+    fill="#868692"
+    font-family="'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
+    font-size="15"
+    font-weight="500"
+    letter-spacing="1.6"
+  >v2.0 · SMOKED OPTICAL GLASS · AI LYRICS · STUDIO AUDIO</text>
+</svg>

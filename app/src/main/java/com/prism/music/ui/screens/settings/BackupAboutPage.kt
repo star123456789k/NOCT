@@ -4,9 +4,18 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,14 +27,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.prism.music.BuildConfig
 import com.prism.music.CrashLog
@@ -48,8 +63,15 @@ import com.prism.music.ui.screens.SettingsSection
 import com.prism.music.ui.screens.UpdateBanner
 import com.prism.music.ui.screens.rememberBackupFlow
 import com.prism.music.ui.screens.rememberRestoreFlow
+import com.prism.music.ui.theme.AppCorners
 import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.LocalContainer
+import com.prism.music.ui.theme.obsidian.NoctWordmark
+import com.prism.music.ui.theme.obsidian.NocturneEclipseMark
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianFonts
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -183,6 +205,53 @@ internal fun BackupAboutContent(
     }
 
     SettingsPageScaffold(page.title, bottomPadding, showBack = showBack, onSearch = onSearch, find = find, reset = reset.pageReset()) {
+        item("backupAbout:brand") {
+            val shape = AppCorners.LargeShape
+            Row(
+                Modifier
+                    .padding(bottom = 14.dp)
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(ObsidianColors.SurfaceLevel1)
+                    .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                NocturneEclipseMark(
+                    modifier = Modifier.size(46.dp),
+                    drawBackground = false,
+                    outerRadiusRatio = 0.44f,
+                )
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    NoctWordmark(fontSize = 20.sp, color = Color.White)
+                    Text(
+                        com.prism.music.trBi("시네마틱 옵시디언 하이파이 뮤직 클라이언트", "Cinematic Obsidian Hi-Fi Music Client"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ObsidianColors.TextSecondary,
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(ObsidianColors.SurfaceLevel2)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        "v${BuildConfig.VERSION_NAME}",
+                        color = ObsidianColors.TextPrimary,
+                        fontFamily = ObsidianFonts.TechnicalMono,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.04.em,
+                            fontFeatureSettings = "tnum",
+                        ),
+                    )
+                }
+            }
+        }
         group(tr(R.string.backup)) {
             LinkRow(tr(R.string.back_up), info = tr(R.string.settings_library_replay_sign_in_you), action = true, onClick = backup)
             LinkRow(tr(R.string.restore_from_a_backup), info = tr(R.string.replaces_what_the_backup_holds_then), action = true, onClick = restore)

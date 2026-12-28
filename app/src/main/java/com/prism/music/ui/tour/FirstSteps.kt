@@ -48,6 +48,7 @@ import com.prism.music.ui.components.PrismTextButton
 import com.prism.music.ui.screens.settings.SettingsPageId
 import com.prism.music.ui.theme.AppCorners
 import com.prism.music.ui.theme.PrismIcons
+import com.prism.music.ui.theme.obsidian.NocturneEclipseMark
 import com.prism.music.ui.theme.obsidian.ObsidianColors
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
@@ -253,18 +254,18 @@ object FirstSteps {
                 allowNextImmediately = false,
             ),
 
-            // 6. Open Player Options (60 Optical Mood VFX, AI Song Insights, Visualizer, Haptics) (Interactive)
+            // 6. Open Player Options (Optical Atmospheres, AI Song Insights, Visualizer, Haptics) (Interactive)
             CoachStep(
                 anchor = TourAnchor.PLAYER_MORE,
-                category = com.prism.music.trBi("광학 VFX · AI 분석", "Optical VFX & AI"),
+                category = com.prism.music.trBi("광학 대기 · AI 분석", "Atmospheres & AI"),
                 icon = PrismIcons.Spatial,
-                title = com.prism.music.trBi("60종 광학 분위기 이펙트 & AI 곡 해석", "60 Optical Mood Effects & AI Insights"),
+                title = com.prism.music.trBi("광학 대기 이펙트 · AI 곡 해석 · 햅틱", "Optical Atmospheres, AI Insights & Haptics"),
                 caption = com.prism.music.trBi(
-                    "플레이어 옵션(⋯)에서 60종 라이카 광학 분위기 이펙트, AI 곡 종합 해석, 비주얼라이저, 서브우퍼 햅틱을 한곳에서 제어할 수 있어요.",
-                    "Open the ⋯ menu to control 60 optical mood effects, AI song insights, visualizer, and subwoofer haptics.",
+                    "플레이어 옵션(⋯)에서 5종 추상 광학 대기(기본 꺼짐·자동 매칭), AI 곡 종합 해석, 비주얼라이저, 서브우퍼 햅틱을 한곳에서 제어할 수 있어요.",
+                    "Open the ⋯ menu to control 5 curated optical atmospheres (OFF by default with auto-match), AI song insights, visualizer, and subwoofer haptics.",
                 ),
                 tips = listOf(
-                    com.prism.music.trBi("Spatial Masking이 중앙 가사 가독성을 지키면서 상단·가장자리에 감성 광학 효과를 연출합니다.", "Spatial Masking keeps lyrics crisp while rendering atmospheric optical effects around the edges."),
+                    com.prism.music.trBi("보관함의 '분위기별 모음'에는 60종 AI 무드 큐레이션이 그대로 유지되며, 플레이어 이펙트는 25% 이하 절제된 알파로 가독성을 지킵니다.", "Library keeps full 60-mood AI curation, while player atmospheres stay capped at 25% peak opacity for pure readability."),
                 ),
                 missionHint = com.prism.music.trBi("곡 제목 옆 ⋯ 버튼을 눌러 플레이어 옵션 메뉴를 열어 보세요", "Tap the ⋯ button next to the title to open options"),
                 done = { it.playerOptionsOpen },
@@ -385,27 +386,22 @@ fun FirstStepsClosing(onGuide: () -> Unit, onDone: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                Modifier
-                    .size(60.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.10f))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(PrismIcons.CheckCircle, null, tint = Color.White, modifier = Modifier.size(30.dp))
-            }
+            NocturneEclipseMark(
+                modifier = Modifier.size(56.dp),
+                drawBackground = false,
+                outerRadiusRatio = 0.44f,
+            )
             Text(
                 com.prism.music.trBi("첫걸음 체험 완료!", "Interactive Tour Complete!"),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                color = scheme.onSurface,
+                color = ObsidianColors.TextPrimary,
                 textAlign = TextAlign.Center,
             )
             Text(
                 text,
                 style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
+                color = ObsidianColors.TextSecondary,
                 textAlign = TextAlign.Center,
             )
             Column(
@@ -417,7 +413,7 @@ fun FirstStepsClosing(onGuide: () -> Unit, onDone: () -> Unit) {
                     .padding(horizontal = 14.dp, vertical = 11.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                ClosingTipRow(PrismIcons.Spatial, com.prism.music.trBi("60종 라이카 광학 분위기 이펙트 & Spatial Masking", "60 Leica Optical Mood Effects & Spatial Masking"))
+                ClosingTipRow(PrismIcons.Spatial, com.prism.music.trBi("5종 추상 광학 대기 이펙트 & 60종 보관함 무드 큐레이션", "5 Curated Optical Atmospheres & 60-Mood Library Curation"))
                 ClosingTipRow(PrismIcons.Translate, com.prism.music.trBi("AI 가사·곡명 번역 · AI 곡 종합 해석", "AI Lyrics & Title Translation · Song Insights"))
                 ClosingTipRow(PrismIcons.Lyrics, com.prism.music.trBi("NOCT 옵티컬 필 & 시네마 HUD 플로팅 가사", "NOCT Optical Pill & Cinema HUD Floating Lyrics"))
             }
@@ -430,17 +426,16 @@ fun FirstStepsClosing(onGuide: () -> Unit, onDone: () -> Unit) {
             PrismTextButton(
                 onClick = onGuide,
                 modifier = Modifier.fillMaxWidth().testTag(FIRST_STEPS_GUIDE_TAG),
-            ) { Text(tr(R.string.first_steps_open_guide), color = Color.White.copy(alpha = 0.85f)) }
+            ) { Text(tr(R.string.first_steps_open_guide), color = ObsidianColors.TextPrimary.copy(alpha = 0.88f)) }
         }
     }
 }
 
 @Composable
 private fun ClosingTipRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
-    val scheme = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(16.dp))
+        Icon(icon, null, tint = ObsidianColors.TextPrimary.copy(alpha = 0.88f), modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(8.dp))
-        Text(label, style = MaterialTheme.typography.bodySmall, color = scheme.onSurface.copy(alpha = 0.92f))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = ObsidianColors.TextPrimary.copy(alpha = 0.92f))
     }
 }

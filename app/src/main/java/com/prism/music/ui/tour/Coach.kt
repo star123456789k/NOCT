@@ -78,6 +78,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
+import com.prism.music.ui.theme.obsidian.ObsidianFonts
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -354,7 +355,7 @@ fun CoachLayer(
     key(i, state.playerOpen, state.lyricsOpen, state.queueOpen, state.playerOptionsOpen, state.route) { BackHandler { run.back() } }
 
     val scheme = MaterialTheme.colorScheme
-    val glow = lerp(scheme.primary, Color.White, 0.4f)
+    val glow = Color(0xFFEFEFF4)
     val pulse = if (reduceMotion) null else rememberInfiniteTransition(label = "coachPulse").animateFloat(
         0f, 1f, infiniteRepeatable(tween(1_800, easing = LinearEasing), RepeatMode.Restart), label = "coachPulse",
     )
@@ -440,7 +441,12 @@ private fun Caption(run: CoachRun, step: CoachStep, i: Int) {
                         Row(
                             Modifier
                                 .clip(CircleShape)
-                                .background(if (completed) Color.White.copy(alpha = 0.22f) else scheme.primary.copy(alpha = 0.18f))
+                                .background(if (completed) Color.White else Color.White.copy(alpha = 0.12f))
+                                .border(
+                                    0.75.dp,
+                                    if (completed) Color.White else Color.White.copy(alpha = 0.22f),
+                                    CircleShape,
+                                )
                                 .padding(horizontal = 9.dp, vertical = 3.dp)
                                 .testTag(COACH_MISSION_TAG),
                             verticalAlignment = Alignment.CenterVertically,
@@ -449,21 +455,26 @@ private fun Caption(run: CoachRun, step: CoachStep, i: Int) {
                             Icon(
                                 if (completed) PrismIcons.CheckCircle else PrismIcons.Touch,
                                 contentDescription = null,
-                                tint = if (completed) Color.White else scheme.primary,
+                                tint = if (completed) ObsidianColors.SurfaceLevel0 else ObsidianColors.TextPrimary,
                                 modifier = Modifier.size(13.dp),
                             )
                             Text(
                                 if (completed) com.prism.music.trBi("체험 완료!", "Completed!")
                                 else com.prism.music.trBi("직접 해보기", "Try it"),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (completed) Color.White else scheme.primary,
+                                color = if (completed) ObsidianColors.SurfaceLevel0 else ObsidianColors.TextPrimary,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
                     }
                 }
                 if (!count.isNullOrEmpty()) {
-                    Text(count, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                    Text(
+                        count,
+                        fontFamily = ObsidianFonts.TechnicalMono,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = ObsidianColors.TextSecondary,
+                    )
                 }
             }
             if (n > 1) {
@@ -719,7 +730,7 @@ internal fun holeFor(target: Rect?, layer: Rect?, pad: Float, margin: Float): Re
     ).takeIf { it.width > 0f && it.height > 0f }
 }
 
-private val SCRIM = Color(0xBD09080E)
+private val SCRIM = Color(0xC409090B)
 private const val FEATHER_STEPS = 8
 
 /** Cuts the hole with a soft edge (nested rounded cuts, an even ramp), then the ring of light, pulsing at [pulse]. */

@@ -66,6 +66,13 @@ import com.prism.music.ui.components.PrismTextButton
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.PrismIcons
 import com.prism.music.ui.theme.PrismTokens
+import com.prism.music.ui.theme.obsidian.NocturneEclipseMark
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianFonts
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import kotlin.math.absoluteValue
 import kotlinx.coroutines.launch
 
@@ -96,6 +103,12 @@ fun whatsNewPlan(seen: Int, returning: Boolean): TourPlan? {
     val cards = after.filter { it.since == newest && it.kind == TourStep.Kind.PLAIN }
     if (cards.isEmpty()) return null
     return TourPlan(welcome = seen == 0, steps = cards, more = after.size - cards.size)
+}
+
+/** Replayable What's New plan for the current flagship NOCT 2.0 cards (launched from the Guide). */
+fun whatsNewReplayPlan(): TourPlan? {
+    val cards = Tour.steps.filter { it.since == Tour.V2_0 && it.kind == TourStep.Kind.PLAIN }
+    return if (cards.isEmpty()) null else TourPlan(welcome = false, steps = cards, more = 0)
 }
 
 /** What's new to show now, if any ([whatsNewPlan] for the tour last seen). */
@@ -244,9 +257,12 @@ fun TourOverlay(plan: TourPlan, onOpen: (String) -> Unit, onDone: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (pager.currentPage == 0) "" else tr(R.string.of_2, pager.currentPage, pages - 1),
-                    color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f).padding(start = 12.dp),
+                    color = ObsidianColors.TextSecondary,
+                    fontFamily = ObsidianFonts.TechnicalMono,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    modifier = Modifier.weight(1f).padding(start = 12.dp),
                 )
-                PrismTextButton(onClick = ::skip) { Text(tr(R.string.skip_tour), color = Color.White.copy(alpha = 0.8f)) }
+                PrismTextButton(onClick = ::skip) { Text(tr(R.string.skip_tour), color = ObsidianColors.TextPrimary.copy(alpha = 0.85f)) }
             }
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
                 val offset = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
@@ -295,13 +311,42 @@ private fun Opening(plan: TourPlan) {
         else -> tr(R.string.welcome_to_the_new_prism) to tr(R.string.prism_is_redrawn_from_the_ground, BuildConfig.VERSION_NAME)
     }
     PageColumn {
-        Halo(PrismIcons.Spatial, big = true)
-        Spacer(Modifier.height(30.dp))
-        Text(title, color = Color.White, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
-        Spacer(Modifier.height(12.dp))
-        Text(body, color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        NocturneEclipseMark(
+            modifier = Modifier.size(96.dp),
+            drawBackground = false,
+            outerRadiusRatio = 0.44f,
+        )
         Spacer(Modifier.height(18.dp))
-        Text(tr(R.string.whats_new_in_the_guide), color = Color.White.copy(alpha = 0.5f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        Box(
+            Modifier
+                .clip(CircleShape)
+                .background(ObsidianColors.SurfaceLevel1)
+                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level1)
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+        ) {
+            Text(
+                "NOCT v${BuildConfig.VERSION_NAME}",
+                color = ObsidianColors.TextSecondary,
+                fontFamily = ObsidianFonts.TechnicalMono,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    letterSpacing = 0.08.em,
+                    fontFeatureSettings = "tnum",
+                ),
+            )
+        }
+        Spacer(Modifier.height(22.dp))
+        Text(
+            title,
+            color = ObsidianColors.TextPrimary,
+            style = MaterialTheme.typography.headlineMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() },
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(body, color = ObsidianColors.TextSecondary, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(18.dp))
+        Text(tr(R.string.whats_new_in_the_guide), color = ObsidianColors.TextSecondary.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
 }
 
@@ -317,21 +362,32 @@ private fun StepPage(step: TourStep, current: Boolean, more: Int, onShowMe: () -
             }
         }
         Spacer(Modifier.height(26.dp))
-        Text(step.title, color = Color.White, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+        Text(
+            step.title,
+            color = ObsidianColors.TextPrimary,
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() },
+        )
         Spacer(Modifier.height(10.dp))
-        Text(step.body, color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        Text(step.body, color = ObsidianColors.TextSecondary, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         if (step.points.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
+            val cardShape = RoundedCornerShape(20.dp)
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.07f))
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 14.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(ObsidianColors.SurfaceLevel1)
+                    .obsidianSpecularStroke(cardShape, ObsidianStrokeTier.Level1)
+                    .padding(horizontal = 18.dp, vertical = 15.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 step.points.forEach { p ->
                     Row(verticalAlignment = Alignment.Top) {
-                        Box(Modifier.padding(top = 7.dp).size(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.72f)))
+                        Box(Modifier.padding(top = 8.dp).size(5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.30f)))
                         Spacer(Modifier.width(12.dp))
-                        Text(p, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium)
+                        Text(p, color = ObsidianColors.TextPrimary.copy(alpha = 0.92f), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

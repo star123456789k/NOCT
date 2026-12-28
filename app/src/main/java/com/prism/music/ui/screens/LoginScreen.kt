@@ -12,12 +12,14 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,15 +51,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.LocalContainer
+import com.prism.music.ui.theme.obsidian.NocturneEclipseMark
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianFonts
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -454,111 +465,177 @@ private val DISCORD_HOOK_JS = """
 
 @Composable
 fun WelcomeScreen(onSignIn: () -> Unit, onAccount: () -> Unit, onSkip: () -> Unit) {
-    val t = rememberInfiniteTransition(label = "welcome")
-    val a by t.animateFloat(0f, (Math.PI * 2).toFloat(), infiniteRepeatable(tween(18_000, easing = LinearEasing)), label = "a")
-    Box(Modifier.fillMaxSize().background(Color(0xFF07060C))) {
-        Canvas(Modifier.fillMaxSize()) {
-            val cols = listOf(Color(0xFF7C5CFF), Color(0xFFFF3B5C), Color(0xFF00B4D8), Color(0xFFFFB627))
-            cols.forEachIndexed { i, col ->
-                val ph = a + i * 1.6f
-                val p = Offset(size.width * (0.5f + 0.35f * cos(ph)), size.height * (0.30f + 0.20f * sin(ph * 1.3f)))
-                drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.50f), Color.Transparent), p, size.width * 0.72f), size.width * 0.72f, p)
-            }
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC07060C), Color(0xFF07060C)), startY = size.height * 0.26f))
-        }
+    val reduceMotion = LocalAppSettings.current.reduceMotion
+    val ambientPhase = if (reduceMotion) null else {
+        val t = rememberInfiniteTransition(label = "welcomeAmbient")
+        t.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(9_000, easing = LinearEasing), RepeatMode.Reverse),
+            label = "phase",
+        )
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(ObsidianColors.SurfaceLevel0)
+            .drawWithCache {
+                val veilRadius = size.maxDimension * 0.78f
+                val centerTop = Offset(size.width * 0.5f, size.height * 0.14f)
+                val moonlightBrush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color(0xFFA6B8CC).copy(alpha = 0.08f),
+                        0.38f to Color.White.copy(alpha = 0.03f),
+                        1.0f to Color.Transparent,
+                    ),
+                    center = centerTop,
+                    radius = veilRadius,
+                )
+                val lowerDepth = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.Transparent,
+                        0.55f to ObsidianColors.SurfaceLevel0.copy(alpha = 0.65f),
+                        1.0f to ObsidianColors.SurfaceLevel0,
+                    ),
+                )
+                onDrawBehind {
+                    val breathing = ambientPhase?.let { 0.80f + 0.20f * it.value } ?: 1f
+                    drawCircle(
+                        brush = moonlightBrush,
+                        radius = veilRadius,
+                        center = centerTop,
+                        alpha = breathing,
+                    )
+                    drawRect(brush = lowerDepth)
+                }
+            },
+    ) {
         val scroll = androidx.compose.foundation.rememberScrollState()
-        LaunchedEffect(scroll.maxValue) { if (scroll.maxValue > 0 && scroll.value == 0) scroll.scrollTo(scroll.maxValue) }
         androidx.compose.foundation.layout.BoxWithConstraints(
-            Modifier.align(Alignment.TopCenter).widthIn(max = 480.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+            Modifier
+                .align(Alignment.TopCenter)
+                .widthIn(max = 480.dp)
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
         ) {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight).padding(horizontal = 24.dp, vertical = 22.dp).testTag("welcome"),
-                verticalArrangement = Arrangement.Bottom,
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(scroll)
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = 24.dp, vertical = 28.dp)
+                    .testTag("welcome"),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                // First-launch greeting badge
-                Row(
-                    Modifier
-                        .background(Color.White.copy(alpha = 0.11f), com.prism.music.ui.theme.AppCorners.Pill)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(PrismIcons.Spatial, null, tint = Color(0xFFC4B5FD), modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        tr(R.string.welcome_badge),
-                        color = Color.White.copy(alpha = 0.92f),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-                com.prism.music.ui.theme.obsidian.NoctWordmark(
-                    fontSize = 46.sp,
-                    color = Color.White,
-                    modifier = Modifier.testTag("welcome_noct_wordmark"),
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    tr(R.string.your_music_refracted),
-                    color = Color.White.copy(alpha = 0.90f),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    tr(R.string.welcome_intro_desc),
-                    color = Color.White.copy(alpha = 0.72f),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Spacer(Modifier.height(20.dp))
-                // Glass feature highlight card (24dp outer / 12dp inner icon -> concentric!)
+                // Brand header block: Nocturne Eclipse + Geist Mono eyebrow + NOCT wordmark
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .background(Color.White.copy(alpha = 0.08f), com.prism.music.ui.theme.AppCorners.LargeShape)
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .padding(top = 12.dp, bottom = 24.dp),
+                    horizontalAlignment = Alignment.Start,
                 ) {
-                    WelcomeFeatureRow(PrismIcons.Play, tr(R.string.welcome_line_music), tr(R.string.welcome_line_music_sub))
-                    WelcomeFeatureRow(PrismIcons.Translate, tr(R.string.welcome_line_ai), tr(R.string.welcome_line_ai_sub))
-                    WelcomeFeatureRow(PrismIcons.Lyrics, tr(R.string.welcome_line_lyrics), tr(R.string.welcome_line_lyrics_sub))
-                    WelcomeFeatureRow(PrismIcons.Equalizer, tr(R.string.welcome_line_haptic), tr(R.string.welcome_line_haptic_sub))
-                    WelcomeFeatureRow(PrismIcons.Palette, tr(R.string.welcome_line_looks), tr(R.string.welcome_line_looks_sub))
-                }
-                Spacer(Modifier.height(22.dp))
-                PrismButton(
-                    onClick = onSignIn,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("welcome_sign_in_button"),
-                    shape = com.prism.music.ui.theme.AppCorners.MediumShape,
-                ) {
-                    Text(
-                        tr(R.string.sign_in_with_google),
-                        style = MaterialTheme.typography.titleMedium,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    NocturneEclipseMark(
+                        modifier = Modifier.size(64.dp),
+                        drawBackground = false,
+                        outerRadiusRatio = 0.44f,
                     )
-                }
-                Spacer(Modifier.height(10.dp))
-                com.prism.music.ui.components.PrismOutlinedButton(
-                    onClick = onSkip,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("welcome_skip_button"),
-                    shape = com.prism.music.ui.theme.AppCorners.MediumShape,
-                ) {
-                    Text(
-                        tr(R.string.skip_for_now),
+                    Spacer(Modifier.height(18.dp))
+                    Box(
+                        Modifier
+                            .clip(com.prism.music.ui.theme.AppCorners.Pill)
+                            .background(ObsidianColors.SurfaceLevel1)
+                            .obsidianSpecularStroke(com.prism.music.ui.theme.AppCorners.Pill, ObsidianStrokeTier.Level1)
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                    ) {
+                        Text(
+                            tr(R.string.welcome_badge),
+                            color = ObsidianColors.TextSecondary,
+                            fontFamily = ObsidianFonts.TechnicalMono,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.08.em,
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    com.prism.music.ui.theme.obsidian.NoctWordmark(
+                        fontSize = 44.sp,
                         color = Color.White,
-                        style = MaterialTheme.typography.titleSmall,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.testTag("welcome_noct_wordmark"),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        tr(R.string.your_music_refracted),
+                        color = ObsidianColors.TextPrimary,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        tr(R.string.welcome_intro_desc),
+                        color = ObsidianColors.TextSecondary,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    tr(R.string.welcome_guest_hint),
-                    color = Color.White.copy(alpha = 0.56f),
-                    style = MaterialTheme.typography.bodySmall,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(4.dp))
-                WelcomeRestoreButton()
+
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(22.dp),
+                ) {
+                    // Obsidian Level 1 feature highlight card with 0.75dp elliptical catchlight
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(com.prism.music.ui.theme.AppCorners.LargeShape)
+                            .background(ObsidianColors.SurfaceLevel1)
+                            .obsidianSpecularStroke(com.prism.music.ui.theme.AppCorners.LargeShape, ObsidianStrokeTier.Level1)
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        WelcomeFeatureRow(PrismIcons.Play, tr(R.string.welcome_line_music), tr(R.string.welcome_line_music_sub))
+                        WelcomeFeatureRow(PrismIcons.Translate, tr(R.string.welcome_line_ai), tr(R.string.welcome_line_ai_sub))
+                        WelcomeFeatureRow(PrismIcons.Lyrics, tr(R.string.welcome_line_lyrics), tr(R.string.welcome_line_lyrics_sub))
+                        WelcomeFeatureRow(PrismIcons.Palette, tr(R.string.welcome_line_looks), tr(R.string.welcome_line_looks_sub))
+                    }
+
+                    // Primary action block
+                    Column(Modifier.fillMaxWidth()) {
+                        PrismButton(
+                            onClick = onSignIn,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("welcome_sign_in_button"),
+                            shape = com.prism.music.ui.theme.AppCorners.MediumShape,
+                        ) {
+                            Text(
+                                tr(R.string.sign_in_with_google),
+                                style = MaterialTheme.typography.titleMedium,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        com.prism.music.ui.components.PrismOutlinedButton(
+                            onClick = onSkip,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("welcome_skip_button"),
+                            shape = com.prism.music.ui.theme.AppCorners.MediumShape,
+                        ) {
+                            Text(
+                                tr(R.string.skip_for_now),
+                                color = ObsidianColors.TextPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            tr(R.string.welcome_guest_hint),
+                            color = ObsidianColors.TextSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        WelcomeRestoreButton()
+                    }
+                }
             }
         }
     }
@@ -570,15 +647,18 @@ private fun WelcomeFeatureRow(icon: ImageVector, title: String, subtitle: String
         Box(
             Modifier
                 .size(36.dp)
-                .background(Color.White.copy(alpha = 0.12f), com.prism.music.ui.theme.AppCorners.SmallShape),
+                .clip(com.prism.music.ui.theme.AppCorners.SmallShape)
+                .background(ObsidianColors.SurfaceLevel2)
+                .border(1.dp, Color.White.copy(alpha = 0.10f), com.prism.music.ui.theme.AppCorners.SmallShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(icon, null, tint = ObsidianColors.TextPrimary, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = Color.White.copy(alpha = 0.68f), style = MaterialTheme.typography.bodySmall)
+            Text(title, color = ObsidianColors.TextPrimary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, color = ObsidianColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

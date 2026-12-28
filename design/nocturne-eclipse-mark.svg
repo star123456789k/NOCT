@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 108 108" role="img" aria-label="NOCT Nocturne Eclipse Mark">
+  <defs>
+    <linearGradient id="eclipseRingGrad" x1="38.44" y1="38.44" x2="69.56" y2="69.56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.12" />
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="24" fill="#09090B" />
+  <!-- Deep #060608 eclipse moon core: complete silence, zero center dot -->
+  <circle cx="55.54" cy="55.54" r="19.8" fill="#060608" />
+  <!-- Boolean Subtract asymmetric crescent optical ring: outer R=22 minus inner 0.90R=19.8 shifted (+0.07R, +0.07R) -->
+  <path
+    fill-rule="evenodd"
+    fill="url(#eclipseRingGrad)"
+    d="M 54,32 A 22,22 0 1,0 54,76 A 22,22 0 1,0 54,32 Z M 55.54,35.74 A 19.8,19.8 0 1,0 55.54,75.34 A 19.8,19.8 0 1,0 55.54,35.74 Z"
+  />
+</svg>

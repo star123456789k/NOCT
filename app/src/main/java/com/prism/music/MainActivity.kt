@@ -769,6 +769,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     }
                 }
             }
+            var tour by remember { mutableStateOf<com.prism.music.ui.tour.TourPlan?>(null) }
             Box(
                 Modifier
                     .fillMaxSize()
@@ -1034,7 +1035,15 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                         noctPage(Routes.IMPORT) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.ImportScreen(bottomPadding) } }
                         noctPage(Routes.DESIGN_GALLERY) { ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.components.DesignGallery(bottomPadding) } }
                         // 1.8.8: the Guide and its topics. HOOK (part B): onFirstSteps = start First steps again.
-                        noctPage(Routes.GUIDE) { ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.tour.GuideScreen(bottomPadding, onFirstSteps = { com.prism.music.ui.tour.FirstSteps.start(context) { com.prism.music.ui.tour.FirstSteps.quickPick?.let { c.player.cue(it) } } }) } }
+                        noctPage(Routes.GUIDE) {
+                            ScreenBackdrop(BackdropScreen.SETTINGS) {
+                                com.prism.music.ui.tour.GuideScreen(
+                                    bottomPadding = bottomPadding,
+                                    onFirstSteps = { com.prism.music.ui.tour.FirstSteps.start(context) { com.prism.music.ui.tour.FirstSteps.quickPick?.let { c.player.cue(it) } } },
+                                    onWhatsNew = { com.prism.music.ui.tour.whatsNewReplayPlan()?.let { tour = it } },
+                                )
+                            }
+                        }
                         noctPage(Routes.guideTopic("{topic}")) { ScreenBackdrop(BackdropScreen.SETTINGS) { com.prism.music.ui.tour.GuideTopicScreen(bottomPadding, it.arguments?.getString("topic")) } }
                         noctPage(Routes.TOGETHER) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.TogetherScreen(bottomPadding) } }
                         noctPage(Routes.PODCASTS) { ScreenBackdrop(BackdropScreen.LIBRARY) { com.prism.music.ui.screens.PodcastsScreen(bottomPadding) } }
@@ -1280,7 +1289,6 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
 
                 // The tour (1.7): the whole of it after setting up a new install or the first time a release with tours
                 // runs; later releases show only what's new since the last one seen. Settings → About takes it again.
-                var tour by remember { mutableStateOf<com.prism.music.ui.tour.TourPlan?>(null) }
                 val firstSteps = com.prism.music.ui.tour.FirstSteps
                 LaunchedEffect(showChrome) {
                     if (showChrome && tour == null) {

@@ -1719,4 +1719,69 @@ class ObsidianDesignSystemTest {
         assertTrue("Expected muted slate blue saturation <= 0.34f, got ${slateHsl[1]}", slateHsl[1] <= 0.34f)
         assertFalse("ReplayScreen must not retain overly saturated #9CB4FF glow", replaySrc.contains("0xFF9CB4FF"))
     }
+
+    @Test
+    fun startScreenGuideAndGithubMainPolishV2() {
+        val repoRoot = generateSequence(java.io.File(".").canonicalFile) { it.parentFile }
+            .firstOrNull { java.io.File(it, "app/src/main/java/com/prism/music").isDirectory }
+            ?: error("Could not locate repo root")
+        val srcRoot = java.io.File(repoRoot, "app/src/main/java/com/prism/music")
+
+        // 1. WelcomeScreen uses Obsidian v2.0 + NocturneEclipseMark with zero legacy rainbow neon hexes or auto-bottom jump
+        val loginSrc = java.io.File(srcRoot, "ui/screens/LoginScreen.kt").readText()
+        assertTrue(loginSrc.contains("NocturneEclipseMark("))
+        assertTrue(loginSrc.contains("ObsidianColors.SurfaceLevel0"))
+        assertTrue(loginSrc.contains("ObsidianColors.SurfaceLevel1"))
+        listOf("0xFF7C5CFF", "0xFFFF3B5C", "0xFF00B4D8", "0xFFFFB627").forEach { neon ->
+            assertFalse("WelcomeScreen must not keep legacy neon $neon", loginSrc.contains(neon))
+        }
+        assertFalse("WelcomeScreen must not auto-scroll to bottom on launch", loginSrc.contains("scroll.scrollTo(scroll.maxValue)"))
+
+        // 2. Bilingual guide_first_steps_line accurately says 9 steps (not 14)
+        val enStrings = java.io.File(repoRoot, "app/src/main/res/values/strings.xml").readText()
+        val koStrings = java.io.File(repoRoot, "app/src/main/res/values-ko/strings.xml").readText()
+        val enFirstStepsLine = Regex("""<string name="guide_first_steps_line">([^<]+)</string>""").find(enStrings)?.groupValues?.get(1).orEmpty()
+        val koFirstStepsLine = Regex("""<string name="guide_first_steps_line">([^<]+)</string>""").find(koStrings)?.groupValues?.get(1).orEmpty()
+        assertTrue("EN guide_first_steps_line must mention 9 steps: $enFirstStepsLine", enFirstStepsLine.contains("9") && !enFirstStepsLine.contains("14"))
+        assertTrue("KO guide_first_steps_line must mention 9 steps: $koFirstStepsLine", koFirstStepsLine.contains("9") && !koFirstStepsLine.contains("14"))
+
+        // 3. Tour V2_0 constants, versionNames, clean removed-feature copy, and 2-card replay plan
+        assertEquals(2000, com.prism.music.ui.tour.Tour.V2_0)
+        assertEquals("2.0", com.prism.music.ui.tour.Tour.versionNames[com.prism.music.ui.tour.Tour.V2_0])
+        assertEquals("2.0", com.prism.music.ui.tour.Tour.versionNames[com.prism.music.ui.tour.Tour.V2_0_CORE])
+        val tourSrc = java.io.File(srcRoot, "ui/tour/TourSteps.kt").readText()
+        assertFalse("TourSteps must not advertise removed Edge Mood Ring", tourSrc.contains("Edge Mood Ring", ignoreCase = true))
+        assertFalse("TourSteps must not advertise removed 가장자리 분위기 링", tourSrc.contains("가장자리 분위기 링"))
+        assertFalse("TourSteps must not advertise 60종 라이카 광학 분위기", tourSrc.contains("60종 라이카 광학 분위기"))
+        assertEquals(
+            "NOCT 2.0 replayable What's New should have exactly 2 flagship cards",
+            2,
+            com.prism.music.ui.tour.Tour.allSteps.count { it.since == com.prism.music.ui.tour.Tour.V2_0 && it.kind == com.prism.music.ui.tour.TourStep.Kind.PLAIN },
+        )
+
+        // 4. Coach uses pure Obsidian scrim #C409090B and BackupAboutPage includes NocturneEclipseMark
+        val coachSrc = java.io.File(srcRoot, "ui/tour/Coach.kt").readText()
+        assertTrue(coachSrc.contains("Color(0xC409090B)"))
+        assertFalse(coachSrc.contains("Color(0xBD09080E)"))
+        val aboutSrc = java.io.File(srcRoot, "ui/screens/settings/BackupAboutPage.kt").readText()
+        assertTrue(aboutSrc.contains("NocturneEclipseMark("))
+        val firstStepsSrc = java.io.File(srcRoot, "ui/tour/FirstSteps.kt").readText()
+        assertTrue(firstStepsSrc.contains("NocturneEclipseMark("))
+        val tourOverlaySrc = java.io.File(srcRoot, "ui/tour/TourOverlay.kt").readText()
+        assertTrue(tourOverlaySrc.contains("NocturneEclipseMark("))
+        assertTrue(tourOverlaySrc.contains("fun whatsNewReplayPlan()"))
+
+        // 5. Exact Nocturne Eclipse SVGs and README.md alignment
+        val markSvg = java.io.File(repoRoot, "design/nocturne-eclipse-mark.svg")
+        val bannerSvg = java.io.File(repoRoot, "design/nocturne-eclipse-banner.svg")
+        assertTrue("design/nocturne-eclipse-mark.svg must exist", markSvg.isFile)
+        assertTrue("design/nocturne-eclipse-banner.svg must exist", bannerSvg.isFile)
+        assertTrue(markSvg.readText().contains("fill-rule=\"evenodd\"") && markSvg.readText().contains("#060608"))
+        assertTrue(bannerSvg.readText().contains("fill-rule=\"evenodd\"") && bannerSvg.readText().contains("#060608"))
+        val readme = java.io.File(repoRoot, "README.md").readText()
+        assertTrue(readme.contains("design/nocturne-eclipse-banner.svg"))
+        assertTrue(readme.contains("Nocturne Eclipse"))
+        assertTrue(readme.contains("Pretendard JP"))
+        assertFalse("README must not mention removed Edge Mood Ring", readme.contains("Edge Mood Ring", ignoreCase = true))
+    }
 }

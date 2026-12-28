@@ -9,8 +9,8 @@ body:
     id: version
     attributes:
       label: NOCT version
-      description: Settings → About
-      placeholder: "2.0.175"
+      description: Settings → Backup & about
+      placeholder: "2.0.181"
     validations:
       required: true
   - type: input
