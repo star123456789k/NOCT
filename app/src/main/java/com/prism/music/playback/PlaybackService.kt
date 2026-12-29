@@ -257,8 +257,34 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         val mainTap = OutputTap.recorder?.processor("main") { 0L }
         val losslessAtStart = c.settings.current.lossless
         PlaybackServices.startedWithLossless.value = losslessAtStart
+        com.prism.music.custom.AudioSyncPresetStore.ensureStarted(this)
         // Lossless mode keeps hi-res files (24-bit FLAC) at full resolution instead of rounding to 16-bit.
         val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildVideoRenderers(
+                context: Context,
+                extensionRendererMode: Int,
+                mediaCodecSelector: androidx.media3.exoplayer.mediacodec.MediaCodecSelector,
+                enableDecoderFallback: Boolean,
+                eventHandler: android.os.Handler,
+                eventListener: androidx.media3.exoplayer.video.VideoRendererEventListener,
+                allowedVideoJoiningTimeMs: Long,
+                out: ArrayList<androidx.media3.exoplayer.Renderer>,
+            ) {
+                out.add(
+                    SyncOffsetMediaCodecVideoRenderer(
+                        context = context,
+                        codecAdapterFactory = codecAdapterFactory,
+                        mediaCodecSelector = mediaCodecSelector,
+                        allowedJoiningTimeMs = allowedVideoJoiningTimeMs,
+                        enableDecoderFallback = enableDecoderFallback,
+                        eventHandler = eventHandler,
+                        eventListener = eventListener,
+                        maxDroppedFramesToNotify = MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY,
+                        videoSyncOffsetMsProvider = { com.prism.music.custom.AudioSyncPresetStore.currentVideoSyncOffsetMs(this@PlaybackService) },
+                    ),
+                )
+            }
+
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(losslessAtStart)
@@ -983,12 +1009,13 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             }
         }
         trackedSong = song
+        val youtubeOnly = mediaItem.isYouTubeOnly
         // For "No repeats this session": heard, however briefly (a quick skip never reaches the history).
-        if (!song.isEpisode) c.sessionHeard.note(song, c.queue.counterparts[song.id] ?: c.plays.videoOf(song.id))
+        if (!song.isEpisode && !youtubeOnly) c.sessionHeard.note(song, c.queue.counterparts[song.id] ?: c.plays.videoOf(song.id))
         trackedSource = sourceOf(mediaItem)
         trackedRecommended = picked || mediaItem.mediaId in c.queue.smartPicks.value ||
             c.queue.source.value.originId?.let { com.prism.music.data.foryou.ForYou.isMixId(it) } == true
-        trackedExcluded = c.exclusions.outOfTaste(song, c.queue.source.value.originId)
+        trackedExcluded = youtubeOnly || c.exclusions.outOfTaste(song, c.queue.source.value.originId)
         // Podcast episodes pick up where they were left, and play at the speed picked for episodes.
         if (song.isEpisode) {
             val resume = c.episodes.positionOf(song.id)
@@ -1014,15 +1041,17 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         if (player.isPlaying) playStartedAt = SystemClock.elapsedRealtime()
         c.nerdStats.value = NerdStats(videoId = song.id, outputDevice = AudioEffects.outputDevice(this))
         c.streamDetails[song.id]?.let { applyStreamStats(song.id) }
-        // Recently played (#296: not while history is paused).
-        if (!com.prism.music.data.HistoryPause.paused(c.settings.current.behavior)) scope.launch(Dispatchers.IO) { c.library.recordPlayed(song) }
+        // Recently played (#296: not while history is paused; YOUTUBE_ONLY non-music videos are excluded from music stats).
+        if (!youtubeOnly && !com.prism.music.data.HistoryPause.paused(c.settings.current.behavior)) {
+            scope.launch(Dispatchers.IO) { c.library.recordPlayed(song) }
+        }
         scope.launch { c.bestParts.onSongStarted(song) }
         djAhead()
         smartAhead()
         loadExtras(song)
-        // Audio only (the Song / Video switch is off): nothing plays as its video, whatever lined it up (#48).
-        // Posted: swapping the item from inside this callback would report its transition after the swap was over.
-        if (!c.settings.current.showVideoSwitch && mediaItem.videoModeId != null && !song.isLive) scope.launch {
+        // Audio only (the Song / Video switch is off): nothing plays as its video, whatever lined it up (#48),
+        // except explicit YouTube-only uploads which are inherently video content.
+        if (!c.settings.current.showVideoSwitch && mediaItem.videoModeId != null && !song.isLive && !youtubeOnly) scope.launch {
             if (!c.settings.current.showVideoSwitch && player.currentMediaItem?.mediaId == song.id) setVideoMode(false)
         }
         // Every new song starts as the song; the track that just finished goes back to audio too,
@@ -1031,7 +1060,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             for (i in 0 until player.mediaItemCount) {
                 if (i == player.currentMediaItemIndex) continue
                 val other = player.getMediaItemAt(i)
-                if (other.videoModeId != null) other.toSong()?.let { player.replaceKeepingOrder(i, it.toMediaItem(null)) }
+                if (other.videoModeId != null && !other.isYouTubeOnly) other.toSong()?.let { player.replaceKeepingOrder(i, it.toMediaItem(null)) }
             }
         }
         continueVideo()
@@ -1867,9 +1896,10 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                         delay(500)
                     }
                 }
-                // #296: nothing goes to the account's history while history is paused.
+                // #296: nothing goes to the account's history while history is paused, and YOUTUBE_ONLY videos stay excluded from music history.
+                val skipHistory = YouTubeVideoRegistry.isYouTubeOnly(song.id) || com.prism.music.data.HistoryPause.paused(c.settings.current.behavior)
                 if (com.prism.music.data.HistoryPause.paused(c.settings.current.behavior)) AudioDiagnostics.log("history", "${song.id}: not sent: history is paused in Prism")
-                if (trackedSong?.id == song.id && !com.prism.music.data.HistoryPause.paused(c.settings.current.behavior)) {
+                if (trackedSong?.id == song.id && !skipHistory) {
                     withContext(Dispatchers.IO) {
                         val sent = runCatching { c.ytm.registerPlayback(ex, song.id) }.getOrDefault(false)
                         // YouTube Music (live) then knows this one at the top of the account's history as Prism's own
@@ -1897,6 +1927,38 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         if (player.currentMediaItem?.toSong()?.isEpisode == true) return
         if (src.kind != QueueKind.SINGLE && !radio && player.repeatMode != Player.REPEAT_MODE_OFF) return
         if (player.mediaItemCount - player.currentMediaItemIndex > 3 || c.queue.autoplayLoading) return
+        // Direct YouTube-only watch session: queue YouTube related videos instead of YouTube Music song radio.
+        if (player.currentMediaItem?.isYouTubeOnly == true) {
+            if (!c.network.isOnline()) return
+            val seedVideoId = player.getMediaItemAt(player.mediaItemCount - 1).mediaId.takeIf { it.isNotBlank() } ?: return
+            c.queue.autoplayLoading = true
+            autoplayFor = src
+            val job = scope.launch {
+                val existing = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
+                val related = runCatching {
+                    withContext(Dispatchers.IO) { c.youtubeChannels.loadRelatedVideos(seedVideoId) }
+                }.getOrDefault(emptyList())
+                    .filter { it.videoId !in existing && !it.isLive }
+                    .take(10)
+                if (!isActive || c.queue.source.value !== src || !c.settings.current.autoplay) return@launch
+                if (related.isNotEmpty()) {
+                    if (c.queue.autoplayStart.value < 0) c.queue.autoplayStart.value = player.mediaItemCount
+                    val items = related.map { v ->
+                        YouTubeVideoRegistry.markYouTubeOnly(v.videoId, true)
+                        v.toSong().toMediaItem(videoId = v.videoId, youtubeOnly = true)
+                    }
+                    player.addMediaItems(items)
+                }
+            }
+            autoplayJob = job
+            job.invokeOnCompletion {
+                if (autoplayJob === job) {
+                    autoplayJob = null
+                    c.queue.autoplayLoading = false
+                }
+            }
+            return
+        }
         // A radio that ran dry may have moved on to another song's radio (No repeats this session).
         val seed = c.queue.reseededFor(src) ?: src.seedId ?: player.getMediaItemAt(player.mediaItemCount - 1).mediaId.takeIf { it.isNotBlank() } ?: return
         val behavior = c.settings.current.behavior
@@ -2160,7 +2222,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
      * changes the timeline, so [prefetchNext] then gets the song ready.)
      */
     private fun songForNextVideo(item: MediaItem) {
-        if (item.videoModeId != null) return
+        if (item.videoModeId != null || item.isYouTubeOnly) return
         // A radio or mix's videos too, with just "Songs, not videos" on (#138): YouTube stopped pairing them with their songs
         // when the queue is made (2026-10), so a Discovery Mix came through as videos. Each is matched as it comes up next.
         val fromRadio = c.settings.current.radioSongsOnly && run {
@@ -2236,12 +2298,12 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     /**
      * A new song started while videos are wanted. The next song is usually lined up as its video
      * already ([armNextVideo]); if it wasn't ready (a quick skip), it switches here. Songs without a
-     * video just play as songs, quietly.
+     * video just play as songs, quietly. Direct YOUTUBE_ONLY videos always enter video mode.
      */
     private fun continueVideo() {
-        if (!keepVideos()) return
         val item = player.currentMediaItem ?: return
         val song = item.toSong() ?: return
+        if (!keepVideos() && !item.isYouTubeOnly) return
         if (item.videoModeId != null) { watchVideo(song.id); return }
         if (videoOffFor(song)) return
         scope.launch { setVideoMode(true) }
@@ -2263,7 +2325,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             if (!keepVideos() || next.mediaId != song.id || next.videoModeId != null || videoOffFor(song)) return@launch
             val nextSong = next.toSong() ?: return@launch
             if (failedVideos.remove(vid)) c.streams.invalidate(vid)
-            player.replaceKeepingOrder(at, nextSong.toMediaItem(if (nextSong.isLive) nextSong.id else vid))
+            player.replaceKeepingOrder(at, nextSong.toMediaItem(if (nextSong.isLive) nextSong.id else vid, youtubeOnly = next.isYouTubeOnly))
             if (!nextSong.isLive) prefetchVideo(nextSong, vid)
         }
     }
@@ -2273,7 +2335,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         for (i in 0 until player.mediaItemCount) {
             if (i == player.currentMediaItemIndex) continue
             val other = player.getMediaItemAt(i)
-            if (other.videoModeId != null) other.toSong()?.let { player.replaceKeepingOrder(i, it.toMediaItem(null)) }
+            if (other.videoModeId != null && !other.isYouTubeOnly) other.toSong()?.let { player.replaceKeepingOrder(i, it.toMediaItem(null)) }
         }
     }
 
@@ -2292,7 +2354,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         if (enabled && videoOffFor(song)) return tr(R.string.videos_are_off_on_mobile_data)
         if (song.isLive) {
             // The picture is already in the stream: same item, video track on (or off), no seeking about.
-            swapInPlace(idx, song.toMediaItem(if (enabled) song.id else null))
+            swapInPlace(idx, song.toMediaItem(if (enabled) song.id else null, youtubeOnly = item.isYouTubeOnly))
             applyLiveVideo()
             if (player.playbackState == Player.STATE_IDLE) player.prepare()
             videoWatchdog?.cancel()
@@ -2318,7 +2380,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         val now = player.currentPosition
         val pos = (now + (known ?: 0L)).coerceAtLeast(0)
         val playWhenReady = player.playWhenReady
-        swapInPlace(idx, song.toMediaItem(vid))
+        swapInPlace(idx, song.toMediaItem(vid, youtubeOnly = item.isYouTubeOnly))
         player.seekTo(idx, pos)
         player.playWhenReady = playWhenReady
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
@@ -2339,6 +2401,31 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             watchVideo(song.id)
         }
         return null
+    }
+
+    /** Reloads the active video stream seamlessly at the current playhead with [maxHeight]p (or null for Auto). */
+    suspend fun applyVideoQualityOverride(maxHeight: Int?) {
+        val idx = player.currentMediaItemIndex
+        val item = player.currentMediaItem ?: return
+        val song = item.toSong() ?: return
+        val vid = item.videoModeId ?: return
+        if (song.isLive) return
+        YouTubeVideoRegistry.setLiveMaxHeight(vid, maxHeight)
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        val playWhenReady = player.playWhenReady
+        swapInPlace(
+            idx,
+            song.toMediaItem(
+                videoId = vid,
+                youtubeOnly = item.isYouTubeOnly,
+                videoMaxHeight = maxHeight,
+            ),
+        )
+        player.seekTo(idx, pos)
+        player.playWhenReady = playWhenReady
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        videoWatchdog?.cancel()
+        watchVideo(song.id)
     }
 
     private var videoWatchdog: Job? = null
@@ -2362,7 +2449,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             if (now?.mediaId != song.id) return@launch
             val current = now.toSong() ?: return@launch
             val filled = AlbumFill.withAlbum(current, found) ?: return@launch
-            swapInPlace(player.currentMediaItemIndex, filled.toMediaItem(now.videoModeId))
+            swapInPlace(player.currentMediaItemIndex, filled.toMediaItem(now.videoModeId, youtubeOnly = now.isYouTubeOnly))
             withContext(Dispatchers.IO) { runCatching { c.db.songs().upsert(filled.toEntity(c.db.songs().get(filled.id))) } }
         }
     }
@@ -2375,7 +2462,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         for (i in 0 until player.mediaItemCount) {
             val item = player.getMediaItemAt(i)
             val song = item.toSong() ?: continue
-            if (shows(song)) swapInPlace(i, song.toMediaItem(item.videoModeId))
+            if (shows(song)) swapInPlace(i, song.toMediaItem(item.videoModeId, youtubeOnly = item.isYouTubeOnly))
         }
     }
 
@@ -2389,9 +2476,11 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
 
     private fun songCoverForVideo(song: Song) {
         if (!song.isVideo || song.isLive || song.isLocal || song.isEpisode || song.isUpload) return
+        if (YouTubeVideoRegistry.isYouTubeOnly(song.id)) return
         // A version picked to play in its place shows as that one already (#328).
         if (c.plays.picked(song.id)) return
         val item = player.currentMediaItem ?: return
+        if (item.isYouTubeOnly) return
         // A video found as a song's video already shows its song's cover; a video with no song found when it was
         // tapped (PlayerConnection.playQueue waits 4 s for it) is the item itself, shown as its video or, after Song, as its sound.
         if (item.videoModeId != null && item.videoModeId != song.id) return
@@ -2485,7 +2574,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         current.videoModeId?.let { failedVideos += it; prefetched -= it }
         android.util.Log.w("PrismVideo", "video ${current.videoModeId} for $songId didn't load (${player.playerError?.errorCodeName ?: "no picture in time"}); back to the song")
         val pos = (takeOver as? VideoTakeOver.Song)?.atMs ?: (videoPos - lag).coerceAtLeast(0)
-        swapInPlace(idx, song.toMediaItem(null))
+        swapInPlace(idx, song.toMediaItem(null, youtubeOnly = current.isYouTubeOnly))
         player.seekTo(idx, pos)
         player.prepare()
         player.play()
@@ -2502,6 +2591,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     /** Returns the currently playing song id if the active listen has already met play-count rules and is not yet flushed. */
     internal fun activeCountedSongId(): String? {
         val song = trackedSong ?: return null
+        if (YouTubeVideoRegistry.isExcludedFromMusicStats(song.id, song.isEpisode)) return null
         return if (com.prism.music.data.HistoryPause.keepsPlay(c.settings.current.behavior, heardMs(), song.isEpisode)) song.id else null
     }
 
@@ -2520,20 +2610,29 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         val excluded = trackedExcluded
         val ms = accumulatedMs
         accumulatedMs = 0
+        // Mark Watch Later items as watched once listened for >= 30s or >= 70% of duration.
+        if (song != null && ms > 0L) {
+            val lengthMs = song.durationSec * 1000L
+            if (ms >= 30_000L || (lengthMs > 0L && ms >= lengthMs * 7 / 10)) {
+                c.watchLater.markWatched(song.id)
+            }
+        }
+        // Non-music YouTube uploads (`YOUTUBE_ONLY`) are excluded from Replay stats, listening time, and music taste.
+        val excludedFromMusicStats = song != null && YouTubeVideoRegistry.isExcludedFromMusicStats(song.id, song.isEpisode)
         // History paused (#296): a private stretch, as Spotify's private session: nothing learned from it.
         val paused = com.prism.music.data.HistoryPause.paused(c.settings.current.behavior)
         // What the listener made of a suggestion (1.7.9): skipped within its first moments, it's left out of them for a while;
         // heard through, it's welcome. Under ten seconds a play isn't kept at all, so this is the only trace of a quick skip.
-        if (song != null && trackedRecommended && !song.isEpisode && !song.isLive && !paused) {
+        if (song != null && !excludedFromMusicStats && trackedRecommended && !song.isEpisode && !song.isLive && !paused) {
             val length = song.durationSec * 1000L
             when {
                 skipped && ms < minOf(30_000L, if (length > 0) length * 3 / 10 else 30_000L) -> c.recFeedback.skipped(song.id, song.primaryArtist)
                 length > 0 && ms >= length * 7 / 10 -> c.recFeedback.heard(song.id, song.primaryArtist)
             }
         }
-        // Replay, smart downloads and search taste are about music: episodes aren't counted. Long enough to be a play
-        // (#263: ten seconds unless the listener picked otherwise), and not while history is paused (#296).
-        if (song != null && com.prism.music.data.HistoryPause.keepsPlay(c.settings.current.behavior, ms, song.isEpisode)) {
+        // Replay, smart downloads and search taste are about music: episodes and YOUTUBE_ONLY videos aren't counted.
+        // Long enough to be a play (#263: ten seconds unless the listener picked otherwise), and not while history is paused (#296).
+        if (song != null && !excludedFromMusicStats && com.prism.music.data.HistoryPause.keepsPlay(c.settings.current.behavior, ms, song.isEpisode)) {
             scope.launch(Dispatchers.IO) {
                 c.db.plays().insert(PlayEventEntity(songId = song.id, timestamp = System.currentTimeMillis(), playedMs = ms, source = source, excluded = excluded))
                 c.milestones.afterPlay()

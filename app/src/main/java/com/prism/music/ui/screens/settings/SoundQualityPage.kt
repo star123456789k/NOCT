@@ -226,8 +226,8 @@ fun SoundQualityPage(bottomPadding: Dp, find: String? = null, showBack: Boolean 
                 title = com.prism.music.trBi("오디오 싱크 맞추기", "Calibrate audio sync"),
                 value = AudioSyncPresetStore.formatDeviceSummary(activeAudioDevice, activeAudioSyncOffsetMs),
                 info = com.prism.music.trBi(
-                    "블루투스·외부 DAC 등 출력 기기별 오디오 지연을 120 BPM 클릭음으로 측정하고 기기 전환 시 자동으로 적용해요. 가사·808 햅틱·비주얼라이저에 반영됩니다.",
-                    "Measures latency for Bluetooth or external DAC devices using a 120 BPM click track and applies it automatically on device switch across lyrics, bass haptics, and visualizer.",
+                    "블루투스·외부 DAC 등 출력 기기별 오디오 지연을 120 BPM 클릭음으로 측정하고 기기 전환 시 자동으로 적용해요. 가사·808 햅틱·비주얼라이저·동영상(MV/YouTube)에 반영됩니다.",
+                    "Measures latency for Bluetooth or external DAC devices using a 120 BPM click track and applies it automatically on device switch across lyrics, bass haptics, visualizer, and videos (MV/YouTube).",
                 ),
                 changed = activeAudioSyncOffsetMs > 0,
             ) {

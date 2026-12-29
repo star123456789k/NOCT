@@ -1255,7 +1255,11 @@ class LyricsRepository(
     suspend fun download(song: Song): Lyrics? {
         chosen(song)?.let { src -> fetch(song, src)?.let { return it } }
         saved(song)?.takeIf { it.wordSynced }?.let { linedUp(song, it)?.let { l -> return l } }
-        val order = settings().lyricsSources
+        val order = if (com.prism.music.playback.YouTubeVideoRegistry.isYouTubeOnly(song.id)) {
+            listOf(LyricsSource.YOUTUBE_CAPTIONS)
+        } else {
+            settings().lyricsSources
+        }
         var best: Lyrics? = null
         var censored: Lyrics? = null
         for (src in order.filter { it in WORD_SOURCES } + order.filter { it !in WORD_SOURCES }) {
@@ -1297,7 +1301,11 @@ class LyricsRepository(
         }
         var plainFallback: Lyrics? = null
         var censored: Lyrics? = null
-        val order = s.lyricsSources
+        val order = if (com.prism.music.playback.YouTubeVideoRegistry.isYouTubeOnly(song.id)) {
+            listOf(LyricsSource.YOUTUBE_CAPTIONS)
+        } else {
+            s.lyricsSources
+        }
         // The sources used to be asked strictly one after another, so a song most of them don't have (or one slow
         // source) waited for each in turn: about a minute for some songs. Now each source has [HEAD_START_MS] to
         // answer before the next one is asked as well (at once if it's done sooner), and the answers are still taken

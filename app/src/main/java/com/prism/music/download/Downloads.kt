@@ -91,7 +91,9 @@ private fun partSongId(id: String) = id.substringAfter(':')
  * not as the album track.
  */
 internal fun downloadsAsSong(song: Song, s: com.prism.music.data.prefs.AppSettings): Boolean =
-    song.isVideo && !song.isUpload && !song.isLive && !song.isEpisode && swapsVideos(s)
+    song.isVideo && !song.isUpload && !song.isLive && !song.isEpisode &&
+        !com.prism.music.playback.YouTubeVideoRegistry.isYouTubeOnly(song.id) &&
+        swapsVideos(s)
 
 /** The download stand-ins as kept since 1.8.1 (#315, "download_standins"): video id -> the song id it came down as. */
 internal fun readStandIns(prefs: android.content.SharedPreferences): Map<String, String> =
@@ -658,26 +660,57 @@ class DownloadRepository(private val context: Context, private val c: AppContain
     fun videoSaved(videoId: String): Boolean = _videos.value.values.any { it.videoId == videoId && it.state == Download.STATE_COMPLETED }
 
     /**
-     * Saves the song's music video for offline: the song itself (so it's in Downloads), the video's picture
-     * and, when the video isn't the song, the video's own audio, which its picture is timed to. The player's
-     * video mode reads them from the download cache under the same keys it streams with.
+     * Saves the song's music video or a direct YouTube video for offline: the audio stream (so it's
+     * in Downloads), the video's picture at [maxHeight]p (or global Settings default), and when the
+     * video isn't the song, the video's own audio timed to the picture.
+     *
+     * For direct YouTube videos ([youtubeOnly] or explicit `song.isVideo`), [asIs] is forced `true`
+     * so "Songs, not videos" never swaps the downloaded video into an unrelated album track.
      */
-    fun downloadVideo(song: Song) {
+    fun downloadVideo(
+        song: Song,
+        maxHeight: Int? = null,
+        youtubeOnly: Boolean = com.prism.music.playback.YouTubeVideoRegistry.isYouTubeOnly(song.id),
+        replaceExisting: Boolean = false,
+    ) {
         if (song.isLive) return
-        download(song)
-        if (_videos.value[song.id]?.state.let { it == Download.STATE_COMPLETED || it == Download.STATE_DOWNLOADING || it == Download.STATE_QUEUED }) return
+        if (youtubeOnly) com.prism.music.playback.YouTubeVideoRegistry.markYouTubeOnly(song.id, true)
+        val existingState = _videos.value[song.id]?.state
+        if (existingState == Download.STATE_COMPLETED || existingState == Download.STATE_DOWNLOADING || existingState == Download.STATE_QUEUED) {
+            if (!replaceExisting) return
+            removeVideo(song.id)
+        }
+        val keepVideoAsIs = youtubeOnly || song.isVideo
+        download(song, asIs = keepVideoAsIs)
         c.scope.launch {
-            val videoId = if (song.isVideo) song.id else c.queue.counterparts[song.id]
+            val videoId = if (song.isVideo || youtubeOnly) song.id else c.queue.counterparts[song.id]
                 ?: runCatching { kotlinx.coroutines.withContext(Dispatchers.IO) { c.ytm.findMusicVideo(song) } }.getOrNull()?.also { c.queue.counterparts[song.id] = it }
             if (videoId == null) { c.player.reportError(tr(R.string.no_music_video_to_download_for)); return@launch }
+            if (maxHeight != null && maxHeight > 0) {
+                com.prism.music.playback.YouTubeVideoRegistry.setDownloadMaxHeight(videoId, maxHeight)
+            }
+            if (replaceExisting) {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    runCatching { c.downloadCache.removeResource("video:$videoId") }
+                }
+            }
             val data = InnerTube.json.encodeToString(VideoPart.serializer(), VideoPart(song, videoId)).toByteArray()
-            val picture = DownloadRequest.Builder(VIDEO_PICTURE + song.id, android.net.Uri.parse("prism://video/$videoId"))
+            val videoUri = if (maxHeight != null && maxHeight > 0) {
+                android.net.Uri.parse("prism://video/$videoId?h=$maxHeight")
+            } else {
+                android.net.Uri.parse("prism://video/$videoId")
+            }
+            val picture = DownloadRequest.Builder(VIDEO_PICTURE + song.id, videoUri)
                 .setCustomCacheKey("video:$videoId").setData(data).build()
             add(picture)
             if (videoId != song.id) {
                 val audio = DownloadRequest.Builder(VIDEO_AUDIO + song.id, android.net.Uri.parse("prism://audio/$videoId"))
                     .setCustomCacheKey(videoId).setData(data).build()
                 add(audio)
+            }
+            // Prefetch video description & chapters so offline viewing has full video context too.
+            c.scope.launch(Dispatchers.IO) {
+                runCatching { com.prism.music.custom.CustomVideoDetails.load(c.innerTube, videoId) }
             }
         }
     }

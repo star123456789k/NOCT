@@ -70,11 +70,13 @@ class PrismMediaSourceFactory(
             return audio.createMediaSource(item)
         }
         // A distinct URI marks the audio leg so toggling back rebuilds the source.
+        val vh = mediaItem.localConfiguration?.uri?.getQueryParameter("vh")
         val audioItem = mediaItem.buildUpon()
             .setUri(Uri.parse("prism://audio/$videoId?leg=video"))
             .setCustomCacheKey(videoId)
             .build()
-        val videoItem = MediaItem.Builder().setMediaId("video:$videoId").setUri("prism://video/$videoId").build()
+        val videoUri = if (!vh.isNullOrBlank()) "prism://video/$videoId?h=$vh" else "prism://video/$videoId"
+        val videoItem = MediaItem.Builder().setMediaId("video:$videoId").setUri(videoUri).build()
         return MergingMediaSource(true, false, audio.createMediaSource(audioItem), video.createMediaSource(videoItem))
     }
 }

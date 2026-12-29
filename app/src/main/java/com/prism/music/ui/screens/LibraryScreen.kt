@@ -836,6 +836,19 @@ fun LibraryScreen(bottomPadding: Dp) {
                                 LibraryTile.SAVED -> item(key = "tile-saved") { ShortcutTile(tr(R.string.saved_while_playing), tr(R.string.saved_while_playing_tile), PrismIcons.DownloadDone, asList) { nav.go(Routes.SAVED) } }
                             }
                         }
+                        item(key = "tile-watch-later") {
+                            val wlEntries by c.watchLater.entries.collectAsState()
+                            val wlArt = wlEntries.firstOrNull()?.song?.thumbnail
+                            ShortcutTile(
+                                title = com.prism.music.trBi("나중에 보기", "Watch Later"),
+                                subtitle = if (!settings.library.subtitles) ""
+                                else if (wlEntries.isEmpty()) com.prism.music.trBi("YouTube 동영상 모아보기", "Saved YouTube videos")
+                                else com.prism.music.trBi("동영상 %d개", "%d videos", wlEntries.size),
+                                icon = PrismIcons.BookmarkFilled,
+                                asList = asList,
+                                art = wlArt,
+                            ) { nav.go(Routes.WATCH_LATER) }
+                        }
                       }
                       val folderTile: @Composable (com.prism.music.data.PlaylistFolder) -> Unit = { f ->
                             val first = f.playlists.firstNotNullOfOrNull { id -> myPlaylists.firstOrNull { com.prism.music.data.PrismLibrary.samePlaylist(it.id, id) } }

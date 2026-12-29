@@ -1113,6 +1113,43 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                             Beside { ArtistScreen(it.arguments?.getString("id")!!, bottomPadding) }
                         }
                         noctPage(
+                            "artist-youtube/{channelId}?name={name}&artistId={artistId}",
+                            listOf(
+                                navArgument("channelId") { type = NavType.StringType },
+                                navArgument("name") { type = NavType.StringType; defaultValue = "" },
+                                navArgument("artistId") { type = NavType.StringType; nullable = true; defaultValue = null },
+                            ),
+                        ) {
+                            Beside(withMood = true) {
+                                com.prism.music.ui.screens.ArtistYouTubeScreen(
+                                    channelId = it.arguments?.getString("channelId")!!,
+                                    artistName = it.arguments?.getString("name").orEmpty(),
+                                    artistId = it.arguments?.getString("artistId"),
+                                    bottomPadding = bottomPadding,
+                                )
+                            }
+                        }
+                        noctPage(
+                            "youtube-playlist/{playlistId}?title={title}",
+                            listOf(
+                                navArgument("playlistId") { type = NavType.StringType },
+                                navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                            ),
+                        ) {
+                            Beside(withMood = true) {
+                                com.prism.music.ui.screens.YouTubePlaylistScreen(
+                                    playlistId = it.arguments?.getString("playlistId")!!,
+                                    title = it.arguments?.getString("title").orEmpty(),
+                                    bottomPadding = bottomPadding,
+                                )
+                            }
+                        }
+                        noctPage(Routes.WATCH_LATER) {
+                            Beside(withMood = true) {
+                                com.prism.music.ui.screens.WatchLaterScreen(bottomPadding = bottomPadding)
+                            }
+                        }
+                        noctPage(
                             "browse/{id}?params={params}&title={title}",
                             listOf(
                                 navArgument("id") { type = NavType.StringType },

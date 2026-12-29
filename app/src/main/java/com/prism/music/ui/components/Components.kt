@@ -996,23 +996,37 @@ internal class KeepFlingsOffSheet : androidx.compose.ui.input.nestedscroll.Neste
 
 // ---------------------------------------------------------------- Song actions
 
-/** "Download video": saves the song's music video (and the song) for offline; tapped again, takes the video back. */
+/** "Download video": opens the quality-picker sheet every time to save or manage the video offline. */
 @Composable
-fun videoDownloadAction(song: Song, video: com.prism.music.download.VideoDownload?): ActionItem? {
+fun videoDownloadAction(
+    song: Song,
+    video: com.prism.music.download.VideoDownload?,
+    onPickQuality: (() -> Unit)? = null,
+): ActionItem? {
     if (song.isLive) return null
     val c = LocalContainer.current
     val done = video?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
     val failed = video?.state == androidx.media3.exoplayer.offline.Download.STATE_FAILED
+    val savedHeight = if (done) com.prism.music.playback.YouTubeVideoRegistry.downloadMaxHeightOf(song.id) else null
     return ActionItem(
-        PrismIcons.Video, if (done) tr(R.string.remove_downloaded_video) else tr(R.string.download_video),
+        PrismIcons.Video,
+        if (done) tr(R.string.remove_downloaded_video) else tr(R.string.download_video),
         value = when {
-            done -> tr(R.string.saved_2)
+            done -> savedHeight?.let { "${it}p · ${tr(R.string.saved_2)}" } ?: tr(R.string.saved_2)
             failed -> tr(R.string.failed_tap_to_remove)
             video != null -> "${video.percent.toInt().coerceAtLeast(0)}%"
             else -> null
         },
         active = done, keepOpen = true,
-    ) { if (video != null) c.downloads.removeVideo(song.id) else c.downloads.downloadVideo(song) }
+    ) {
+        if (onPickQuality != null) {
+            onPickQuality()
+        } else if (video != null) {
+            c.downloads.removeVideo(song.id)
+        } else {
+            c.downloads.downloadVideo(song)
+        }
+    }
 }
 
 /**
@@ -1028,7 +1042,10 @@ fun SongActionsSheet(song: Song, extra: List<SheetItem> = emptyList(), onDismiss
     val downloads by c.downloadState.collectAsState()
     val videos by c.videoState.collectAsState()
     val disliked by c.library.dislikedIds.collectAsState()
+    val watchLaterIds by c.watchLater.ids.collectAsState()
+    val haptics = com.prism.music.ui.theme.obsidian.rememberNoctHaptics()
     var pickPlaylist by remember { mutableStateOf(false) }
+    var pickVideoQuality by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
     var credits by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
@@ -1036,6 +1053,7 @@ fun SongActionsSheet(song: Song, extra: List<SheetItem> = emptyList(), onDismiss
     var versions by remember { mutableStateOf(false) }
     val picks by c.versions.picks.collectAsState()
     val isLiked = song.id in liked
+    val inWatchLater = song.id in watchLaterIds
     val standIns by c.downloadStandIns.collectAsState()
     val dl = downloads.forRow(song.id, standIns)
     val downloaded = dl?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
@@ -1049,6 +1067,7 @@ fun SongActionsSheet(song: Song, extra: List<SheetItem> = emptyList(), onDismiss
 
     // The playlist picker and the share sheet take over from the sheet.
     if (pickPlaylist) { PlaylistPicker(song) { pickPlaylist = false; onDismiss() }; return }
+    if (pickVideoQuality) { VideoQualityDownloadSheet(listOf(song)) { pickVideoQuality = false; onDismiss() }; return }
     // 1.8.3: the listener's own tags on it.
     var tagging by remember { mutableStateOf(false) }
     if (tagging) { TagPicker(listOf(song), song.title) { tagging = false; onDismiss() }; return }
@@ -1098,6 +1117,16 @@ fun SongActionsSheet(song: Song, extra: List<SheetItem> = emptyList(), onDismiss
         if (song.isEpisode && song.id in c.episodes.played.value) ActionItem(PrismIcons.Refresh, tr(R.string.mark_as_unplayed)) { c.episodes.forget(song.id); c.episodes.unmarkPlayed(song.id) }
         else if (song.isEpisode) ActionItem(PrismIcons.DoneAll, tr(R.string.mark_as_played)) { c.episodes.markPlayed(song.id) } else null,
         if (rss) null else ActionItem(PrismIcons.PlaylistAdd, tr(R.string.add_to_playlist), keepOpen = true) { pickPlaylist = true },
+        if (rss || local) null else ActionItem(
+            if (inWatchLater) PrismIcons.BookmarkFilled else PrismIcons.Bookmark,
+            if (inWatchLater) com.prism.music.trBi("나중에 보기에서 삭제", "Remove from Watch Later") else com.prism.music.trBi("나중에 보기에 추가", "Add to Watch Later"),
+            active = inWatchLater,
+            keepOpen = true,
+        ) {
+            val added = c.watchLater.toggle(song)
+            if (added) haptics.playlistAddedConfirm() else haptics.lyricMicroTap()
+            toast(if (added) com.prism.music.trBi("나중에 보기에 추가됨", "Added to Watch Later") else com.prism.music.trBi("나중에 보기에서 삭제됨", "Removed from Watch Later"))
+        },
         if (rss) null else ActionItem(PrismIcons.Tag, tr(R.string.add_a_tag), value = tagsValue(songTags), active = songTags.isNotEmpty(), keepOpen = true) { tagging = true },
         // A picked version's album and artists (#328): it plays as that recording.
         shown.album?.id?.let { id -> ActionItem(PrismIcons.Album, tr(R.string.go_to_album), value = shown.album?.title?.takeIf { it.length <= 22 }) { nav.go(Routes.album(id)) } },
@@ -1125,7 +1154,7 @@ fun SongActionsSheet(song: Song, extra: List<SheetItem> = emptyList(), onDismiss
         else ActionItem(PrismIcons.Refresh, com.prism.music.trBi("곡명 다시 번역", "Retranslate title")) {
             com.prism.music.custom.CustomTitleTranslator.launchSongRetranslate(context, c.http, c.translator, song, translateTarget)
         },
-        if (song.isEpisode || local) null else videoDownloadAction(song, videos[song.id]),
+        if (song.isEpisode || local) null else videoDownloadAction(song, videos[song.id]) { pickVideoQuality = true },
         if (song.isEpisode) null else if (song.id in disliked) ActionItem(PrismIcons.ThumbDownFilled, tr(R.string.not_for_me), active = true, keepOpen = true) { c.library.setDisliked(song, false) }
         else ActionItem(PrismIcons.ThumbDown, tr(R.string.not_for_me)) { c.library.setDisliked(song, true); toast(tr(R.string.got_it_prism_will_steer_clear)) },
         // Plays as usual, but its plays don't shape recommendations (a song played for someone else).
@@ -1197,6 +1226,7 @@ fun PlaylistPicker(songs: List<Song>, what: String, onDismiss: () -> Unit) {
     val c = LocalContainer.current
     val playlists by c.library.playlists.collectAsState()
     val prismLists by c.prismLibrary.lists.collectAsState()
+    val watchLaterIds by c.watchLater.ids.collectAsState()
     // A file on the phone can only go in a Prism playlist (YouTube Music has no copy of it).
     val signedIn = c.settings.current.isLoggedIn && songs.none { it.isLocal }
     val ids = songs.map { it.id }
@@ -1242,6 +1272,10 @@ fun PlaylistPicker(songs: List<Song>, what: String, onDismiss: () -> Unit) {
             com.prism.music.data.PlaylistMembership.counts(ids, known)
         }
     }
+    val watchLaterCandidates = remember(songs) { songs.filter { !it.isLocal && !it.isRss } }
+    val allInWatchLater = remember(watchLaterCandidates, watchLaterIds) {
+        watchLaterCandidates.isNotEmpty() && watchLaterCandidates.all { it.id in watchLaterIds }
+    }
     PrismSheet(onDismiss = onDismiss) { close ->
         Column(Modifier.padding(bottom = 20.dp).testTag("playlistPicker")) {
             Text(tr(R.string.add_to_playlist), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp))
@@ -1251,6 +1285,25 @@ fun PlaylistPicker(songs: List<Song>, what: String, onDismiss: () -> Unit) {
             )
             Spacer(Modifier.height(10.dp))
             SheetAction(PrismIcons.Add, tr(R.string.new_playlist)) { creating = true }
+            if (watchLaterCandidates.isNotEmpty()) {
+                SheetAction(
+                    if (allInWatchLater) PrismIcons.BookmarkFilled else PrismIcons.Bookmark,
+                    if (allInWatchLater) com.prism.music.trBi("나중에 보기에서 삭제", "Remove from Watch Later")
+                    else com.prism.music.trBi("나중에 보기", "Watch Later"),
+                ) {
+                    close {
+                        if (allInWatchLater) {
+                            watchLaterCandidates.forEach { c.watchLater.remove(it.id) }
+                            noctHaptics.lyricMicroTap()
+                            toast(com.prism.music.trBi("나중에 보기에서 삭제됨", "Removed from Watch Later"))
+                        } else {
+                            watchLaterCandidates.forEach { c.watchLater.add(it) }
+                            noctHaptics.playlistAddedConfirm()
+                            toast(com.prism.music.trBi("나중에 보기에 추가됨", "Added to Watch Later"))
+                        }
+                    }
+                }
+            }
             if (mine.size > 8) SearchField(query, tr(R.string.find_a_playlist), { query = it }, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             if (mine.isEmpty()) Text(
                 if (signedIn) tr(R.string.your_playlists_show_up_here_once) else tr(R.string.make_your_first_playlist_it_s), style = MaterialTheme.typography.bodyMedium,

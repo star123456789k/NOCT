@@ -95,6 +95,12 @@ object Routes {
     fun artist(ref: com.prism.music.data.model.ArtistRef) =
         artist(ref.id ?: (com.prism.music.data.innertube.YouTubeMusic.ARTIST_BY_NAME + ref.name))
     fun liked(genre: String? = null) = if (genre == null) "liked" else "liked?genre=${Uri.encode(genre)}"
+    const val WATCH_LATER = "watch_later"
+    fun artistYouTube(channelId: String, artistName: String, artistId: String? = null) =
+        "artist-youtube/${Uri.encode(channelId)}?name=${Uri.encode(artistName)}" +
+            (artistId?.takeIf { it.isNotBlank() }?.let { "&artistId=${Uri.encode(it)}" } ?: "")
+    fun youtubePlaylist(playlistId: String, title: String) =
+        "youtube-playlist/${Uri.encode(playlistId)}?title=${Uri.encode(title)}"
     fun browse(id: String, params: String?, title: String) =
         "browse/${Uri.encode(id)}?params=${Uri.encode(params ?: "")}&title=${Uri.encode(title)}"
 }

@@ -198,6 +198,9 @@ class PlayerConnection(private val context: Context, private val c: AppContainer
     private val _videoAspectRatio = MutableStateFlow(DEFAULT_VIDEO_ASPECT_RATIO)
     /** Live decoded video aspect ratio (width * pixelWidthHeightRatio / height), defaulting to 16:9 until VideoSize arrives. */
     val videoAspectRatio: StateFlow<Float> = _videoAspectRatio
+    private val _currentYouTubeOnly = MutableStateFlow(false)
+    /** True when the active item is a non-music YouTube upload (`YOUTUBE_ONLY`, excluded from Replay stats). */
+    val currentYouTubeOnly: StateFlow<Boolean> = _currentYouTubeOnly
     private val _hasNext = MutableStateFlow(false)
     val hasNext: StateFlow<Boolean> = _hasNext
     private val _hasPrevious = MutableStateFlow(false)
@@ -501,12 +504,24 @@ class PlayerConnection(private val context: Context, private val c: AppContainer
         val first = if (shuffle) songs.indices.random() else startIndex.coerceIn(0, songs.lastIndex)
         val tapped = songs[first]
         val everywhere = songsEverywhere()
+        val tappedYouTubeOnly = YouTubeVideoRegistry.isYouTubeOnly(tapped.id)
         // #383: a playlist's videos, as YouTube pairs them with their songs (one request), for when each comes up.
-        val pairsFrom = playlistToPair(everywhere, source, c.settings.current.isLoggedIn)
+        val pairsFrom = if (tappedYouTubeOnly) null else playlistToPair(everywhere, source, c.settings.current.isLoggedIn)
         // Live streams play as they are: they have no "song version" to swap in.
         if ((shuffle && !everywhere) || !tapped.isVideo || tapped.isLive || tapped.isEpisode) {
             if (pairsFrom != null) scope.launch { pairPlaylist(pairsFrom, tapped.id, source.title) }
             startQueue(songs, first, source, shuffle, null, rest = rest)
+            return
+        }
+        // Direct YouTube-only videos (including offline downloaded YouTube videos) always open directly in video mode
+        // and never get swapped to an unrelated audio track.
+        if (tappedYouTubeOnly) {
+            val blockedByMobileData = VideoOnData.off(c) && !c.downloads.videoSaved(tapped.id)
+            if (!blockedByMobileData) {
+                _showPlayer.tryEmit(Unit)
+                service?.videoWanted = true
+            }
+            startQueue(songs, first, source, shuffle, tapped.id.takeUnless { blockedByMobileData }, rest = rest)
             return
         }
         // With the Song / Video switch off the player is audio only (#48): a music video plays as its song, or as
@@ -525,6 +540,54 @@ class PlayerConnection(private val context: Context, private val c: AppContainer
             if (token != playToken) return@launch
             val list = if (song == null) songs else songs.toMutableList().also { it[first] = song }
             startQueue(list, first, source, shuffle, tapped.id.takeUnless { audioOnly }, rest = rest)
+        }
+    }
+
+    /**
+     * Hybrid in-app playback for direct YouTube channel videos, channel playlists, and Watch Later:
+     * - If YouTube Music supports this video as an official music video/track -> plays in **Music+Video mode**
+     *   (video open immediately, Song↔Video toggle, synced lyrics, AI translation, and Replay stats work).
+     * - Otherwise (regular YouTube upload: vlog, behind-the-scenes, teaser, talk, Shorts) -> plays in
+     *   **In-App YouTube Watch mode** (`EXTRA_YOUTUBE_ONLY = true`, excluded from Replay stats, with
+     *   resolution/speed/chapters/comments and YouTube related-video autoplay).
+     */
+    fun playYouTubeVideos(
+        videos: List<com.prism.music.data.innertube.YouTubeVideoItem>,
+        startIndex: Int,
+        sourceTitle: String,
+        artistIdFallback: String? = null,
+    ) {
+        if (videos.isEmpty()) return
+        val first = startIndex.coerceIn(0, videos.lastIndex)
+        val tapped = videos[first]
+        val blockedByMobileData = VideoOnData.off(c) && !c.downloads.videoSaved(tapped.videoId)
+        val token = ++playToken
+        if (!blockedByMobileData) _showPlayer.tryEmit(Unit)
+        val source = QueueSource(QueueKind.OTHER, sourceTitle.ifBlank { tapped.channelName }, seedId = tapped.videoId)
+        scope.launch {
+            val eligibility = YouTubePlaybackRouter.resolveEligibility(c, tapped, artistIdFallback)
+            if (token != playToken) return@launch
+            val baseSongs = videos.map { it.toSong(artistIdFallback) }.toMutableList()
+            when (eligibility) {
+                is MusicEligibility.MusicSupported -> {
+                    baseSongs[first] = eligibility.counterpartSong
+                    val startVideo = eligibility.videoId.takeUnless { blockedByMobileData }
+                    if (startVideo != null) service?.videoWanted = true
+                    startQueue(baseSongs, first, source, shuffle = false, startVideo = startVideo)
+                }
+                is MusicEligibility.YouTubeOnly -> {
+                    // Mark companion items in this YouTube session so non-music uploads stay in video mode.
+                    videos.forEachIndexed { i, v ->
+                        if (i == first || v.isShort || v.isLive || YouTubePlaybackRouter.isLikelyNonMusicTitle(v.title)) {
+                            YouTubeVideoRegistry.markYouTubeOnly(v.videoId, true)
+                        }
+                    }
+                    baseSongs[first] = eligibility.videoSong
+                    val startVideo = tapped.videoId.takeUnless { blockedByMobileData }
+                    if (startVideo != null) service?.videoWanted = true
+                    startQueue(baseSongs, first, source, shuffle = false, startVideo = startVideo)
+                }
+            }
         }
     }
 
@@ -1345,6 +1408,18 @@ class PlayerConnection(private val context: Context, private val c: AppContainer
         }
     }
 
+    /** Switches live video streaming quality (e.g. 1080 / 720 / 480 / 360, or null for Auto) seamlessly in place. */
+    fun setVideoQualityOverride(maxHeight: Int?) {
+        val s = service ?: return
+        val vid = player?.currentMediaItem?.videoModeId ?: _current.value?.id ?: return
+        YouTubeVideoRegistry.setLiveMaxHeight(vid, maxHeight)
+        _videoLoading.value = true
+        scope.launch {
+            s.applyVideoQualityOverride(maxHeight)
+            refresh()
+        }
+    }
+
     override fun onRenderedFirstFrame() {
         _videoLoading.value = false
     }
@@ -1469,6 +1544,8 @@ class PlayerConnection(private val context: Context, private val c: AppContainer
         val wasLive = _current.value?.isLive == true
         if (changed) _videoFailedFor.value = null
         _current.value = song
+        _currentYouTubeOnly.value = item?.isYouTubeOnly == true
+        YouTubeVideoRegistry.syncActiveVideo(item?.videoModeId ?: song?.id)
         // #610: at a crossfade's hand-over the next song loads while Mix's second player plays the ending one: playing.
         val (playing, loading) = shownPlayState(p.playbackState, p.isPlaying, p.playWhenReady, c.mixState.carrying.value.let { it != null && it == item?.mediaId })
         _isPlaying.value = playing

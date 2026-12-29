@@ -369,6 +369,56 @@ class InnerTube(
     }
 
     /**
+     * Asks youtube.com (the WEB client) with the signed-in account's cookies and SAPISIDHASH for
+     * youtube.com-only account surfaces like Watch Later (`VLWL` / `browse/edit_playlist`).
+     * Falls back to anonymous [webPost] when signed out.
+     */
+    suspend fun webPostSignedIn(endpoint: String, body: JsonObject): JsonObject = withContext(Dispatchers.IO) {
+        val s = current
+        if (!s.isLoggedIn) return@withContext webPost(endpoint, body)
+        val ytOrigin = "https://www.youtube.com"
+        val payload = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", "WEB")
+                    put("clientVersion", WEB_CLIENT_VERSION)
+                    put("hl", hl)
+                    put("gl", gl)
+                    put("platform", "DESKTOP")
+                    put("userAgent", USER_AGENT)
+                    if (visitorData.isNotBlank() && !plainContext) put("visitorData", visitorData)
+                }
+                putJsonObject("user") {
+                    onBehalfOfUser()?.let { put("onBehalfOfUser", it) }
+                }
+            }
+            body.forEach { (k, v) -> put(k, v) }
+        }
+        val reqBuilder = Request.Builder()
+            .url("https://www.youtube.com/youtubei/v1/$endpoint?prettyPrint=false")
+            .post(payload.toString().toRequestBody(JSON_TYPE))
+            .header("User-Agent", USER_AGENT)
+            .header("Origin", ytOrigin)
+            .header("Referer", "$ytOrigin/")
+            .header("X-Origin", ytOrigin)
+            .header("X-YouTube-Client-Name", "1")
+            .header("X-YouTube-Client-Version", WEB_CLIENT_VERSION)
+            .header("Cookie", s.cookie)
+            .header("X-Goog-AuthUser", s.authUser.toString())
+        if (visitorData.isNotBlank() && !plainContext) reqBuilder.header("X-Goog-Visitor-Id", visitorData)
+        authorization(origin = ytOrigin)?.let { reqBuilder.header("Authorization", it) }
+        val client = if (com.prism.music.custom.CustomProxyManager.isBrowseOrSearchEndpoint(endpoint)) browseHttp else http
+        client.newCall(reqBuilder.build()).execute().use { resp ->
+            val text = resp.body.string()
+            if (!resp.isSuccessful) {
+                val msg = runCatching { json.parseToJsonElement(text).str("error", "message") }.getOrNull()
+                throw InnerTubeException(msg ?: "YouTube returned HTTP ${resp.code}", resp.code)
+            }
+            json.parseToJsonElement(text).jsonObject
+        }
+    }
+
+    /**
      * Asks YouTube Music as its Android app (anonymously). Its lyrics page carries time-synced lyrics (LyricFind's,
      * line by line) that the web client's has only as plain text.
      */

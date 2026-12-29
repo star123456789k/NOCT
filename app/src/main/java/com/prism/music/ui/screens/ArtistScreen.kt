@@ -439,6 +439,20 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
             c.ytm.liveStreams(page.channelId ?: page.id, com.prism.music.data.model.ArtistRef(page.name, page.id))
         }.getOrDefault(emptyList()).map { SongItem(it) }
     }
+    // Direct www.youtube.com Official Artist Channel uploads (includes regular videos, vlogs, teasers, behind-the-scenes).
+    val ytChannelPreview by produceState<Pair<String, com.prism.music.data.innertube.YouTubeChannelPage>?>(null, page.id, offline, uploads) {
+        if (offline || uploads) { value = null; return@produceState }
+        value = runCatching { c.youtubeChannels.loadArtistChannelPreview(page) }.getOrNull()
+    }
+    val ytChannelId = ytChannelPreview?.first ?: page.channelId?.takeIf { it.startsWith("UC") && !uploads }
+    val ytChannelVideos = remember(ytChannelPreview) { ytChannelPreview?.second?.videos.orEmpty() }
+    val ytWatchLaterIds by c.watchLater.ids.collectAsState()
+    val ytVideoDownloads by c.videoState.collectAsState()
+    val ytHaptics = com.prism.music.ui.theme.obsidian.rememberNoctHaptics()
+    var ytActionVideo by remember { mutableStateOf<com.prism.music.data.innertube.YouTubeVideoItem?>(null) }
+    var ytDownloadVideo by remember { mutableStateOf<com.prism.music.data.innertube.YouTubeVideoItem?>(null) }
+    var ytCommentsVideo by remember { mutableStateOf<com.prism.music.data.innertube.YouTubeVideoItem?>(null) }
+    var ytDetailsVideo by remember { mutableStateOf<com.prism.music.data.innertube.YouTubeVideoItem?>(null) }
     // Play: their top songs in order (the whole list behind "See all" when it loads quickly).
     val playTop: () -> Unit = {
         val shelf = sections.topSongs
@@ -570,6 +584,49 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
                         )
                     }
                 }
+                if (!offline && ytChannelId != null && ytChannelVideos.isNotEmpty()) {
+                    item("youtube-channel") {
+                        AppleHeader(
+                            com.prism.music.trBi("YouTube 채널 동영상", "YouTube Channel"),
+                            onMore = { nav.go(Routes.artistYouTube(ytChannelId, page.name, page.id)) },
+                        )
+                        Column(Modifier.fillMaxWidth()) {
+                            ytChannelVideos.take(4).forEachIndexed { idx, video ->
+                                val dl = ytVideoDownloads[video.videoId]
+                                YouTubeVideoRow(
+                                    video = video,
+                                    savedWatchLater = video.videoId in ytWatchLaterIds,
+                                    downloadState = dl?.state,
+                                    downloadPercent = dl?.percent ?: 0f,
+                                    showChannel = false,
+                                    onClick = {
+                                        c.player.playYouTubeVideos(
+                                            videos = ytChannelVideos,
+                                            startIndex = idx,
+                                            sourceTitle = "${page.name} · YouTube",
+                                            artistIdFallback = page.id,
+                                        )
+                                    },
+                                    onToggleWatchLater = {
+                                        val added = c.watchLater.toggle(
+                                            song = video.toSong(artistIdFallback = page.id),
+                                            viewCountText = video.viewCountText,
+                                            publishedText = video.publishedText,
+                                        )
+                                        if (added) ytHaptics.playlistAddedConfirm() else ytHaptics.lyricMicroTap()
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            if (added) com.prism.music.trBi("나중에 보기에 추가됨", "Added to Watch Later")
+                                            else com.prism.music.trBi("나중에 보기에서 삭제됨", "Removed from Watch Later"),
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    },
+                                    onMore = { ytActionVideo = video },
+                                )
+                            }
+                        }
+                    }
+                }
                 sections.live?.let { s -> item("live") { AppleHeader(tr(R.string.live), more(s, isVideos = isVideoShelf(s))); CardRow(s.items, 260.dp, aspect = 16f / 9f, open = open, dim = dimmed) } }
                 sections.featured?.let { s -> item("featured") { AppleHeader(tr(R.string.appears_on), more(s)); CardRow(s.items, 150.dp, open = open, dim = dimmed) } }
                 sections.playlists?.let { s -> item("playlists") { AppleHeader(tr(R.string.artist_playlists), more(s)); CardRow(s.items, 150.dp, open = open, dim = dimmed) } }
@@ -586,12 +643,46 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
             ScrollEdge({ solid }, statusTop + 60.dp + 34.dp, pageHeight) { m -> scrollEdgeBackdrop(m) }
             ArtistTopBar(page, { solid }, hasMix = page.radioPlaylistId != null && !offline, favorite = favorite,
                 onMix = mix, onShare = { sharing = true }, onSignature = { showSignature = true }, onFavorite = toggleFavorite,
-                onColor = { pageColor = true }, shareable = !uploads)
+                onColor = { pageColor = true },
+                onYouTubeChannel = if (!offline && ytChannelId != null) ({ nav.go(Routes.artistYouTube(ytChannelId, page.name, page.id)) }) else null,
+                shareable = !uploads)
             }
         }
 
         if (showInfo) InfoSheet(page, genre, favorite, onFavorite = toggleFavorite, onShare = { showInfo = false; sharing = true }) { showInfo = false }
         if (showSignature) SignatureSheet(page, genre) { showSignature = false }
+        ytActionVideo?.let { target ->
+            YouTubeVideoActionSheet(
+                video = target,
+                artistIdFallback = page.id,
+                onPlay = {
+                    val idx = ytChannelVideos.indexOfFirst { it.videoId == target.videoId }.coerceAtLeast(0)
+                    c.player.playYouTubeVideos(
+                        videos = if (ytChannelVideos.isNotEmpty()) ytChannelVideos else listOf(target),
+                        startIndex = idx,
+                        sourceTitle = "${page.name} · YouTube",
+                        artistIdFallback = page.id,
+                    )
+                },
+                onDownloadQuality = { ytDownloadVideo = target },
+                onComments = { ytCommentsVideo = target },
+                onDetails = { ytDetailsVideo = target },
+                onDismiss = { ytActionVideo = null },
+            )
+        }
+        ytDownloadVideo?.let { target ->
+            com.prism.music.ui.components.VideoQualityDownloadSheet(
+                songs = listOf(target.toSong(artistIdFallback = page.id)),
+                youtubeOnly = com.prism.music.playback.YouTubeVideoRegistry.isYouTubeOnly(target.videoId),
+                onDismiss = { ytDownloadVideo = null },
+            )
+        }
+        ytCommentsVideo?.let { target ->
+            com.prism.music.custom.YouTubeCommentsSheet(target.videoId, target.title) { ytCommentsVideo = null }
+        }
+        ytDetailsVideo?.let { target ->
+            YouTubeVideoDescriptionSheet(videoId = target.videoId, title = target.title) { ytDetailsVideo = null }
+        }
     }
     // The page's own color (1.7.2): any color, or back to the photo's.
     if (pageColor) {
@@ -855,6 +946,7 @@ internal fun ArtistTopBar(
     page: ArtistPage, solid: () -> Float,
     hasMix: Boolean, favorite: Boolean, onMix: () -> Unit, onShare: () -> Unit, onSignature: () -> Unit, onFavorite: () -> Unit,
     onColor: () -> Unit,
+    onYouTubeChannel: (() -> Unit)? = null,
     /** An uploaded artist has no page anyone else could open. */
     shareable: Boolean = true,
 ) {
@@ -885,10 +977,18 @@ internal fun ArtistTopBar(
             )
             com.prism.music.ui.components.RoundAction(PrismIcons.ArrowBack, tr(R.string.back), Modifier.align(Alignment.CenterStart).padding(start = 12.dp), glass = true) { nav.back() }
             Row(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onYouTubeChannel != null) {
+                    com.prism.music.ui.components.RoundAction(PrismIcons.Video, com.prism.music.trBi("YouTube 채널", "YouTube Channel"), glass = true, onClick = onYouTubeChannel)
+                }
                 if (hasMix) com.prism.music.ui.components.RoundAction(PrismIcons.Radio, tr(R.string.start_mix, page.name), glass = true, onClick = onMix)
                 Box {
                     com.prism.music.ui.components.RoundAction(PrismIcons.More, tr(R.string.more), glass = true) { menu = true }
                     com.prism.music.ui.components.PrismDropdownMenu(menu, { menu = false }) {
+                        if (onYouTubeChannel != null) DropdownMenuItem(
+                            { Text(com.prism.music.trBi("YouTube 채널 전체보기", "Open YouTube Channel")) },
+                            { menu = false; onYouTubeChannel() },
+                            leadingIcon = { Icon(PrismIcons.Video, null) },
+                        )
                         if (shareable) DropdownMenuItem({ Text(tr(R.string.share_artist)) }, { menu = false; onShare() }, leadingIcon = { Icon(PrismIcons.Share, null) })
                         DropdownMenuItem(
                             { Text(if (favorite) tr(R.string.remove_from_favorites) else tr(R.string.add_to_favorites)) }, { menu = false; onFavorite() },

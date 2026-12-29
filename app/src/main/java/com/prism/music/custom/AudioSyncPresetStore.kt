@@ -54,6 +54,8 @@ data class AudioSyncPreset(
 object AudioSyncPresetStore {
     const val MIN_OFFSET_MS = 0
     const val MAX_OFFSET_MS = 1200
+    const val MIN_VIDEO_EXTRA_OFFSET_MS = -200
+    const val MAX_VIDEO_EXTRA_OFFSET_MS = 200
     const val CALIBRATION_BPM = 120
     const val CALIBRATION_BEAT_INTERVAL_MS = 500L
     const val CALIBRATION_TOTAL_TAPS = 8
@@ -61,6 +63,8 @@ object AudioSyncPresetStore {
 
     const val PREFS_NAME = "prism_audio_sync_presets_v1"
     private const val KEY_PRESETS_JSON = "presets_json"
+    private const val KEY_VIDEO_SYNC_ENABLED = "video_sync_enabled"
+    private const val KEY_VIDEO_EXTRA_OFFSET_MS = "video_extra_offset_ms"
 
     // Android AudioDeviceInfo.TYPE_* 상수 (JVM 단위 테스트 호환을 위해 수치 명시)
     internal const val TYPE_BUILTIN_EARPIECE = 1
@@ -101,6 +105,12 @@ object AudioSyncPresetStore {
     private val _activeOffsetMs = MutableStateFlow(0)
     val activeOffsetMs: StateFlow<Int> = _activeOffsetMs.asStateFlow()
 
+    private val _videoSyncEnabled = MutableStateFlow(true)
+    val videoSyncEnabled: StateFlow<Boolean> = _videoSyncEnabled.asStateFlow()
+
+    private val _videoExtraOffsetMs = MutableStateFlow(0)
+    val videoExtraOffsetMs: StateFlow<Int> = _videoExtraOffsetMs.asStateFlow()
+
     private val _presets = MutableStateFlow<List<AudioSyncPreset>>(emptyList())
     val presets: StateFlow<List<AudioSyncPreset>> = _presets.asStateFlow()
 
@@ -116,6 +126,23 @@ object AudioSyncPresetStore {
 
     /** 오프셋을 유효 범위(`0..1200ms`)로 고정합니다. */
     fun clampOffsetMs(offsetMs: Int): Int = offsetMs.coerceIn(MIN_OFFSET_MS, MAX_OFFSET_MS)
+
+    /** 동영상 전용 추가 미세 보정 범위를 `-200..+200ms`로 고정합니다. */
+    fun clampVideoExtraOffsetMs(extraOffsetMs: Int): Int =
+        extraOffsetMs.coerceIn(MIN_VIDEO_EXTRA_OFFSET_MS, MAX_VIDEO_EXTRA_OFFSET_MS)
+
+    /** 동영상(MV · YouTube)에 실제 적용할 총 지연 오프셋(ms)을 계산합니다. */
+    fun effectiveVideoSyncOffsetMs(
+        deviceOffsetMs: Int,
+        enabled: Boolean,
+        extraOffsetMs: Int = 0,
+    ): Int {
+        if (!enabled) return 0
+        val base = clampOffsetMs(deviceOffsetMs)
+        val extra = clampVideoExtraOffsetMs(extraOffsetMs)
+        if (base == 0 && extra <= 0) return 0
+        return clampOffsetMs(base + extra)
+    }
 
     /** 가사·비주얼라이저·UI 표시용 재생 위치에 오디오 출력 지연 오프셋을 적용합니다. */
     fun applySyncedPosition(positionMs: Long, offsetMs: Int): Long =
@@ -359,6 +386,51 @@ object AudioSyncPresetStore {
         return _activeOffsetMs.value
     }
 
+    /** 동영상(MV · YouTube) 렌더러가 매 프레임 무할당으로 읽는 실시간 싱크 오프셋(ms). */
+    fun currentVideoSyncOffsetMs(context: Context): Int {
+        ensureStarted(context)
+        return effectiveVideoSyncOffsetMs(
+            deviceOffsetMs = _activeOffsetMs.value,
+            enabled = _videoSyncEnabled.value,
+            extraOffsetMs = _videoExtraOffsetMs.value,
+        )
+    }
+
+    fun observeVideoSyncEnabled(context: Context): StateFlow<Boolean> {
+        ensureStarted(context)
+        return videoSyncEnabled
+    }
+
+    fun observeVideoExtraOffsetMs(context: Context): StateFlow<Int> {
+        ensureStarted(context)
+        return videoExtraOffsetMs
+    }
+
+    fun setVideoSyncEnabled(context: Context, enabled: Boolean) {
+        ensureStarted(context)
+        synchronized(lock) {
+            _videoSyncEnabled.value = enabled
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_VIDEO_SYNC_ENABLED, enabled)
+                .apply()
+        }
+    }
+
+    fun setVideoExtraOffsetMs(context: Context, extraOffsetMs: Int) {
+        ensureStarted(context)
+        val clamped = clampVideoExtraOffsetMs(extraOffsetMs)
+        synchronized(lock) {
+            _videoExtraOffsetMs.value = clamped
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(KEY_VIDEO_EXTRA_OFFSET_MS, clamped)
+                .apply()
+        }
+    }
+
     fun refreshActiveDevice(context: Context) {
         ensureStarted(context)
         refreshActiveDeviceInternal()
@@ -447,6 +519,8 @@ object AudioSyncPresetStore {
 
     private fun loadPresetsLocked(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        _videoSyncEnabled.value = prefs.getBoolean(KEY_VIDEO_SYNC_ENABLED, true)
+        _videoExtraOffsetMs.value = clampVideoExtraOffsetMs(prefs.getInt(KEY_VIDEO_EXTRA_OFFSET_MS, 0))
         val raw = prefs.getString(KEY_PRESETS_JSON, null).orEmpty()
         presetsMap.clear()
         if (raw.isNotBlank()) {
@@ -508,6 +582,20 @@ object AudioSyncPresetStore {
         val ctx = LocalContext.current
         val offset by observeActiveOffsetMs(ctx).collectAsState()
         return offset
+    }
+
+    @Composable
+    fun rememberVideoSyncEnabled(): Boolean {
+        val ctx = LocalContext.current
+        val enabled by observeVideoSyncEnabled(ctx).collectAsState()
+        return enabled
+    }
+
+    @Composable
+    fun rememberVideoExtraOffsetMs(): Int {
+        val ctx = LocalContext.current
+        val extra by observeVideoExtraOffsetMs(ctx).collectAsState()
+        return extra
     }
 
     @Composable

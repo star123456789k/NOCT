@@ -739,7 +739,15 @@ fun AudioSyncCalibrationSheet(
                 )
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(18.dp))
+
+            VideoSyncControlCard(
+                deviceOffsetMs = savedActiveOffsetMs,
+                accent = accent,
+                isDark = isDark,
+            )
+
+            Spacer(Modifier.height(18.dp))
 
             // 저장된 출력 기기별 프리셋 목록 & 초기화
             SavedDevicePresetsSection(
@@ -752,6 +760,108 @@ fun AudioSyncCalibrationSheet(
             )
 
             Spacer(Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
+private fun VideoSyncControlCard(
+    deviceOffsetMs: Int,
+    accent: Color,
+    isDark: Boolean,
+) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val videoSyncEnabled = AudioSyncPresetStore.rememberVideoSyncEnabled()
+    val videoExtraMs = AudioSyncPresetStore.rememberVideoExtraOffsetMs()
+    val effectiveMs = AudioSyncPresetStore.effectiveVideoSyncOffsetMs(deviceOffsetMs, videoSyncEnabled, videoExtraMs)
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(syncGlassCardFill(isDark))
+            .specularGlassBorder(shape, isDark, 0.85.dp)
+            .padding(horizontal = 14.dp, vertical = 13.dp)
+            .testTag("audio_sync_video_card"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = trBi("동영상(MV · YouTube)에도 싱크 적용", "Apply sync to videos (MV · YouTube)"),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface,
+                )
+                Text(
+                    text = if (videoSyncEnabled) {
+                        trBi(
+                            "현재 동영상 지연 보정: %dms (기기 %dms%s)",
+                            "Active video delay: %dms (device %dms%s)",
+                            effectiveMs,
+                            deviceOffsetMs,
+                            if (videoExtraMs == 0) "" else if (videoExtraMs > 0) " +${videoExtraMs}ms" else " ${videoExtraMs}ms",
+                        )
+                    } else {
+                        trBi("가사·햅틱·비주얼라이저에만 적용", "Applies to lyrics, haptics & visualizer only")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            androidx.compose.material3.Switch(
+                checked = videoSyncEnabled,
+                onCheckedChange = { AudioSyncPresetStore.setVideoSyncEnabled(context, it) },
+            )
+        }
+        if (videoSyncEnabled) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = trBi("영상 미세 보정", "Video fine trim"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(syncGlassInsetFill(isDark))
+                        .clickable { AudioSyncPresetStore.setVideoExtraOffsetMs(context, videoExtraMs - 10) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text("-10ms", style = MaterialTheme.typography.labelSmall, color = scheme.onSurface)
+                }
+                Text(
+                    text = when {
+                        videoExtraMs > 0 -> "+${videoExtraMs}ms"
+                        else -> "${videoExtraMs}ms"
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = if (videoExtraMs != 0) accent else scheme.onSurface,
+                    modifier = Modifier.clickable { AudioSyncPresetStore.setVideoExtraOffsetMs(context, 0) },
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(syncGlassInsetFill(isDark))
+                        .clickable { AudioSyncPresetStore.setVideoExtraOffsetMs(context, videoExtraMs + 10) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text("+10ms", style = MaterialTheme.typography.labelSmall, color = scheme.onSurface)
+                }
+            }
         }
     }
 }

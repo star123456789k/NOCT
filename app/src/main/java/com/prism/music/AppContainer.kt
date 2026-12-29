@@ -578,6 +578,21 @@ class AppContainer(val app: Application) {
     val prismLibrary = com.prism.music.data.PrismLibrary(java.io.File(app.filesDir, "library")).also { lib ->
         lib.onDeleted = { id -> scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { transitions.forgetPlaylist(id) } } }
     }
+    /** Direct www.youtube.com channel API (Official Artist Channels: Videos, Shorts, Live, Playlists). */
+    val youtubeChannels by lazy { com.prism.music.data.innertube.YouTubeChannelApi(innerTube) }
+    /** Watch Later ("나중에 보기") repository: local files/library/watch_later.json + signed-in YouTube VLWL two-way sync. */
+    val watchLater by lazy {
+        com.prism.music.playback.YouTubeVideoRegistry.init(app)
+        com.prism.music.data.WatchLaterRepository(
+            libraryDir = java.io.File(app.filesDir, "library"),
+            innerTube = innerTube,
+            channelApi = youtubeChannels,
+            scope = scope,
+        )
+    }
+    init {
+        com.prism.music.playback.YouTubeVideoRegistry.init(app)
+    }
     /**
      * The listener's own transitions between two songs of a playlist (1.8.8, Mix it yourself): read when the queue's
      * playlist is asked about, never at start. Made once, it clears out rows unused for a year.
@@ -1209,13 +1224,23 @@ class AppContainer(val app: Application) {
         return ResolvingDataSource.Factory(downloadsFirst) { spec ->
             val id = spec.uri.lastPathSegment
             if (spec.uri.scheme != "prism" || id == null) spec
-            else if (downloadCache.fullyCached("video:$id", spec.position, spec.length)) spec.buildUpon().setKey(pictureKey(id, whole = true)).build()
-            else spec.buildUpon().setUri(resolveVideoUrl(id)).setKey(pictureKey(id, whole = false)).build()
+            else {
+                val explicitH = spec.uri.getQueryParameter("h")?.toIntOrNull()?.takeIf { it > 0 }
+                val liveH = explicitH ?: com.prism.music.playback.YouTubeVideoRegistry.liveMaxHeightOf(id)
+                val useDownloaded = downloadCache.fullyCached("video:$id", spec.position, spec.length) &&
+                    (explicitH == null || !network.isOnline())
+                if (useDownloaded) spec.buildUpon().setKey(pictureKey(id, whole = true)).build()
+                else spec.buildUpon().setUri(resolveVideoUrl(id, maxHeightOverride = liveH)).setKey(pictureKey(id, whole = false)).build()
+            }
         }
     }
 
-    private fun resolveVideoUrl(id: String): android.net.Uri {
-        val s = try { streams.resolve(id, withVideo = true) } catch (e: Exception) { throw com.prism.music.data.stream.SongStreamException(id, e.message ?: tr(R.string.couldn_t_resolve_stream), e) }
+    private fun resolveVideoUrl(id: String, maxHeightOverride: Int? = null): android.net.Uri {
+        val s = try {
+            streams.resolve(id, withVideo = true, maxHeightOverride = maxHeightOverride)
+        } catch (e: Exception) {
+            throw com.prism.music.data.stream.SongStreamException(id, e.message ?: tr(R.string.couldn_t_resolve_stream), e)
+        }
         return android.net.Uri.parse(s.videoUrl ?: throw com.prism.music.data.stream.SongStreamException(id, "No video stream available"))
     }
 
@@ -1234,7 +1259,7 @@ class AppContainer(val app: Application) {
             }
         }
 
-    /** Song downloads (prism://audio/<id>) and saved music videos' pictures (prism://video/<id>). */
+    /** Song downloads (prism://audio/<id>) and saved music videos' pictures (prism://video/<id>[?h=720]). */
     fun downloadDataSourceFactory(): DataSource.Factory {
         val http = OkHttpDataSource.Factory(streamHttp)
         // A link YouTube turns away (it ran out mid-download) is forgotten, so the download's next try gets a fresh one
@@ -1249,7 +1274,9 @@ class AppContainer(val app: Application) {
         return ResolvingDataSource.Factory(upstream) { spec ->
             val id = spec.uri.lastPathSegment
             if (spec.uri.scheme == "prism" && spec.uri.authority == "video" && id != null) {
-                spec.buildUpon().setUri(resolveVideoUrl(id)).setKey("video:$id").build()
+                val requestedH = spec.uri.getQueryParameter("h")?.toIntOrNull()?.takeIf { it > 0 }
+                    ?: com.prism.music.playback.YouTubeVideoRegistry.downloadMaxHeightOf(id)
+                spec.buildUpon().setUri(resolveVideoUrl(id, maxHeightOverride = requestedH)).setKey("video:$id").build()
             } else resolveAudio(spec, false)
         }
     }

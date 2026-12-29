@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prism.music.custom.CustomLiquidGlass.extendedGlassRim
 import com.prism.music.data.model.Song
+import com.prism.music.playback.videoModeId
 import com.prism.music.data.prefs.MenuAction
 import com.prism.music.data.prefs.MenuGroup
 import com.prism.music.data.prefs.PerformancePart
@@ -119,6 +120,14 @@ fun PlayerOptionsSheet(
     onButton: (PlayerButton) -> Unit = {},
     /** Direct 1-tap YouTube comments entry from the player options sheet. */
     onOpenComments: (() -> Unit)? = null,
+    /** True when the active item is a non-music YouTube upload (`YOUTUBE_ONLY`, excluded from Replay). */
+    isYouTubeOnly: Boolean = false,
+    /** Opens live video stream quality picker (Auto / 1440p / 1080p / 720p / 480p / 360p). */
+    onVideoQuality: (() -> Unit)? = null,
+    /** Opens YouTube video description and clickable chapters sheet. */
+    onVideoDetails: (() -> Unit)? = null,
+    /** Opens Bluetooth audio/video sync calibration sheet. */
+    onAudioSync: (() -> Unit)? = null,
     /** 1.8.6: the loop from the song's music video the player shows now, if that is what it shows. */
     shownClip: com.prism.music.data.canvas.VideoClip? = null,
     onDismiss: () -> Unit,
@@ -129,6 +138,8 @@ fun PlayerOptionsSheet(
     val liked by c.library.likedIds.collectAsState()
     val downloads by c.downloadState.collectAsState()
     val videos by c.videoState.collectAsState()
+    val watchLaterIds by c.watchLater.ids.collectAsState()
+    val haptics = com.prism.music.ui.theme.obsidian.rememberNoctHaptics()
     // The song's two Canvas switches: its animated cover off ([hidden]), its loop from the music video off ([hiddenLoops]).
     val hidden by c.canvas.hidden.collectAsState()
     val hiddenLoops by c.canvas.hiddenLoops.collectAsState()
@@ -139,6 +150,7 @@ fun PlayerOptionsSheet(
     val together by c.together.state.collectAsState()
     val disliked by c.library.dislikedIds.collectAsState()
     var pickPlaylist by remember { mutableStateOf(false) }
+    var pickVideoQuality by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     // 1.8.6 Canvas for this song: its row (a loop from the video, the listener's "Use:"), and the two sheets it opens.
@@ -167,6 +179,7 @@ fun PlayerOptionsSheet(
     if (editTranslatedTitle) { com.prism.music.custom.TranslatedTitleEditSheet(song) { editTranslatedTitle = false; onDismiss() }; return }
     val titleCacheVersion = com.prism.music.custom.CustomTitleTranslator.rememberCacheVersion()
     if (pickPlaylist) { PlaylistPicker(song) { pickPlaylist = false; onDismiss() }; return }
+    if (pickVideoQuality) { com.prism.music.ui.components.VideoQualityDownloadSheet(listOf(song), youtubeOnly = isYouTubeOnly) { pickVideoQuality = false; onDismiss() }; return }
     var tagging by remember { mutableStateOf(false) }
     if (tagging) { com.prism.music.ui.components.TagPicker(listOf(song), song.title) { tagging = false; onDismiss() }; return }
     val songTags by remember(song.id) { c.tags.tagsOf(song.id) }.collectAsState(emptyList())
@@ -306,7 +319,7 @@ fun PlayerOptionsSheet(
         ),
     )
     put(MenuAction.OUTPUT, ActionItem(PrismIcons.Cast, tr(R.string.play_on_a_speaker_or_tv), keepOpen = true) { outputs = true })
-    if (!local) put(MenuAction.VIDEO_DOWNLOAD, com.prism.music.ui.components.videoDownloadAction(song, videos[song.id]))
+    if (!local) put(MenuAction.VIDEO_DOWNLOAD, com.prism.music.ui.components.videoDownloadAction(song, videos[song.id]) { pickVideoQuality = true })
     if (!local) put(MenuAction.LISTEN_TOGETHER, ActionItem(PrismIcons.Groups, tr(R.string.listen_together), value = if (inSession) tr(R.string.on_2) else null, active = inSession) { onCollapse(); nav.go(Routes.TOGETHER) })
     // Highlight (BestPart) option removed.
     // Which video the song's loop comes from: offered for every song while Canvas uses music videos, also one with no
@@ -404,6 +417,49 @@ fun PlayerOptionsSheet(
                         .filter { it != MenuAction.ADD_TO_PLAYLIST }
                         .mapNotNull { a -> items[a]?.firstOrNull()?.tile(a) },
                 ) { runAction(it, close) }
+                val inWatchLater = song.id in watchLaterIds
+                val liveQuality by com.prism.music.playback.YouTubeVideoRegistry.activeVideoMaxHeight.collectAsState()
+                val btSyncOffset = com.prism.music.custom.AudioSyncPresetStore.rememberActiveOffsetMs()
+                val btVideoOn = com.prism.music.custom.AudioSyncPresetStore.rememberVideoSyncEnabled()
+                val btVideoExtra = com.prism.music.custom.AudioSyncPresetStore.rememberVideoExtraOffsetMs()
+                val btVideoEff = com.prism.music.custom.AudioSyncPresetStore.effectiveVideoSyncOffsetMs(btSyncOffset, btVideoOn, btVideoExtra)
+                val watchLaterRow = if (local || song.isRss) null else ActionItem(
+                    if (inWatchLater) PrismIcons.BookmarkFilled else PrismIcons.Bookmark,
+                    if (inWatchLater) com.prism.music.trBi("나중에 보기에서 삭제", "Remove from Watch Later")
+                    else com.prism.music.trBi("나중에 보기에 추가", "Save to Watch Later"),
+                    active = inWatchLater,
+                    keepOpen = true,
+                ) {
+                    val added = c.watchLater.toggle(song, youtubeOnly = isYouTubeOnly)
+                    if (added) haptics.playlistAddedConfirm() else haptics.lyricMicroTap()
+                    toast(if (added) com.prism.music.trBi("나중에 보기에 추가됨", "Added to Watch Later") else com.prism.music.trBi("나중에 보기에서 삭제됨", "Removed from Watch Later"))
+                }
+                val videoQualityRow = if (!local && (videoMode || isYouTubeOnly) && !song.isLive && onVideoQuality != null) ActionItem(
+                    PrismIcons.Video,
+                    com.prism.music.trBi("재생 화질 선택", "Video quality"),
+                    value = liveQuality?.let { "${it}p" } ?: com.prism.music.trBi("자동 · %dp", "Auto · %dp", settings.videoMaxHeight),
+                    active = liveQuality != null,
+                    onClick = onVideoQuality,
+                ) else null
+                val videoSyncRow = if ((videoMode || isYouTubeOnly) && onAudioSync != null) ActionItem(
+                    PrismIcons.Headphones,
+                    com.prism.music.trBi("블루투스 동영상 싱크", "Bluetooth video sync"),
+                    value = if (btVideoEff > 0) "+${btVideoEff} ms" else "0 ms",
+                    active = btVideoEff > 0,
+                    onClick = onAudioSync,
+                ) else null
+                val videoDetailsRow = if (!local && (videoMode || isYouTubeOnly || song.isVideo) && onVideoDetails != null) ActionItem(
+                    PrismIcons.Info,
+                    com.prism.music.trBi("영상 설명 · 챕터", "Video description & chapters"),
+                    onClick = onVideoDetails,
+                ) else null
+                val openInYouTubeRow = if (!local && (videoMode || isYouTubeOnly || song.isVideo)) ActionItem(
+                    PrismIcons.OpenInNew,
+                    com.prism.music.trBi("YouTube 앱에서 열기", "Open in YouTube"),
+                ) {
+                    val vid = c.player.player?.currentMediaItem?.videoModeId ?: song.id
+                    com.prism.music.ui.screens.openExternalYouTubeUrl(context, "https://www.youtube.com/watch?v=$vid")
+                } else null
                 val sortArtistRow = if (song.isEpisode) null else ActionItem(
                     PrismIcons.Person,
                     com.prism.music.trBi("정렬 아티스트명 변경", "Edit sort artist name"),
@@ -433,11 +489,16 @@ fun PlayerOptionsSheet(
                 }
                 val editRow = ActionItem(PrismIcons.Edit, tr(R.string.edit_this_menu), keepOpen = true) { editing = true }
                 val unifiedRows = buildList {
+                    videoQualityRow?.let(::add)
+                    videoSyncRow?.let(::add)
+                    videoDetailsRow?.let(::add)
+                    watchLaterRow?.let(::add)
                     layout.groups.forEach { (_, actions) ->
                         actions
                             .filter { it != MenuAction.ADD_TO_PLAYLIST }
                             .forEach { action -> addAll(items[action].orEmpty()) }
                     }
+                    openInYouTubeRow?.let(::add)
                     editTranslatedTitleRow?.let(::add)
                     retranslateTitleRow?.let(::add)
                     sortArtistRow?.let(::add)

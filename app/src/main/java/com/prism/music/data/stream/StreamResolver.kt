@@ -1479,7 +1479,17 @@ class StreamResolver(
     /** What [videoId]'s picture was last streamed as ([resolve] with its video), or null when it hasn't been. */
     fun pictureOf(videoId: String): String? = pictures[videoId]
 
-    fun resolve(songId: String, withVideo: Boolean = false): ResolvedStream {
+    /** Available video stream heights (descending) already cached for [videoId], or empty if not resolved yet. */
+    fun availableVideoHeights(videoId: String): List<Int> {
+        val f = cache[videoId] ?: return emptyList()
+        return (f.videoOnly + f.muxed)
+            .map { it.height }
+            .filter { it >= 144 }
+            .distinct()
+            .sortedDescending()
+    }
+
+    fun resolve(songId: String, withVideo: Boolean = false, maxHeightOverride: Int? = null): ResolvedStream {
         // A picked version's sound plays under the song's own key (a song's video keeps its own picture).
         val videoId = if (withVideo) songId else versionOf(songId) ?: songId
         val f = formats(videoId, forVideo = withVideo)
@@ -1500,11 +1510,13 @@ class StreamResolver(
             cache.remove(videoId)
             Log.i("PrismStream", "$videoId: the account's link couldn't be unlocked (${e.message}); playing the usual stream")
             runCatching { com.prism.music.playback.AudioDiagnostics.log("stream", "$videoId: the account's link couldn't be unlocked; playing the usual stream instead") }
-            return resolve(videoId, withVideo)
+            return resolve(videoId, withVideo, maxHeightOverride)
         }
         val video = if (withVideo) {
-            // Data saver on mobile data (#40): music videos at 480p at most.
-            val maxHeight = if (settings.current.dataSaver && isMetered()) minOf(480, settings.current.videoMaxHeight) else settings.current.videoMaxHeight
+            // Explicit user choice (live quality switcher or download quality picker) takes precedence;
+            // otherwise follow Settings and cap at 480p on metered data saver (#40).
+            val maxHeight = maxHeightOverride?.takeIf { it > 0 }
+                ?: if (settings.current.dataSaver && isMetered()) minOf(480, settings.current.videoMaxHeight) else settings.current.videoMaxHeight
             pickVideo(f.videoOnly, maxHeight) ?: f.muxed.minByOrNull { if (it.height <= maxHeight) maxHeight - it.height else it.height }
         } else null
         val resolvedVideoUrl = if (video != null) {

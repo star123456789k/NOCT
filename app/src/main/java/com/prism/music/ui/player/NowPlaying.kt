@@ -163,6 +163,7 @@ import coil3.compose.AsyncImagePainter
 import com.prism.music.R
 import com.prism.music.data.canvas.CanvasArtwork
 import com.prism.music.data.model.Song
+import com.prism.music.playback.videoModeId
 import com.prism.music.data.model.hiRes
 import com.prism.music.ui.LocalNavigator
 import com.prism.music.ui.player.PlayerInk.inked
@@ -1107,6 +1108,16 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         }
     }
 
+    val isYouTubeOnly by pc.currentYouTubeOnly.collectAsState()
+    val liveVideoQuality by com.prism.music.playback.YouTubeVideoRegistry.activeVideoMaxHeight.collectAsState()
+    val btSyncOffsetMs = com.prism.music.custom.AudioSyncPresetStore.rememberActiveOffsetMs()
+    val btVideoSyncEnabled = com.prism.music.custom.AudioSyncPresetStore.rememberVideoSyncEnabled()
+    val btVideoExtraMs = com.prism.music.custom.AudioSyncPresetStore.rememberVideoExtraOffsetMs()
+    val effectiveBtVideoSyncMs = com.prism.music.custom.AudioSyncPresetStore.effectiveVideoSyncOffsetMs(btSyncOffsetMs, btVideoSyncEnabled, btVideoExtraMs)
+    var showVideoQuality by remember { mutableStateOf(false) }
+    var showVideoDetails by remember { mutableStateOf(false) }
+    var showVideoSyncSheet by remember { mutableStateOf(false) }
+
     // The sheets that open over the player.
     val playerSheets = @Composable {
         if (showProviders) LyricsProviderSheet(lyricsState) { showProviders = false }
@@ -1133,6 +1144,10 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     showComments = true
                 }
             } else null,
+            isYouTubeOnly = isYouTubeOnly,
+            onVideoQuality = { showVideoQuality = true },
+            onVideoDetails = { showVideoDetails = true },
+            onAudioSync = { showVideoSyncSheet = true },
             onLyricsSource = { showProviders = true },
             onLyricsTiming = { showTiming = true },
             onRedownloadLyrics = { lyricsState.redownload() },
@@ -1155,6 +1170,29 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         if (showComments && wide && commentsSupported) com.prism.music.custom.YouTubeCommentsSheet(song.id, song.title) { showComments = false }
         if (showAnalysis) com.prism.music.custom.AiSongAnalysisSheet(song, lyricsState.lines) { showAnalysis = false }
         if (showLyricsSize) com.prism.music.custom.LyricsQuickSizeSheet { showLyricsSize = false }
+        if (showVideoQuality) {
+            val vid = pc.player?.currentMediaItem?.videoModeId ?: song.id
+            val availableHeights = remember(vid) { c.streams.availableVideoHeights(vid) }
+            com.prism.music.ui.components.VideoStreamQualitySheet(
+                videoId = vid,
+                currentOverride = liveVideoQuality,
+                defaultMaxHeight = settings.videoMaxHeight,
+                availableHeights = availableHeights,
+                onPick = { h -> pc.setVideoQualityOverride(h) },
+                onDismiss = { showVideoQuality = false },
+            )
+        }
+        if (showVideoDetails) {
+            val vid = pc.player?.currentMediaItem?.videoModeId ?: song.id
+            com.prism.music.ui.screens.YouTubeVideoDescriptionSheet(
+                videoId = vid,
+                title = song.title,
+                onDismiss = { showVideoDetails = false },
+            )
+        }
+        if (showVideoSyncSheet) {
+            com.prism.music.custom.AudioSyncCalibrationSheet { showVideoSyncSheet = false }
+        }
     }
 
     val dismissSheetShape = remember(screenPx) {
@@ -1733,6 +1771,87 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                             fill = videoFill,
                                             bottomFade = 0f,
                                         )
+                                    }
+                                    // Top-left auto-hiding micro-pills: YOUTUBE badge, live resolution switcher, and active BT video sync readout.
+                                    if (chipsShown || chipsAlpha > 0.01f) {
+                                        Row(
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .padding(start = 12.dp, top = 12.dp)
+                                                .graphicsLayer { alpha = chipsAlpha },
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            if (isYouTubeOnly) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(CircleShape)
+                                                        .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.88f))
+                                                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                                ) {
+                                                    Text(
+                                                        text = "YOUTUBE",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+                                                            fontSize = 9.5.sp,
+                                                            letterSpacing = 1.sp,
+                                                        ),
+                                                        color = ObsidianColors.PureWhite,
+                                                    )
+                                                }
+                                            }
+                                            if (!song.isLive) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(CircleShape)
+                                                        .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.88f))
+                                                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                                                        .clickable {
+                                                            if (chipsShown) {
+                                                                videoChipsTick++
+                                                                showVideoQuality = true
+                                                            }
+                                                        }
+                                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                                ) {
+                                                    Text(
+                                                        text = liveVideoQuality?.let { "${it}p" } ?: "${settings.videoMaxHeight}p",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+                                                            fontSize = 10.sp,
+                                                            fontFeatureSettings = "tnum",
+                                                        ),
+                                                        color = ObsidianColors.TextPrimary,
+                                                    )
+                                                }
+                                            }
+                                            if (effectiveBtVideoSyncMs > 0) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(CircleShape)
+                                                        .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.88f))
+                                                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                                                        .clickable {
+                                                            if (chipsShown) {
+                                                                videoChipsTick++
+                                                                showVideoSyncSheet = true
+                                                            }
+                                                        }
+                                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                                ) {
+                                                    Text(
+                                                        text = "BT +${effectiveBtVideoSyncMs}ms",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+                                                            fontSize = 10.sp,
+                                                            fontFeatureSettings = "tnum",
+                                                        ),
+                                                        color = ObsidianColors.PureWhite,
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                     // 4 circular overlay buttons strictly anchored inside the video frame's bottom-right safe padding
                                     renderOverlayChips(
