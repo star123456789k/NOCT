@@ -63,6 +63,7 @@ import com.prism.music.custom.CustomCommentIcons
 import com.prism.music.custom.CustomVideoDetails
 import com.prism.music.custom.TimestampClickableText
 import com.prism.music.custom.YouTubeCommentsSheet
+import com.prism.music.data.innertube.YouTubeChannelApi
 import com.prism.music.data.innertube.YouTubeChannelPage
 import com.prism.music.data.innertube.YouTubeChannelPlaylistItem
 import com.prism.music.data.innertube.YouTubeChannelSummary
@@ -122,13 +123,16 @@ fun ArtistYouTubeScreen(
     var selectedTab by rememberSaveable { mutableStateOf(YouTubeChannelTabKind.VIDEOS) }
     var selectedSort by rememberSaveable { mutableStateOf(YouTubeSortOrder.LATEST) }
     var summary by remember(channelId) { mutableStateOf<YouTubeChannelSummary?>(null) }
-    var videos by remember(channelId, selectedTab, selectedSort) { mutableStateOf<List<YouTubeVideoItem>>(emptyList()) }
+    var rawLatestVideos by remember(channelId, selectedTab) { mutableStateOf<List<YouTubeVideoItem>>(emptyList()) }
+    var rawLatestContinuation by remember(channelId, selectedTab) { mutableStateOf<String?>(null) }
+    var videos by remember(channelId, selectedTab) { mutableStateOf<List<YouTubeVideoItem>>(emptyList()) }
     var playlists by remember(channelId, selectedTab) { mutableStateOf<List<YouTubeChannelPlaylistItem>>(emptyList()) }
     var sortTokens by remember(channelId, selectedTab) { mutableStateOf<Map<YouTubeSortOrder, String>>(emptyMap()) }
-    var continuation by remember(channelId, selectedTab, selectedSort) { mutableStateOf<String?>(null) }
-    var loading by remember(channelId, selectedTab, selectedSort) { mutableStateOf(true) }
+    var continuation by remember(channelId, selectedTab) { mutableStateOf<String?>(null) }
+    var usingClientSort by remember(channelId, selectedTab) { mutableStateOf(false) }
+    var loading by remember(channelId, selectedTab) { mutableStateOf(true) }
     var loadingMore by remember { mutableStateOf(false) }
-    var errorMsg by remember(channelId, selectedTab, selectedSort) { mutableStateOf<String?>(null) }
+    var errorMsg by remember(channelId, selectedTab) { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableStateOf(0) }
 
     var actionVideo by remember { mutableStateOf<YouTubeVideoItem?>(null) }
@@ -144,9 +148,12 @@ fun ArtistYouTubeScreen(
         loading = true
         errorMsg = null
         selectedSort = YouTubeSortOrder.LATEST
+        usingClientSort = false
         runCatching { c.youtubeChannels.loadChannelTab(channelId, selectedTab) }
             .onSuccess { page ->
                 if (page.summary != null) summary = page.summary
+                rawLatestVideos = page.videos
+                rawLatestContinuation = page.continuation
                 videos = page.videos
                 playlists = page.playlists
                 sortTokens = page.sortTokens
@@ -163,24 +170,39 @@ fun ArtistYouTubeScreen(
         if (selectedSort == order) return
         val token = sortTokens[order]
         selectedSort = order
-        if (token.isNullOrBlank()) {
-            reloadKey++
-            return
-        }
         haptics.lyricMicroTap()
-        scope.launch {
-            loading = true
-            errorMsg = null
-            runCatching { c.youtubeChannels.loadChannelTab(channelId, selectedTab, continuation = token) }
-                .onSuccess { page ->
-                    videos = page.videos
-                    continuation = page.continuation
-                    loading = false
-                }
-                .onFailure { e ->
-                    errorMsg = e.message ?: trBi("정렬을 불러오지 못했습니다", "Couldn't sort videos")
-                    loading = false
-                }
+        if (!token.isNullOrBlank()) {
+            usingClientSort = false
+            scope.launch {
+                loading = true
+                errorMsg = null
+                runCatching { c.youtubeChannels.loadChannelTab(channelId, selectedTab, continuation = token) }
+                    .onSuccess { page ->
+                        videos = page.videos
+                        continuation = page.continuation
+                        if (order == YouTubeSortOrder.LATEST) {
+                            rawLatestVideos = page.videos
+                            rawLatestContinuation = page.continuation
+                        }
+                        loading = false
+                    }
+                    .onFailure { e ->
+                        // Fall back cleanly to client-side sorting if YouTube refuses the sort continuation.
+                        usingClientSort = true
+                        videos = YouTubeChannelApi.sortVideosClientSide(rawLatestVideos, order)
+                        continuation = null
+                        errorMsg = null
+                        loading = false
+                    }
+            }
+        } else if (order == YouTubeSortOrder.LATEST) {
+            usingClientSort = false
+            videos = rawLatestVideos
+            continuation = rawLatestContinuation
+        } else {
+            usingClientSort = true
+            videos = YouTubeChannelApi.sortVideosClientSide(rawLatestVideos, order)
+            continuation = null
         }
     }
 
@@ -201,7 +223,12 @@ fun ArtistYouTubeScreen(
                 if (selectedTab == YouTubeChannelTabKind.PLAYLISTS) {
                     playlists = (playlists + next.playlists).distinctBy { it.playlistId }
                 } else {
-                    videos = (videos + next.videos).distinctBy { it.videoId }
+                    val merged = (videos + next.videos).distinctBy { it.videoId }
+                    videos = merged
+                    if (selectedSort == YouTubeSortOrder.LATEST && !usingClientSort) {
+                        rawLatestVideos = merged
+                        rawLatestContinuation = next.continuation
+                    }
                 }
                 continuation = next.continuation
             }
@@ -278,8 +305,8 @@ fun ArtistYouTubeScreen(
             }
         }
 
-        // Sort filter chips when exposed by YouTube (Latest / Popular / Oldest)
-        if (selectedTab != YouTubeChannelTabKind.PLAYLISTS && sortTokens.size >= 2) {
+        // Sort filter chips for Videos, Shorts, and Live tabs (Latest / Popular / Oldest)
+        if (selectedTab != YouTubeChannelTabKind.PLAYLISTS && (videos.isNotEmpty() || sortTokens.isNotEmpty())) {
             item("channel-sorts") {
                 Row(
                     modifier = Modifier
@@ -287,7 +314,7 @@ fun ArtistYouTubeScreen(
                         .padding(horizontal = 20.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    YouTubeSortOrder.entries.filter { it == YouTubeSortOrder.LATEST || it in sortTokens }.forEach { order ->
+                    YouTubeSortOrder.entries.forEach { order ->
                         val active = order == selectedSort
                         val shape = RoundedCornerShape(10.dp)
                         Box(

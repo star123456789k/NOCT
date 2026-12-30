@@ -246,17 +246,6 @@ fun LibraryScreen(bottomPadding: Dp) {
     val menu = com.prism.music.ui.components.rememberPlayMenu()
     var editingTiles by remember { mutableStateOf(false) }
     if (editingTiles) LibraryTilesSheet { editingTiles = false }
-    // History's "Remove from history" (#469): the plays taken out, until Undo or the bar goes.
-    var historyUndo by remember { mutableStateOf<com.prism.music.data.HistoryRemoval.Removed?>(null) }
-    fun removePlays(ids: List<Long>) {
-        if (ids.isEmpty()) return
-        scope.launch {
-            val removed = runCatching { com.prism.music.data.HistoryRemoval.remove(c.db, ids) }.getOrNull() ?: return@launch
-            // Home's Replay card keeps its year a few minutes: read again. (A finished year's kept Rewind stays as it was.)
-            forgetYearSoFar()
-            historyUndo = removed
-        }
-    }
 
     var playlistQuery by rememberSaveable { mutableStateOf("") }
     val libContext = androidx.compose.ui.platform.LocalContext.current
@@ -550,31 +539,15 @@ fun LibraryScreen(bottomPadding: Dp) {
             if (tab == LibTab.PLAYLISTS) LaunchedEffect(onlyMoods, onlyFolders, onlyHidden) {
                 if (onlyMoods || onlyFolders || onlyHidden) gridState.scrollToItem(0)
             }
-            // History (#118): this phone's plays, or the account's (YouTube Music's own history: the app and the web too).
-            var fromAccount by rememberSaveable { mutableStateOf(false) }
-            var historyLimit by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(300) }
-            // #469: a search through the whole of it (not only the plays shown so far), a moment after the typing pauses.
+            // Unified account history (YouTube Music's own history across app and web).
             var historyQuery by rememberSaveable { mutableStateOf("") }
-            val phoneHistory = if (tab == LibTab.HISTORY) {
-                val rows by remember(historyLimit) { c.db.plays().historyFlow(historyLimit, 0) /* #263: every kept play (how long one takes is the listener's pick) */ }.collectAsState(null)
-                val searcher = remember { com.prism.music.data.HistorySearch.Searcher(c.db.plays()) }
-                // Read again as the history changes (the list above emits for a new play or a removal), so a search stays true.
-                val found by androidx.compose.runtime.produceState<List<com.prism.music.data.db.HistoryRow>?>(null, historyQuery, historyLimit, rows) {
-                    if (historyQuery.isBlank()) { value = null; return@produceState }
-                    kotlinx.coroutines.delay(200)
-                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { searcher.find(historyQuery, historyLimit, rows) }.getOrNull() }
-                }
-                val shownRows = if (historyQuery.isBlank()) rows else found ?: rows
-                remember(shownRows) { shownRows?.let { it.size to historyByDay(it) } }
-            } else null
             var accountReload by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             val accountHistory = if (tab == LibTab.HISTORY) {
-                androidx.compose.runtime.produceState<Result<List<Pair<String, List<com.prism.music.data.model.Song>>>>?>(null, fromAccount, settings.isLoggedIn, accountReload) {
+                androidx.compose.runtime.produceState<Result<List<Pair<String, List<com.prism.music.data.model.Song>>>>?>(null, settings.isLoggedIn, accountReload) {
                     value = null
-                    if (fromAccount && settings.isLoggedIn) value = runCatching { c.ytm.historySections() }
+                    if (settings.isLoggedIn) value = runCatching { c.ytm.historySections() }
                 }.value
             } else null
-            val fromAccountShown = fromAccount && settings.isLoggedIn
 
             // Downloads separation: Songs vs YouTube Videos
             var downloadTab by rememberSaveable { mutableStateOf(DownloadKind.SONGS) }
@@ -626,22 +599,13 @@ fun LibraryScreen(bottomPadding: Dp) {
             }
             Box(Modifier.fillMaxSize()) {
             // Select many (1.8.3): the songs shown on History are what "All" picks; another tab ends the picking.
-            val pickList = remember(tab, fromAccountShown, accountHistory, phoneHistory) {
+            val pickList = remember(tab, accountHistory) {
                 when (tab) {
-                    LibTab.HISTORY -> if (fromAccountShown) accountHistory?.getOrNull().orEmpty().flatMap { it.second }.distinctBy { it.id }
-                        else phoneHistory?.second.orEmpty().flatMap { day -> day.second.map { it.song } }.distinctBy { it.id }
+                    LibTab.HISTORY -> accountHistory?.getOrNull().orEmpty().flatMap { it.second }.distinctBy { it.id }
                     else -> emptyList()
                 }
             }
-            // The page showing, not this page's own tab (fixed for it, and the next page stays composed beside it).
-            // On this phone's History, picked songs' plays shown (the search's, when searching) come out together (#469).
-            val historyRemover = if (tab == LibTab.HISTORY && !fromAccountShown) com.prism.music.ui.components.SelectionRemover(
-                tr(R.string.history), asks = false, label = tr(R.string.remove_from_history),
-            ) { picked ->
-                val ids = picked.map { it.id }.toSet()
-                removePlays(phoneHistory?.second.orEmpty().flatMap { day -> day.second.filter { it.song.id in ids }.flatMap { it.ids } })
-            } else null
-            com.prism.music.ui.components.SelectableSongs(pickList, remover = historyRemover, resetKey = pager.settledPage to fromAccountShown) {
+            com.prism.music.ui.components.SelectableSongs(pickList, remover = null, resetKey = pager.settledPage) {
             val topScrolled by remember {
                 androidx.compose.runtime.derivedStateOf {
                     gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 4
@@ -912,15 +876,7 @@ fun LibraryScreen(bottomPadding: Dp) {
                       }
                     }
                     LibTab.HISTORY -> {
-                        if (settings.isLoggedIn) item(span = { GridItemSpan(maxLineSpan) }) {
-                            Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                com.prism.music.ui.components.PrismChip(!fromAccount, { fromAccount = false }, tr(R.string.on_this_phone), icon = PrismIcons.Phone)
-                                com.prism.music.ui.components.PrismChip(fromAccount, { fromAccount = true }, tr(R.string.your_account), icon = PrismIcons.Person)
-                            }
-                        }
-                        // #469: the same search for both; the account's is only what's been read of it (no more requests).
-                        val historyCount = if (fromAccountShown) accountHistory?.getOrNull().orEmpty().sumOf { it.second.size } else phoneHistory?.first ?: 0
-                        // u/JaguarOld648 (1.8.8.5): shuffle what History lists (the search's songs, when searching).
+                        val historyCount = accountHistory?.getOrNull().orEmpty().sumOf { it.second.size }
                         if (pickList.isNotEmpty() || historyQuery.isNotEmpty()) item(key = "find", span = { GridItemSpan(maxLineSpan) }) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (historyQuery.isNotEmpty() || historyCount >= LIBRARY_SEARCH_FROM) {
@@ -932,7 +888,11 @@ fun LibraryScreen(bottomPadding: Dp) {
                                 }
                             }
                         }
-                        if (fromAccountShown) {
+                        if (!settings.isLoggedIn) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                EmptyState(PrismIcons.History, tr(R.string.no_history_on_your_account), tr(R.string.songs_you_play_on_youtube_music))
+                            }
+                        } else {
                             val result = accountHistory
                             val sections = result?.getOrNull()?.let { all ->
                                 if (historyQuery.isBlank()) all
@@ -957,33 +917,6 @@ fun LibraryScreen(bottomPadding: Dp) {
                                     items(songs.size, key = { "a$si-$it" }, span = { GridItemSpan(maxLineSpan) }) { i ->
                                         SongRow(songs[i], position = i) { c.player.playSingle(songs[i]) }
                                     }
-                                }
-                            }
-                        } else {
-                            val (count, days) = phoneHistory ?: (0 to emptyList())
-                            if (phoneHistory != null && days.isEmpty() && historyQuery.isNotBlank()) nothingFound(tr(R.string.history), historyQuery)
-                            else if (phoneHistory != null && days.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                                EmptyState(PrismIcons.History, tr(R.string.nothing_played_yet), tr(R.string.songs_you_play_in_prism_show))
-                            }
-                            val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
-                            days.forEachIndexed { di, (title, entries) ->
-                                item(key = "ph$di", span = { GridItemSpan(maxLineSpan) }) { HistoryHeading(title) }
-                                // Plays brought in from elsewhere (an import, by the second) can share a time.
-                                val keys = com.prism.music.ui.components.rowKeys(entries) { "p$di-${it.at}" }
-                                items(entries.size, key = { keys[it] }, span = { GridItemSpan(maxLineSpan) }) { i ->
-                                    val e = entries[i]
-                                    val at = time.format(java.util.Date(e.at))
-                                    // #469: the row's own plays out (a run of the same song is one row), not the song's others.
-                                    SongRow(
-                                        e.song, trailingInfo = if (e.times > 1) "$at · ${e.times}×" else at,
-                                        extraActions = listOf(com.prism.music.ui.components.SheetItem(PrismIcons.Delete, tr(R.string.remove_from_history)) { removePlays(e.ids) }),
-                                        position = i,
-                                    ) { c.player.playSingle(e.song) }
-                                }
-                            }
-                            if (count >= historyLimit) item(span = { GridItemSpan(maxLineSpan) }) {
-                                Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                                    PrismTextButton(onClick = { historyLimit += 300 }) { Text(tr(R.string.show_more)) }
                                 }
                             }
                         }
@@ -1161,13 +1094,6 @@ fun LibraryScreen(bottomPadding: Dp) {
                 gridState, Modifier.align(Alignment.CenterEnd).padding(bottom = bottomPadding),
                 description = tr(R.string.scroll_through_the_list), thumbOnly = true,
             ) { _ -> gridState.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { rowMarks.value[it.key as? String] } }
-            if (tab == LibTab.HISTORY) HistoryUndoBar(
-                historyUndo, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = bottomPadding + 8.dp),
-                onGone = { historyUndo = null },
-            ) { removed ->
-                historyUndo = null
-                scope.launch { runCatching { com.prism.music.data.HistoryRemoval.restore(c.db, removed) }; forgetYearSoFar() }
-            }
             }
         }
     }

@@ -485,10 +485,38 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
     val genreCounts = remember(songs, genreVersion) {
         songs.flatMap { genresOf(it.id) }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second }
     }
+    val isArtistTopSongs = !page.owned && (
+        com.prism.music.custom.CustomSongStats.isTopSongsPlaylist(page.id) ||
+            com.prism.music.custom.CustomSongStats.isTopSongsPlaylist(page.playlistId) ||
+            page.trackPlays.isNotEmpty() ||
+            page.id.removePrefix("VL").startsWith("OLAK5uy_") ||
+            page.playlistId?.removePrefix("VL")?.startsWith("OLAK5uy_") == true ||
+            page.title.trim().lowercase().let { t ->
+                t == "songs" || t == "top songs" || t.contains("인기곡") || t == "노래"
+            }
+        )
+    var artistTrackSort by rememberSaveable(page.id) {
+        mutableStateOf<com.prism.music.custom.ArtistTrackSort?>(
+            if (type == CollectionType.PLAYLIST && isArtistTopSongs) com.prism.music.custom.ArtistTrackSort.POPULAR else null,
+        )
+    }
+    var artistReleaseDates by remember(page.id) { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var resolvingArtistDates by remember(page.id) { mutableStateOf(false) }
+    LaunchedEffect(page.id, artistTrackSort, songs) {
+        val active = artistTrackSort
+        if (!isArtistTopSongs || type != CollectionType.PLAYLIST || active == null || active == com.prism.music.custom.ArtistTrackSort.POPULAR || songs.size <= 1) {
+            return@LaunchedEffect
+        }
+        resolvingArtistDates = true
+        artistReleaseDates = runCatching {
+            com.prism.music.custom.CustomSongStats.resolveReleaseEpochDays(c.ytm, context, songs)
+        }.getOrDefault(artistReleaseDates)
+        resolvingArtistDates = false
+    }
     // #216: "Hide them" leaves explicit songs out of the list (they're never played either way).
     val explicit = settings.behavior.explicitContent
     val artistSortVersion = com.prism.music.custom.CustomArtistSortStore.rememberVersion()
-    val visible = remember(songs, genreFilter, sort, sortDirection, query, explicit, downloadKind, savedVideos, artistSortVersion, if (genreFilter != null || sort == SortMode.GENRE || groupByGenre) genreVersion else 0) {
+    val visible = remember(songs, genreFilter, sort, sortDirection, artistTrackSort, artistReleaseDates, query, explicit, downloadKind, savedVideos, artistSortVersion, if (genreFilter != null || sort == SortMode.GENRE || groupByGenre) genreVersion else 0) {
         val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val filtered = page.songs.filter { s ->
             val sortArtist = com.prism.music.custom.CustomArtistSortStore.effectiveSortArtist(context, s)
@@ -497,6 +525,16 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
             (genreFilter == null || genreFilter in genresOf(s.id)) &&
                 // Every word typed has to turn up in the title, the artists (or custom sort artist) or the album.
                 (words.isEmpty() || "${s.title} ${s.artistText} $sortArtist ${s.album?.title.orEmpty()}".lowercase().let { hay -> words.all { it in hay } })
+        }
+        val activeArtistSort = artistTrackSort
+        if (type == CollectionType.PLAYLIST && isArtistTopSongs && activeArtistSort != null && sort == SortMode.DEFAULT) {
+            return@remember com.prism.music.custom.CustomSongStats.sortByArtistTrackOrder(
+                items = filtered,
+                order = activeArtistSort,
+                idOf = { it.id },
+                playsOf = { page.trackPlays[it.id] },
+                releaseEpochOf = { artistReleaseDates[it.id] },
+            )
         }
         val artistSortKeys = if (sort == SortMode.ARTIST || sort == SortMode.GENRE) {
             filtered.associate { it.id to com.prism.music.custom.CustomArtistSortStore.sortKey(context, it) }
@@ -1022,7 +1060,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                         if (sortable) {
                             com.prism.music.custom.CustomPlaylistSort.SortDirectionToggle(
                                 direction = sortDirection,
-                                onToggle = { pickDirection(sortDirection.toggled()) }
+                                onToggle = { artistTrackSort = null; pickDirection(sortDirection.toggled()) }
                             )
                             Box {
                                 IconButton(onClick = { sortMenu = true }) {
@@ -1033,9 +1071,10 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                                 }
                                 com.prism.music.ui.components.PrismDropdownMenu(sortMenu, { sortMenu = false }) {
                                     SortMode.entries.filter { (it != SortMode.OLDEST || type in REVERSIBLE) && (it != SortMode.GENRE || showGenres) }.forEach { m ->
-                                        DropdownMenuItem({ Text(sortLabel(m, type, page.owned)) }, { pickSort(m); sortMenu = false }, trailingIcon = { if (m == sort) Icon(PrismIcons.Check, null) })
+                                        DropdownMenuItem({ Text(sortLabel(m, type, page.owned)) }, { artistTrackSort = null; pickSort(m); sortMenu = false }, trailingIcon = { if (m == sort && artistTrackSort == null) Icon(PrismIcons.Check, null) })
                                     }
                                     com.prism.music.custom.CustomPlaylistSort.SortMenuItems(sortDirection) { dir ->
+                                        artistTrackSort = null
                                         pickDirection(dir)
                                         sortMenu = false
                                     }
@@ -1051,6 +1090,17 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                             }
                         }
                     }
+                }
+                if (type == CollectionType.PLAYLIST && isArtistTopSongs && songs.size > 1) item(key = "artistTrackSortChips") {
+                    ArtistTrackSortChipRow(
+                        selected = if (sort == SortMode.DEFAULT) artistTrackSort else null,
+                        loading = resolvingArtistDates,
+                        onSelect = { order ->
+                            if (sort != SortMode.DEFAULT) pickSort(SortMode.DEFAULT)
+                            artistTrackSort = order
+                        },
+                        horizontalPadding = 16.dp,
+                    )
                 }
                 if (kindChips) item(key = "downloadKinds") {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1081,16 +1131,6 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                             else -> tr(R.string.songs_you_add_will_show_up)
                         })
                 }
-                val isArtistTopSongs = !page.owned && (
-                    com.prism.music.custom.CustomSongStats.isTopSongsPlaylist(page.id) ||
-                        com.prism.music.custom.CustomSongStats.isTopSongsPlaylist(page.playlistId) ||
-                        page.trackPlays.isNotEmpty() ||
-                        page.id.removePrefix("VL").startsWith("OLAK5uy_") ||
-                        page.playlistId?.removePrefix("VL")?.startsWith("OLAK5uy_") == true ||
-                        page.title.trim().lowercase().let { t ->
-                            t == "songs" || t == "top songs" || t.contains("인기곡") || t == "노래"
-                        }
-                    )
                 val showPlayCounts = type == CollectionType.ALBUM || (type == CollectionType.PLAYLIST && isArtistTopSongs)
                 val hideRowArtist = type == CollectionType.ALBUM || (type == CollectionType.PLAYLIST && isArtistTopSongs)
                 val playlistQuickPickStyle = !hideRowArtist

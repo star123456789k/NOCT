@@ -591,6 +591,18 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
         val hideBottomTabBar = inSettingsScreen && (route != Routes.SETTINGS || NavTab.SETTINGS !in settings.navTabs)
         val showMiniPlayer = song != null && !playerOpen && !inSettingsScreen
         val tabs = settings.navTabs.map { it.tab(settings.tabNames[it]) }
+        val tabRoutes = remember(tabs) { tabs.map { it.route }.toSet() }
+        val activeTabRoute = remember(route, backStack, tabRoutes, inSettingsScreen) {
+            val direct = tabs.firstOrNull { isSelected(it, route) }?.route
+            if (direct != null) {
+                direct
+            } else {
+                val stack = navController.currentBackStack.value
+                    .mapNotNull { it.destination.route?.substringBefore('?') }
+                val owner = stack.lastOrNull { it in tabRoutes }
+                if (owner == Routes.LIBRARY && !inSettingsScreen) Routes.LIBRARY else route
+            }
+        }
 
         val together by c.together.state.collectAsState()
         val inSession = together is com.prism.music.playback.together.TogetherState.Hosting || together is com.prism.music.playback.together.TogetherState.Guest
@@ -1179,7 +1191,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 CompositionLocalProvider(com.prism.music.ui.components.LocalHiddenByPlayer provides hiddenByPlayer) {
                 if (useRail) {
                     NavRail(
-                        tabs, route, settings, selectTab,
+                        tabs, activeTabRoute, settings, selectTab,
                         Modifier.align(Alignment.CenterStart).then(underPlayer).padding(start = cutoutStart + RAIL_MARGIN),
                     )
                     Column(
@@ -1221,22 +1233,56 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 .graphicsLayer { alpha = if (com.prism.music.ui.theme.hiddenByKeyboard(keyboard.getBottom(this), size.height)) 0f else 1f },
                         )
                     }
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val imeBottomPx = keyboard.getBottom(density)
+                    val bottomBarHiddenByIme = imeBottomPx > 0
+                    val touchSink = if (!bottomBarHiddenByIme && !playerOpen) {
+                        Modifier.pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent().changes.forEach { it.consume() }
+                                }
+                            }
+                        }
+                    } else {
+                        Modifier
+                    }
                     Column(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(underPlayer)
                             .graphicsLayer { alpha = if (com.prism.music.ui.theme.hiddenByKeyboard(keyboard.getBottom(this), size.height)) 0f else 1f }
-                            .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(top = 8.dp),
                     ) {
                         AnimatedVisibility(inSession && !playerOpen && !inSettingsScreen && route != Routes.TOGETHER, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-                            TogetherPill(together, Modifier.padding(bottom = 8.dp)) { navigator.go(Routes.TOGETHER) }
+                            TogetherPill(together, Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp)) { navigator.go(Routes.TOGETHER) }
                         }
                         AnimatedVisibility(showMiniPlayer, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                             MiniPlayer(
-                                Modifier.padding(bottom = if (hideBottomTabBar) 0.dp else 8.dp),
+                                Modifier.padding(horizontal = 12.dp).padding(bottom = if (hideBottomTabBar) 0.dp else 8.dp),
                                 onOpen = openPlayer,
                             )
                         }
                         if (!hideBottomTabBar) {
-                            TabBar(tabs, route, barT, settings, null, selectTab, reducedMotion = screenMotionReduced)
+                            Box(Modifier.fillMaxWidth()) {
+                                // Absorbs taps in the bottom/side margins around and below the floating TabBar
+                                // without intercepting TabBar's own hit-testing or accessibility semantics.
+                                Box(Modifier.matchParentSize().then(touchSink))
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .navigationBarsPadding()
+                                        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                                ) {
+                                    TabBar(tabs, activeTabRoute, barT, settings, null, selectTab, reducedMotion = screenMotionReduced)
+                                }
+                            }
+                        } else {
+                            Spacer(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .then(touchSink)
+                                    .navigationBarsPadding()
+                                    .height(8.dp),
+                            )
                         }
                     }
                 }

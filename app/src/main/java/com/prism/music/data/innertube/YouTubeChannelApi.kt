@@ -31,7 +31,7 @@ enum class YouTubeChannelTabKind(
 enum class YouTubeSortOrder(val labelKo: String, val labelEn: String) {
     LATEST("최신순", "Latest"),
     POPULAR("인기순", "Popular"),
-    OLDEST("날짜순", "Oldest"),
+    OLDEST("오래된순", "Oldest"),
 }
 
 /** A YouTube channel item returned by general YouTube channel search or signed-in subscriptions. */
@@ -556,20 +556,108 @@ class YouTubeChannelApi(private val innerTube: InnerTube) {
         internal fun parseSortTokens(root: JsonElement?): Map<YouTubeSortOrder, String> {
             if (root == null) return emptyMap()
             val out = linkedMapOf<YouTubeSortOrder, String>()
+            fun matchOrder(label: String): YouTubeSortOrder? = when {
+                label.contains("latest") || label.contains("최신") || label.contains("最新") -> YouTubeSortOrder.LATEST
+                label.contains("popular") || label.contains("인기") || label.contains("人気") -> YouTubeSortOrder.POPULAR
+                label.contains("oldest") || label.contains("날짜") || label.contains("오래") || label.contains("古い") -> YouTubeSortOrder.OLDEST
+                else -> null
+            }
             root.findAll("chipCloudChipRenderer").forEach { chip ->
                 val label = chip.obj("text")?.text().orEmpty().trim().lowercase()
                 val token = chip.findFirst("continuationCommand")?.str("token")
                     ?: chip.findFirst("reloadContinuationItemsCommand")?.str("token")
                     ?: return@forEach
-                val order = when {
-                    label.contains("latest") || label.contains("최신") || label.contains("最新") -> YouTubeSortOrder.LATEST
-                    label.contains("popular") || label.contains("인기") || label.contains("人気") -> YouTubeSortOrder.POPULAR
-                    label.contains("oldest") || label.contains("날짜") || label.contains("오래") || label.contains("古い") -> YouTubeSortOrder.OLDEST
-                    else -> null
-                }
+                val order = matchOrder(label)
                 if (order != null) out[order] = token
             }
+            root.findAll("chipViewModel").forEach { chip ->
+                val label = (chip.str("text") ?: chip.obj("text")?.str("content") ?: chip.obj("text")?.text()).orEmpty().trim().lowercase()
+                val token = chip.findFirst("continuationCommand")?.str("token")
+                    ?: chip.findFirst("reloadContinuationItemsCommand")?.str("token")
+                    ?: return@forEach
+                val order = matchOrder(label)
+                if (order != null && order !in out) out[order] = token
+            }
             return out
+        }
+
+        private val COUNT_NUMBER_REGEX = Regex("""([0-9]+(?:[.,][0-9]+)?)""")
+
+        /** Parses view count labels across Korean/English/Japanese (e.g., "조회수 120만회", "45.2만회", "1.5M views", "1,234"). */
+        internal fun parseViewCount(text: String?): Long? {
+            val raw = text?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val normalized = raw.replace(" ", "")
+            // Plain comma-separated integer when no multiplier unit is present
+            val hasUnit = normalized.contains("억") || normalized.contains("만") || normalized.contains("천") ||
+                normalized.contains("億") || normalized.contains("万") ||
+                Regex("""[0-9][.,0-9]*[kmbKMB]\b""").containsMatchIn(raw)
+            if (!hasUnit) {
+                val digits = raw.replace(",", "").let { Regex("""\d+""").find(it)?.value } ?: return null
+                return digits.toLongOrNull()
+            }
+            val numMatch = COUNT_NUMBER_REGEX.find(raw.replace(",", "")) ?: return null
+            val base = numMatch.groupValues[1].replace(",", ".").toDoubleOrNull() ?: return null
+            val after = raw.substring(numMatch.range.last + 1).trim().lowercase()
+            val multiplier = when {
+                after.startsWith("억") || after.startsWith("億") -> 100_000_000.0
+                after.startsWith("만") || after.startsWith("万") -> 10_000.0
+                after.startsWith("천") -> 1_000.0
+                after.startsWith("b") -> 1_000_000_000.0
+                after.startsWith("m") -> 1_000_000.0
+                after.startsWith("k") -> 1_000.0
+                else -> 1.0
+            }
+            return (base * multiplier).toLong().takeIf { it >= 0L }
+        }
+
+        /** Parses relative publish text into approximate age in minutes (smaller = newer, larger = older). */
+        internal fun parsePublishedAgeMinutes(text: String?): Long? {
+            val raw = text?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+            val num = Regex("""(\d+)""").find(raw)?.groupValues?.get(1)?.toLongOrNull() ?: return null
+            val unitMinutes = when {
+                raw.contains("년") || raw.contains("year") || raw.contains("年") -> 525_600L
+                raw.contains("개월") || raw.contains("month") || raw.contains("か月") || raw.contains("ヶ月") -> 43_200L
+                raw.contains("주") || raw.contains("week") || raw.contains("週間") -> 10_080L
+                raw.contains("일") || raw.contains("day") || raw.contains("日") -> 1_440L
+                raw.contains("시간") || raw.contains("hour") || raw.contains("時間") -> 60L
+                raw.contains("분") || raw.contains("minute") || raw.contains("分") -> 1L
+                raw.contains("초") || raw.contains("second") || raw.contains("秒") -> 0L
+                else -> return null
+            }
+            return num * unitMinutes
+        }
+
+        /** Client-side sort fallback when YouTube omits a server sort continuation token (e.g., Oldest on Shorts). */
+        internal fun sortVideosClientSide(
+            videos: List<YouTubeVideoItem>,
+            order: YouTubeSortOrder,
+        ): List<YouTubeVideoItem> {
+            if (videos.size <= 1) return videos
+            val indexed = videos.withIndex().toList()
+            val ages = videos.map { parsePublishedAgeMinutes(it.publishedText) }
+            val hasAges = ages.count { it != null } * 2 >= videos.size
+            return when (order) {
+                YouTubeSortOrder.LATEST -> if (hasAges) {
+                    indexed.sortedWith(
+                        compareBy<IndexedValue<YouTubeVideoItem>> { ages[it.index] ?: Long.MAX_VALUE }
+                            .thenBy { it.index },
+                    ).map { it.value }
+                } else {
+                    videos
+                }
+                YouTubeSortOrder.POPULAR -> indexed.sortedWith(
+                    compareByDescending<IndexedValue<YouTubeVideoItem>> { parseViewCount(it.value.viewCountText) ?: -1L }
+                        .thenBy { it.index },
+                ).map { it.value }
+                YouTubeSortOrder.OLDEST -> if (hasAges) {
+                    indexed.sortedWith(
+                        compareByDescending<IndexedValue<YouTubeVideoItem>> { ages[it.index] ?: -1L }
+                            .thenByDescending { it.index },
+                    ).map { it.value }
+                } else {
+                    videos.asReversed()
+                }
+            }
         }
 
         internal fun parseVideosFromContainer(

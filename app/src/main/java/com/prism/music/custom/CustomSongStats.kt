@@ -34,6 +34,13 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
+/** Sort order shared by artist regular songs, music videos, and artist top-songs collections. */
+enum class ArtistTrackSort(val labelKo: String, val labelEn: String) {
+    LATEST("최신순", "Latest"),
+    POPULAR("인기순", "Popular"),
+    OLDEST("오래된순", "Oldest"),
+}
+
 /**
  * 유튜브 공식 좋아요 수(재생화면 알약 버튼) 및 음원 재생수(아티스트·앨범·빠른 선곡) 조회·영구 캐시·포맷터.
  *
@@ -61,6 +68,7 @@ object CustomSongStats {
     private val playCountCache = ConcurrentHashMap<String, Long>()
     private val ytmPlayCountCache = ConcurrentHashMap<String, Long>()
     private val ytmPlayMissCache = ConcurrentHashMap.newKeySet<String>()
+    private val releaseDateCache = ConcurrentHashMap<String, Long>()
     private val topSongsPlaylistIds = ConcurrentHashMap.newKeySet<String>()
     private val playFetchGate = Semaphore(4)
     private val diskLock = Any()
@@ -83,6 +91,7 @@ object CustomSongStats {
     private var diskLoaded = false
 
     private const val NO_COUNT = -1L
+    private const val NO_DATE = Long.MIN_VALUE
 
     private fun cacheDir(context: Context): File =
         File(context.applicationContext.filesDir, CACHE_DIR_NAME).apply { mkdirs() }
@@ -100,7 +109,11 @@ object CustomSongStats {
     internal fun peekLikeMemoryOnly(videoId: String): LikeCountInfo? = likeCache[videoId]
 
     /** UI 스레드 안전: 디스크 I/O 없이 현재 메모리 캐시에서만 조회합니다. */
-    internal fun peekPlayCountMemoryOnly(videoId: String): Long? = playCountCache[videoId]
+    internal fun peekPlayCountMemoryOnly(videoId: String): Long? = playCountCache[videoId]?.takeIf { it > 0L }
+
+    /** UI 스레드 안전: 메모리 캐시에 저장된 음원 발매/업로드 epochDay 조회. */
+    internal fun peekReleaseEpochDayMemoryOnly(videoId: String): Long? =
+        releaseDateCache[videoId]?.takeIf { it != NO_DATE }
 
     private suspend fun ensureLoadedAsync(context: Context) {
         if (diskLoaded) return
@@ -127,6 +140,7 @@ object CustomSongStats {
             playCountCache.clear()
             ytmPlayCountCache.clear()
             ytmPlayMissCache.clear()
+            releaseDateCache.clear()
             loadFromDiskLocked(context.applicationContext)
             diskLoaded = true
         }
@@ -163,9 +177,18 @@ object CustomSongStats {
                     if (id.isNotBlank() && v > 0L) ytmPlayCountCache[id] = v
                 }
             }
+            root.optJSONObject("releaseDates")?.let { datesObj ->
+                val keys = datesObj.keys()
+                while (keys.hasNext()) {
+                    val id = keys.next()
+                    val v = datesObj.optLong(id, NO_DATE)
+                    if (id.isNotBlank() && v != NO_DATE) releaseDateCache[id] = v
+                }
+            }
             CustomDiskIo.trimConcurrentMap(likeCache, MAX_PERSISTED_ENTRIES)
             CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
             CustomDiskIo.trimConcurrentMap(ytmPlayCountCache, MAX_PERSISTED_ENTRIES)
+            CustomDiskIo.trimConcurrentMap(releaseDateCache, MAX_PERSISTED_ENTRIES)
         }
     }
 
@@ -186,6 +209,7 @@ object CustomSongStats {
                 CustomDiskIo.trimConcurrentMap(likeCache, MAX_PERSISTED_ENTRIES)
                 CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
                 CustomDiskIo.trimConcurrentMap(ytmPlayCountCache, MAX_PERSISTED_ENTRIES)
+                CustomDiskIo.trimConcurrentMap(releaseDateCache, MAX_PERSISTED_ENTRIES)
                 val root = JSONObject()
                 val likesObj = JSONObject()
                 likeCache.entries.toList().takeLast(MAX_PERSISTED_ENTRIES).forEach { (id, info) ->
@@ -202,9 +226,14 @@ object CustomSongStats {
                 ytmPlayCountCache.entries.filter { it.value > 0L }.takeLast(MAX_PERSISTED_ENTRIES).forEach { (id, count) ->
                     ytmPlaysObj.put(id, count)
                 }
+                val datesObj = JSONObject()
+                releaseDateCache.entries.filter { it.value != NO_DATE }.takeLast(MAX_PERSISTED_ENTRIES).forEach { (id, day) ->
+                    datesObj.put(id, day)
+                }
                 root.put("likes", likesObj)
                 root.put("plays", playsObj)
                 root.put("ytmPlays", ytmPlaysObj)
+                root.put("releaseDates", datesObj)
                 CustomDiskIo.writeTextAtomic(File(cacheDir(context.applicationContext), CACHE_FILE), root.toString())
             }
         }
@@ -216,9 +245,9 @@ object CustomSongStats {
             persistJob?.cancel()
             persistJob = null
         }
-        if (!diskLoaded && likeCache.isEmpty() && playCountCache.isEmpty() && ytmPlayCountCache.isEmpty()) return
+        if (!diskLoaded && likeCache.isEmpty() && playCountCache.isEmpty() && ytmPlayCountCache.isEmpty() && releaseDateCache.isEmpty()) return
         ensureLoaded(context)
-        if (likeCache.isNotEmpty() || playCountCache.isNotEmpty() || ytmPlayCountCache.isNotEmpty()) {
+        if (likeCache.isNotEmpty() || playCountCache.isNotEmpty() || ytmPlayCountCache.isNotEmpty() || releaseDateCache.isNotEmpty()) {
             persistToDisk(context)
         }
     }
@@ -413,16 +442,21 @@ object CustomSongStats {
         val cached = playCountCache[videoId]
         if (cached != null) return@withContext cached.takeIf { it > 0L }
         var succeeded = false
-        val fetched = try {
+        val facts = try {
             playFetchGate.withPermit {
-                ytm.songFacts(videoId).count.also { succeeded = true }
+                ytm.songFacts(videoId).also { succeeded = true }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
         }
-        val valid = fetched?.takeIf { it > 0L }
+        val dateEpoch = (facts?.releasedOn ?: facts?.publishedOn)?.toEpochDay()
+        if (dateEpoch != null) {
+            releaseDateCache[videoId] = dateEpoch
+            CustomDiskIo.trimConcurrentMap(releaseDateCache, MAX_PERSISTED_ENTRIES)
+        }
+        val valid = facts?.count?.takeIf { it > 0L }
         if (valid != null) {
             playCountCache[videoId] = valid
             CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
@@ -432,8 +466,100 @@ object CustomSongStats {
         if (succeeded) {
             playCountCache[videoId] = NO_COUNT
             CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
+            if (dateEpoch != null && context != null) schedulePersist(context)
         }
         null
+    }
+
+    /**
+     * Resolves and caches release/publish epochDays (plus play counts) for artist songs/videos
+     * so Latest / Popular / Oldest sorting works accurately across regular songs and music videos.
+     */
+    suspend fun resolveReleaseEpochDays(
+        ytm: YouTubeMusic,
+        context: Context,
+        songs: List<Song>,
+        maxFetch: Int = 60,
+    ): Map<String, Long> = withContext(Dispatchers.IO) {
+        ensureLoaded(context)
+        val out = HashMap<String, Long>(songs.size)
+        val missing = mutableListOf<Song>()
+        for (s in songs) {
+            if (s.isLocal || s.isRss) continue
+            val cached = releaseDateCache[s.id]
+            if (cached != null) {
+                if (cached != NO_DATE) out[s.id] = cached
+            } else if (missing.size < maxFetch) {
+                missing += s
+            }
+        }
+        if (missing.isEmpty()) return@withContext out
+        var dirty = false
+        kotlinx.coroutines.coroutineScope {
+            missing.map { s ->
+                launch {
+                    val facts = try {
+                        playFetchGate.withPermit { ytm.songFacts(s.id) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (facts != null) {
+                        val day = (facts.releasedOn ?: facts.publishedOn)?.toEpochDay()
+                        if (day != null) {
+                            releaseDateCache[s.id] = day
+                            synchronized(out) { out[s.id] = day }
+                            dirty = true
+                        } else {
+                            releaseDateCache[s.id] = NO_DATE
+                        }
+                        val plays = facts.count?.takeIf { it > 0L }
+                        if (plays != null && (playCountCache[s.id] ?: 0L) <= 0L) {
+                            playCountCache[s.id] = plays
+                            dirty = true
+                        }
+                    }
+                }
+            }.forEach { it.join() }
+        }
+        if (dirty) {
+            CustomDiskIo.trimConcurrentMap(releaseDateCache, MAX_PERSISTED_ENTRIES)
+            CustomDiskIo.trimConcurrentMap(playCountCache, MAX_PERSISTED_ENTRIES)
+            schedulePersist(context)
+        }
+        out
+    }
+
+    /**
+     * Sorts regular artist songs or music videos by Latest / Popular / Oldest.
+     * - POPULAR: descending by known play count (falling back to cached play counts, then original YouTube order).
+     * - LATEST / OLDEST: by exact release/publish epochDay (falling back to album release year if supplied),
+     *   keeping unknown-date tracks at the end in stable order.
+     */
+    fun <T> sortByArtistTrackOrder(
+        items: List<T>,
+        order: ArtistTrackSort,
+        idOf: (T) -> String,
+        playsOf: (T) -> Long?,
+        releaseEpochOf: (T) -> Long?,
+    ): List<T> {
+        if (items.size <= 1) return items
+        val indexed = items.withIndex().toList()
+        return when (order) {
+            ArtistTrackSort.POPULAR -> indexed.sortedWith(
+                compareByDescending<IndexedValue<T>> { playsOf(it.value)?.takeIf { p -> p > 0L } ?: peekPlayCountMemoryOnly(idOf(it.value)) ?: -1L }
+                    .thenBy { it.index },
+            ).map { it.value }
+            ArtistTrackSort.LATEST -> indexed.sortedWith(
+                compareByDescending<IndexedValue<T>> { releaseEpochOf(it.value) ?: peekReleaseEpochDayMemoryOnly(idOf(it.value)) ?: Long.MIN_VALUE }
+                    .thenBy { it.index },
+            ).map { it.value }
+            ArtistTrackSort.OLDEST -> indexed.sortedWith(
+                compareBy<IndexedValue<T>> { releaseEpochOf(it.value) ?: peekReleaseEpochDayMemoryOnly(idOf(it.value)) ?: Long.MAX_VALUE }
+                    .thenBy { it.index },
+            ).map { it.value }
+        }
     }
 
     /** 재생화면 좋아요 버튼용 유튜브 공식 좋아요 수 (예: "8.6천", "118만"). */

@@ -407,9 +407,6 @@ fun PlayerOptionsSheet(
             selectedTab = activeTab,
             onSelectTab = { activeTab = it },
         )
-            val settingsRow = ActionItem(PrismIcons.Settings, tr(R.string.player_settings)) {
-                onCollapse(); nav.go(Routes.settings(com.prism.music.ui.screens.SettingsSection.PLAYER.key))
-            }
             if (activeTab == 0) {
                 QuickActions(
                     layout.tiles
@@ -553,7 +550,6 @@ fun PlayerOptionsSheet(
                         com.prism.music.custom.CustomSettings.setMoodEffectOverride(context, themeKey)
                     },
                 )
-                ActionGroup(null, listOf(settingsRow)) { runAction(it, close) }
             }
         }
     }

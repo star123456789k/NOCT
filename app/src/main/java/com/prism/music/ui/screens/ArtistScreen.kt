@@ -384,7 +384,70 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
             }
         }
     }
-    val topSongs = fullTop?.takeIf { it.size > quickTop.size }?.take(TOP_SONGS) ?: quickTop
+    val allTopSongs = fullTop?.takeIf { it.size > quickTop.size } ?: quickTop
+    var topSongsSort by androidx.compose.runtime.saveable.rememberSaveable(page.id) {
+        mutableStateOf(com.prism.music.custom.ArtistTrackSort.POPULAR)
+    }
+    var videoShelfSort by androidx.compose.runtime.saveable.rememberSaveable(page.id) {
+        mutableStateOf(com.prism.music.custom.ArtistTrackSort.POPULAR)
+    }
+    val albumYearFallback = remember(sections) {
+        val byId = HashMap<String, Long>()
+        val byTitle = HashMap<String, Long>()
+        (sections.albums?.items.orEmpty() + sections.singles?.items.orEmpty())
+            .filterIsInstance<AlbumItem>()
+            .forEach { album ->
+                val y = Releases.yearOf(album)
+                if (y in 1900..2100) {
+                    val approxEpoch = java.time.LocalDate.of(y, 7, 1).toEpochDay()
+                    byId[album.id] = approxEpoch
+                    byTitle[album.title.trim().lowercase()] = approxEpoch
+                }
+            }
+        { s: Song ->
+            val alb = s.album
+            alb?.id?.let { byId[it] } ?: alb?.title?.trim()?.lowercase()?.let { byTitle[it] }
+        }
+    }
+    var topSongReleaseDates by remember(page.id) { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var resolvingTopDates by remember(page.id) { mutableStateOf(false) }
+    LaunchedEffect(page.id, topSongsSort, allTopSongs, offline) {
+        if (offline || topSongsSort == com.prism.music.custom.ArtistTrackSort.POPULAR || allTopSongs.size <= 1) return@LaunchedEffect
+        resolvingTopDates = true
+        topSongReleaseDates = runCatching {
+            com.prism.music.custom.CustomSongStats.resolveReleaseEpochDays(c.ytm, context, allTopSongs)
+        }.getOrDefault(topSongReleaseDates)
+        resolvingTopDates = false
+    }
+    val videoShelfItems = remember(sections) { sections.videos?.items?.filterIsInstance<SongItem>().orEmpty() }
+    var videoShelfReleaseDates by remember(page.id) { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var resolvingVideoDates by remember(page.id) { mutableStateOf(false) }
+    LaunchedEffect(page.id, videoShelfSort, videoShelfItems, offline) {
+        if (offline || videoShelfSort == com.prism.music.custom.ArtistTrackSort.POPULAR || videoShelfItems.size <= 1) return@LaunchedEffect
+        resolvingVideoDates = true
+        videoShelfReleaseDates = runCatching {
+            com.prism.music.custom.CustomSongStats.resolveReleaseEpochDays(c.ytm, context, videoShelfItems.map { it.song })
+        }.getOrDefault(videoShelfReleaseDates)
+        resolvingVideoDates = false
+    }
+    val topSongs = remember(allTopSongs, topSongsSort, topPlaysById, topSongReleaseDates, albumYearFallback) {
+        com.prism.music.custom.CustomSongStats.sortByArtistTrackOrder(
+            items = allTopSongs,
+            order = topSongsSort,
+            idOf = { it.id },
+            playsOf = { topPlaysById[it.id] },
+            releaseEpochOf = { topSongReleaseDates[it.id] ?: albumYearFallback(it) },
+        ).take(TOP_SONGS)
+    }
+    val sortedVideoShelfItems = remember(videoShelfItems, videoShelfSort, videoShelfReleaseDates) {
+        com.prism.music.custom.CustomSongStats.sortByArtistTrackOrder(
+            items = videoShelfItems,
+            order = videoShelfSort,
+            idOf = { it.song.id },
+            playsOf = { it.plays },
+            releaseEpochOf = { videoShelfReleaseDates[it.song.id] },
+        )
+    }
     // Which of the page's songs play right now (null: all of them).
     val ready = if (!offline) null else remember(topSongs, dls) { topSongs.filter { c.availableOffline(it.id) }.map { it.id }.toSet() }
     // What Play and Shuffle play when YouTube's own lists are out of reach.
@@ -557,6 +620,13 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
                             when { opened.fromPhone -> tr(R.string.your_songs_by_artist); uploads -> tr(R.string.songs); else -> tr(R.string.top_songs_2) },
                             more(shelf, isTopSongs = true),
                         )
+                        if (allTopSongs.size > 1) {
+                            ArtistTrackSortChipRow(
+                                selected = topSongsSort,
+                                loading = resolvingTopDates,
+                                onSelect = { topSongsSort = it },
+                            )
+                        }
                         TopSongsGrid(topSongs, tr(R.string.top_songs, page.name), ready, playsBySongId = topPlaysById)
                     }
                 }
@@ -577,8 +647,15 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
                 sections.videos?.let { s ->
                     item("videos") {
                         AppleHeader(tr(R.string.music_videos), more(s, isVideos = true))
+                        if (sortedVideoShelfItems.size > 1) {
+                            ArtistTrackSortChipRow(
+                                selected = videoShelfSort,
+                                loading = resolvingVideoDates,
+                                onSelect = { videoShelfSort = it },
+                            )
+                        }
                         ArtistVideosVerticalPreview(
-                            items = s.items.filterIsInstance<SongItem>().take(4),
+                            items = sortedVideoShelfItems.take(4),
                             dim = dimmed,
                             open = open,
                         )
@@ -1494,8 +1571,26 @@ fun BrowseScreen(id: String, params: String?, title: String, bottomPadding: Dp) 
         }.filter { it.items.isNotEmpty() }
         if (filtered.isNotEmpty()) filtered else ShelfPages.opened[id]?.let { listOf(it) } ?: emptyList()
     }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val onSong: (SongItem) -> Unit = { c.player.playSingle(it.song) }
     var sort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ReleaseSort.NEWEST) }
+    var trackSort by androidx.compose.runtime.saveable.rememberSaveable(id) {
+        mutableStateOf(com.prism.music.custom.ArtistTrackSort.POPULAR)
+    }
+    val loadedShelves = (load.state as? Load.Ok)?.value.orEmpty()
+    val allBrowseSongs = remember(loadedShelves) {
+        loadedShelves.flatMap { it.items }.filterIsInstance<SongItem>().map { it.song }
+    }
+    var browseReleaseDates by remember(id) { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var resolvingBrowseDates by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id, trackSort, allBrowseSongs) {
+        if (trackSort == com.prism.music.custom.ArtistTrackSort.POPULAR || allBrowseSongs.size <= 1) return@LaunchedEffect
+        resolvingBrowseDates = true
+        browseReleaseDates = runCatching {
+            com.prism.music.custom.CustomSongStats.resolveReleaseEpochDays(c.ytm, context, allBrowseSongs)
+        }.getOrDefault(browseReleaseDates)
+        resolvingBrowseDates = false
+    }
     com.prism.music.ui.components.SubPage(title.ifBlank { tr(R.string.browse) }, bottomPadding) {
         when (val s = load.state) {
             Load.Loading -> item { LoadingState() }
@@ -1512,15 +1607,32 @@ fun BrowseScreen(id: String, params: String?, title: String, bottomPadding: Dp) 
                 when {
                     // An artist's Videos page (or any shelf of videos): clean vertical list, never a horizontal carousel.
                     isArtistVideosPage || isVideoShelf(shelf) -> {
-                        val videoItems = shelf.items.filterIsInstance<SongItem>()
-                        val videoSongs = videoItems.map { it.song }
-                        if (videoItems.isNotEmpty()) {
-                            com.prism.music.custom.CustomSongStats.seedPlayCounts(videoItems)
+                        val rawVideoItems = shelf.items.filterIsInstance<SongItem>()
+                        if (rawVideoItems.isNotEmpty()) {
+                            com.prism.music.custom.CustomSongStats.seedPlayCounts(rawVideoItems)
                         }
+                        val videoItems = com.prism.music.custom.CustomSongStats.sortByArtistTrackOrder(
+                            items = rawVideoItems,
+                            order = trackSort,
+                            idOf = { it.song.id },
+                            playsOf = { it.plays },
+                            releaseEpochOf = { browseReleaseDates[it.song.id] },
+                        )
+                        val videoSongs = videoItems.map { it.song }
                         if (s.value.size > 1 && shelf.title.isNotBlank()) {
                             item(key = "bvh:$place:" + shelf.title) { SectionHeader(shelf.title, strapline = shelf.strapline) }
                         }
-                        items(videoItems.size, key = { i -> "bv:$place:$i:" + videoItems[i].song.id }) { i ->
+                        if (rawVideoItems.size > 1 && place == 0) {
+                            item(key = "bvsort:$place") {
+                                ArtistTrackSortChipRow(
+                                    selected = trackSort,
+                                    loading = resolvingBrowseDates,
+                                    onSelect = { trackSort = it },
+                                    horizontalPadding = 16.dp,
+                                )
+                            }
+                        }
+                        items(videoItems.size, key = { i -> "bv:$place:${trackSort.name}:$i:" + videoItems[i].song.id }) { i ->
                             val item = videoItems[i]
                             VideoVerticalRow(
                                 item = item,
@@ -1549,8 +1661,31 @@ fun BrowseScreen(id: String, params: String?, title: String, bottomPadding: Dp) 
                                 songItems.any { it.plays != null } ||
                                 s.value.size == 1
                             )
+                        val sortedShelf = if (preferPlays && songItems.size > 1) {
+                            if (place == 0) {
+                                item(key = "bsort:$place") {
+                                    ArtistTrackSortChipRow(
+                                        selected = trackSort,
+                                        loading = resolvingBrowseDates,
+                                        onSelect = { trackSort = it },
+                                        horizontalPadding = 16.dp,
+                                    )
+                                }
+                            }
+                            shelf.copy(
+                                items = com.prism.music.custom.CustomSongStats.sortByArtistTrackOrder(
+                                    items = songItems,
+                                    order = trackSort,
+                                    idOf = { it.song.id },
+                                    playsOf = { it.plays },
+                                    releaseEpochOf = { browseReleaseDates[it.song.id] },
+                                ),
+                            )
+                        } else {
+                            shelf
+                        }
                         shelfItems(
-                            shelf,
+                            sortedShelf,
                             whole = s.value.size == 1,
                             place = place,
                             preferPlayCount = preferPlays,
@@ -1559,6 +1694,62 @@ fun BrowseScreen(id: String, params: String?, title: String, bottomPadding: Dp) 
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun ArtistTrackSortChipRow(
+    selected: com.prism.music.custom.ArtistTrackSort?,
+    loading: Boolean = false,
+    onSelect: (com.prism.music.custom.ArtistTrackSort) -> Unit,
+    horizontalPadding: Dp = 20.dp,
+) {
+    val dark = LocalIsDark.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalPadding, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        com.prism.music.custom.ArtistTrackSort.entries.forEach { order ->
+            val active = order == selected
+            val shape = RoundedCornerShape(10.dp)
+            Box(
+                modifier = Modifier
+                    .clip(shape)
+                    .background(
+                        when {
+                            dark && active -> com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel3
+                            dark -> com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1
+                            active -> MaterialTheme.colorScheme.secondaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                    )
+                    .then(
+                        if (dark) Modifier.obsidianSpecularStroke(shape, if (active) ObsidianStrokeTier.Level2 else ObsidianStrokeTier.Level1)
+                        else Modifier,
+                    )
+                    .clickable { onSelect(order) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = com.prism.music.trBi(order.labelKo, order.labelEn),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    color = when {
+                        dark && active -> com.prism.music.ui.theme.obsidian.ObsidianColors.PureWhite
+                        dark -> com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary
+                        active -> MaterialTheme.colorScheme.onSecondaryContainer
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
+        if (loading) {
+            Spacer(Modifier.width(2.dp))
+            com.prism.music.ui.theme.obsidian.NoctLoadingRing(modifier = Modifier.size(14.dp))
         }
     }
 }

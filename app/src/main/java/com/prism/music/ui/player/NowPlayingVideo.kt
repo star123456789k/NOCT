@@ -559,18 +559,11 @@ internal fun FullscreenVideo(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (!song.isEpisode && !song.isLocal) {
-                            val captionLabel = when {
-                                !showVideoLyrics -> com.prism.music.trBi("자막 끄기", "CC Off")
-                                activeCaptionInfo?.isAutoTranslated == true -> com.prism.music.trBi("자동 번역", "Auto Trans")
-                                videoTranslationOnly -> com.prism.music.trBi("번역만", "Trans")
-                                showVideoTranslation -> com.prism.music.trBi("자막", "CC")
-                                else -> com.prism.music.trBi("원문 자막", "CC Orig")
-                            }
-                            FullscreenHudPill(
-                                label = captionLabel,
-                                icon = if (lyricsState.loading && lyricsState.lines.none { it.timeMs >= 0 }) null else PrismIcons.Lyrics,
-                                loading = lyricsState.loading && lyricsState.lines.none { it.timeMs >= 0 },
+                            FullscreenHudIconButton(
+                                icon = PrismIcons.Lyrics,
+                                description = com.prism.music.trBi("자막", "Captions"),
                                 active = showVideoLyrics && lyricsState.lyrics != null,
+                                loading = lyricsState.loading && lyricsState.lines.none { it.timeMs >= 0 },
                             ) {
                                 controlsTick++
                                 showCaptionSheet = true
@@ -818,6 +811,7 @@ private fun FullscreenHudIconButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
     active: Boolean = false,
+    loading: Boolean = false,
     onClick: () -> Unit,
 ) {
     Box(
@@ -833,52 +827,11 @@ private fun FullscreenHudIconButton(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, description, tint = Color.White, modifier = Modifier.size(20.dp))
-    }
-}
-
-@Composable
-private fun FullscreenHudPill(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    loading: Boolean = false,
-    active: Boolean = false,
-    mono: Boolean = false,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(
-                if (active) ObsidianColors.SurfaceLevel3.copy(alpha = 0.92f)
-                else ObsidianColors.SurfaceLevel2.copy(alpha = 0.84f),
-            )
-            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
         if (loading) {
-            NoctLoadingRing(modifier = Modifier.size(13.dp), color = Color.White)
-        } else if (icon != null) {
-            Icon(icon, null, tint = if (active) Color.White else ObsidianColors.TextPrimary, modifier = Modifier.size(15.dp))
+            NoctLoadingRing(modifier = Modifier.size(18.dp), color = Color.White)
+        } else {
+            Icon(icon, description, tint = Color.White, modifier = Modifier.size(20.dp))
         }
-        Text(
-            text = label,
-            color = if (active) Color.White else ObsidianColors.TextPrimary,
-            style = if (mono) {
-                MaterialTheme.typography.labelMedium.copy(
-                    fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
-                    fontFeatureSettings = "tnum",
-                    fontSize = 11.sp,
-                )
-            } else {
-                MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp)
-            },
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1,
-        )
     }
 }
 

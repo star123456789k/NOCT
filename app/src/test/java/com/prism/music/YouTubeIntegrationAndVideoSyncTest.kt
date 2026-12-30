@@ -6,6 +6,7 @@ import com.prism.music.data.innertube.InnerTube
 import com.prism.music.data.innertube.YouTubeChannelApi
 import com.prism.music.data.innertube.YouTubeChannelTabKind
 import com.prism.music.data.innertube.YouTubeSortOrder
+import com.prism.music.data.innertube.YouTubeVideoItem
 import com.prism.music.data.model.ArtistRef
 import com.prism.music.data.model.Song
 import com.prism.music.data.prefs.AppSettings
@@ -817,13 +818,73 @@ class YouTubeIntegrationAndVideoSyncTest {
         assertTrue("Settings sheet must retain Watch Later", optionsSheetSection.contains("onToggleWatchLater"))
         assertTrue("Settings sheet must retain video download", optionsSheetSection.contains("onDownload"))
 
-        // 4. PlayerOptionsSheet removes "이 메뉴 편집" while preserving MenuEditorSheet for Settings
+        // 4. PlayerOptionsSheet removes "이 메뉴 편집" and "플레이어 설정" while preserving MenuEditorSheet for Settings
         val playerOptions = File(root, "app/src/main/java/com/prism/music/ui/player/PlayerOptions.kt").readText()
         val playerOptionsSheetBody = playerOptions.substringAfter("fun PlayerOptionsSheet(")
             .substringBefore("private fun PlayerOptionsTabBar(")
         assertFalse("PlayerOptionsSheet must not include edit_this_menu row", playerOptionsSheetBody.contains("edit_this_menu"))
         assertFalse("PlayerOptionsSheet must not open MenuEditorSheet", playerOptionsSheetBody.contains("MenuEditorSheet"))
+        assertFalse("PlayerOptionsSheet Visuals tab must not include player_settings row", playerOptionsSheetBody.contains("player_settings"))
         assertTrue("MenuEditorSheet must stay available for Settings -> Player", playerOptions.contains("fun MenuEditorSheet("))
+
+        // 5. Landscape fullscreen captions button uses icon-only FullscreenHudIconButton (no text pill)
+        assertFalse("FullscreenVideo must not render text-based FullscreenHudPill", fullscreenVideo.contains("FullscreenHudPill"))
+        assertFalse("FullscreenVideo must not show '자막 끄기' label on HUD button", hudSection.contains("자막 끄기"))
+        assertTrue("FullscreenVideo captions button must use FullscreenHudIconButton", hudSection.contains("icon = PrismIcons.Lyrics"))
+    }
+
+    @Test
+    fun artistSortingAndNavigationPolish_enforcesAllSixFixes() {
+        val root = locateProjectRoot()
+
+        // 1. YouTubeSortOrder.OLDEST label and client-side sorting for Videos & Shorts
+        assertEquals("오래된순", YouTubeSortOrder.OLDEST.labelKo)
+        assertEquals(1_200_000L, YouTubeChannelApi.parseViewCount("조회수 120만회"))
+        assertEquals(452_000L, YouTubeChannelApi.parseViewCount("45.2만회"))
+        assertEquals(1_500_000L, YouTubeChannelApi.parseViewCount("1.5M views"))
+        val shorts = listOf(
+            YouTubeVideoItem("s1", "Newest", "Artist", viewCountText = "조회수 10만회", isShort = true),
+            YouTubeVideoItem("s2", "Most Popular", "Artist", viewCountText = "조회수 240만회", isShort = true),
+            YouTubeVideoItem("s3", "Oldest", "Artist", viewCountText = "조회수 50만회", isShort = true),
+        )
+        assertEquals(listOf("s1", "s2", "s3"), YouTubeChannelApi.sortVideosClientSide(shorts, YouTubeSortOrder.LATEST).map { it.videoId })
+        assertEquals(listOf("s2", "s3", "s1"), YouTubeChannelApi.sortVideosClientSide(shorts, YouTubeSortOrder.POPULAR).map { it.videoId })
+        assertEquals(listOf("s3", "s2", "s1"), YouTubeChannelApi.sortVideosClientSide(shorts, YouTubeSortOrder.OLDEST).map { it.videoId })
+
+        // 2. Regular artist song sorting (Latest / Popular / Oldest)
+        val songs = listOf(
+            com.prism.music.data.model.Song("a", "Hit 2021"),
+            com.prism.music.data.model.Song("b", "New 2025"),
+            com.prism.music.data.model.Song("c", "Classic 2018"),
+        )
+        val plays = mapOf("a" to 90_000_000L, "b" to 12_000_000L, "c" to 40_000_000L)
+        val dates = mapOf(
+            "a" to java.time.LocalDate.of(2021, 5, 1).toEpochDay(),
+            "b" to java.time.LocalDate.of(2025, 2, 10).toEpochDay(),
+            "c" to java.time.LocalDate.of(2018, 10, 10).toEpochDay(),
+        )
+        assertEquals(
+            listOf("b", "a", "c"),
+            com.prism.music.custom.CustomSongStats.sortByArtistTrackOrder(songs, com.prism.music.custom.ArtistTrackSort.LATEST, { it.id }, { plays[it.id] }, { dates[it.id] }).map { it.id },
+        )
+        assertEquals(
+            listOf("a", "c", "b"),
+            com.prism.music.custom.CustomSongStats.sortByArtistTrackOrder(songs, com.prism.music.custom.ArtistTrackSort.POPULAR, { it.id }, { plays[it.id] }, { dates[it.id] }).map { it.id },
+        )
+        assertEquals(
+            listOf("c", "a", "b"),
+            com.prism.music.custom.CustomSongStats.sortByArtistTrackOrder(songs, com.prism.music.custom.ArtistTrackSort.OLDEST, { it.id }, { plays[it.id] }, { dates[it.id] }).map { it.id },
+        )
+
+        // 3. MainActivity keeps Library tab active on Library child pages and shields bottom bar margins
+        val mainActivity = File(root, "app/src/main/java/com/prism/music/MainActivity.kt").readText()
+        assertTrue("MainActivity must preserve Routes.LIBRARY in activeTabRoute", mainActivity.contains("if (owner == Routes.LIBRARY && !inSettingsScreen) Routes.LIBRARY else route"))
+        assertTrue("MainActivity must shield bottom bar margin touches", mainActivity.contains("Box(Modifier.matchParentSize().then(touchSink))"))
+
+        // 4. LibraryScreen unifies history to account-only and removes toggle chips
+        val libraryScreen = File(root, "app/src/main/java/com/prism/music/ui/screens/LibraryScreen.kt").readText()
+        assertFalse("LibraryScreen must remove on_this_phone toggle chip", libraryScreen.contains("R.string.on_this_phone"))
+        assertFalse("LibraryScreen must remove your_account toggle chip", libraryScreen.contains("R.string.your_account"))
     }
 
     private fun locateProjectRoot(): File {
