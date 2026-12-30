@@ -150,7 +150,6 @@ internal fun SettingsRootContent(
     // The search is ready before the first letter, without the main thread reading the whole index (#355).
     LaunchedEffect(Unit) { withContext(Dispatchers.Default) { SettingsIndex.prepare() } }
     val accountKey = tr(R.string.account)
-    val performanceKey = tr(R.string.performance)
     val sections = remember { splitSettingsRootSections(SettingsMap.groups) }
 
     SettingsPageScaffold(tr(R.string.settings), bottomPadding, showBack = showBack, onBack = onBack, find = foundHere, eyebrow = "SETTINGS") {

@@ -7,6 +7,9 @@ import com.prism.music.data.db.canonicalizeArtists
 import com.prism.music.data.db.mergeByArtistId
 import com.prism.music.data.db.mergeUploads
 import com.prism.music.ui.theme.PrismIcons
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -648,9 +651,16 @@ private fun display(size: TextUnit, type: ArtistType = ArtistTypography.condense
 @Composable
 internal fun StoryTypeSample(own: Boolean, modifier: Modifier = Modifier) {
     val family = if (own) (androidx.compose.material3.MaterialTheme.typography.displayLarge.fontFamily ?: androidx.compose.ui.text.font.FontFamily.Default) else null
+    val cardShape = RoundedCornerShape(12.dp)
     androidx.compose.runtime.CompositionLocalProvider(LocalStoryFont provides family) {
         Column(
-            modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(replayGradient())).padding(12.dp),
+            modifier
+                .fillMaxWidth()
+                .height(112.dp)
+                .clip(cardShape)
+                .background(ObsidianColors.SurfaceLevel2)
+                .obsidianSpecularStroke(cardShape, ObsidianStrokeTier.Level2)
+                .padding(12.dp),
             verticalArrangement = Arrangement.Center,
         ) {
             Text(tr(R.string.you_listened_for), style = kicker(9.sp), maxLines = 1)

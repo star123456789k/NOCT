@@ -108,7 +108,6 @@ fun RecommendationsHistoryPage(bottomPadding: Dp, find: String? = null, showBack
     val countAfterChanged = reset.add(tr(R.string.hist_count_after), countAfter, d.behavior.playCountSeconds, PlayCount::label) { prefs.setPlayCountSeconds(it) }
     val accountChanged = reset.add(tr(R.string.hist_count_account), b.playCountOnAccount, d.behavior.playCountOnAccount, onOff) { prefs.setPlayCountOnAccount(it) }
     val hoursChanged = reset.add(tr(R.string.show_time_in_hours), s.replayHours, d.replayHours, onOff) { prefs.setReplayHours(it) }
-    val themeColorsChanged = reset.add(tr(R.string.use_theme_colors), s.replayThemeColors, d.replayThemeColors, onOff) { prefs.setReplayThemeColors(it) }
     val storyTypeChanged = reset.add(tr(R.string.replay_story_font), s.view.replayStoryFont, d.view.replayStoryFont, storyType) { prefs.setReplayStoryFont(it) }
     val rewindChanged = reset.add(tr(R.string.rewind_notification), s.rewindNotification, d.rewindNotification, onOff) { prefs.setRewindNotification(it) }
     // 1.8.5: the monthly recap's notice, the milestone notice and "Finish the lyric", all off as Prism comes.
@@ -183,7 +182,6 @@ fun RecommendationsHistoryPage(bottomPadding: Dp, find: String? = null, showBack
                 tr(R.string.show_time_in_hours), s.replayHours,
                 value = if (s.replayHours) tr(R.string.like_20h_4m) else tr(R.string.like_1_204_min), changed = hoursChanged,
             ) { prefs.setReplayHours(it) }
-            SwitchRow(tr(R.string.use_theme_colors), s.replayThemeColors, info = tr(R.string.your_accent_instead_of_prism_s), changed = themeColorsChanged) { prefs.setReplayThemeColors(it) }
             // #287: the stories' type, each shown as a slide would set it.
             PickCardsRow(
                 tr(R.string.replay_story_font), listOf(false, true), s.view.replayStoryFont, storyType,
@@ -322,7 +320,6 @@ val recommendationsHistoryIndex: List<SettingEntry> by lazy {
         // And YouTube Music (live): the account's History page every few hours (signed in).
         SettingEntry(page, history, tr(R.string.ytlive_title), tr(R.string.ytlive_keywords), needs = Needs(tr(R.string.ytlive_sign_in)) { it.isLoggedIn }),
         SettingEntry(page, replay, tr(R.string.show_time_in_hours), tr(R.string.stats_minutes)),
-        SettingEntry(page, replay, tr(R.string.use_theme_colors), tr(R.string.colors_stats)),
         SettingEntry(page, replay, tr(R.string.replay_story_font), tr(R.string.replay_story_font_keywords)),
         // One row, three notices in its sheet: each name finds it.
         SettingEntry(

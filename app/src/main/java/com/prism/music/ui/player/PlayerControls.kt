@@ -33,6 +33,7 @@ import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import com.prism.music.ui.theme.obsidian.obsidianMarqueeEdgeFade
 import com.prism.music.ui.theme.obsidian.rememberMarqueeLeadingFadeAlpha
@@ -887,83 +888,6 @@ private fun rememberBlendShape(songId: String?, durationMs: Long, ending: com.pr
     return remember(songId, durationMs, ending, into, curve) { BlendShape.of(songId, durationMs, ending, into, curve) }
 }
 
-/**
- * "Best part" in the middle under the bar while a song's best part is still ahead (at least 3 s away): in the song's
- * first 30 s, or for 15 s from when its best part became known if that took longer (up to 45 s in). Returns false
- * (draws nothing) otherwise, so the stream-quality label can take the place.
- */
-@Composable
-fun BoxScope.BestPartChip(): Boolean {
-    return false
-}
-
-@Composable
-@Suppress("unused")
-private fun BoxScope.LegacyBestPartChip(): Boolean {
-    val c = LocalContainer.current
-    val pc = c.player
-    val settings = LocalAppSettings.current
-    val song by pc.currentSong.collectAsState()
-    val best by c.bestParts.current.collectAsState()
-    val now = best?.takeIf { it.songId == song?.id }
-    val start = now?.startMs ?: return false
-    // Past its window (or turned off): no clock of its own for the rest of the song.
-    if (!settings.bestPartButton || pc.lyricPosition >= start || pc.lyricPosition >= BestPartButton.LATEST_MS) return false
-    // A clock in the lyrics' timeline the best part is given in. Only whether the tag shows (or its window has passed)
-    // recomposes this, not every tick of the clock.
-    val shift = pc.lyricShift.collectAsState()
-    val position = rememberPositionState(fast = false)
-    val known = now.knownAtMs
-    val phase by remember(start, known) {
-        derivedStateOf {
-            val at = position.value + shift.value
-            when {
-                BestPartButton.shows(at, start, known) -> 1
-                at >= start || at >= BestPartButton.LATEST_MS -> 2
-                else -> 0
-            }
-        }
-    }
-    if (phase != 1) return false
-    val haptics = rememberHaptics()
-    // A small glass tag with a hairline of split light round it; the flame and the words in plain white.
-    // Held, it opens "Your best part" to set the listener's own.
-    val tag = CircleShape
-    Row(
-        Modifier.align(Alignment.Center).clip(tag).background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, com.prism.music.ui.theme.PrismTokens.spectrumRing(), tag)
-            .combinedClickable(
-                onClickLabel = tr(R.string.skip_to_the_best_part), onLongClickLabel = tr(R.string.set_your_own_best_part),
-                onLongClick = { haptics.tick(); BestPartEditor.open = true },
-            ) { haptics.lyricMicroTap(); pc.seekToLyric(start) }
-            .padding(horizontal = 10.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(if (now.mine) PrismIcons.FlameFilled else PrismIcons.Flame, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(12.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(if (now.mine) tr(R.string.your_best_part) else tr(R.string.best_part), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.92f))
-    }
-    return true
-}
-
-/** Whether the "Your best part" sheet is open (the Best part button held, or ⋯ → Your best part). */
-object BestPartEditor {
-    var open by mutableStateOf(false)
-}
-
-/** When the player's "Best part" button is up. */
-object BestPartButton {
-    /** At [atMs] into the song, with its best part at [startMs], known since [knownAtMs] into it. */
-    fun shows(atMs: Long, startMs: Long, knownAtMs: Long): Boolean {
-        val until = maxOf(FIRST_MS, knownAtMs + AFTER_KNOWN_MS).coerceAtMost(LATEST_MS)
-        return atMs < until && atMs < startMs - AHEAD_MS
-    }
-
-    private const val FIRST_MS = 30_000L
-    private const val AFTER_KNOWN_MS = 15_000L
-    const val LATEST_MS = 45_000L
-    private const val AHEAD_MS = 3_000L
-}
 
 /** NOCT 2/5 Proprietary Geometric Transport Row: sharp precision Skip glyphs flanking a `64.dp` Smoked Glass Play/Pause center pad. */
 @Composable
@@ -2716,86 +2640,160 @@ fun QualityLabel(
         }
     }
 
+    val hasLeading = microVuProvider != null || info.isLosslessOrHiRes
+    val leadingGapDp = if (info.isLosslessOrHiRes) 5.dp else 6.dp
+
     Box(
         modifier = modifier
             .padding(horizontal = 42.dp)
             .graphicsLayer { clip = false },
         contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier
-                .testTag("noct_scrubber_audio_meta")
-                .graphicsLayer {
-                    clip = false
-                    alpha = pressAlpha
-                }
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClickLabel = tr(R.string.stats_for_nerds),
-                ) {
-                    haptics.tick()
-                    onClick()
-                }
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (microVuProvider != null) {
-                NoctMicroVuMeter(
-                    levelsProvider = microVuProvider,
-                    presenceProvider = microVuPresenceProvider ?: { 1f },
-                    tint = if (info.isLosslessOrHiRes) NOCT_QUALITY_LOSSLESS_DOT_COLOR else NOCT_QUALITY_PREMIUM_OPUS_DOT_COLOR,
-                )
-                Spacer(Modifier.width(6.dp))
+        val telemetryModifier = Modifier
+            .testTag("noct_scrubber_audio_meta")
+            .graphicsLayer {
+                clip = false
+                alpha = pressAlpha
             }
-            if (info.isLosslessOrHiRes) {
-                Box(
-                    modifier = Modifier
-                        .testTag("noct_scrubber_lossless_dot")
-                        .size(NOCT_QUALITY_LOSSLESS_DOT_SIZE)
-                        .drawBehind {
-                            val glowR = NOCT_QUALITY_LOSSLESS_GLOW_RADIUS.toPx()
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colorStops = arrayOf(
-                                        0.00f to NOCT_QUALITY_LOSSLESS_DOT_COLOR.copy(alpha = 0.42f),
-                                        0.45f to NOCT_QUALITY_LOSSLESS_DOT_COLOR.copy(alpha = 0.16f),
-                                        1.00f to Color.Transparent,
-                                    ),
-                                    center = center,
-                                    radius = glowR,
-                                ),
-                                radius = glowR,
-                                center = center,
-                            )
-                            drawCircle(
-                                color = NOCT_QUALITY_LOSSLESS_DOT_COLOR,
-                                radius = size.minDimension / 2f,
-                                center = center,
-                            )
-                        },
-                )
-                Spacer(Modifier.width(5.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClickLabel = tr(R.string.stats_for_nerds),
+            ) {
+                haptics.tick()
+                onClick()
             }
-            Text(
-                text = annotated,
-                style = qualityStyle,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip,
-                onTextLayout = { layout ->
-                    if (layout.hasVisualOverflow && !useCompact) {
-                        useCompact = true
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+
+        Layout(
+            modifier = telemetryModifier,
+            content = {
+                Text(
+                    text = annotated,
+                    style = qualityStyle,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    onTextLayout = { layout ->
+                        if (layout.hasVisualOverflow && !useCompact) {
+                            useCompact = true
+                        }
+                    },
+                )
+                if (hasLeading) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        if (microVuProvider != null) {
+                            NoctMicroVuMeter(
+                                levelsProvider = microVuProvider,
+                                presenceProvider = microVuPresenceProvider ?: { 1f },
+                                tint = if (info.isLosslessOrHiRes) NOCT_QUALITY_LOSSLESS_DOT_COLOR else NOCT_QUALITY_PREMIUM_OPUS_DOT_COLOR,
+                            )
+                        }
+                        if (info.isLosslessOrHiRes) {
+                            Box(
+                                modifier = Modifier
+                                    .testTag("noct_scrubber_lossless_dot")
+                                    .size(NOCT_QUALITY_LOSSLESS_DOT_SIZE)
+                                    .drawBehind {
+                                        val glowR = NOCT_QUALITY_LOSSLESS_GLOW_RADIUS.toPx()
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colorStops = arrayOf(
+                                                    0.00f to NOCT_QUALITY_LOSSLESS_DOT_COLOR.copy(alpha = 0.42f),
+                                                    0.45f to NOCT_QUALITY_LOSSLESS_DOT_COLOR.copy(alpha = 0.16f),
+                                                    1.00f to Color.Transparent,
+                                                ),
+                                                center = center,
+                                                radius = glowR,
+                                            ),
+                                            radius = glowR,
+                                            center = center,
+                                        )
+                                        drawCircle(
+                                            color = NOCT_QUALITY_LOSSLESS_DOT_COLOR,
+                                            radius = size.minDimension / 2f,
+                                            center = center,
+                                        )
+                                    },
+                            )
+                        }
                     }
-                },
+                }
+            },
+        ) { measurables, constraints ->
+            val loose = constraints.copy(minWidth = 0, minHeight = 0)
+            val gapPx = leadingGapDp.roundToPx()
+            val leadingPlaceable = measurables.getOrNull(1)?.measure(loose)
+            val leadingW = leadingPlaceable?.width ?: 0
+            val textMaxW = (constraints.maxWidth - if (leadingW > 0) leadingW + gapPx else 0).coerceAtLeast(0)
+            val textPlaceable = measurables[0].measure(loose.copy(maxWidth = textMaxW))
+            val placement = computeCenteredTelemetryPlacement(
+                maxWidthPx = constraints.maxWidth,
+                textWidthPx = textPlaceable.width,
+                leadingWidthPx = leadingW,
+                gapPx = gapPx,
             )
+            val height = maxOf(textPlaceable.height, leadingPlaceable?.height ?: 0)
+            layout(placement.totalWidthPx, height) {
+                leadingPlaceable?.placeRelative(
+                    x = placement.leadingX,
+                    y = (height - leadingPlaceable.height) / 2,
+                )
+                textPlaceable.placeRelative(
+                    x = placement.textX,
+                    y = (height - textPlaceable.height) / 2,
+                )
+            }
         }
     }
+}
+
+/** Placement result for centered scrubber audio telemetry with optional leading indicators. */
+internal data class CenteredTelemetryPlacement(
+    val totalWidthPx: Int,
+    val textX: Int,
+    val leadingX: Int,
+)
+
+/**
+ * Computes symmetric container width and child positions so the telemetry text (`OPUS 774`, `FLAC · 16/48`)
+ * stays strictly centered horizontally inside `ScrubberTimeRow` even when the optional 5-Bar Micro VU Meter
+ * or Lossless champagne-gold LED dot is displayed to its left.
+ */
+internal fun computeCenteredTelemetryPlacement(
+    maxWidthPx: Int,
+    textWidthPx: Int,
+    leadingWidthPx: Int,
+    gapPx: Int,
+): CenteredTelemetryPlacement {
+    val safeMax = maxWidthPx.coerceAtLeast(0)
+    val safeText = textWidthPx.coerceAtLeast(0)
+    val safeLead = leadingWidthPx.coerceAtLeast(0)
+    val effectiveLead = if (safeLead > 0) safeLead + gapPx.coerceAtLeast(0) else 0
+    val desiredSymmetricWidth = safeText + effectiveLead * 2
+    val totalWidth = desiredSymmetricWidth.coerceAtMost(safeMax).coerceAtLeast(safeText.coerceAtMost(safeMax))
+    val centeredTextX = (totalWidth - safeText) / 2
+    val textX = if (effectiveLead > 0) {
+        centeredTextX.coerceAtLeast(effectiveLead).coerceAtMost((totalWidth - safeText).coerceAtLeast(0))
+    } else {
+        centeredTextX.coerceAtLeast(0)
+    }
+    val leadingX = (textX - effectiveLead).coerceAtLeast(0)
+    return CenteredTelemetryPlacement(
+        totalWidthPx = totalWidth,
+        textX = textX,
+        leadingX = leadingX,
+    )
 }
 
 /**
  * Restrained NOCT v2.1 5-Bar Micro VU Meter (`1.5.dp × 10.dp` per bar) rendered strictly in Draw phase
  * immediately left of the DAC audio telemetry label when enabled in Visualizer options (0 allocations).
+ * Always reads both [levelsProvider] (frameTick subscription) and [presenceProvider] before any early
+ * return so Compose Draw snapshot observation never starves on the initial zero-presence frame.
  */
 @Composable
 internal fun NoctMicroVuMeter(
@@ -2816,15 +2814,16 @@ internal fun NoctMicroVuMeter(
                 val radius = CornerRadius(barW * 0.5f, barW * 0.5f)
                 val minH = 2.dp.toPx()
                 onDrawBehind {
+                    // Subscribe to Compose State readers unconditionally before any early return.
+                    val levels = levelsProvider()
                     val vis = presenceProvider().coerceIn(0f, 1f)
                     if (vis <= 0.01f) return@onDrawBehind
-                    val levels = levelsProvider()
                     val h = size.height
                     for (i in 0 until NOCT_MICRO_VU_BAR_COUNT) {
                         val v = (levels?.getOrNull(i) ?: 0f).coerceIn(0f, 1f)
                         val barH = minH + (h - minH) * v
                         val x = i * (barW + gap)
-                        val alpha = ((0.30f + 0.58f * v) * vis).coerceIn(0f, 0.88f)
+                        val alpha = ((0.38f + 0.58f * v) * vis).coerceIn(0f, 0.94f)
                         drawRoundRect(
                             color = tint.copy(alpha = alpha),
                             topLeft = Offset(x, h - barH),

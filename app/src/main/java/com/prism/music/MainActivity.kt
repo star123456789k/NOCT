@@ -1532,7 +1532,7 @@ private fun TabBar(
                     .padding(lerp(6.dp, 4.dp, compact))
                     .liquidCapsuleContainer(capsuleState),
             ) {
-                val lensShape = RoundedCornerShape(26.dp)
+                val lensShape = CircleShape
                 Box(
                     Modifier
                         .fillMaxHeight()
@@ -1663,8 +1663,9 @@ internal fun TabItem(
     val tabInteraction = remember { MutableInteractionSource() }
     val tabGlassOn = CustomLiquidGlass.isEnabled()
     val tabIndication = androidx.compose.material3.ripple(bounded = true)
+    val tabShape = CircleShape
     val pressMod = if (tabGlassOn) with(CustomLiquidGlass) { Modifier.liquidGlassPress(tabInteraction, scaleDown = com.prism.music.custom.LiquidCapsuleMotion.BUTTON_PRESS_SCALE) } else Modifier
-    val click = pressMod.clickable(
+    val click = Modifier.clickable(
         interactionSource = tabInteraction, indication = tabIndication, onClickLabel = tab.label,
         onClick = onClick,
     ).semantics { this.selected = selected }.then(tabMark(tab.route))
@@ -1673,7 +1674,7 @@ internal fun TabItem(
     val spectrumLine = Modifier
     when (labels) {
         NavLabels.ALWAYS -> Column(
-            modifier.clip(RoundedCornerShape(26.dp)).background(indicator).then(spectrumLine).then(click),
+            modifier.then(pressMod).clip(tabShape).background(indicator).then(spectrumLine).then(click),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -1692,7 +1693,7 @@ internal fun TabItem(
             }
         }
         NavLabels.SELECTED -> Column(
-            modifier.clip(RoundedCornerShape(26.dp)).then(spectrumLine).then(click),
+            modifier.then(pressMod).clip(tabShape).then(spectrumLine).then(click),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -1708,12 +1709,12 @@ internal fun TabItem(
                 )
             }
         }
-        NavLabels.NEVER -> Box(modifier.clip(RoundedCornerShape(26.dp)).then(spectrumLine).then(click), contentAlignment = Alignment.Center) {
+        NavLabels.NEVER -> Box(modifier.then(pressMod).clip(tabShape).then(spectrumLine).then(click), contentAlignment = Alignment.Center) {
             Box(Modifier.size(52.dp, 40.dp).clip(CircleShape).background(indicator), contentAlignment = Alignment.Center) {
                 Icon(icon, tab.label, tint = fg, modifier = Modifier.size(24.dp).then(if (selected) Modifier.tabTint(tabTint) else Modifier))
             }
         }
-        NavLabels.WORDS -> Box(modifier.clip(RoundedCornerShape(26.dp)).then(spectrumLine).then(click), contentAlignment = Alignment.Center) {
+        NavLabels.WORDS -> Box(modifier.then(pressMod).clip(tabShape).then(spectrumLine).then(click), contentAlignment = Alignment.Center) {
             Box(Modifier.height(40.dp).clip(CircleShape).background(indicator).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
                 Text(
                     tab.label, color = fg, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

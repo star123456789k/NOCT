@@ -1,7 +1,6 @@
 package com.prism.music.custom
 
 import android.widget.Toast
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -32,9 +30,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.prism.music.R
+import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 
 object CustomNotificationIconUi {
 
@@ -46,21 +47,38 @@ object CustomNotificationIconUi {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp)
+                .padding(vertical = 12.dp),
         ) {
-            Text(
-                text = com.prism.music.trBi("알림 아이콘 스타일", "Notification icon style"),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = com.prism.music.trBi("알림 아이콘 스타일", "Notification icon style"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ObsidianColors.TextPrimary,
+                )
+                Text(
+                    text = currentStyle.title,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ObsidianColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
 
             Text(
-                text = com.prism.music.trBi("미디어 재생 시 상단 상태바 및 알림창에 표시되는 작은 로고를 변경합니다.", "Changes the small logo shown in the status bar and media notification while playing."),
+                text = com.prism.music.trBi(
+                    "미디어 재생 시 상단 상태바 및 알림창에 표시되는 작은 로고를 변경합니다.",
+                    "Changes the small logo shown in the status bar and media notification while playing.",
+                ),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                color = ObsidianColors.TextSecondary,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             )
 
             Spacer(Modifier.height(10.dp))
@@ -68,18 +86,22 @@ object CustomNotificationIconUi {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 NotificationIconStyle.entries.forEach { style ->
                     NotificationStyleCard(
                         style = style,
                         isSelected = style == currentStyle,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                     ) {
                         currentStyle = style
                         CustomNotificationIconHelper.setStyle(context, style)
-                        Toast.makeText(context, com.prism.music.trBi("${style.title} 스타일로 변경되었습니다.", "Notification icon changed to ${style.title}."), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            com.prism.music.trBi("${style.title} 스타일로 변경되었습니다.", "Notification icon changed to ${style.title}."),
+                            Toast.LENGTH_SHORT,
+                        ).show()
                     }
                 }
             }
@@ -91,47 +113,46 @@ object CustomNotificationIconUi {
         style: NotificationIconStyle,
         isSelected: Boolean,
         modifier: Modifier = Modifier,
-        onClick: () -> Unit
+        onClick: () -> Unit,
     ) {
-        val borderColor by animateColorAsState(
-            targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.15f),
-            label = "notif_border"
-        )
-        val bgColor = if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        }
+        val shape = RoundedCornerShape(14.dp)
+        val bgColor = if (isSelected) ObsidianColors.SurfaceLevel3 else ObsidianColors.SurfaceLevel2
 
         Column(
             modifier = modifier
-                .clip(RoundedCornerShape(16.dp))
+                .clip(shape)
                 .background(bgColor)
-                .border(if (isSelected) 2.dp else 1.dp, borderColor, RoundedCornerShape(16.dp))
+                .then(
+                    if (isSelected) {
+                        Modifier.border(1.dp, Color.White.copy(alpha = 0.72f), shape)
+                    } else {
+                        Modifier.obsidianSpecularStroke(shape, ObsidianStrokeTier.Level2)
+                    },
+                )
                 .clickable(onClick = onClick)
-                .padding(vertical = 12.dp, horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(vertical = 12.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF1E1E24)),
-                contentAlignment = Alignment.Center
+                    .background(if (isSelected) ObsidianColors.Canvas else ObsidianColors.SurfaceLevel1),
+                contentAlignment = Alignment.Center,
             ) {
                 if (style == NotificationIconStyle.HIDDEN) {
                     Text(
                         text = "Ø",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White.copy(alpha = 0.5f)
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = ObsidianColors.TextTertiary,
                     )
                 } else {
                     Icon(
                         painter = painterResource(style.iconRes),
                         contentDescription = style.title,
-                        modifier = Modifier.size(24.dp),
-                        tint = Color.White
+                        modifier = Modifier.size(22.dp),
+                        tint = if (isSelected) Color.White else ObsidianColors.TextPrimary,
                     )
                 }
             }
@@ -141,9 +162,10 @@ object CustomNotificationIconUi {
             Text(
                 text = style.title,
                 fontSize = 12.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (isSelected) Color.White else ObsidianColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

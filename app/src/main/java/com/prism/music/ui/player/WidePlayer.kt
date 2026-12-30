@@ -2,7 +2,6 @@ package com.prism.music.ui.player
 
 import com.prism.music.R
 import com.prism.music.tr
-import com.prism.music.custom.CustomLiquidGlass.coverHolographicTilt
 import com.prism.music.ui.theme.obsidian.ObsidianColors
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
 import com.prism.music.ui.theme.obsidian.obsidianArtworkTopRim
@@ -169,26 +168,24 @@ internal fun WidePlayerContent(
                         }
                     },
                 ) {
-                    if (!BestPartChip()) {
-                        QualityLabel(
-                            modifier = Modifier.align(Alignment.Center),
-                            selected = pane == PlayerPane.STATS,
-                            videoMode = videoMode,
-                            videoHeight = liveVideoQuality ?: settings.videoMaxHeight,
-                            microVuProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
-                                {
-                                    @Suppress("UNUSED_VARIABLE") val tick = reactiveState.frameTick.longValue
-                                    reactiveState.microVuLevels
-                                }
-                            } else null,
-                            microVuPresenceProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
-                                { reactiveState.smoothPresence() }
-                            } else null,
-                            onClick = {
-                                onPane(if (pane == PlayerPane.STATS) PlayerPane.LYRICS else PlayerPane.STATS)
-                            },
-                        )
-                    }
+                    QualityLabel(
+                        modifier = Modifier.align(Alignment.Center),
+                        selected = pane == PlayerPane.STATS,
+                        videoMode = videoMode,
+                        videoHeight = liveVideoQuality ?: settings.videoMaxHeight,
+                        microVuProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
+                            {
+                                @Suppress("UNUSED_VARIABLE") val tick = reactiveState.frameTick.longValue
+                                reactiveState.microVuLevels
+                            }
+                        } else null,
+                        microVuPresenceProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
+                            { reactiveState.presenceState.floatValue }
+                        } else null,
+                        onClick = {
+                            onPane(if (pane == PlayerPane.STATS) PlayerPane.LYRICS else PlayerPane.STATS)
+                        },
+                    )
                 }
                 Spacer(Modifier.height(if (short) 2.dp else 8.dp))
             }
@@ -448,11 +445,6 @@ private fun WideCover(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .coverHolographicTilt(
-                        enabled = !videoMode,
-                        weightProvider = { if (covered) 0f else 1f },
-                    )
-                    .reactiveCoverChroma(reactiveState, reactiveStyle, wideVis)
                     .obsidianDropShadow(
                         shape = shape,
                         color = Color(0xFF000000).copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_GALLERY_SHADOW_ALPHA),

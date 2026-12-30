@@ -350,12 +350,9 @@ internal fun PlayerVisualizerRows() {
     SwitchRow(
         tr(R.string.visualizer),
         visualizerOn,
-        info = words(
-            trBi(
-                "저음역대(20~120Hz) 에너지로 앨범 뒤편 3D 백라이트와 스크러버 루미너스 팁만 은은하게 공명시킵니다(추가 도형 없음).",
-                "Acoustic Backlight Resonance gently swells the 3D album backlight and scrubber luminous tip with low-band energy (0px extra geometry).",
-            ),
-            if (visualizerOn && s.reduceMotion) tr(R.string.reduce_motion_is_on_so_it) else null,
+        info = trBi(
+            "저음역대(20~120Hz) 에너지로 앨범 뒤편 3D 백라이트와 스크러버 루미너스 팁만 은은하게 공명시킵니다(추가 도형 없음).",
+            "Acoustic Backlight Resonance gently swells the 3D album backlight and scrubber luminous tip with low-band energy (0px extra geometry).",
         ),
         changed = ch("visualizer"),
     ) { on ->

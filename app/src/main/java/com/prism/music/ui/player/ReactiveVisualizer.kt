@@ -634,7 +634,7 @@ internal class ReactiveVisualizerState {
                 count++
             }
             val avg = if (count > 0) sum / count else 0f
-            val target = (avg * 0.55f + peak * 0.45f).coerceIn(0f, 1f)
+            val target = (avg * 0.45f + peak * 0.55f).coerceIn(0f, 1f).pow(0.78f)
             val prev = microVuLevels[bar]
             val a = if (target >= prev) vuAttack else vuRelease
             val next = prev + (target - prev) * a
@@ -1035,9 +1035,9 @@ internal fun ObsidianArtworkBacklightGlow(
             )
             onDrawBehind {
                 val vis = visibilityProvider().coerceIn(0f, 1f)
+                val resonance = resonanceProvider().coerceIn(0f, 1f)
                 if (vis <= 0.005f || size.width <= 1f || size.height <= 1f) return@onDrawBehind
 
-                val resonance = resonanceProvider().coerceIn(0f, 1f)
                 val breathWave = 0.5f + 0.5f * sin(breathProvider() * (2.0 * PI).toFloat())
 
                 // v2.1 §5.1: Backlight radius +4~8% and luminance +0.05~0.09f on low-band resonance

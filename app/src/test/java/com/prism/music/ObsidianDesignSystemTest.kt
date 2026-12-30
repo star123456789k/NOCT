@@ -1953,4 +1953,100 @@ class ObsidianDesignSystemTest {
             com.prism.music.ui.theme.obsidian.ObsidianTitleCleaner.dimmedTagRanges("春泥棒 【第一楽章】").isEmpty(),
         )
     }
+
+    @Test
+    fun microVuTabRippleTelemetryCenteringAndDeadCodeCleanup_areVerified() {
+        val srcRoot = java.io.File("src/main/java/com/prism/music").let {
+            if (it.exists()) it else java.io.File("app/src/main/java/com/prism/music")
+        }
+
+        // 1. 5-Bar Micro VU Meter subscribes to levelsProvider (frameTick) BEFORE any early return and observes Compose presenceState
+        val controlsSrc = java.io.File(srcRoot, "ui/player/PlayerControls.kt").readText()
+        val microVuBody = controlsSrc.substringAfter("internal fun NoctMicroVuMeter(")
+        val levelsIdx = microVuBody.indexOf("val levels = levelsProvider()")
+        val earlyReturnIdx = microVuBody.indexOf("if (vis <= 0.01f) return@onDrawBehind")
+        assertTrue("NoctMicroVuMeter must read levelsProvider()", levelsIdx >= 0)
+        assertTrue("NoctMicroVuMeter must check vis <= 0.01f", earlyReturnIdx > 0)
+        assertTrue(
+            "NoctMicroVuMeter must read levelsProvider() BEFORE early return so Draw snapshot never starves on frame 1",
+            levelsIdx < earlyReturnIdx,
+        )
+        val nowPlayingSrc = java.io.File(srcRoot, "ui/player/NowPlaying.kt").readText()
+        val widePlayerSrc = java.io.File(srcRoot, "ui/player/WidePlayer.kt").readText()
+        assertTrue(
+            "NowPlaying must pass reactiveState.presenceState.floatValue to microVuPresenceProvider",
+            nowPlayingSrc.contains("{ reactiveState.presenceState.floatValue }"),
+        )
+        assertTrue(
+            "WidePlayer must pass reactiveState.presenceState.floatValue to microVuPresenceProvider",
+            widePlayerSrc.contains("{ reactiveState.presenceState.floatValue }"),
+        )
+
+        // 2. Home bottom TabBar & TabItem apply press scale BEFORE concentric CircleShape clip and bounded ripple
+        val mainActivitySrc = java.io.File(srcRoot, "MainActivity.kt").readText()
+        val tabBarBody = mainActivitySrc.substringAfter("private fun TabBar(").substringBefore("private fun swipeBetweenTabs(")
+        assertTrue("TabBar sliding lens must use CircleShape", tabBarBody.contains("val lensShape = CircleShape"))
+        assertFalse("TabBar must not hardcode RoundedCornerShape(26.dp)", tabBarBody.contains("RoundedCornerShape(26.dp)"))
+        val tabItemBody = mainActivitySrc.substringAfter("internal fun TabItem(").substringBefore("private fun handleDeepLink(")
+        assertTrue("TabItem must define tabShape = CircleShape", tabItemBody.contains("val tabShape = CircleShape"))
+        assertTrue(
+            "TabItem must apply pressMod BEFORE clip(tabShape) BEFORE clickable so every tab has identical rounded press indication",
+            tabItemBody.contains("modifier.then(pressMod).clip(tabShape)"),
+        )
+        assertFalse("TabItem must not hardcode RoundedCornerShape(26.dp)", tabItemBody.contains("RoundedCornerShape(26.dp)"))
+
+        // 3. QualityLabel (OPUS 774 / FLAC) stays dead-center horizontally whether Micro VU or Lossless dot is present
+        val plain = com.prism.music.ui.player.computeCenteredTelemetryPlacement(
+            maxWidthPx = 600,
+            textWidthPx = 160,
+            leadingWidthPx = 0,
+            gapPx = 18,
+        )
+        assertEquals(160, plain.totalWidthPx)
+        assertEquals(0, plain.textX)
+
+        val withMicroVu = com.prism.music.ui.player.computeCenteredTelemetryPlacement(
+            maxWidthPx = 600,
+            textWidthPx = 160,
+            leadingWidthPx = 42,
+            gapPx = 18,
+        )
+        // Symmetric container width = 160 + 2 * (42 + 18) = 280 -> text center == container center (140 == 60 + 80)
+        assertEquals(280, withMicroVu.totalWidthPx)
+        assertEquals(60, withMicroVu.textX)
+        assertEquals(0, withMicroVu.leadingX)
+        assertEquals(withMicroVu.totalWidthPx / 2, withMicroVu.textX + 160 / 2)
+
+        val narrow = com.prism.music.ui.player.computeCenteredTelemetryPlacement(
+            maxWidthPx = 240,
+            textWidthPx = 160,
+            leadingWidthPx = 42,
+            gapPx = 18,
+        )
+        // Narrow clamp prevents overlap between leading Micro VU and telemetry text
+        assertEquals(240, narrow.totalWidthPx)
+        assertEquals(60, narrow.textX)
+        assertEquals(0, narrow.leadingX)
+
+        // 4. Dead audio tap, non-functional settings, unused UI code, and legacy M3 styling cleaned up
+        val playbackServiceSrc = java.io.File(srcRoot, "playback/PlaybackService.kt").readText()
+        assertFalse(
+            "PlaybackService must not attach unused legacy TeeAudioProcessor(VisualizerTap)",
+            playbackServiceSrc.contains("TeeAudioProcessor(VisualizerTap)"),
+        )
+        val recHistorySrc = java.io.File(srcRoot, "ui/screens/settings/RecommendationsHistoryPage.kt").readText()
+        assertFalse(
+            "RecommendationsHistoryPage must not show dead use_theme_colors toggle",
+            recHistorySrc.contains("use_theme_colors"),
+        )
+        assertFalse("PlayerControls must remove dead LegacyBestPartChip", controlsSrc.contains("LegacyBestPartChip"))
+        assertFalse("NowPlaying must remove no-op coverHolographicTilt", nowPlayingSrc.contains("coverHolographicTilt"))
+        assertFalse("NowPlaying must remove no-op reactiveCoverChroma", nowPlayingSrc.contains("reactiveCoverChroma"))
+        assertFalse("WidePlayer must remove no-op coverHolographicTilt", widePlayerSrc.contains("coverHolographicTilt"))
+        val homeScreenSrc = java.io.File(srcRoot, "ui/screens/HomeScreen.kt").readText()
+        assertFalse("HomeScreen must remove empty PerformanceOffer slot", homeScreenSrc.contains("PerformanceOffer"))
+        val notifIconUiSrc = java.io.File(srcRoot, "custom/CustomNotificationIconUi.kt").readText()
+        assertTrue("CustomNotificationIconUi must use ObsidianColors", notifIconUiSrc.contains("ObsidianColors"))
+        assertFalse("CustomNotificationIconUi must not use legacy M3 primaryContainer", notifIconUiSrc.contains("primaryContainer"))
+    }
 }

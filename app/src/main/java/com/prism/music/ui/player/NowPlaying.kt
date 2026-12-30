@@ -1,7 +1,6 @@
 package com.prism.music.ui.player
 
 import com.prism.music.tr
-import com.prism.music.custom.CustomLiquidGlass.coverHolographicTilt
 import com.prism.music.custom.CustomLiquidGlass.extendedGlassRim
 import com.prism.music.custom.CustomLiquidGlass.liquidGlassPress
 import com.prism.music.ui.theme.obsidian.ObsidianBackdrop
@@ -1989,13 +1988,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             Modifier
                                 .fillMaxSize()
                                 .then(if (flightTarget) with(CoverFlight) { Modifier.playerCover(cornerDp = artCorners) } else Modifier)
-                                .coverHolographicTilt(
-                                    enabled = !videoMode && !heroMode && !coverAway,
-                                    weightProvider = {
-                                        if (CoverFlight.flying) 0f
-                                        else (1f - 2f * p()).coerceIn(0f, 1f) * ctl()
-                                    },
-                                )
                                 .graphicsLayer {
                                     alpha = when {
                                         CoverFlight.flying -> 0f
@@ -2006,11 +1998,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                         else -> 1f
                                     }
                                 }
-                                .reactiveCoverChroma(
-                                    state = if (heroMode || videoMode || canvasBehind) null else reactiveState,
-                                    style = vizStyle,
-                                    visibility = coverReactiveVis,
-                                )
                                 // NOCT 3/5 + 4/5 3D Gallery Lighting: deep ambient LP sleeve shadow (#000000 @ 0.65f, blur 36dp, offsetY 16dp)
                                 // dynamically contracting on Pause via Draw-phase intensityProvider (0 recompositions) + 0.5dp top pin-spotlight rim.
                                 .then(
@@ -2456,27 +2443,25 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                             }
                                         },
                                     ) {
-                                        if (!BestPartChip()) {
-                                            QualityLabel(
-                                                modifier = Modifier.align(Alignment.Center),
-                                                selected = statsOpen,
-                                                videoMode = videoMode,
-                                                videoHeight = liveVideoQuality ?: settings.videoMaxHeight,
-                                                microVuProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
-                                                    {
-                                                        @Suppress("UNUSED_VARIABLE") val tick = reactiveState.frameTick.longValue
-                                                        reactiveState.microVuLevels
-                                                    }
-                                                } else null,
-                                                microVuPresenceProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
-                                                    { reactiveState.smoothPresence() }
-                                                } else null,
-                                                onClick = {
-                                                    showComments = false
-                                                    toggleStats()
-                                                },
-                                            )
-                                        }
+                                        QualityLabel(
+                                            modifier = Modifier.align(Alignment.Center),
+                                            selected = statsOpen,
+                                            videoMode = videoMode,
+                                            videoHeight = liveVideoQuality ?: settings.videoMaxHeight,
+                                            microVuProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
+                                                {
+                                                    @Suppress("UNUSED_VARIABLE") val tick = reactiveState.frameTick.longValue
+                                                    reactiveState.microVuLevels
+                                                }
+                                            } else null,
+                                            microVuPresenceProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
+                                                { reactiveState.presenceState.floatValue }
+                                            } else null,
+                                            onClick = {
+                                                showComments = false
+                                                toggleStats()
+                                            },
+                                        )
                                     }
                                     com.prism.music.data.prefs.DeckPart.TRANSPORT ->
                                         TransportRow(

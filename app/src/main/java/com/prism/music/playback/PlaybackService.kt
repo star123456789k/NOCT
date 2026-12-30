@@ -289,12 +289,10 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
                 DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(losslessAtStart)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    // The visualizer's tap last (1.7.4): what you hear; it passes the sound through untouched and
-                    // only copies it while a visualizer is on screen. Native PCM format flows directly through
-                    // the streamlined chain with no 32-bit float bus conversion overhead.
+                    // Streamlined PCM chain with native format pass-through (no legacy VisualizerTap tee overhead).
                     .setAudioProcessorChain(
                         DefaultAudioSink.DefaultAudioProcessorChain(
-                            *listOfNotNull(rawLoudnessMeter, transitionFx, normalizer, mainLevel, mainTap, reactiveAudio, androidx.media3.exoplayer.audio.TeeAudioProcessor(VisualizerTap)).toTypedArray(),
+                            *listOfNotNull(rawLoudnessMeter, transitionFx, normalizer, mainLevel, mainTap, reactiveAudio).toTypedArray(),
                         )
                     )
                     .build()

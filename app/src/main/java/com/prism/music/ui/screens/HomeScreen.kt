@@ -489,8 +489,7 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = bottomPadding + 16.dp)) {
             item(key = "topBar") { HomeTopBar() }
             item(key = "update") { UpdateBanner() }
-            // 1.8.8 (plan-tour.md D11): neither offer while a new install's First steps is still to come.
-            item(key = "performance") { if (!com.prism.music.ui.tour.FirstSteps.offersWait()) PerformanceOffer() }
+            // 1.8.8 (plan-tour.md D11): offer waits while a new install's First steps is still to come.
             item(key = "smartDownloads") { if (!com.prism.music.ui.tour.FirstSteps.offersWait()) SmartDownloadsOffer(smartAnswered) { smartAnswered = true } }
             if (!online) item(key = "offline") { OfflineNote() }
             if (online && home.state is Load.Loading && shelves.isEmpty()) item(key = "loading") { LoadingState() }
@@ -628,16 +627,6 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
     TopScrollEdge({ edge })
     }
 }
-
-/**
- * Once, on a phone that may find 1.7's effects heavy (Android 9 or older, or 4 GB of memory or less): Performance mode,
- * offered where it's seen. Either answer puts the card away for good; Settings has the switch.
- */
-@Composable
-private fun performanceOfferShows(): Boolean = false
-
-@Composable
-private fun PerformanceOffer() {}
 
 /**
  * Once, after setting up (#339, 1.8.1.1): Smart Downloads is off on a new install, so Home offers it. Either answer puts

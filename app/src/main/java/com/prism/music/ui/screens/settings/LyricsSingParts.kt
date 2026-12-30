@@ -300,31 +300,6 @@ internal fun LsLanguageRows(d: AppSettings) {
     ) { prefs.setLyricsExtraItalic(it) }
 }
 
-// In the same (decimal) megabytes as the download sizes, so "74 MB on the phone" and the installed size agree.
-private fun formatMb(bytes: Long) = "${bytes / 1_000_000} MB"
-
-/** Kuromoji's dictionary, for Japanese lyrics' kanji: download, progress, or remove. */
-@Composable
-private fun LsKanjiRow() {
-    val c = LocalContainer.current
-    val scope = rememberCoroutineScope()
-    val states by c.models.states.collectAsState()
-    val m = ModelStore.Model.JAPANESE
-    val state = states[m]
-    val value = when (state) {
-        ModelStore.State.Ready -> tr(R.string.on_this_phone_tap_to_remove, formatMb(c.models.sizeOnPhone(m)))
-        is ModelStore.State.Downloading -> tr(R.string.downloading_5, (state.fraction * 100).toInt())
-        is ModelStore.State.Failed -> tr(R.string.couldn_t_download_it_tap_to)
-        else -> tr(R.string.only_for_japanese_songs, ModelStore.Model.sizeText(m))
-    }
-    LinkRow(tr(R.string.japanese_kanji_readings), value = value, info = tr(R.string.only_japanese_needs_this_its_kanji), action = true) {
-        when (state) {
-            ModelStore.State.Ready -> c.models.delete(m)
-            is ModelStore.State.Downloading -> {}
-            else -> scope.launch { c.models.download(m) }
-        }
-    }
-}
 
 // ---------------------------------------------------------------------------- Sources and timing
 
