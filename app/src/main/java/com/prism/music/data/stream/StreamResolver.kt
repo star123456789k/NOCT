@@ -118,6 +118,10 @@ class YouTubeStreamInterceptor(
     companion object {
         /** #514 (1.8.7.5): a 5xx is asked again twice, quickly; a third in a row gives the link up ([StreamResolver.fetched]). */
         val BUSY_PAUSES_MS = listOf(300L, 900L)
+        /** Larger chunk size for video streams to avoid stalling on frequent 1 MB range requests. */
+        private const val VIDEO_CHUNK_SIZE = 3L shl 20
+        /** Streams above 12 MB or with a video MIME type use [VIDEO_CHUNK_SIZE]. */
+        private const val VIDEO_CLEN_THRESHOLD = 12L shl 20
     }
 
     private val requestNumber = AtomicInteger(0)
@@ -221,8 +225,12 @@ class YouTubeStreamInterceptor(
                 .header("Content-Range", "bytes */$clen").body(ByteArray(0).toResponseBody(null)).build()
         }
 
-        if (chunks != null && clen != null && end != null && end - start + 1 > chunkSize) {
-            val firstEnd = minOf(end, start + chunkSize - 1)
+        val isVideoStream = url.queryParameter("mime")?.startsWith("video/") == true ||
+            (clen != null && clen > VIDEO_CLEN_THRESHOLD)
+        val effectiveChunkSize = if (isVideoStream) maxOf(chunkSize, VIDEO_CHUNK_SIZE) else chunkSize
+
+        if (chunks != null && clen != null && end != null && end - start + 1 > effectiveChunkSize) {
+            val firstEnd = minOf(end, start + effectiveChunkSize - 1)
             val first = tell(url, withRetry(streamRequest(req, start, firstEnd, true), send))
             if (!first.isSuccessful) {
                 runCatching {
@@ -233,7 +241,7 @@ class YouTubeStreamInterceptor(
                 return first
             }
             val len = end - start + 1
-            val body = ChunkedBody(first, start, end, req, chunks)
+            val body = ChunkedBody(first, start, end, req, chunks, effectiveChunkSize)
             val rb = first.newBuilder().body(body).removeHeader("Content-Length").removeHeader("Content-Range")
                 .header("Content-Length", len.toString())
             return if (m != null) rb.code(206).message("Partial Content").header("Content-Range", "bytes $start-$end/$clen").build()
@@ -254,15 +262,16 @@ class YouTubeStreamInterceptor(
     /** Streams bytes [start]..[end] by reading short ranges back to back. */
     private inner class ChunkedBody(
         first: Response, start: Long, private val end: Long, private val base: okhttp3.Request, private val chunkClient: OkHttpClient,
+        private val bodyChunkSize: Long = chunkSize,
     ) : ResponseBody() {
         private val type = first.body.contentType()
         private var pos = start
         private var current: Response? = first
-        private var currentEnd = minOf(end, start + chunkSize - 1)
+        private var currentEnd = minOf(end, start + bodyChunkSize - 1)
         private var next: Pair<Long, Future<Response>>? = null
 
         private fun fetch(from: Long): Future<Response> {
-            val to = minOf(end, from + chunkSize - 1)
+            val to = minOf(end, from + bodyChunkSize - 1)
             val f = CompletableFuture<Response>()
             val call = chunkClient.newCall(streamRequest(base, from, to, true))
             f.whenComplete { _, _ -> if (f.isCancelled) call.cancel() }
@@ -327,12 +336,12 @@ class YouTubeStreamInterceptor(
                 // 403 at 1 MB for one listener on every song): the diagnostics say so, so the next log can tell why.
                 val u = base.url
                 val what = "HTTP ${resp.code} at byte $pos of ${u.queryParameter("id") ?: "?"} (itag ${u.queryParameter("itag")}, client ${u.queryParameter("c")}, " +
-                    "${if (u.queryParameter("pot") != null) "with" else "no"} PO token, chunk ${chunkSize / 1024} KB)"
+                    "${if (u.queryParameter("pot") != null) "with" else "no"} PO token, chunk ${bodyChunkSize / 1024} KB)"
                 runCatching { com.prism.music.playback.AudioDiagnostics.log("stream", "refused: $what") }
                 throw refused(resp, "Stream chunk at $pos failed: $what")
             }
             current = resp
-            currentEnd = minOf(end, pos + chunkSize - 1)
+            currentEnd = minOf(end, pos + bodyChunkSize - 1)
         }
 
         private val source = object : okio.Source {
@@ -729,8 +738,9 @@ class StreamResolver(
     fun accountWasRefused(videoId: String): Boolean = videoId in accountRefused
 
     /** Resolves a song ahead of time (e.g. the next one in the queue) so it starts straight away. */
-    fun prefetch(videoId: String) {
-        runCatching { formats(versionOf(videoId) ?: videoId) }
+    fun prefetch(videoId: String, forVideo: Boolean = false) {
+        val targetId = if (forVideo) videoId else versionOf(videoId) ?: videoId
+        runCatching { formats(targetId, forVideo = forVideo) }
     }
 
     /** Songs refused by every account client a moment ago, and no other way played them ([RefusedSongs]). */
@@ -750,21 +760,29 @@ class StreamResolver(
 
     private fun account() = settings.current.let { "${it.cookie.hashCode()}/${it.authUser}" }
 
+    private fun hasVideoStreams(f: Formats): Boolean = f.live || f.videoOnly.isNotEmpty() || f.muxed.isNotEmpty()
+
     /** [forVideo]: looked up for its picture (a music video), which never has Premium's formats ([load]). */
     private fun formats(videoId: String, forVideo: Boolean = false): Formats {
         // An episode from a feed is no YouTube video, and its id never goes there (everything asked of YouTube comes
         // through here). It plays through AppContainer's own route; a prefetch or a scan asking for it just gets nothing.
         if (videoId.startsWith(com.prism.music.data.model.Song.RSS_PREFIX)) throw StreamException(tr(R.string.no_playable_audio_stream_was_found))
-        cache[videoId]?.let { if (System.currentTimeMillis() < it.expiresAtMs) return it }
+        cache[videoId]?.let {
+            if (System.currentTimeMillis() < it.expiresAtMs && (!forVideo || hasVideoStreams(it))) return it
+        }
         refusedSongs.reasonFor(videoId, account())?.let { throw StreamException(it) }
+        val inflightKey = if (forVideo) "v:$videoId" else videoId
         val mine = CompletableFuture<Formats>()
-        val running = inflight.putIfAbsent(videoId, mine)
-        if (running != null) {
-            return try {
+        val running = inflight.putIfAbsent(inflightKey, mine)
+            ?: if (forVideo) null else inflight["v:$videoId"]
+        if (running != null && running !== mine) {
+            if (running !== inflight[inflightKey]) inflight.remove(inflightKey, mine)
+            val awaited = try {
                 running.get()
             } catch (e: ExecutionException) {
                 throw (e.cause as? StreamException) ?: StreamException(e.cause?.message ?: tr(R.string.couldn_t_load_this_track), e.cause)
             }
+            if (!forVideo || hasVideoStreams(awaited)) return awaited
         }
         try {
             val started = System.nanoTime()
@@ -774,8 +792,8 @@ class StreamResolver(
             NetFamily.clearLast()
             refusedNow -= videoId
             val took = (System.nanoTime() - started) / 1_000_000
-            Log.i("PrismStream", "$videoId resolved via ${f.via} in $took ms")
-            runCatching { com.prism.music.playback.AudioDiagnostics.log("stream", "$videoId resolved via ${f.via} in $took ms (audio ${f.audio.joinToString(",") { it.itag.toString() }})") }
+            Log.i("PrismStream", "$videoId resolved via ${f.via} in $took ms (forVideo=$forVideo, video=${f.videoOnly.size + f.muxed.size})")
+            runCatching { com.prism.music.playback.AudioDiagnostics.log("stream", "$videoId resolved via ${f.via} in $took ms (audio ${f.audio.joinToString(",") { it.itag.toString() }}, video ${f.videoOnly.size + f.muxed.size})") }
             cache[videoId] = f
             mine.complete(f)
             return f
@@ -784,7 +802,7 @@ class StreamResolver(
             mine.completeExceptionally(e)
             throw e
         } finally {
-            inflight.remove(videoId, mine)
+            inflight.remove(inflightKey, mine)
         }
     }
 
@@ -884,7 +902,7 @@ class StreamResolver(
         val signedIn = settings.current.isLoggedIn
         // #408: the way whose link was just refused, asked once more over IPv4 only, so the link and its stream leave by
         // the same family; when it can't answer, the ladder goes on as before.
-        ipv4Retry.remove(videoId)?.let { way -> tryWay(videoId, StreamWay(way, ipv4 = true), signedIn)?.let { return it } }
+        ipv4Retry.remove(videoId)?.let { way -> tryWay(videoId, StreamWay(way, ipv4 = true), signedIn, forVideo)?.let { return it } }
         val afterRefusal = videoId in directRefused || videoId in accountRefused
         return inOrder(videoId, forVideo, signedIn).let { if (afterRefusal && !it.afterRefusal) it.copy(afterRefusal = true) else it }
     }
@@ -893,15 +911,17 @@ class StreamResolver(
      * One way, as [way] says (over IPv4 only, when it does), for the IPv4-only step and the way remembered for this
      * network. Null when it has nothing to play; never throws.
      */
-    private fun tryWay(videoId: String, way: StreamWay, signedIn: Boolean): Formats? {
+    private fun tryWay(videoId: String, way: StreamWay, signedIn: Boolean, forVideo: Boolean = false): Formats? {
+        val videoWanted: ((Formats) -> Boolean)? = if (forVideo) ::hasVideoStreams else null
         val f = try {
             when {
-                way.name == StreamWay.DIRECT -> directFormats(videoId, signedIn, way.ipv4)
+                way.name == StreamWay.DIRECT -> directFormats(videoId, signedIn, way.ipv4, forVideo)
                 way.name == StreamWay.NEWPIPE -> if (System.currentTimeMillis() < newPipeBlockedUntil) null
-                else anonymousFormats(videoId, way.ipv4).takeIf { it.audio.isNotEmpty() || it.hlsUrl != null }
+                else anonymousFormats(videoId, way.ipv4).takeIf { (it.audio.isNotEmpty() || it.hlsUrl != null) && (!forVideo || hasVideoStreams(it)) }
                 way.name.startsWith(StreamWay.ACCOUNT) && signedIn -> {
                     val client = AccountClients.order.firstOrNull { it.name == way.name.removePrefix(StreamWay.ACCOUNT) }
-                    client?.let { signedInFormats(videoId, AccountClients.order(it), ipv4 = way.ipv4) }
+                    client?.let { signedInFormats(videoId, AccountClients.order(it), wanted = videoWanted, ipv4 = way.ipv4) }
+                        ?.takeIf { !forVideo || hasVideoStreams(it) }
                 }
                 else -> null
             }
@@ -917,34 +937,40 @@ class StreamResolver(
      * The way remembered for this network ([WayMemory]), first; not when it's the usual first step anyway, nor one
      * this song's own link was refused by.
      */
-    private fun remembered(videoId: String, signedIn: Boolean, busy: Set<String>): Formats? {
+    private fun remembered(videoId: String, signedIn: Boolean, busy: Set<String>, forVideo: Boolean = false): Formats? {
         val way = ways.get(networkNow()) ?: return null
         if (way == StreamWay(StreamWay.DIRECT, false)) return null
         if (way.name in busy) return null
         if (way.name == StreamWay.DIRECT && videoId in directRefused) return null
         if (way.name.startsWith(StreamWay.ACCOUNT) && (videoId in accountRefused || !signedIn)) return null
-        return tryWay(videoId, way, signedIn)
+        return tryWay(videoId, way, signedIn, forVideo)
     }
 
     /** The ladder as it was before 1.8.7, with the way remembered for this network after Premium quality's ask. */
     private fun inOrder(videoId: String, forVideo: Boolean, signedIn: Boolean): Formats {
         val busy = busyWays.of(videoId)
-        if (signedIn && videoId in needsAccount) return signedInFormats(videoId, AccountClients.lastly(busy))
+        val videoWanted: ((Formats) -> Boolean)? = if (forVideo) ::hasVideoStreams else null
+        if (signedIn && videoId in needsAccount) return signedInFormats(videoId, AccountClients.lastly(busy), wanted = videoWanted)
         // #514: this song's link from [busy]'s ways kept getting 5xx from its server: the other ways first.
-        if (busy.isNotEmpty()) otherWays(videoId, signedIn, busy)?.let { return it }
+        if (busy.isNotEmpty()) otherWays(videoId, signedIn, busy, forVideo)?.let { return it }
         // A music video looked up for its picture or its length (each song's, ahead of time) never has Premium's formats:
         // its ask slowed it down for nothing and counted as a miss, so that songs in the cache with videos asked for
         // around them paused Premium for the next hour.
         if (!forVideo && videoId !in accountRefused) premiumFormats(videoId)?.let { return it }
-        remembered(videoId, signedIn, busy)?.let { return it }
+        remembered(videoId, signedIn, busy, forVideo)?.let { return it }
         // While YouTube is blocking NewPipe here, signed-in playback goes straight to the account's own clients
         // (each song would otherwise wait for NewPipe to be refused first).
         if (signedIn && System.currentTimeMillis() < newPipeBlockedUntil) {
-            runCatching { signedInFormats(videoId) }.getOrNull()?.let { return it }
+            runCatching { signedInFormats(videoId, wanted = videoWanted) }.getOrNull()
+                ?.takeIf { !forVideo || hasVideoStreams(it) }
+                ?.let { return it }
         }
-        if (videoId !in directRefused) directFormats(videoId, signedIn)?.let { return it }
+        if (videoId !in directRefused) directFormats(videoId, signedIn, forVideo = forVideo)?.let { return it }
         return try {
-            anonymousFormats(videoId).also { if (it.audio.isEmpty() && it.hlsUrl == null) throw StreamException(tr(R.string.no_playable_audio_stream_was_found)) }
+            anonymousFormats(videoId).also {
+                if (it.audio.isEmpty() && it.hlsUrl == null) throw StreamException(tr(R.string.no_playable_audio_stream_was_found))
+                if (forVideo && !hasVideoStreams(it)) throw StreamException("No video stream available")
+            }
         } catch (e: Exception) {
             val restricted = e is ContentNotAvailableException
             val blocked = e is SignInConfirmNotBotException || e is ReCaptchaException
@@ -955,11 +981,11 @@ class StreamResolver(
             val why = if (blocked) BLOCKED else e.message ?: tr(R.string.couldn_t_load_this_track)
             // #531: signed out, neither the visionOS app nor NewPipe (which asks as visionOS too) plays "made for kids"
             // videos; the older TV app as a Samsung TV does, without an account (yt-dlp's first client signed out).
-            if (!signedIn) signedOutFormats(videoId)?.let { return it }
+            if (!signedIn) signedOutFormats(videoId, forVideo)?.let { return it }
             when {
                 // Anything YouTube won't play (or NewPipe can't get) anonymously is asked for as the user.
                 signedIn -> try {
-                    signedInFormats(videoId).also { if (restricted) needsAccount += videoId }
+                    signedInFormats(videoId, wanted = videoWanted).also { if (restricted) needsAccount += videoId }
                 } catch (signed: StreamException) {
                     Log.w("StreamResolver", "Signed-in playback of $videoId failed too: ${signed.message}")
                     throw if (restricted) signed else StreamException(why, e)
@@ -977,14 +1003,19 @@ class StreamResolver(
      * Null when none of them has a link: the usual ladder then runs, the busy way included, so a song is never left
      * without a try; the player's own retries bound how often.
      */
-    private fun otherWays(videoId: String, signedIn: Boolean, busy: Set<String>): Formats? {
+    private fun otherWays(videoId: String, signedIn: Boolean, busy: Set<String>, forVideo: Boolean = false): Formats? {
         val clients = AccountClients.order.filter { StreamWay.ACCOUNT + it.name !in busy }
+        val videoWanted: ((Formats) -> Boolean)? = if (forVideo) ::hasVideoStreams else null
         if (signedIn && videoId !in accountRefused && clients.isNotEmpty()) {
-            runCatching { signedInFormats(videoId, clients) }.getOrNull()?.let { return it }
+            runCatching { signedInFormats(videoId, clients, wanted = videoWanted) }.getOrNull()
+                ?.takeIf { !forVideo || hasVideoStreams(it) }
+                ?.let { return it }
         }
-        if (StreamWay.DIRECT !in busy && videoId !in directRefused) directFormats(videoId, signedIn)?.let { return it }
+        if (StreamWay.DIRECT !in busy && videoId !in directRefused) directFormats(videoId, signedIn, forVideo = forVideo)?.let { return it }
         if (StreamWay.NEWPIPE !in busy && System.currentTimeMillis() >= newPipeBlockedUntil) {
-            runCatching { anonymousFormats(videoId) }.getOrNull()?.takeIf { it.audio.isNotEmpty() || it.hlsUrl != null }?.let { return it }
+            runCatching { anonymousFormats(videoId) }.getOrNull()
+                ?.takeIf { (it.audio.isNotEmpty() || it.hlsUrl != null) && (!forVideo || hasVideoStreams(it)) }
+                ?.let { return it }
         }
         diag("$videoId: no way but ${busy.joinToString()} had a link; asking the usual way again")
         return null
@@ -996,8 +1027,9 @@ class StreamResolver(
      * visionOS app gets "This video is not available" for them), with ciphered links solved as the account's are. Null
      * when it has nothing either; the song then fails as before, with the same message.
      */
-    private fun signedOutFormats(videoId: String): Formats? = try {
-        signedInFormats(videoId, listOf(SIGNED_OUT_CLIENT), signedOut = true)
+    private fun signedOutFormats(videoId: String, forVideo: Boolean = false): Formats? = try {
+        val videoWanted: ((Formats) -> Boolean)? = if (forVideo) ::hasVideoStreams else null
+        signedInFormats(videoId, listOf(SIGNED_OUT_CLIENT), wanted = videoWanted, signedOut = true)
             .also { diag("$videoId: no link from the visionOS app or NewPipe; signed out, ${SIGNED_OUT_CLIENT.name} has one") }
     } catch (e: Exception) {
         // Not one of the account's refusals: nothing is kept of it ([RefusedSongs] is about the account's clients).
@@ -1049,7 +1081,7 @@ class StreamResolver(
      * a live stream without its HLS manifest): NewPipe then resolves it as before. Songs that need an account
      * (age-restricted, Premium-only) go straight to the signed-in clients when signed in.
      */
-    private fun directFormats(videoId: String, signedIn: Boolean, ipv4: Boolean = false): Formats? {
+    private fun directFormats(videoId: String, signedIn: Boolean, ipv4: Boolean = false, forVideo: Boolean = false): Formats? {
         if (System.currentTimeMillis() < directOffUntil) return null
         val res = try {
             innerTube.visionOsPlayer(videoId, api(ipv4))
@@ -1065,16 +1097,19 @@ class StreamResolver(
             if (reason?.contains("bot", ignoreCase = true) == true) {
                 directOffUntil = System.currentTimeMillis() + BLOCK_BACKOFF_MS
             } else if (signedIn && status == "LOGIN_REQUIRED") {
-                runCatching { signedInFormats(videoId, ipv4 = ipv4) }.getOrNull()?.let { needsAccount += videoId; return it }
+                val videoWanted: ((Formats) -> Boolean)? = if (forVideo) ::hasVideoStreams else null
+                runCatching { signedInFormats(videoId, wanted = videoWanted, ipv4 = ipv4) }.getOrNull()
+                    ?.takeIf { !forVideo || hasVideoStreams(it) }
+                    ?.let { needsAccount += videoId; return it }
             }
             return null
         }
-        // Every format plain (music videos' pictures come from the same answer).
-        val adaptive = res.obj("streamingData")?.arr("adaptiveFormats").orEmpty().mapNotNull { it as? JsonObject }
-        if (adaptive.any { o -> o.str("url").let { it == null || Regex("[?&]n=").containsMatchIn(it) } }) return null
-        val f = parsePlayer(res, null)
+        // Keep only directly playable (non-ciphered, non-throttled) formats so one extra HDR/AV1 format
+        // carrying an "n" parameter doesn't discard all usable direct audio/video streams.
+        val f = parsePlayer(res, null, plainDirectOnly = true)
         if (f.live) return f.takeIf { it.hlsUrl != null }
-        return f.takeIf { it.audio.isNotEmpty() }?.also { Log.i("PrismStream", "$videoId resolved directly (visionOS)") }
+        if (forVideo && !hasVideoStreams(f)) return null
+        return f.takeIf { it.audio.isNotEmpty() }?.also { Log.i("PrismStream", "$videoId resolved directly (visionOS, video=${it.videoOnly.size + it.muxed.size})") }
     }
 
     private fun anonymousFormats(videoId: String, ipv4: Boolean = false): Formats {
@@ -1331,9 +1366,11 @@ class StreamResolver(
      */
     private fun parsePlayer(
         res: JsonObject, playerId: String?, via: String = "visionOS", client: InnerTube.PlayerClient? = null,
+        plainDirectOnly: Boolean = false,
         served: ((String) -> Unit)? = null,
     ): Formats {
         val data = res.obj("streamingData")
+        val nParamRegex = Regex("[?&]n=")
         fun fmt(o: JsonObject): Fmt? {
             if (isProtected(o)) return null
             val mimeFull = o.str("mimeType") ?: return null
@@ -1341,6 +1378,7 @@ class StreamResolver(
             val codec = Regex("codecs=\"([^\"]+)\"").find(mimeFull)?.groupValues?.get(1)?.substringBefore(",")?.trim()
             val direct = o.str("url")
             val cipher = o.str("signatureCipher") ?: o.str("cipher")
+            if (plainDirectOnly && (direct == null || nParamRegex.containsMatchIn(direct))) return null
             if (direct == null && cipher == null) return null
             val len = o.str("contentLength")?.toLongOrNull() ?: -1
             val nominal = ((o.str("averageBitrate") ?: o.str("bitrate"))?.toIntOrNull() ?: 0) / 1000
@@ -1464,9 +1502,29 @@ class StreamResolver(
     }
 
     private fun pickVideo(streams: List<Fmt>, maxHeight: Int): Fmt? {
+        if (streams.isEmpty()) return null
+        fun codecRank(f: Fmt): Int {
+            val c = f.codec?.lowercase().orEmpty()
+            return when {
+                c.startsWith("avc") || (c.isEmpty() && f.mime == "video/mp4") -> 3
+                (c.startsWith("vp09.00") || c == "vp9") -> 2
+                c.startsWith("vp9") || c.startsWith("vp09") -> 1
+                else -> 0
+            }
+        }
         val usable = streams.filter { it.height in 1..maxHeight }
-        val avc = usable.filter { it.codec?.startsWith("avc") == true || it.mime == "video/mp4" }
-        return (avc.ifEmpty { usable }).maxWithOrNull(compareBy<Fmt> { it.height }.thenBy { it.fps })
+        if (usable.isNotEmpty()) {
+            val avc = usable.filter { codecRank(it) == 3 }
+            val sdrVp9 = usable.filter { codecRank(it) == 2 }
+            val pool = avc.ifEmpty { sdrVp9 }.ifEmpty { usable }
+            return pool.maxWithOrNull(compareBy<Fmt> { it.height }.thenBy { it.fps }.thenBy { codecRank(it) })
+        }
+        // Fallback: if all available streams exceed maxHeight (e.g. Data Saver 480p cap on HD-only uploads),
+        // pick the lowest positive resolution instead of failing video playback.
+        val positive = streams.filter { it.height > 0 }.ifEmpty { streams }
+        val minH = positive.minOf { it.height }
+        return positive.filter { it.height == minH }
+            .maxWithOrNull(compareBy<Fmt> { codecRank(it) }.thenBy { it.fps })
     }
 
     /** Blocking; called from ExoPlayer loader threads. */
@@ -1512,23 +1570,32 @@ class StreamResolver(
             runCatching { com.prism.music.playback.AudioDiagnostics.log("stream", "$videoId: the account's link couldn't be unlocked; playing the usual stream instead") }
             return resolve(videoId, withVideo, maxHeightOverride)
         }
-        val video = if (withVideo) {
+        val videoCandidates = if (withVideo) {
             // Explicit user choice (live quality switcher or download quality picker) takes precedence;
             // otherwise follow Settings and cap at 480p on metered data saver (#40).
             val maxHeight = maxHeightOverride?.takeIf { it > 0 }
                 ?: if (settings.current.dataSaver && isMetered()) minOf(480, settings.current.videoMaxHeight) else settings.current.videoMaxHeight
-            pickVideo(f.videoOnly, maxHeight) ?: f.muxed.minByOrNull { if (it.height <= maxHeight) maxHeight - it.height else it.height }
-        } else null
-        val resolvedVideoUrl = if (video != null) {
-            runCatching {
-                val url = video.url
-                pictures[videoId] = "itag ${video.itag} (${video.codec} ${video.height}p${video.fps}), client ${Uri.parse(url).getQueryParameter("c")}, " +
-                    "clen ${video.contentLength.takeIf { it > 0 } ?: Uri.parse(url).getQueryParameter("clen")}, via ${f.via}"
-                handOut(videoId, f, url)
+            val primary = pickVideo(f.videoOnly, maxHeight)
+            val muxedFallback = pickVideo(f.muxed, maxHeight)
+            listOfNotNull(primary, muxedFallback).distinctBy { it.itag }
+        } else emptyList()
+        var chosenVideo: Fmt? = null
+        var resolvedVideoUrl: String? = null
+        for (candidate in videoCandidates) {
+            val url = runCatching {
+                val u = candidate.url
+                pictures[videoId] = "itag ${candidate.itag} (${candidate.codec} ${candidate.height}p${candidate.fps}), client ${Uri.parse(u).getQueryParameter("c")}, " +
+                    "clen ${candidate.contentLength.takeIf { it > 0 } ?: Uri.parse(u).getQueryParameter("clen")}, via ${f.via}"
+                handOut(videoId, f, u)
             }.onFailure { e ->
-                Log.w("PrismStream", "$videoId: companion video stream decipher failed (${e.message}); continuing audio only")
+                Log.w("PrismStream", "$videoId: video stream itag ${candidate.itag} decipher failed (${e.message})")
             }.getOrNull()
-        } else null
+            if (url != null) {
+                chosenVideo = candidate
+                resolvedVideoUrl = url
+                break
+            }
+        }
         val uri = Uri.parse(audio.url)
         return ResolvedStream(
             videoId = videoId,
@@ -1543,9 +1610,9 @@ class StreamResolver(
             client = uri.getQueryParameter("c"),
             expiresAtMs = f.expiresAtMs,
             videoUrl = resolvedVideoUrl,
-            videoHeight = if (resolvedVideoUrl != null) video?.height ?: 0 else 0,
-            videoCodec = if (resolvedVideoUrl != null) video?.codec else null,
-            videoFps = if (resolvedVideoUrl != null) video?.fps ?: 0 else 0,
+            videoHeight = if (resolvedVideoUrl != null) chosenVideo?.height ?: 0 else 0,
+            videoCodec = if (resolvedVideoUrl != null) chosenVideo?.codec else null,
+            videoFps = if (resolvedVideoUrl != null) chosenVideo?.fps ?: 0 else 0,
             heldBack = quality.heldBack?.takeIf { audio.itag !in PREMIUM_ITAGS },
         )
     }

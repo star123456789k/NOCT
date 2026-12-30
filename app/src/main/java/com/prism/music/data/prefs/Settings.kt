@@ -1222,6 +1222,15 @@ enum class NavTab(val label: String) {
     }
 }
 
+internal val LEGACY_DEFAULT_NAV_TABS: List<NavTab> = listOf(NavTab.HOME, NavTab.SEARCH, NavTab.LIBRARY)
+internal val DEFAULT_NAV_TABS: List<NavTab> = listOf(NavTab.HOME, NavTab.LIBRARY, NavTab.SEARCH)
+
+internal fun resolveNavTabs(saved: List<NavTab>?, migrated: Boolean): List<NavTab> = when {
+    saved == null -> DEFAULT_NAV_TABS
+    !migrated && saved == LEGACY_DEFAULT_NAV_TABS -> DEFAULT_NAV_TABS
+    else -> saved
+}
+
 enum class MiniPlayerStyle(val label: String) { CARD(tr(R.string.card)), SLIM(tr(R.string.slim)), PILL(tr(R.string.pill)) }
 enum class MiniProgress(val label: String) { LINE(tr(R.string.line)), FILL(tr(R.string.fill)), NONE(tr(R.string.none)) }
 
@@ -1894,7 +1903,7 @@ data class AppSettings(
     val navStyle: NavBarStyle = NavBarStyle.FLOATING,
     val navLabels: NavLabels = NavLabels.ALWAYS,
     val navHideOnScroll: Boolean = false,
-    val navTabs: List<NavTab> = listOf(NavTab.HOME, NavTab.SEARCH, NavTab.LIBRARY),
+    val navTabs: List<NavTab> = DEFAULT_NAV_TABS,
     /** Tabs given their own names (1.7.6); the rest keep theirs. */
     val tabNames: Map<NavTab, String> = emptyMap(),
     val navBarSize: NavBarSize = NavBarSize.STANDARD,
@@ -2210,6 +2219,7 @@ class SettingsRepository(
         val navLabels = stringPreferencesKey("nav_labels")
         val navHideOnScroll = booleanPreferencesKey("nav_hide_on_scroll")
         val navTabs = stringPreferencesKey("nav_tabs")
+        val navTabsLibrarySearchMigrated = booleanPreferencesKey("nav_tabs_library_search_swapped_v1")
         val tabNames = stringPreferencesKey("tab_names")
         val navBarSize = stringPreferencesKey("nav_bar_size")
         val navBarFill = stringPreferencesKey("nav_bar_fill")
@@ -3068,9 +3078,12 @@ class SettingsRepository(
             navStyle = p.enum(K.navStyle, d.navStyle),
             navLabels = p.enum(K.navLabels, d.navLabels),
             navHideOnScroll = p[K.navHideOnScroll] ?: d.navHideOnScroll,
-            navTabs = p[K.navTabs]?.split(",")
-                ?.mapNotNull { n -> NavTab.entries.firstOrNull { it.name == n && it != NavTab.REPLAY } }
-                ?.takeIf { it.size >= 2 } ?: d.navTabs,
+            navTabs = resolveNavTabs(
+                saved = p[K.navTabs]?.split(",")
+                    ?.mapNotNull { n -> NavTab.entries.firstOrNull { it.name == n && it != NavTab.REPLAY } }
+                    ?.takeIf { it.size >= 2 },
+                migrated = p[K.navTabsLibrarySearchMigrated] == true,
+            ),
             tabNames = p[K.tabNames]?.let(::parseTabNames) ?: d.tabNames,
             navBarSize = p.enum(K.navBarSize, d.navBarSize),
             navBarFill = p.enum(K.navBarFill, d.navBarFill),
@@ -3266,6 +3279,17 @@ class SettingsRepository(
             if (fixed != map) edit { it[K.backdrops] = json.encodeToString<Map<String, String>>(fixed) }
         }
         raw[K.homeHeaderPicture]?.let { saved -> if (fix(saved) != saved) edit { it[K.homeHeaderPicture] = fix(saved) } }
+        if (raw[K.navTabsLibrarySearchMigrated] != true) {
+            val savedTabs = raw[K.navTabs]?.split(",")
+                ?.mapNotNull { n -> NavTab.entries.firstOrNull { it.name == n && it != NavTab.REPLAY } }
+                ?.takeIf { it.size >= 2 }
+            edit {
+                if (savedTabs == LEGACY_DEFAULT_NAV_TABS) {
+                    it[K.navTabs] = DEFAULT_NAV_TABS.joinToString(",") { t -> t.name }
+                }
+                it[K.navTabsLibrarySearchMigrated] = true
+            }
+        }
     }
 
     private fun edit(block: (MutablePreferences) -> Unit) {
@@ -3621,7 +3645,10 @@ class SettingsRepository(
     fun setNavStyle(v: NavBarStyle) = edit { it[K.navStyle] = v.name }
     fun setNavLabels(v: NavLabels) = edit { it[K.navLabels] = v.name }
     fun setNavHideOnScroll(v: Boolean) = edit { it[K.navHideOnScroll] = v }
-    fun setNavTabs(v: List<NavTab>) = edit { it[K.navTabs] = v.filterNot { t -> t == NavTab.REPLAY }.joinToString(",") { t -> t.name } }
+    fun setNavTabs(v: List<NavTab>) = edit {
+        it[K.navTabs] = v.filterNot { t -> t == NavTab.REPLAY }.joinToString(",") { t -> t.name }
+        it[K.navTabsLibrarySearchMigrated] = true
+    }
     /** A tab's own name; blank gives it back its own. */
     fun setTabName(tab: NavTab, name: String) = edit {
         val names = (it[K.tabNames]?.let(::parseTabNames) ?: emptyMap()).toMutableMap()

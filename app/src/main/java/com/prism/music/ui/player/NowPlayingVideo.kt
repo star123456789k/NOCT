@@ -562,7 +562,6 @@ internal fun FullscreenVideo(
                             FullscreenHudIconButton(
                                 icon = PrismIcons.Lyrics,
                                 description = com.prism.music.trBi("자막", "Captions"),
-                                active = showVideoLyrics && lyricsState.lyrics != null,
                                 loading = lyricsState.loading && lyricsState.lines.none { it.timeMs >= 0 },
                             ) {
                                 controlsTick++
@@ -819,10 +818,7 @@ private fun FullscreenHudIconButton(
             .minimumInteractiveComponentSize()
             .size(40.dp)
             .clip(CircleShape)
-            .background(
-                if (active) ObsidianColors.SurfaceLevel3.copy(alpha = 0.92f)
-                else ObsidianColors.SurfaceLevel2.copy(alpha = 0.85f),
-            )
+            .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.85f))
             .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

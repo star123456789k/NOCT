@@ -1956,6 +1956,9 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         label = "commentsTitleAlpha",
                     )
 
+                    var headerTextHeightPx by remember { mutableIntStateOf(0) }
+                    var utilityPillHeightPx by remember { mutableIntStateOf(0) }
+
                     // ---- Credits: title, artist, like, menu
                     Row(
                         Modifier
@@ -1996,7 +1999,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         val titleFrom = blendingFrom(song.id)
                         TitleBlend(
                             titleFrom?.second, centred,
-                            Modifier.weight(1f).graphicsLayer {
+                            Modifier.weight(1f).onSizeChanged { headerTextHeightPx = it.height }.graphicsLayer {
                                 val s = 1f - 0.2f * p()
                                 scaleX = s; scaleY = s
                                 transformOrigin = TransformOrigin(if (centred) 0.5f else 0f, 0.5f)
@@ -2197,11 +2200,27 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             }
                         }
                         if (activeChap != null || activeSkipSegment != null) {
-                            val pillTopDp = titleTop() + headerHeight + 2.dp
+                            val miniLyricsVisible = settings.lyrics.onPlayer && !(isYouTubeOnly && lyricsState.lines.isEmpty())
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .offset { IntOffset(0, pillTopDp.roundToPx()) }
+                                    .onSizeChanged { utilityPillHeightPx = it.height }
+                                    .offset {
+                                        val headerHeightPx = headerHeight.toPx()
+                                        val titleTopPx = titleTop().toPx()
+                                        val artistVisualBottomPx = if (headerTextHeightPx > 0) {
+                                            titleTopPx + (headerHeightPx + headerTextHeightPx) / 2f - 2.dp.toPx()
+                                        } else {
+                                            titleTopPx + headerHeightPx - 4.dp.toPx()
+                                        }
+                                        val miniLyricsVisualTopPx = (
+                                            maxHeight + effectiveStripTopGap + if (miniLyricsVisible) NOCT_STRIP_TOP_PAD else 0.dp
+                                        ).toPx()
+                                        val pillH = if (utilityPillHeightPx > 0) utilityPillHeightPx.toFloat() else 24.dp.toPx()
+                                        val centeredTopPx = ((artistVisualBottomPx + miniLyricsVisualTopPx - pillH) / 2f)
+                                            .coerceAtLeast(artistVisualBottomPx + 2.dp.toPx())
+                                        IntOffset(0, centeredTopPx.roundToInt())
+                                    }
                                     .graphicsLayer {
                                         val vis = (1f - 2f * p()).coerceIn(0f, 1f)
                                         alpha = ctl() * commentsTitleAlpha * vis

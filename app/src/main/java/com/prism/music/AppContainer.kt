@@ -964,9 +964,12 @@ class AppContainer(val app: Application) {
         // The listener's own upload (#101): only their account may play it, so it's asked for that way at once instead of
         // after two refusals.
         if (uri.getQueryParameter("upload") == "1") streams.forAccount(sound ?: song)
+        val isVideoLeg = uri.getQueryParameter("leg") == "video"
         val s = try {
             // The song's id, not its version's: the resolver plays the version for it.
-            streams.resolve(sound ?: song)
+            // In video mode (leg=video), resolve with withVideo=true so both audio and video legs share
+            // one fast video-capable resolution instead of racing against Premium audio-only lookups.
+            streams.resolve(sound ?: song, withVideo = isVideoLeg)
         } catch (e: Exception) {
             throw com.prism.music.data.stream.SongStreamException(song, e.message ?: tr(R.string.couldn_t_resolve_stream), e)
         }

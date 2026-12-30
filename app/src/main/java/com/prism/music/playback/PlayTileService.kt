@@ -873,8 +873,9 @@ object VideoOnData {
 const val VIDEO_WATCH_STEP_MS = 20_000L
 /** How long a video still loading is waited for before its song plays instead. */
 const val VIDEO_WAIT_MAX_MS = 80_000L
-/** A video's streams are asked for afresh after an error at most this often (more errors sooner: back to the song). */
+/** A video's streams are asked for afresh after an error up to [MAX_VIDEO_RETRIES_PER_WINDOW] times per window. */
 const val VIDEO_RETRY_WINDOW_MS = 60_000L
+const val MAX_VIDEO_RETRIES_PER_WINDOW = 3
 
 enum class VideoWatch { FINE, WAIT, GIVE_UP, UNSEEN }
 
@@ -893,8 +894,9 @@ fun videoWatchVerdict(hasPicture: Boolean, buffering: Boolean, waitedMs: Long, c
     else -> VideoWatch.GIVE_UP
 }
 
-/** Whether a video that just failed may have its streams asked for afresh: never yet, or not in the last minute. */
-fun videoRetryAllowed(lastRetryAt: Long?, now: Long): Boolean = lastRetryAt == null || now - lastRetryAt >= VIDEO_RETRY_WINDOW_MS
+/** Whether a video that just failed may have its streams asked for afresh (up to [maxRetries] within the window). */
+fun videoRetryAllowed(lastRetryAt: Long?, now: Long, retryCount: Int = 1, maxRetries: Int = 1): Boolean =
+    lastRetryAt == null || now - lastRetryAt >= VIDEO_RETRY_WINDOW_MS || retryCount < maxRetries
 
 /**
  * A music video's retry: its streams asked for afresh, and with [forgetCachedSound], its sound's cached part dropped too.
@@ -909,9 +911,17 @@ data class VideoRetry(val forgetCachedSound: Boolean, val serverBusy: Boolean = 
  * be read, so its sound's cached part goes too, as a song's does: asking afresh alone read the same cached bytes again and
  * failed at once.
  */
-fun videoRetry(httpCode: Int?, unreadable: Boolean, network: Boolean, lastRetryAt: Long?, now: Long): VideoRetry? {
+fun videoRetry(
+    httpCode: Int?,
+    unreadable: Boolean,
+    network: Boolean,
+    lastRetryAt: Long?,
+    now: Long,
+    retryCount: Int = 1,
+    maxRetries: Int = 1,
+): VideoRetry? {
     val busy = com.prism.music.data.stream.serverBusy(httpCode)
-    return if (videoRetryAllowed(lastRetryAt, now) && (httpCode == 403 || httpCode == 410 || busy || unreadable || network)) {
+    return if (videoRetryAllowed(lastRetryAt, now, retryCount, maxRetries) && (httpCode == 403 || httpCode == 410 || busy || unreadable || network)) {
         VideoRetry(forgetCachedSound = unreadable, serverBusy = busy)
     } else null
 }

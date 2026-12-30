@@ -887,6 +887,66 @@ class YouTubeIntegrationAndVideoSyncTest {
         assertFalse("LibraryScreen must remove your_account toggle chip", libraryScreen.contains("R.string.your_account"))
     }
 
+    @Test
+    fun videoPlaybackCaptionHudNavTabsArtistSortAndPillCentering_enforcesAllSixFixes() {
+        val root = locateProjectRoot()
+
+        // 1. Video retry window allows multi-step fallbacks before reverting to audio
+        assertEquals(3, com.prism.music.playback.MAX_VIDEO_RETRIES_PER_WINDOW)
+        assertTrue(com.prism.music.playback.videoRetryAllowed(0L, 1_000L, retryCount = 0, maxRetries = 3))
+        assertTrue(com.prism.music.playback.videoRetryAllowed(1_000L, 2_000L, retryCount = 1, maxRetries = 3))
+        assertTrue(com.prism.music.playback.videoRetryAllowed(1_000L, 3_000L, retryCount = 2, maxRetries = 3))
+        assertFalse(com.prism.music.playback.videoRetryAllowed(1_000L, 4_000L, retryCount = 3, maxRetries = 3))
+
+        // 2. Landscape fullscreen captions button matches other HUD buttons' brightness
+        val nowPlayingVideo = File(root, "app/src/main/java/com/prism/music/ui/player/NowPlayingVideo.kt").readText()
+        val hudIconBtnBody = nowPlayingVideo.substringAfter("private fun FullscreenHudIconButton(")
+            .substringBefore("private fun FullscreenVideoOptionsSheet(")
+        assertFalse("FullscreenHudIconButton must not dim/brighten differently via active param", hudIconBtnBody.contains("active: Boolean"))
+
+        // 3. Home bottom bar swaps Library & Search and auto-migrates legacy default once
+        assertEquals(
+            listOf(com.prism.music.data.prefs.NavTab.HOME, com.prism.music.data.prefs.NavTab.LIBRARY, com.prism.music.data.prefs.NavTab.SEARCH),
+            com.prism.music.data.prefs.resolveNavTabs(saved = null, migrated = false),
+        )
+        assertEquals(
+            listOf(com.prism.music.data.prefs.NavTab.HOME, com.prism.music.data.prefs.NavTab.LIBRARY, com.prism.music.data.prefs.NavTab.SEARCH),
+            com.prism.music.data.prefs.resolveNavTabs(
+                saved = listOf(com.prism.music.data.prefs.NavTab.HOME, com.prism.music.data.prefs.NavTab.SEARCH, com.prism.music.data.prefs.NavTab.LIBRARY),
+                migrated = false,
+            ),
+        )
+        assertEquals(
+            listOf(com.prism.music.data.prefs.NavTab.HOME, com.prism.music.data.prefs.NavTab.SEARCH, com.prism.music.data.prefs.NavTab.LIBRARY),
+            com.prism.music.data.prefs.resolveNavTabs(
+                saved = listOf(com.prism.music.data.prefs.NavTab.HOME, com.prism.music.data.prefs.NavTab.SEARCH, com.prism.music.data.prefs.NavTab.LIBRARY),
+                migrated = true,
+            ),
+        )
+        val customTabs = listOf(com.prism.music.data.prefs.NavTab.LIBRARY, com.prism.music.data.prefs.NavTab.HOME)
+        assertEquals(customTabs, com.prism.music.data.prefs.resolveNavTabs(saved = customTabs, migrated = false))
+
+        // 4 & 5. Artist sort scope, Music Videos entry-only sort, CollectionScreen default order, and ArtistTopBar buttons
+        val artistScreen = File(root, "app/src/main/java/com/prism/music/ui/screens/ArtistScreen.kt").readText()
+        val artistTopBarBody = artistScreen.substringAfter("private fun ArtistTopBar(")
+            .substringBefore("private fun ArtistHero(")
+        assertFalse("ArtistTopBar must remove Video button", artistTopBarBody.contains("PrismIcons.Video"))
+        assertFalse("ArtistTopBar must remove Radio/Mix button", artistTopBarBody.contains("PrismIcons.Radio"))
+        assertTrue("ArtistTopBar must keep More menu button", artistTopBarBody.contains("PrismIcons.More"))
+        val artistPageBody = artistScreen.substringBefore("private fun ArtistTopBar(")
+        assertFalse("ArtistScreen outer view must not show ArtistTrackSortChipRow", artistPageBody.contains("ArtistTrackSortChipRow"))
+        val browseScreenBody = artistScreen.substringAfter("fun BrowseScreen(")
+        assertTrue("BrowseScreen must keep toggleable sort chips for videos", browseScreenBody.contains("ArtistTrackSortChipRow"))
+        val collectionScreen = File(root, "app/src/main/java/com/prism/music/ui/screens/CollectionScreen.kt").readText()
+        assertFalse("CollectionScreen must exclude ArtistTrackSortChipRow", collectionScreen.contains("ArtistTrackSortChipRow"))
+
+        // 6. NowPlaying centers chapter & SponsorBlock pills between artist name and mini lyrics
+        val nowPlaying = File(root, "app/src/main/java/com/prism/music/ui/player/NowPlaying.kt").readText()
+        assertTrue("NowPlaying must measure headerTextHeightPx for artist bottom", nowPlaying.contains("headerTextHeightPx"))
+        assertTrue("NowPlaying must measure utilityPillHeightPx for pill centering", nowPlaying.contains("utilityPillHeightPx"))
+        assertTrue("NowPlaying must compute centeredTopPx using NOCT_STRIP_TOP_PAD", nowPlaying.contains("NOCT_STRIP_TOP_PAD"))
+    }
+
     private fun locateProjectRoot(): File {
         var dir = File(System.getProperty("user.dir") ?: ".").canonicalFile
         repeat(4) {

@@ -385,70 +385,8 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
         }
     }
     val allTopSongs = fullTop?.takeIf { it.size > quickTop.size } ?: quickTop
-    var topSongsSort by androidx.compose.runtime.saveable.rememberSaveable(page.id) {
-        mutableStateOf(com.prism.music.custom.ArtistTrackSort.POPULAR)
-    }
-    var videoShelfSort by androidx.compose.runtime.saveable.rememberSaveable(page.id) {
-        mutableStateOf(com.prism.music.custom.ArtistTrackSort.POPULAR)
-    }
-    val albumYearFallback: (Song) -> Long? = remember(sections) {
-        val byId = HashMap<String, Long>()
-        val byTitle = HashMap<String, Long>()
-        (sections.albums?.items.orEmpty() + sections.singles?.items.orEmpty())
-            .filterIsInstance<AlbumItem>()
-            .forEach { album ->
-                val y = Releases.yearOf(album)
-                if (y in 1900..2100) {
-                    val approxEpoch = java.time.LocalDate.of(y, 7, 1).toEpochDay()
-                    byId[album.id] = approxEpoch
-                    byTitle[album.title.trim().lowercase()] = approxEpoch
-                }
-            }
-        val lookup: (Song) -> Long? = { s ->
-            val alb = s.album
-            alb?.id?.let { byId[it] } ?: alb?.title?.trim()?.lowercase()?.let { byTitle[it] }
-        }
-        lookup
-    }
-    var topSongReleaseDates by remember(page.id) { mutableStateOf<Map<String, Long>>(emptyMap()) }
-    var resolvingTopDates by remember(page.id) { mutableStateOf(false) }
-    LaunchedEffect(page.id, topSongsSort, allTopSongs, offline) {
-        if (offline || topSongsSort == com.prism.music.custom.ArtistTrackSort.POPULAR || allTopSongs.size <= 1) return@LaunchedEffect
-        resolvingTopDates = true
-        topSongReleaseDates = runCatching {
-            com.prism.music.custom.CustomSongStats.resolveReleaseEpochDays(c.ytm, context, allTopSongs)
-        }.getOrDefault(topSongReleaseDates)
-        resolvingTopDates = false
-    }
     val videoShelfItems = remember(sections) { sections.videos?.items?.filterIsInstance<SongItem>().orEmpty() }
-    var videoShelfReleaseDates by remember(page.id) { mutableStateOf<Map<String, Long>>(emptyMap()) }
-    var resolvingVideoDates by remember(page.id) { mutableStateOf(false) }
-    LaunchedEffect(page.id, videoShelfSort, videoShelfItems, offline) {
-        if (offline || videoShelfSort == com.prism.music.custom.ArtistTrackSort.POPULAR || videoShelfItems.size <= 1) return@LaunchedEffect
-        resolvingVideoDates = true
-        videoShelfReleaseDates = runCatching {
-            com.prism.music.custom.CustomSongStats.resolveReleaseEpochDays(c.ytm, context, videoShelfItems.map { it.song })
-        }.getOrDefault(videoShelfReleaseDates)
-        resolvingVideoDates = false
-    }
-    val topSongs = remember(allTopSongs, topSongsSort, topPlaysById, topSongReleaseDates, albumYearFallback) {
-        com.prism.music.custom.CustomSongStats.sortByArtistTrackOrder(
-            items = allTopSongs,
-            order = topSongsSort,
-            idOf = { it.id },
-            playsOf = { topPlaysById[it.id] },
-            releaseEpochOf = { topSongReleaseDates[it.id] ?: albumYearFallback(it) },
-        ).take(TOP_SONGS)
-    }
-    val sortedVideoShelfItems = remember(videoShelfItems, videoShelfSort, videoShelfReleaseDates) {
-        com.prism.music.custom.CustomSongStats.sortByArtistTrackOrder(
-            items = videoShelfItems,
-            order = videoShelfSort,
-            idOf = { it.song.id },
-            playsOf = { it.plays },
-            releaseEpochOf = { videoShelfReleaseDates[it.song.id] },
-        )
-    }
+    val topSongs = remember(allTopSongs) { allTopSongs.take(TOP_SONGS) }
     // Which of the page's songs play right now (null: all of them).
     val ready = if (!offline) null else remember(topSongs, dls) { topSongs.filter { c.availableOffline(it.id) }.map { it.id }.toSet() }
     // What Play and Shuffle play when YouTube's own lists are out of reach.
@@ -621,13 +559,6 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
                             when { opened.fromPhone -> tr(R.string.your_songs_by_artist); uploads -> tr(R.string.songs); else -> tr(R.string.top_songs_2) },
                             more(shelf, isTopSongs = true),
                         )
-                        if (allTopSongs.size > 1) {
-                            ArtistTrackSortChipRow(
-                                selected = topSongsSort,
-                                loading = resolvingTopDates,
-                                onSelect = { topSongsSort = it },
-                            )
-                        }
                         TopSongsGrid(topSongs, tr(R.string.top_songs, page.name), ready, playsBySongId = topPlaysById)
                     }
                 }
@@ -648,15 +579,8 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
                 sections.videos?.let { s ->
                     item("videos") {
                         AppleHeader(tr(R.string.music_videos), more(s, isVideos = true))
-                        if (sortedVideoShelfItems.size > 1) {
-                            ArtistTrackSortChipRow(
-                                selected = videoShelfSort,
-                                loading = resolvingVideoDates,
-                                onSelect = { videoShelfSort = it },
-                            )
-                        }
                         ArtistVideosVerticalPreview(
-                            items = sortedVideoShelfItems.take(4),
+                            items = videoShelfItems.take(4),
                             dim = dimmed,
                             open = open,
                         )
@@ -1055,10 +979,6 @@ internal fun ArtistTopBar(
             )
             com.prism.music.ui.components.RoundAction(PrismIcons.ArrowBack, tr(R.string.back), Modifier.align(Alignment.CenterStart).padding(start = 12.dp), glass = true) { nav.back() }
             Row(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (onYouTubeChannel != null) {
-                    com.prism.music.ui.components.RoundAction(PrismIcons.Video, com.prism.music.trBi("YouTube 채널", "YouTube Channel"), glass = true, onClick = onYouTubeChannel)
-                }
-                if (hasMix) com.prism.music.ui.components.RoundAction(PrismIcons.Radio, tr(R.string.start_mix, page.name), glass = true, onClick = onMix)
                 Box {
                     com.prism.music.ui.components.RoundAction(PrismIcons.More, tr(R.string.more), glass = true) { menu = true }
                     com.prism.music.ui.components.PrismDropdownMenu(menu, { menu = false }) {
@@ -1576,7 +1496,7 @@ fun BrowseScreen(id: String, params: String?, title: String, bottomPadding: Dp) 
     val onSong: (SongItem) -> Unit = { c.player.playSingle(it.song) }
     var sort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ReleaseSort.NEWEST) }
     var trackSort by androidx.compose.runtime.saveable.rememberSaveable(id) {
-        mutableStateOf(com.prism.music.custom.ArtistTrackSort.POPULAR)
+        mutableStateOf<com.prism.music.custom.ArtistTrackSort?>(null)
     }
     val loadedShelves = (load.state as? Load.Ok)?.value.orEmpty()
     val allBrowseSongs = remember(loadedShelves) {
@@ -1585,7 +1505,8 @@ fun BrowseScreen(id: String, params: String?, title: String, bottomPadding: Dp) 
     var browseReleaseDates by remember(id) { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var resolvingBrowseDates by remember(id) { mutableStateOf(false) }
     LaunchedEffect(id, trackSort, allBrowseSongs) {
-        if (trackSort == com.prism.music.custom.ArtistTrackSort.POPULAR || allBrowseSongs.size <= 1) return@LaunchedEffect
+        val active = trackSort
+        if (active == null || active == com.prism.music.custom.ArtistTrackSort.POPULAR || allBrowseSongs.size <= 1) return@LaunchedEffect
         resolvingBrowseDates = true
         browseReleaseDates = runCatching {
             com.prism.music.custom.CustomSongStats.resolveReleaseEpochDays(c.ytm, context, allBrowseSongs)
@@ -1612,13 +1533,18 @@ fun BrowseScreen(id: String, params: String?, title: String, bottomPadding: Dp) 
                         if (rawVideoItems.isNotEmpty()) {
                             com.prism.music.custom.CustomSongStats.seedPlayCounts(rawVideoItems)
                         }
-                        val videoItems = com.prism.music.custom.CustomSongStats.sortByArtistTrackOrder(
-                            items = rawVideoItems,
-                            order = trackSort,
-                            idOf = { it.song.id },
-                            playsOf = { it.plays },
-                            releaseEpochOf = { browseReleaseDates[it.song.id] },
-                        )
+                        val activeVideoSort = trackSort
+                        val videoItems = if (activeVideoSort == null) {
+                            rawVideoItems
+                        } else {
+                            com.prism.music.custom.CustomSongStats.sortByArtistTrackOrder(
+                                items = rawVideoItems,
+                                order = activeVideoSort,
+                                idOf = { it.song.id },
+                                playsOf = { it.plays },
+                                releaseEpochOf = { browseReleaseDates[it.song.id] },
+                            )
+                        }
                         val videoSongs = videoItems.map { it.song }
                         if (s.value.size > 1 && shelf.title.isNotBlank()) {
                             item(key = "bvh:$place:" + shelf.title) { SectionHeader(shelf.title, strapline = shelf.strapline) }
@@ -1628,12 +1554,13 @@ fun BrowseScreen(id: String, params: String?, title: String, bottomPadding: Dp) 
                                 ArtistTrackSortChipRow(
                                     selected = trackSort,
                                     loading = resolvingBrowseDates,
-                                    onSelect = { trackSort = it },
+                                    onSelect = { order -> trackSort = if (trackSort == order) null else order },
                                     horizontalPadding = 16.dp,
                                 )
                             }
                         }
-                        items(videoItems.size, key = { i -> "bv:$place:${trackSort.name}:$i:" + videoItems[i].song.id }) { i ->
+                        val sortKey = activeVideoSort?.name ?: "DEFAULT"
+                        items(videoItems.size, key = { i -> "bv:$place:$sortKey:$i:" + videoItems[i].song.id }) { i ->
                             val item = videoItems[i]
                             VideoVerticalRow(
                                 item = item,
@@ -1662,31 +1589,8 @@ fun BrowseScreen(id: String, params: String?, title: String, bottomPadding: Dp) 
                                 songItems.any { it.plays != null } ||
                                 s.value.size == 1
                             )
-                        val sortedShelf = if (preferPlays && songItems.size > 1) {
-                            if (place == 0) {
-                                item(key = "bsort:$place") {
-                                    ArtistTrackSortChipRow(
-                                        selected = trackSort,
-                                        loading = resolvingBrowseDates,
-                                        onSelect = { trackSort = it },
-                                        horizontalPadding = 16.dp,
-                                    )
-                                }
-                            }
-                            shelf.copy(
-                                items = com.prism.music.custom.CustomSongStats.sortByArtistTrackOrder(
-                                    items = songItems,
-                                    order = trackSort,
-                                    idOf = { it.song.id },
-                                    playsOf = { it.plays },
-                                    releaseEpochOf = { browseReleaseDates[it.song.id] },
-                                ),
-                            )
-                        } else {
-                            shelf
-                        }
                         shelfItems(
-                            sortedShelf,
+                            shelf,
                             whole = s.value.size == 1,
                             place = place,
                             preferPlayCount = preferPlays,

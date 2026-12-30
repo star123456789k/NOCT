@@ -565,6 +565,9 @@ class PlayerConnection(private val context: Context, private val c: AppContainer
         if (!blockedByMobileData) _showPlayer.tryEmit(Unit)
         val source = QueueSource(QueueKind.OTHER, sourceTitle.ifBlank { tapped.channelName }, seedId = tapped.videoId)
         scope.launch {
+            if (!blockedByMobileData) {
+                launch(Dispatchers.IO) { c.streams.prefetch(tapped.videoId, forVideo = true) }
+            }
             val eligibility = YouTubePlaybackRouter.resolveEligibility(c, tapped, artistIdFallback)
             if (token != playToken) return@launch
             val baseSongs = videos.map { it.toSong(artistIdFallback) }.toMutableList()

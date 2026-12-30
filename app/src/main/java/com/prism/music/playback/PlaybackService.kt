@@ -174,8 +174,9 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
     private var netJob: Job? = null
     /** Songs that failed on this network: their stream block is lifted when the phone moves to another one. */
     private val failedHere = FailedOnThisNetwork()
-    /** When each music video last got its streams asked for afresh after an error ([videoRetryAllowed]). */
+    /** When each music video started its retry window and how many retries it used ([videoRetryAllowed]). */
     private val videoRetriedAt = HashMap<String, Long>()
+    private val videoRetryCount = HashMap<String, Int>()
     private var saveJob: Job? = null
     private var extrasJob: Job? = null
 
@@ -1479,10 +1480,21 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             // #411: which part failed (the picture or the sound) and what it was read from, and what the picture streams as.
             val about = "${VideoLegs.lastFor(videoId, at)?.describe() ?: "which part failed isn't known"}; picture ${c.streams.pictureOf(videoId) ?: "not looked up"}" +
                 (runCatching { c.downloadCache.getCachedBytes("video:$videoId", 0, Long.MAX_VALUE) }.getOrDefault(0L).takeIf { it > 0 }?.let { "; Downloads hold $it bytes of it" } ?: "")
-            val retry = videoRetry(httpCode, parse, network, videoRetriedAt[videoId], at)
+            val prevAt = videoRetriedAt[videoId]
+            val currentCount = if (prevAt == null || at - prevAt >= VIDEO_RETRY_WINDOW_MS) 0 else (videoRetryCount[videoId] ?: 0)
+            val retry = videoRetry(
+                httpCode = httpCode,
+                unreadable = parse,
+                network = network,
+                lastRetryAt = prevAt,
+                now = at,
+                retryCount = currentCount,
+                maxRetries = MAX_VIDEO_RETRIES_PER_WINDOW,
+            )
             if (retry != null) {
-                videoRetriedAt[videoId] = at
-                AudioDiagnostics.log("video", "video $videoId failed (${httpCode ?: if (parse) "unreadable" else error.errorCodeName}; $about): trying its streams afresh")
+                if (currentCount == 0) videoRetriedAt[videoId] = at
+                videoRetryCount[videoId] = currentCount + 1
+                AudioDiagnostics.log("video", "video $videoId failed (${httpCode ?: if (parse) "unreadable" else error.errorCodeName}; $about): trying its streams afresh (${currentCount + 1}/$MAX_VIDEO_RETRIES_PER_WINDOW)")
                 // #514: a server answering 5xx isn't a refused link: another way first, not the same one over IPv4 only.
                 c.streams.invalidate(videoId, refused = !retry.serverBusy, unavailable = retry.serverBusy)
                 AudioDiagnostics.session.reResolve()

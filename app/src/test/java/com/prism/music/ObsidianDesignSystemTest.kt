@@ -2007,8 +2007,8 @@ class ObsidianDesignSystemTest {
         assertEquals(
             listOf(
                 com.prism.music.data.prefs.NavTab.HOME,
-                com.prism.music.data.prefs.NavTab.SEARCH,
                 com.prism.music.data.prefs.NavTab.LIBRARY,
+                com.prism.music.data.prefs.NavTab.SEARCH,
             ),
             com.prism.music.data.prefs.AppSettings().navTabs,
         )
