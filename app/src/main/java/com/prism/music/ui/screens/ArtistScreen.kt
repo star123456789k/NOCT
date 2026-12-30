@@ -391,7 +391,7 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
     var videoShelfSort by androidx.compose.runtime.saveable.rememberSaveable(page.id) {
         mutableStateOf(com.prism.music.custom.ArtistTrackSort.POPULAR)
     }
-    val albumYearFallback = remember(sections) {
+    val albumYearFallback: (Song) -> Long? = remember(sections) {
         val byId = HashMap<String, Long>()
         val byTitle = HashMap<String, Long>()
         (sections.albums?.items.orEmpty() + sections.singles?.items.orEmpty())
@@ -404,10 +404,11 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
                     byTitle[album.title.trim().lowercase()] = approxEpoch
                 }
             }
-        { s: Song ->
+        val lookup: (Song) -> Long? = { s ->
             val alb = s.album
             alb?.id?.let { byId[it] } ?: alb?.title?.trim()?.lowercase()?.let { byTitle[it] }
         }
+        lookup
     }
     var topSongReleaseDates by remember(page.id) { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var resolvingTopDates by remember(page.id) { mutableStateOf(false) }

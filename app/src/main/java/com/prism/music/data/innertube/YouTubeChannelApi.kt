@@ -890,7 +890,8 @@ class YouTubeChannelApi(private val innerTube: InnerTube) {
                 ?: res.findFirst("pageHeaderViewModel")
                 ?: res.findFirst("musicResponsiveHeaderRenderer")
                 ?: res.findFirst("musicDetailHeaderRenderer")
-            val panel = res.findFirst("playlist")
+            val rawPanel = res.findFirst("playlist")
+            val panel = rawPanel?.obj("playlist") ?: rawPanel
             val title = header?.obj("title")?.text()?.takeIf { it.isNotBlank() }
                 ?: header?.obj("title", "dynamicTextViewModel", "text")?.str("content")?.takeIf { it.isNotBlank() }
                 ?: res.obj("metadata", "playlistMetadataRenderer")?.str("title")?.takeIf { it.isNotBlank() }
