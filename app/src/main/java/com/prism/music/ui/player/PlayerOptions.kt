@@ -519,6 +519,7 @@ fun PlayerOptionsSheet(
             } else {
                 // 비주얼라이저 · 서브우퍼 햅틱 · 분위기 자동 이펙트 (화면·효과 전용 탭)
                 val storedViz = c.settings.stored.collectAsState().value.visualizer
+                val visualizerMicroVuOn = com.prism.music.custom.CustomSettings.rememberVisualizerMicroVuEnabled()
                 val bassHapticLevel = com.prism.music.custom.CustomSettings.rememberBassHapticLevel()
                 val bassHapticSyncMs = com.prism.music.custom.CustomSettings.rememberBassHapticSyncMs()
                 val moodEffectEnabled = com.prism.music.custom.CustomSettings.rememberMoodEffectEnabled()
@@ -529,6 +530,7 @@ fun PlayerOptionsSheet(
                 val hapticPreview = remember(context) { BassHapticEngine(context.applicationContext) }
                 VisualizerModeQuickCard(
                     visualizerOn = storedViz != VisualizerStyle.OFF,
+                    visualizerMicroVuOn = visualizerMicroVuOn,
                     bassHapticLevel = bassHapticLevel,
                     bassHapticSyncMs = bassHapticSyncMs,
                     moodEffectEnabled = moodEffectEnabled,
@@ -539,6 +541,9 @@ fun PlayerOptionsSheet(
                     pausedNotice = null,
                     onSetVisualizerOn = { on ->
                         c.settings.setVisualizer(if (on) VisualizerStyle.AUTO else VisualizerStyle.OFF)
+                    },
+                    onSetVisualizerMicroVuOn = { on ->
+                        com.prism.music.custom.CustomSettings.setVisualizerMicroVuEnabled(context, on)
                     },
                     onSelectBassHapticLevel = { lvl ->
                         com.prism.music.custom.CustomSettings.setBassHapticLevel(context, lvl)
@@ -641,6 +646,7 @@ private fun PlayerOptionsTabBar(
 @Composable
 private fun VisualizerModeQuickCard(
     visualizerOn: Boolean,
+    visualizerMicroVuOn: Boolean,
     bassHapticLevel: Int,
     bassHapticSyncMs: Int,
     moodEffectEnabled: Boolean,
@@ -650,6 +656,7 @@ private fun VisualizerModeQuickCard(
     noLyricsAccent: Boolean,
     pausedNotice: String?,
     onSetVisualizerOn: (Boolean) -> Unit,
+    onSetVisualizerMicroVuOn: (Boolean) -> Unit,
     onSelectBassHapticLevel: (Int) -> Unit,
     onChangeBassHapticSyncMs: (Int) -> Unit,
     onSetMoodEffectEnabled: (Boolean) -> Unit,
@@ -703,7 +710,7 @@ private fun VisualizerModeQuickCard(
         }
     }
 
-    // 1. 비주얼라이저 그룹 (슬림 우측 토글 스위치 — 과도한 흰색 블록 제거)
+    // 1. 비주얼라이저 그룹 (NOCT v2.1 §5.1: 어쿠스틱 백라이트 공명 + 선택형 5-Bar 마이크로 VU 미터)
     OptionSectionCard(com.prism.music.trBi("비주얼라이저", "Visualizer")) {
         Row(
             modifier = Modifier
@@ -723,7 +730,7 @@ private fun VisualizerModeQuickCard(
         ) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(
-                    text = com.prism.music.trBi("비주얼라이저 활성화", "Enable Visualizer"),
+                    text = com.prism.music.trBi("어쿠스틱 백라이트 공명", "Acoustic Backlight Resonance"),
                     style = MaterialTheme.typography.labelLarge,
                     fontSize = 13.5.sp,
                     color = ObsidianColors.TextPrimary,
@@ -731,9 +738,9 @@ private fun VisualizerModeQuickCard(
                 )
                 Text(
                     text = if (visualizerOn) {
-                        com.prism.music.trBi("오디오 반응형 글로우 · 웨이브 켜짐", "Audio-reactive glow & waves on")
+                        com.prism.music.trBi("저음 공명 백라이트 · 스크러버 팁 켜짐", "Low-end backlight & scrubber tip resonance on")
                     } else {
-                        com.prism.music.trBi("꺼짐 · 오디오 반응형 시각화 비활성", "Off · Audio-reactive visuals disabled")
+                        com.prism.music.trBi("꺼짐 · 오디오 하드웨어 오프로드 보호", "Off · Hardware audio offload preserved")
                     },
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 11.sp,
@@ -744,6 +751,48 @@ private fun VisualizerModeQuickCard(
                 checked = visualizerOn,
                 onCheckedChange = null,
             )
+        }
+        if (visualizerOn) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(innerButtonShape)
+                    .toggleable(
+                        value = visualizerMicroVuOn,
+                        role = Role.Switch,
+                        onValueChange = { next ->
+                            haptics.tick()
+                            onSetVisualizerMicroVuOn(next)
+                        },
+                    )
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = com.prism.music.trBi("5-Bar 마이크로 VU 미터", "5-Bar Micro VU Meter"),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontSize = 12.5.sp,
+                        color = ObsidianColors.TextPrimary,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = com.prism.music.trBi(
+                            "오디오 스펙 좌측에 초소형 계기판 표시",
+                            "Show restrained micro VU beside audio telemetry",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 11.sp,
+                        color = ObsidianColors.TextSecondary,
+                    )
+                }
+                com.prism.music.ui.components.PrismSwitch(
+                    checked = visualizerMicroVuOn,
+                    onCheckedChange = null,
+                )
+            }
         }
         if (pausedNotice != null) {
             Spacer(Modifier.height(6.dp))

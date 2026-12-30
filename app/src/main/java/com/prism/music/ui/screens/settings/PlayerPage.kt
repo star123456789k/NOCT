@@ -331,14 +331,16 @@ internal fun screenWords(stayOn: Boolean, sidewaysFull: Boolean): String =
 internal fun PlayerVisualizerRows() {
     val s = LocalAppSettings.current
     val prefs = LocalContainer.current.settings
+    val context = LocalContext.current
     val visualizerOn = s.visualizer != VisualizerStyle.OFF
+    val microVuOn = com.prism.music.custom.CustomSettings.rememberVisualizerMicroVuEnabled()
     SwitchRow(
         tr(R.string.visualizer),
         visualizerOn,
         info = words(
             trBi(
-                "재생 화면의 실시간 오디오 반응형 비주얼라이저 (Auto · 간결한 클래식). 강조 색상을 사용합니다.",
-                "Real-time audio-reactive visualizer on the player screen (Auto · Clean Classic), styled with your accent color.",
+                "저음역대(20~120Hz) 에너지로 앨범 뒤편 3D 백라이트와 스크러버 루미너스 팁만 은은하게 공명시킵니다(추가 도형 없음).",
+                "Acoustic Backlight Resonance gently swells the 3D album backlight and scrubber luminous tip with low-band energy (0px extra geometry).",
             ),
             if (visualizerOn && s.reduceMotion) tr(R.string.reduce_motion_is_on_so_it) else null,
         ),
@@ -346,7 +348,19 @@ internal fun PlayerVisualizerRows() {
     ) { on ->
         prefs.setVisualizer(if (on) VisualizerStyle.AUTO else VisualizerStyle.OFF)
     }
-    val context = LocalContext.current
+    if (visualizerOn) {
+        SwitchRow(
+            trBi("5-Bar 마이크로 VU 미터", "5-Bar Micro VU Meter"),
+            microVuOn,
+            info = trBi(
+                "오디오 스펙 텍스트 좌측에 초소형(1.5×10dp) 5-Bar 마이크로 VU 계기판을 표시합니다.",
+                "Display a restrained 1.5×10dp 5-Bar Micro VU gauge beside the DAC audio telemetry label.",
+            ),
+            changed = microVuOn != com.prism.music.custom.CustomSettings.DEFAULT_VISUALIZER_MICRO_VU,
+        ) { on ->
+            com.prism.music.custom.CustomSettings.setVisualizerMicroVuEnabled(context, on)
+        }
+    }
     val hapticLevel = com.prism.music.custom.CustomSettings.rememberBassHapticLevel()
     val hapticSyncMs = com.prism.music.custom.CustomSettings.rememberBassHapticSyncMs()
     val hapticBtAuto = com.prism.music.custom.CustomSettings.rememberBassHapticBtAutoDelayEnabled()

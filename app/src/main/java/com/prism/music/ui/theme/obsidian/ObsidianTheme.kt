@@ -145,8 +145,10 @@ data class ObsidianColors(
     val smokedGlassShadow: Color = Color(0xFF000000).copy(alpha = 0.65f),
     /** Strict luminance tier 1: General primary ink (94% off-white #EFEFF4). */
     val textPrimary: Color = TextPrimary,
-    /** Strict luminance tier 2: Readable secondary metadata (#868692, 50-55%, >= 5:1 contrast). */
+    /** Strict luminance tier 2: Readable secondary metadata on L0 (#868692, 52%, WCAG AA 5.5:1+). */
     val textSecondary: Color = TextSecondary,
+    /** Level 2 (#1E1E24) compensated secondary metadata (#9494A0, 58%, WCAG AA 5.0:1+). */
+    val textMetaOnL2: Color = TextMetaOnL2,
     /** Strict luminance tier 3: Readable quiet metadata (#868692, >= 5:1 contrast). */
     val textTertiary: Color = TextTertiary,
     /** Decorative-only glyph ink (`white @ 28%` for separators `·`, chevrons `>`, eyebrows). */
@@ -163,6 +165,11 @@ data class ObsidianColors(
     val warning: Color = SemanticWarning,
     val semanticError: Color = SemanticError,
     val semanticWarning: Color = SemanticWarning,
+    /** Hi-Fi Micro-LED tokens: Lossless champagne gold (#E2C08D) & YTM Premium Opus cool silver (#DCE3EC). */
+    val ledLossless: Color = LedLossless,
+    val ledPremiumOpus: Color = LedPremiumOpus,
+    /** Low-saturation midnight slate blue reserved for AI Music Reports (#829AB8). */
+    val accentAiSlate: Color = AccentAiSlate,
 ) {
     val surfaceLevel3: Color get() = surface3
 
@@ -187,22 +194,30 @@ data class ObsidianColors(
         /** 100% pure-white anchor reserved for focal CTAs, active tabs, lyric sweep, scrubber head, hero numerals. */
         val PureWhite: Color = Color(0xFFFFFFFF)
 
-        /** v2.0 ink hierarchy tokens. */
+        /** v2.1 ink hierarchy tokens. */
         val TextPrimary: Color = Color(0xFFEFEFF4)
-        val TextSecondary: Color = Color(0xFF868692)
-        val TextTertiary: Color = Color(0xFF868692)
+        val TextSubtitle: Color = Color(0xFFB2B2BC)
+        val TextMetaOnL0: Color = Color(0xFF868692)
+        val TextMetaOnL2: Color = Color(0xFF9494A0)
+        val TextSecondary: Color = TextMetaOnL0
+        val TextTertiary: Color = TextMetaOnL0
 
         /** Decorative-only symbols (`·`, `>`, minor eyebrow chrome) suppressed to 28%. */
         val DecorativeSymbol: Color = Color.White.copy(alpha = 0.28f)
 
         /** Technical Mono micro-label ink (#868692, outdoor contrast >= 5:1). */
-        val TechnicalMicroInk: Color = Color(0xFF868692)
+        val TechnicalMicroInk: Color = TextMetaOnL0
 
         /** Vacuum-tube filament Semantic Micro-LED tokens (text, line icons, micro dots ONLY). */
         val SemanticError: Color = Color(0xFFD65A5A)
         val SemanticWarning: Color = Color(0xFFD49A5A)
         val Error: Color = SemanticError
         val Warning: Color = SemanticWarning
+
+        /** Hi-Fi DAC & AI Report Micro-LED tokens (v2.1 Final). */
+        val LedLossless: Color = Color(0xFFE2C08D)
+        val LedPremiumOpus: Color = Color(0xFFDCE3EC)
+        val AccentAiSlate: Color = Color(0xFF829AB8)
 
         /** Top-Only Specular vertical gradient stroke stops. */
         val StrokeLevel1Top: Color = Color.White.copy(alpha = 0.09f)

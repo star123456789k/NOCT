@@ -389,9 +389,16 @@ fun SongRowLayout(
         }
         val titleColor = if (playing) playingAccent else scheme.onSurface
         val listTransSize = (12.5f * titleTransScale.coerceIn(0.75f, 1.35f)).sp
+        val cleanedSongTitle = remember(song.title, titleColor) {
+            com.prism.music.ui.theme.obsidian.ObsidianTitleCleaner.format(
+                title = song.title,
+                primaryColor = titleColor,
+                dimColor = com.prism.music.ui.theme.obsidian.ObsidianColors.TextMetaOnL0,
+            )
+        }
         Column(Modifier.weight(1f)) {
             Text(
-                song.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                cleanedSongTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = com.prism.music.custom.CustomScriptLocale.applyScriptLocale(titleStyle, song.title),
                 color = titleColor,
             )

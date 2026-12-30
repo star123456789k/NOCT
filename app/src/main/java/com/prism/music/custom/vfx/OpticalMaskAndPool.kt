@@ -57,6 +57,31 @@ object OpticalSpatialMask {
         val s = strength.coerceIn(0f, 1f)
         return if (s >= 0.999f) base else 1f - (1f - base) * s
     }
+
+    /** NOCT v2.1 §5.2 Guardrail 2: Central artwork/lyrics/controls sanctuary max alpha (`<= 0.20f`). */
+    const val PLAYER_SANCTUARY_CENTER_MAX_ALPHA: Float = 0.20f
+
+    /** NOCT v2.1 §5.2 Guardrail 2: Unattenuated outer framing edge margin (`15%`). */
+    const val PLAYER_OUTER_MARGIN_NORM: Float = 0.15f
+
+    /**
+     * NOCT v2.1 §5.2 outer-15% sanctuary alpha mask for the player atmosphere layer.
+     * - Left/right outer `15%` corridors and upper crown breathe freely (`~1.0f`).
+     * - Central artwork, mini-lyrics, and transport controls sanctuary is attenuated to `<= 0.20f`.
+     */
+    fun playerSanctuaryFactor(xNorm: Float, yNorm: Float): Float {
+        val xEdge = minOf(xNorm, 1f - xNorm).coerceIn(0f, 0.5f)
+        val yClamped = yNorm.coerceIn(0f, 1f)
+        val xT = ((xEdge - 0.11f) / 0.10f).coerceIn(0f, 1f)
+        val yTopT = ((yClamped - 0.10f) / 0.09f).coerceIn(0f, 1f)
+        val yBotT = ((0.94f - yClamped) / 0.08f).coerceIn(0f, 1f)
+        val smoothX = xT * xT * (3f - 2f * xT)
+        val smoothTop = yTopT * yTopT * (3f - 2f * yTopT)
+        val smoothBot = yBotT * yBotT * (3f - 2f * yBotT)
+        val insideSanctuary = smoothX * smoothTop * smoothBot
+        return (1f - (1f - PLAYER_SANCTUARY_CENTER_MAX_ALPHA) * insideSanctuary)
+            .coerceIn(PLAYER_SANCTUARY_CENTER_MAX_ALPHA, 1f)
+    }
 }
 
 /**

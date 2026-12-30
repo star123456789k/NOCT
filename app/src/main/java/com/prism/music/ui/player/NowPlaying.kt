@@ -1072,7 +1072,15 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             } else 0f
         })
     }
-    val rawObsidianMood = rememberObsidianMoodPalette(songArt)
+    val visualizerMicroVuOn = com.prism.music.custom.CustomSettings.rememberVisualizerMicroVuEnabled()
+    val extractedObsidianMood = rememberObsidianMoodPalette(songArt)
+    // NOCT v2.1 §2.4: General YouTube videos (no official album art) lock to neutral Titanium Moonlight
+    // to prevent clickbait thumbnails from polluting the darkroom; official MVs preserve album art backlight.
+    val rawObsidianMood = if (isYouTubeOnly) {
+        com.prism.music.ui.theme.obsidian.ObsidianMoodPalette.TitaniumMoonlight
+    } else {
+        extractedObsidianMood
+    }
     // Beat 3 (750ms): Stage-dimmer backdrop palette provider read strictly in Draw phase (0 recompositions on API 33+)
     val obsidianMoodProvider = rememberObsidianMoodPaletteProvider(
         target = rawObsidianMood,
@@ -1082,14 +1090,17 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     val obsidianDriftPhase = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(isPlaying, covered, settings.reduceMotion) {
         if (!isPlaying || covered || settings.reduceMotion) return@LaunchedEffect
-        var lastNanos = -1L
+        var lastEmittedNanos = -1L
         while (true) {
             androidx.compose.runtime.withFrameNanos { now ->
-                if (lastNanos >= 0L) {
-                    val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                if (lastEmittedNanos >= 0L && (now - lastEmittedNanos) < ReactiveVisualizerState.IDLE_AMBIENT_FRAME_INTERVAL_NS) {
+                    return@withFrameNanos
+                }
+                if (lastEmittedNanos >= 0L) {
+                    val dt = ((now - lastEmittedNanos) / 1_000_000_000f).coerceIn(0f, 0.08f)
                     obsidianDriftPhase.floatValue = (obsidianDriftPhase.floatValue + dt * 0.014f) % 1f
                 }
-                lastNanos = now
+                lastEmittedNanos = now
             }
         }
     }
@@ -1395,7 +1406,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 song = song,
                 lyricsLines = lyricsState.lines,
                 isPlaying = isPlaying,
-                visible = !covered && (!collapsePastHalf || moodOnPanel),
+                // NOCT v2.1 §5.2: Automatically pause optical atmospheres during general YouTube video playback.
+                visible = !covered && !isYouTubeOnly && (!collapsePastHalf || moodOnPanel),
                 inkLight = inkLight,
                 reduceMotion = settings.reduceMotion,
                 visibility = { if (wide) 1f else (1f - moodPanelHideState.value).coerceIn(0f, 1f) * moodPanelScaleState.value },
@@ -1416,22 +1428,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         }
         // Status-bar scrim (none on the White background, whose status bar has dark icons)
         if (!inkLight) Box(Modifier.fillMaxWidth().height(statusTop + DISMISS_STRIP).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.32f), Color.Transparent))))
-        // 120fps 하단 실크 하모닉 웨이브 (비주얼라이저 ON 시에만, 하단 컨트롤 가독성 스크림 아래에서 은은하게 반응)
-        if (!inkLight && !videoMode && !videoBehind && reactiveState != null) {
-            ObsidianAcousticHorizon(
-                state = reactiveState,
-                primaryColor = obsidianMood.orb1Color,
-                secondaryColor = obsidianMood.orb2Color,
-                visibilityProvider = {
-                    if (wide) 1f else (1f - fullBlurState.value).coerceIn(0f, 1f) * (1f - 2f * p()).coerceIn(0f, 1f)
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(88.dp),
-            )
-        }
-        // 밝은 앨범 커버나 강한 비주얼라이저 블룸에서도 하단 제목·시크바·컨트롤 가독성 유지 (일시정지 시 함께 부드럽게 페이드아웃)
+        // 밝은 앨범 커버나 강한 백라이트 공명에서도 하단 제목·시크바·컨트롤 가독성 유지 (일시정지 시 함께 부드럽게 페이드아웃)
         ReactiveControlLegibilityScrim(
             state = reactiveState,
             inkLight = inkLight,
@@ -1575,6 +1572,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             backdropLuminance = playerBackdropLuminance,
             vocalEnergy = vocalEnergyReader,
             driftPhase = { obsidianDriftPhase.floatValue },
+            isYouTubeOnly = isYouTubeOnly,
         ) else
         Column(
             Modifier
@@ -1659,8 +1657,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             val rawRatio = pc.videoAspectRatio.value
                             val dynRatio = com.prism.music.playback.clampPortraitVideoAspectRatio(rawRatio)
                             val videoSlotHeight = fullArt + ART_TITLE_GAP / 2
-                            val columnVideoWidth = sleeveMaxWidth.coerceAtLeast(160.dp)
-                            val videoDynHeight = (columnVideoWidth / dynRatio)
+                            val fullBleedWidth = (sleeveMaxWidth + PLAYER_GUTTER * 2).coerceAtLeast(160.dp)
+                            val videoDynHeight = (fullBleedWidth / dynRatio)
                                 .coerceAtMost(videoSlotHeight)
                             val centeredBottom = (videoSlotHeight + videoDynHeight) / 2f
                             statusTop + DISMISS_STRIP + ART_BOX_TOP_PAD + groupTop + centeredBottom + 6.dp
@@ -1677,7 +1675,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     fun titleTop(): Dp = lerp(groupTop + fullArt + ART_TITLE_GAP + titleDrop, 0.dp, p())
                     fun titleStart(): Dp = lerp(0.dp, THUMB_SIZE + 12.dp, p())
 
-                    // ---- Cinema Video Frame: 0.dp sharp corners, horizontally aligned flush with artist row & bottom PlayheadScrubber (PLAYER_GUTTER).
+                    // ---- NOCT v2.1 §4.3 Cinema Video Frame: 0.dp sharp corners, edge-to-edge full-bleed inside fixed media stage
+                    //      (9:16 vertical videos stay bounded by videoSlotHeight with #09090B obsidian pillarboxing).
                     if (videoMode && !collapsePastHalf) {
                         val rawVideoRatio by pc.videoAspectRatio.collectAsState()
                         val portraitVideoRatio = com.prism.music.playback.clampPortraitVideoAspectRatio(rawVideoRatio)
@@ -1727,14 +1726,16 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             }
                         }
                         val videoSlotHeight = fullArt + ART_TITLE_GAP / 2
-                        val columnVideoWidth = sleeveMaxWidth.coerceAtLeast(160.dp)
-                        val fittedVideoWidth = minOf(columnVideoWidth, videoSlotHeight * portraitVideoRatio)
+                        val fullBleedVideoWidth = (sleeveMaxWidth + PLAYER_GUTTER * 2).coerceAtLeast(160.dp)
+                        val fittedVideoWidth = minOf(fullBleedVideoWidth, videoSlotHeight * portraitVideoRatio)
                         val fittedVideoHeight = (fittedVideoWidth / portraitVideoRatio).coerceAtMost(videoSlotHeight)
+                        val isVerticalPillarboxed = !videoFill && fittedVideoWidth < fullBleedVideoWidth - 1.dp
                         Box(
                             Modifier
                                 .offset { IntOffset(0, artTop().roundToPx()) }
-                                .fillMaxWidth()
+                                .requiredWidth(fullBleedVideoWidth)
                                 .height(videoSlotHeight)
+                                .then(if (isVerticalPillarboxed && !videoBehind) Modifier.background(ObsidianColors.Canvas) else Modifier)
                                 .graphicsLayer {
                                     clip = false
                                     alpha = 1f - 2f * p()
@@ -1760,8 +1761,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         ) {
                             if (!videoBehind) {
                                 val videoBreathPhase = rememberObsidianVideoBreathPhase()
-                                // 0.dp sharp cinema frame aligned to PLAYER_GUTTER (artist row & bottom seekbar width);
-                                // upper/lower theater cove lighting spills behind the top and bottom edges.
+                                // 0.dp sharp full-bleed cinema frame inside Fixed Media Stage;
+                                // upper/lower theater cove lighting spills behind top & bottom edges.
                                 val frameModifier = if (videoFill) {
                                     Modifier.fillMaxSize()
                                 } else {
@@ -1770,7 +1771,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                         .size(width = fittedVideoWidth, height = fittedVideoHeight)
                                 }
                                 Box(frameModifier) {
-                                    // 120fps phase-skipping 2-Orb cove lighting spreading softly behind the top & bottom edges
+                                    // Phase-skipping 2-Orb cove lighting spreading softly behind the top & bottom edges
                                     ObsidianVideoBreathingGlow(
                                         palette = obsidianMood,
                                         breathPhase = { videoBreathPhase.value },
@@ -1780,7 +1781,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                         Modifier
                                             .matchParentSize()
                                             .clip(videoShape)
-                                            .background(Color.Black),
+                                            .background(ObsidianColors.Canvas),
                                     ) {
                                         MusicVideoSurface(
                                             modifier = Modifier.fillMaxSize(),
@@ -1953,56 +1954,22 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         // A hidden cover (What's on the player, 1.8.0) isn't drawn at all until it shrinks into the header:
                         // no animated cover decoding, no record or tape turning, no blend or ring around nothing.
                         val coverAway = !settings.drawsCover(collapsePastHalf)
-                        // 앨범 아트 뒤편(Backlight) 확산광 — 물결/레이스 액자 대신 비트·호흡에 맞춰 은은하게 번지는 앰비언트 글로우 (Recomposition 0회)
+                        // 앨범 아트 뒤편(Backlight) 확산광 — NOCT v2.1 어쿠스틱 백라이트 공명 (추가 도형 0px, Recomposition 0회)
                         if (!collapsePastHalf && !heroMode && !coverAway && !canvasBehind && !videoMode) {
                             ObsidianArtworkBacklightGlow(
                                 primaryColor = obsidianMood.orb1Color,
                                 secondaryColor = obsidianMood.orb2Color,
-                                beatProvider = {
+                                resonanceProvider = {
                                     val st = reactiveState
                                     if (st != null) {
                                         @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
-                                        maxOf(st.bassBounce, st.melodyHaloRms).coerceIn(0f, 1f)
-                                    } else {
-                                        val aux = auxVocalState
-                                        if (aux != null) {
-                                            @Suppress("UNUSED_VARIABLE") val tick = aux.frameTick.longValue
-                                            aux.rmsEnergy.coerceIn(0f, 1f)
-                                        } else 0f
-                                    }
+                                        (st.acousticResonance * st.smoothPresence()).coerceIn(0f, 1f)
+                                    } else 0f
                                 },
                                 breathProvider = { obsidianDriftPhase.floatValue },
                                 visibilityProvider = {
                                     val dimmer = backlightIntensityState.value.coerceIn(0f, 1f)
                                     coverReactiveVis() * (dimmer * dimmer * dimmer)
-                                },
-                                midHighProvider = {
-                                    val st = reactiveState
-                                    if (st != null) {
-                                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
-                                        st.melodyShimmer.coerceIn(0f, 1f)
-                                    } else 0f
-                                },
-                                subBassProvider = {
-                                    val st = reactiveState
-                                    if (st != null) {
-                                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
-                                        st.subGlowSmooth.coerceIn(0f, 1f)
-                                    } else 0f
-                                },
-                                kickRingProgressProvider = {
-                                    val st = reactiveState
-                                    if (st != null) {
-                                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
-                                        st.kickRingProgress
-                                    } else 1f
-                                },
-                                kickRingStrengthProvider = {
-                                    val st = reactiveState
-                                    if (st != null) {
-                                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
-                                        st.kickRingStrength
-                                    } else 0f
                                 },
                                 modifier = Modifier.matchParentSize(),
                             )
@@ -2084,28 +2051,11 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         }
                     }
 
-                    // ---- NOCT Studio Hairline Spectrum Bar (centered in the artwork-to-title gap when Visualizer is ON)
                     val commentsTitleAlpha by animateFloatAsState(
                         if (showComments && !wide) 0f else 1f,
                         tween(180),
                         label = "commentsTitleAlpha",
                     )
-                    if (reactiveState != null && !collapsePastHalf && !heroMode && !videoMode && !lyricsOpen && !queueOpen && !statsOpen) {
-                        val spectrumGapHeight = (ART_TITLE_GAP + titleDrop - 6.dp).coerceIn(10.dp, 16.dp)
-                        val spectrumTop = groupTop + fullArt + ((ART_TITLE_GAP + titleDrop - spectrumGapHeight) / 2f)
-                        ObsidianReactiveSpectrumBar(
-                            state = reactiveState,
-                            primaryColor = obsidianMood.orb1Color,
-                            secondaryColor = obsidianMood.orb2Color,
-                            visibilityProvider = {
-                                if (CoverFlight.flying) 0f
-                                else (1f - 2f * p()).coerceIn(0f, 1f) * ctl() * commentsTitleAlpha
-                            },
-                            modifier = Modifier
-                                .offset { IntOffset(artStart().roundToPx(), spectrumTop.roundToPx()) }
-                                .size(width = artWidth, height = spectrumGapHeight),
-                        )
-                    }
 
                     // ---- Credits: title, artist, like, menu
                     Row(
@@ -2154,7 +2104,14 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             },
                             old = {
                                 val before = com.prism.music.data.SongVersions.shownOf(titleFrom!!.first)
-                                if (inHeader(PlayerPart.TITLE)) PlayerMarquee(before.title, titleStyle, Color.White, false)
+                                val cleanedBeforeTitle = remember(before.title) {
+                                    com.prism.music.ui.theme.obsidian.ObsidianTitleCleaner.format(
+                                        before.title,
+                                        primaryColor = ObsidianColors.TextPrimary,
+                                        dimColor = ObsidianColors.TextMetaOnL0,
+                                    )
+                                }
+                                if (inHeader(PlayerPart.TITLE)) PlayerMarquee(cleanedBeforeTitle, titleStyle, ObsidianColors.TextPrimary, false)
                                 if (inHeader(PlayerPart.ARTIST)) {
                                     Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                         PlayerMarquee(before.artistText, artistStyle.copy(textAlign = TextAlign.Start), Color.White.copy(alpha = 0.6f), false, Modifier.weight(1f))
@@ -2166,11 +2123,18 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             val menuHeld: (() -> Unit)? = if (settings.shows(PlayerPart.MENU)) null else ({ showActions = true })
                             // #328: the title, artists and album of the version picked to play in its place, if any.
                             @Suppress("NAME_SHADOWING") val song = com.prism.music.data.SongVersions.shownOf(song)
+                            val cleanedTitle = remember(song.title) {
+                                com.prism.music.ui.theme.obsidian.ObsidianTitleCleaner.format(
+                                    song.title,
+                                    primaryColor = ObsidianColors.TextPrimary,
+                                    dimColor = ObsidianColors.TextMetaOnL0,
+                                )
+                            }
                             if (inHeader(PlayerPart.TITLE)) PlayerMarquee(
                                 // The title leads, the artist under it a size smaller (#41). Spectrum: large and light.
-                                song.title,
+                                cleanedTitle,
                                 com.prism.music.custom.CustomScriptLocale.applyScriptLocale(titleStyle, song.title),
-                                Color.White,
+                                ObsidianColors.TextPrimary,
                                 scrolls,
                                 Modifier.testTag("playerTitle").combinedClickable(enabled = song.album?.id != null || menuHeld != null, onLongClick = menuHeld) {
                                     song.album?.id?.let { onCollapse(); nav.go(Routes.album(it)) }
@@ -2460,7 +2424,9 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             // Small (#230): over the lyrics or the queue, only the progress, a smaller transport and the
                             // buttons (they switch between lyrics and queue), so the list keeps most of the screen.
                             val small = (lyricsOpen || queueOpen) && panelPlayer == com.prism.music.data.prefs.PanelPlayer.SMALL
-                            val parts = settings.player.deck.filter { it != com.prism.music.data.prefs.DeckPart.STRIP || (!lyricsOpen && !queueOpen && !statsOpen && settings.lyrics.onPlayer) }
+                            // NOCT v2.1 §4.3: General YouTube videos with no lyrics cleanly collapse the mini-lyrics strip with no placeholder text.
+                            val hideEmptyVideoStrip = isYouTubeOnly && lyricsState.lines.isEmpty()
+                            val parts = settings.player.deck.filter { it != com.prism.music.data.prefs.DeckPart.STRIP || (!lyricsOpen && !queueOpen && !statsOpen && settings.lyrics.onPlayer && !hideEmptyVideoStrip) }
                                 .filter { !small || it == com.prism.music.data.prefs.DeckPart.SCRUBBER || it == com.prism.music.data.prefs.DeckPart.TRANSPORT || it == com.prism.music.data.prefs.DeckPart.BUTTONS }
                                 // What's on the player (1.8.0): the progress bar and the buttons row can go too.
                                 .filter { it != com.prism.music.data.prefs.DeckPart.SCRUBBER || settings.shows(PlayerPart.PROGRESS) }
@@ -2480,11 +2446,28 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                         position = position,
                                         durationMs = pc.shownDuration,
                                         lyricMarks = scrubberLyricMarks,
+                                        resonanceProvider = reactiveState?.let { st ->
+                                            {
+                                                @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
+                                                st.acousticResonance * st.smoothPresence()
+                                            }
+                                        },
                                     ) {
                                         if (!BestPartChip()) {
                                             QualityLabel(
                                                 modifier = Modifier.align(Alignment.Center),
                                                 selected = statsOpen,
+                                                videoMode = videoMode,
+                                                videoHeight = liveVideoQuality ?: settings.videoMaxHeight,
+                                                microVuProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
+                                                    {
+                                                        @Suppress("UNUSED_VARIABLE") val tick = reactiveState.frameTick.longValue
+                                                        reactiveState.microVuLevels
+                                                    }
+                                                } else null,
+                                                microVuPresenceProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
+                                                    { reactiveState.smoothPresence() }
+                                                } else null,
                                                 onClick = {
                                                     showComments = false
                                                     toggleStats()

@@ -323,14 +323,26 @@ class OpticalMoodVfxTest {
         assertEquals(1.0f, OpticalSpatialMask.factor(0.50f, 0.34f), 0.001f)
         assertEquals(1.0f, OpticalSpatialMask.factor(0.05f, 0.65f), 0.001f)
         assertEquals(1.0f, OpticalSpatialMask.factor(0.95f, 0.65f), 0.001f)
+
+        // NOCT v2.1 §5.2 Guardrail 2: Outer-15% sanctuary mask attenuates center <= 0.20f while preserving edges
+        assertEquals(0.20f, OpticalSpatialMask.PLAYER_SANCTUARY_CENTER_MAX_ALPHA, 0.001f)
+        assertTrue(OpticalSpatialMask.playerSanctuaryFactor(0.50f, 0.50f) <= 0.201f)
+        assertTrue(OpticalSpatialMask.playerSanctuaryFactor(0.50f, 0.72f) <= 0.201f)
+        assertEquals(1.0f, OpticalSpatialMask.playerSanctuaryFactor(0.05f, 0.50f), 0.001f)
+        assertEquals(1.0f, OpticalSpatialMask.playerSanctuaryFactor(0.95f, 0.50f), 0.001f)
+        assertEquals(1.0f, OpticalSpatialMask.playerSanctuaryFactor(0.50f, 0.05f), 0.001f)
     }
 
     @Test
     fun cinematicTransitionPhysics_supports700msCrossDissolveAndPauseSlowDrift() {
         assertEquals(700, MoodTransitionPhysics.CROSSFADE_DURATION_MS)
         assertEquals(0.70f, MoodTransitionPhysics.CROSSFADE_DURATION_SEC, 0.001f)
-        assertTrue(MoodTransitionPhysics.PAUSE_SPEED_SCALE in 0.20f..0.25f)
-        assertEquals(0.65f, MoodTransitionPhysics.PAUSE_ALPHA_SCALE, 0.001f)
+        assertEquals(0.15f, MoodTransitionPhysics.PAUSE_SPEED_SCALE, 0.001f)
+        assertEquals(0.50f, MoodTransitionPhysics.PAUSE_ALPHA_SCALE, 0.001f)
+        assertTrue(
+            "Anti-pop-in fade-in duration must be within 1200..1500ms",
+            MoodTransitionPhysics.PRESENCE_FADE_IN_SEC in 1.20f..1.50f,
+        )
 
         // 700ms exact cross-dissolve progress
         var progress = 0f
@@ -344,7 +356,7 @@ class OpticalMoodVfxTest {
         assertEquals(0.5f, inMid, 0.001f)
         assertEquals(1f, outMid + inMid, 0.001f)
 
-        // Pause slow-motion drift decelerates smoothly to 22% speed and 65% luminance (never freezes at 0)
+        // Pause slow-motion drift decelerates smoothly to 0.15x speed and 50% luminance (never freezes at 0)
         var speed = 1f
         var alpha = 1f
         repeat(60) {
@@ -593,14 +605,14 @@ class OpticalMoodVfxTest {
         // 1. All 60 Library curation moods stay intact
         assertEquals(60, MoodEffectTheme.entries.size)
 
-        // 2. Player selector is strictly 6 curated modes (OFF + 5 active optical atmospheres)
+        // 2. Player selector is strictly 7 modes (OFF + 6 v2.1 active pure optical atmospheres)
         val allAtmo = com.prism.music.custom.PlayerAtmosphereEffect.entries
         val activeAtmo = com.prism.music.custom.PlayerAtmosphereEffect.ACTIVE_EFFECTS
-        assertEquals(6, allAtmo.size)
-        assertEquals(5, activeAtmo.size)
+        assertEquals(7, allAtmo.size)
+        assertEquals(6, activeAtmo.size)
         assertFalse(activeAtmo.contains(com.prism.music.custom.PlayerAtmosphereEffect.OFF))
 
-        // 3. Exhaustive 60 -> 5 mapping with every active atmosphere populated
+        // 3. Exhaustive 60 -> 6 mapping with every active atmosphere populated
         val mappedCounts = mutableMapOf<com.prism.music.custom.PlayerAtmosphereEffect, Int>()
         for (theme in MoodEffectTheme.entries) {
             val mapped = com.prism.music.custom.PlayerAtmosphereEffect.fromMoodTheme(theme)
@@ -612,14 +624,15 @@ class OpticalMoodVfxTest {
             assertTrue("Active atmosphere $a should receive mapped MoodEffectTheme entries", (mappedCounts[a] ?: 0) > 0)
         }
 
-        // 4. Every player recipe & no-lyrics fallback stays strictly <= 0.25f across ALL alpha fields
+        // 4. Every player recipe & no-lyrics fallback stays strictly in 0.18f..0.25f with zero figurative tumble layers
         val cap = MoodVfxRecipeRegistry.MAX_PLAYER_ATMOSPHERE_ALPHA
         assertEquals(0.25f, cap, 0.0001f)
         assertEquals(null, MoodVfxRecipeRegistry.recipeForPlayer(com.prism.music.custom.PlayerAtmosphereEffect.OFF))
 
         fun assertRecipeAlphaCapped(recipe: com.prism.music.custom.vfx.MoodVfxRecipe) {
             assertTrue("${recipe.id} must compose >= 2 layers", recipe.activeLayerCount >= 2)
-            assertTrue("${recipe.id}.peakAlpha=${recipe.peakAlpha} > $cap", recipe.peakAlpha <= cap)
+            assertTrue("${recipe.id} must not include figurative tumble shapes", recipe.tumble == null)
+            assertTrue("${recipe.id}.peakAlpha=${recipe.peakAlpha} not in 0.18..$cap", recipe.peakAlpha in 0.18f..cap)
             recipe.streak?.let {
                 assertTrue("${recipe.id}.streak.alphaMin=${it.alphaMin} > $cap", it.alphaMin <= cap)
                 assertTrue("${recipe.id}.streak.alphaMax=${it.alphaMax} > $cap", it.alphaMax <= cap)
@@ -649,12 +662,6 @@ class OpticalMoodVfxTest {
             recipe.secondaryVeil?.let {
                 assertTrue("${recipe.id}.secondaryVeil.peakAlpha=${it.peakAlpha} > $cap", it.peakAlpha <= cap)
                 assertTrue("${recipe.id}.secondaryVeil.topDawnGlowAlpha=${it.topDawnGlowAlpha} > $cap", it.topDawnGlowAlpha <= cap)
-            }
-            recipe.tumble?.let {
-                assertTrue("${recipe.id}.tumble.alphaMin=${it.alphaMin} > $cap", it.alphaMin <= cap)
-                assertTrue("${recipe.id}.tumble.alphaMax=${it.alphaMax} > $cap", it.alphaMax <= cap)
-                assertTrue("${recipe.id}.tumble.foregroundAlpha=${it.foregroundAlpha} > $cap", it.foregroundAlpha <= cap)
-                assertTrue("${recipe.id}.tumble.rimLightAlpha=${it.rimLightAlpha} > $cap", it.rimLightAlpha <= cap)
             }
             recipe.flare?.let {
                 assertTrue("${recipe.id}.flare.peakAlpha=${it.peakAlpha} > $cap", it.peakAlpha <= cap)
@@ -700,10 +707,11 @@ class OpticalMoodVfxTest {
             for (t in sampleTimes) {
                 val mask = recipe.spatialMaskStrength
                 recipe.veil?.let { VeilCausticsEngine.draw(canvas, 360f, 780f, 3f, t, 1.0f, 1.0f, 1.5f, mask, it, pool, 0.34f) }
+                recipe.secondaryVeil?.let { VeilCausticsEngine.draw(canvas, 360f, 780f, 3f, t, 1.0f, 1.0f, 1.5f, mask, it, pool, 0.34f) }
                 recipe.flare?.let { FlareHaloEngine.draw(canvas, 360f, 780f, 3f, t, 1.0f, 1.0f, 1.0f, 1.5f, 0.34f, mask, it, pool) }
+                recipe.secondaryFlare?.let { FlareHaloEngine.draw(canvas, 360f, 780f, 3f, t, 1.0f, 1.0f, 1.0f, 1.5f, 0.34f, mask, it, pool) }
                 recipe.bokeh?.let { DofBokehEngine.draw(canvas, 360f, 780f, 3f, t, 1.0f, 1.0f, 1.0f, 1.5f, mask, it, pool, 0.34f) }
                 recipe.streak?.let { StreakEngine.draw(canvas, 360f, 780f, 3f, t, 1.0f, 1.0f, 1.0f, 1.5f, mask, it, pool, 0.34f) }
-                recipe.tumble?.let { TumbleSilhouetteEngine.draw(canvas, 360f, 780f, 3f, t, 1.0f, 1.0f, mask, it, pool, 0.34f) }
                 recipe.analog?.let { AnalogTextureEngine.draw(canvas, 360f, 780f, 3f, t, 1.0f, mask, it, pool, 0.34f) }
             }
         }
@@ -734,23 +742,28 @@ class OpticalMoodVfxTest {
         prefs.edit().clear().putBoolean("mood_effect_enabled", false).commit()
         assertFalse(com.prism.music.custom.CustomSettings.isMoodEffectEnabled(ctx))
 
-        // Case 4: Existing user pinned legacy mood CHERRY_BLOSSOM without explicit enabled flag -> enabled + SOFT_SNOW_DOF
+        // Case 4: Existing user pinned legacy mood CHERRY_BLOSSOM without explicit enabled flag -> enabled + OPTICAL_SHIMMER
         prefs.edit().clear().putString("mood_effect_override", "CHERRY_BLOSSOM").commit()
         assertTrue(com.prism.music.custom.CustomSettings.isMoodEffectEnabled(ctx))
         assertEquals(
-            com.prism.music.custom.PlayerAtmosphereEffect.SOFT_SNOW_DOF.name,
+            com.prism.music.custom.PlayerAtmosphereEffect.OPTICAL_SHIMMER.name,
             com.prism.music.custom.CustomSettings.getMoodEffectOverride(ctx),
         )
 
-        // Case 5: Existing user pinned legacy mood BREAKUP -> GLASS_RAINDROP
+        // Case 5: Existing user pinned legacy mood BREAKUP -> GLASS_RAIN
         prefs.edit().clear().putString("mood_effect_override", "BREAKUP").commit()
         assertTrue(com.prism.music.custom.CustomSettings.isMoodEffectEnabled(ctx))
         assertEquals(
-            com.prism.music.custom.PlayerAtmosphereEffect.GLASS_RAINDROP.name,
+            com.prism.music.custom.PlayerAtmosphereEffect.GLASS_RAIN.name,
             com.prism.music.custom.CustomSettings.getMoodEffectOverride(ctx),
         )
 
-        // Case 6: Implicit default (no enabled key, blank override) -> v2.0 OFF
+        // Case 5b: Existing v2.0 stored key RAIN_STREAK / SOFT_SNOW_DOF / DREAM_VEIL safely migrates to v2.1 engines
+        assertEquals(com.prism.music.custom.PlayerAtmosphereEffect.GLASS_RAIN, com.prism.music.custom.PlayerAtmosphereEffect.fromStoredOrLegacy("RAIN_STREAK"))
+        assertEquals(com.prism.music.custom.PlayerAtmosphereEffect.FINE_DUST, com.prism.music.custom.PlayerAtmosphereEffect.fromStoredOrLegacy("SOFT_SNOW_DOF"))
+        assertEquals(com.prism.music.custom.PlayerAtmosphereEffect.SILK_VEIL, com.prism.music.custom.PlayerAtmosphereEffect.fromStoredOrLegacy("DREAM_VEIL"))
+
+        // Case 6: Implicit default (no enabled key, blank override) -> v2.1 OFF
         prefs.edit().clear().putString("mood_effect_override", "").commit()
         assertFalse(com.prism.music.custom.CustomSettings.isMoodEffectEnabled(ctx))
         assertEquals("", com.prism.music.custom.CustomSettings.getMoodEffectOverride(ctx))
@@ -761,14 +774,14 @@ class OpticalMoodVfxTest {
     @Test
     fun moodAnimState_clearsOutgoingOnFadeOutAndRecoversImmediatelyOnNextTrack() {
         val anim = com.prism.music.custom.MoodAnimState()
-        val rainRecipe = requireNotNull(MoodVfxRecipeRegistry.recipeForPlayer(com.prism.music.custom.PlayerAtmosphereEffect.RAIN_STREAK))
-        val starRecipe = requireNotNull(MoodVfxRecipeRegistry.recipeForPlayer(com.prism.music.custom.PlayerAtmosphereEffect.STARDUST_VEIL))
-        val dreamRecipe = requireNotNull(MoodVfxRecipeRegistry.recipeForPlayer(com.prism.music.custom.PlayerAtmosphereEffect.DREAM_VEIL))
+        val rainRecipe = requireNotNull(MoodVfxRecipeRegistry.recipeForPlayer(com.prism.music.custom.PlayerAtmosphereEffect.GLASS_RAIN))
+        val dustRecipe = requireNotNull(MoodVfxRecipeRegistry.recipeForPlayer(com.prism.music.custom.PlayerAtmosphereEffect.FINE_DUST))
+        val silkRecipe = requireNotNull(MoodVfxRecipeRegistry.recipeForPlayer(com.prism.music.custom.PlayerAtmosphereEffect.SILK_VEIL))
 
         // Track A visible at full presence
         assertTrue(
             anim.applyMoodChange(
-                atmosphere = com.prism.music.custom.PlayerAtmosphereEffect.RAIN_STREAK,
+                atmosphere = com.prism.music.custom.PlayerAtmosphereEffect.GLASS_RAIN,
                 theme = MoodEffectTheme.RAIN,
                 accentActive = false,
                 recipe = rainRecipe,
@@ -806,19 +819,19 @@ class OpticalMoodVfxTest {
         assertFalse(anim.hasOutgoingMood())
         assertEquals(1f, anim.transitionProgress, 0.001f)
 
-        // Track B resolves to STARDUST_VEIL -> fades in cleanly with no stale outgoing recipe
+        // Track B resolves to FINE_DUST -> fades in smoothly over 1350ms (anti-pop-in) with no stale outgoing recipe
         assertTrue(
             anim.applyMoodChange(
-                atmosphere = com.prism.music.custom.PlayerAtmosphereEffect.STARDUST_VEIL,
+                atmosphere = com.prism.music.custom.PlayerAtmosphereEffect.FINE_DUST,
                 theme = MoodEffectTheme.NIGHT_SKY,
                 accentActive = false,
-                recipe = starRecipe,
+                recipe = dustRecipe,
             ),
         )
         assertTrue(anim.hasCurrentMood())
         assertFalse(anim.hasOutgoingMood())
         assertEquals(1f, anim.transitionProgress, 0.001f)
-        repeat(60) {
+        repeat(140) {
             anim.presence = MoodTransitionPhysics.stepPresence(anim.presence, wantVisible = true, dtSec = dt)
         }
         assertEquals(1f, anim.presence, 0.001f)
@@ -827,18 +840,18 @@ class OpticalMoodVfxTest {
         assertTrue(anim.applyMoodChange(com.prism.music.custom.PlayerAtmosphereEffect.OFF, null, false, null))
         anim.presence = 0f
         anim.clearOutgoing()
-        assertTrue(anim.applyMoodChange(com.prism.music.custom.PlayerAtmosphereEffect.RAIN_STREAK, MoodEffectTheme.RAIN, false, rainRecipe))
+        assertTrue(anim.applyMoodChange(com.prism.music.custom.PlayerAtmosphereEffect.GLASS_RAIN, MoodEffectTheme.RAIN, false, rainRecipe))
         assertTrue(anim.hasCurrentMood())
         assertFalse(anim.hasOutgoingMood())
 
-        // Direct switch Track A (visible) -> cached Track B (DREAM_VEIL) cross-dissolves over 700ms
+        // Direct switch Track A (visible) -> cached Track B (SILK_VEIL) cross-dissolves over 700ms
         anim.presence = 1f
         assertTrue(
             anim.applyMoodChange(
-                atmosphere = com.prism.music.custom.PlayerAtmosphereEffect.DREAM_VEIL,
+                atmosphere = com.prism.music.custom.PlayerAtmosphereEffect.SILK_VEIL,
                 theme = MoodEffectTheme.DREAM,
                 accentActive = false,
-                recipe = dreamRecipe,
+                recipe = silkRecipe,
             ),
         )
         assertTrue(anim.hasOutgoingMood())

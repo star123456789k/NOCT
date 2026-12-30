@@ -15,17 +15,17 @@ object MoodTransitionPhysics {
     const val CROSSFADE_DURATION_MS: Int = 700
     const val CROSSFADE_DURATION_SEC: Float = CROSSFADE_DURATION_MS / 1000f
 
-    /** Target simulation speed multiplier while paused (22% slow-motion drift). */
-    const val PAUSE_SPEED_SCALE: Float = 0.22f
+    /** Target simulation speed multiplier while paused (v2.1 §5.2: 0.15x slow-motion drift). */
+    const val PAUSE_SPEED_SCALE: Float = 0.15f
 
-    /** Target luminance/alpha multiplier while paused (35% dimmed -> 0.65f). */
-    const val PAUSE_ALPHA_SCALE: Float = 0.65f
+    /** Target luminance/alpha multiplier while paused (v2.1 §5.2: 50% dimmed -> 0.50f). */
+    const val PAUSE_ALPHA_SCALE: Float = 0.50f
 
     /** Smooth ramp duration (seconds) when transitioning between playing and paused drift. */
     const val PAUSE_RAMP_DURATION_SEC: Float = 0.48f
 
-    /** Smooth presence fade-in / fade-out durations when mood layer mounts or clears. */
-    const val PRESENCE_FADE_IN_SEC: Float = 0.55f
+    /** Smooth presence fade-in / fade-out durations (v2.1 §5.2: 1350ms anti-pop-in within 1200~1500ms). */
+    const val PRESENCE_FADE_IN_SEC: Float = 1.35f
     const val PRESENCE_FADE_OUT_SEC: Float = 0.65f
 
     /** Smooth Hermite cubic ease (`3t^2 - 2t^3`) for zero-allocation optical dissolves. */

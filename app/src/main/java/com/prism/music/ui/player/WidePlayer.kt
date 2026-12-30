@@ -137,12 +137,15 @@ internal fun WidePlayerContent(
     backdropLuminance: Float = 0.5f,
     vocalEnergy: (() -> Float)? = null,
     driftPhase: () -> Float = { 0f },
+    isYouTubeOnly: Boolean = false,
 ) {
     val c = LocalContainer.current
     val pc = c.player
     val settings by c.settings.flow.collectAsState()
     val window = LocalWindowLayout.current
     val density = LocalDensity.current
+    val liveVideoQuality by com.prism.music.playback.YouTubeVideoRegistry.activeVideoMaxHeight.collectAsState()
+    val visualizerMicroVuOn = com.prism.music.custom.CustomSettings.rememberVisualizerMicroVuEnabled()
 
     val pastStart by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { position.value > 3000 } }
     val scrubberLyricMarks = remember(lyricsState.lines, pc.shownDuration) {
@@ -155,11 +158,32 @@ internal fun WidePlayerContent(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             // What's on the player (1.8.0) hides parts here too.
             if (settings.shows(PlayerPart.PROGRESS)) {
-                PlayheadScrubber(position, pc.shownDuration, lyricMarks = scrubberLyricMarks) {
+                PlayheadScrubber(
+                    position = position,
+                    durationMs = pc.shownDuration,
+                    lyricMarks = scrubberLyricMarks,
+                    resonanceProvider = reactiveState?.let { st ->
+                        {
+                            @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
+                            st.acousticResonance * st.smoothPresence()
+                        }
+                    },
+                ) {
                     if (!BestPartChip()) {
                         QualityLabel(
                             modifier = Modifier.align(Alignment.Center),
                             selected = pane == PlayerPane.STATS,
+                            videoMode = videoMode,
+                            videoHeight = liveVideoQuality ?: settings.videoMaxHeight,
+                            microVuProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
+                                {
+                                    @Suppress("UNUSED_VARIABLE") val tick = reactiveState.frameTick.longValue
+                                    reactiveState.microVuLevels
+                                }
+                            } else null,
+                            microVuPresenceProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
+                                { reactiveState.smoothPresence() }
+                            } else null,
                             onClick = {
                                 onPane(if (pane == PlayerPane.STATS) PlayerPane.LYRICS else PlayerPane.STATS)
                             },
@@ -205,14 +229,16 @@ internal fun WidePlayerContent(
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().height(foldTop).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.fillMaxHeight().then(dismissGesture), contentAlignment = Alignment.Center) {
-                    WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance, driftPhase = driftPhase)
+                    WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance, driftPhase = driftPhase, isYouTubeOnly = isYouTubeOnly)
                 }
             }
             Spacer(Modifier.height(foldBottom - foldTop))
             Column(Modifier.fillMaxWidth().weight(1f).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 32.dp, vertical = 8.dp)) {
                 PlayerCredits(song, onMore, onCollapse, onComments, onAddToPlaylist = { onButton(com.prism.music.data.prefs.PlayerButton.ADD_TO_PLAYLIST) })
                 Spacer(Modifier.height(4.dp))
-                CurrentLyricStrip(lyricsState, isPlaying && !covered, vocalEnergy = vocalEnergy, showArrow = false) { }
+                if (!(isYouTubeOnly && lyricsState.lines.isEmpty())) {
+                    CurrentLyricStrip(lyricsState, isPlaying && !covered, vocalEnergy = vocalEnergy, showArrow = false) { }
+                }
                 deck(true)
             }
         }
@@ -234,28 +260,16 @@ internal fun WidePlayerContent(
                     // A phone on its side: a small cover beside the title, so the controls still fit underneath.
                     Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         BoxWithConstraints(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true), contentAlignment = Alignment.Center) {
-                            WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, maxSide = minOf(maxWidth, maxHeight), reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance, driftPhase = driftPhase)
+                            WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, maxSide = minOf(maxWidth, maxHeight), reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance, driftPhase = driftPhase, isYouTubeOnly = isYouTubeOnly)
                         }
                         Spacer(Modifier.width(16.dp))
                         Box(Modifier.weight(1f)) { PlayerCredits(song, onMore, onCollapse, onComments, onAddToPlaylist = { onButton(com.prism.music.data.prefs.PlayerButton.ADD_TO_PLAYLIST) }) }
                     }
                 } else {
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, maxSide = minOf(maxWidth, maxHeight), reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance, driftPhase = driftPhase)
+                        WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, maxSide = minOf(maxWidth, maxHeight), reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance, driftPhase = driftPhase, isYouTubeOnly = isYouTubeOnly)
                     }
-                    if (reactiveState != null && !videoMode) {
-                        Box(Modifier.fillMaxWidth().height(16.dp), contentAlignment = Alignment.Center) {
-                            ObsidianReactiveSpectrumBar(
-                                state = reactiveState,
-                                primaryColor = reactiveAlbumTint,
-                                secondaryColor = reactiveAccent,
-                                visibilityProvider = { if (covered) 0f else 1f },
-                                modifier = Modifier.fillMaxWidth().height(12.dp),
-                            )
-                        }
-                    } else {
-                        Spacer(Modifier.height(16.dp))
-                    }
+                    Spacer(Modifier.height(16.dp))
                     PlayerCredits(song, onMore, onCollapse, onComments, onAddToPlaylist = { onButton(com.prism.music.data.prefs.PlayerButton.ADD_TO_PLAYLIST) })
                 }
                 Spacer(Modifier.height(if (short) 4.dp else 10.dp))
@@ -300,6 +314,7 @@ private fun WideCover(
     backdropLuminance: Float = 0.5f,
     vocalEnergy: (() -> Float)? = null,
     driftPhase: () -> Float = { 0f },
+    isYouTubeOnly: Boolean = false,
 ) {
     val c = LocalContainer.current
     val pc = c.player
@@ -385,9 +400,14 @@ private fun WideCover(
             },
         contentAlignment = Alignment.Center,
     ) {
-        val wideVideoMood = com.prism.music.ui.theme.obsidian.rememberObsidianMoodPalette(
+        val extractedWideMood = com.prism.music.ui.theme.obsidian.rememberObsidianMoodPalette(
             com.prism.music.data.PlaylistCovers.artOf(song),
         )
+        val wideVideoMood = if (isYouTubeOnly) {
+            com.prism.music.ui.theme.obsidian.ObsidianMoodPalette.TitaniumMoonlight
+        } else {
+            extractedWideMood
+        }
         if (videoMode) {
             val rawVideoRatio by pc.videoAspectRatio.collectAsState()
             val wideVideoRatio = com.prism.music.playback.clampPortraitVideoAspectRatio(rawVideoRatio)
@@ -411,45 +431,17 @@ private fun WideCover(
             ObsidianArtworkBacklightGlow(
                 primaryColor = reactiveAlbumTint,
                 secondaryColor = reactiveAccent,
-                beatProvider = {
+                resonanceProvider = {
                     val st = reactiveState
                     if (st != null) {
                         @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
-                        maxOf(st.bassBounce, st.melodyHaloRms).coerceIn(0f, 1f)
+                        (st.acousticResonance * st.smoothPresence()).coerceIn(0f, 1f)
                     } else 0f
                 },
                 breathProvider = driftPhase,
                 visibilityProvider = {
                     val d = backlightIntensityState.value
                     wideVis() * (d * d * d).coerceIn(0f, 1f)
-                },
-                midHighProvider = {
-                    val st = reactiveState
-                    if (st != null) {
-                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
-                        st.melodyShimmer.coerceIn(0f, 1f)
-                    } else 0f
-                },
-                subBassProvider = {
-                    val st = reactiveState
-                    if (st != null) {
-                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
-                        st.subGlowSmooth.coerceIn(0f, 1f)
-                    } else 0f
-                },
-                kickRingProgressProvider = {
-                    val st = reactiveState
-                    if (st != null) {
-                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
-                        st.kickRingProgress
-                    } else 1f
-                },
-                kickRingStrengthProvider = {
-                    val st = reactiveState
-                    if (st != null) {
-                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
-                        st.kickRingStrength
-                    } else 0f
                 },
                 modifier = Modifier.matchParentSize(),
             )
@@ -561,8 +553,15 @@ internal fun PlayerCredits(
         Column(Modifier.weight(1f)) {
             // #328: the title, artists and album of the version picked to play in its place, if any.
             val shown = com.prism.music.data.SongVersions.shownOf(song)
+            val cleanedWideTitle = remember(shown.title) {
+                com.prism.music.ui.theme.obsidian.ObsidianTitleCleaner.format(
+                    shown.title,
+                    primaryColor = ObsidianColors.TextPrimary,
+                    dimColor = ObsidianColors.TextMetaOnL0,
+                )
+            }
             if (settings.shows(PlayerPart.TITLE)) PlayerMarquee(
-                shown.title, MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp), Color.White, scrolls,
+                cleanedWideTitle, MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp), ObsidianColors.TextPrimary, scrolls,
                 Modifier.combinedClickable(enabled = shown.album?.id != null || menuHeld != null, onLongClick = menuHeld) {
                     shown.album?.id?.let { onCollapse(); nav.go(Routes.album(it)) }
                 },

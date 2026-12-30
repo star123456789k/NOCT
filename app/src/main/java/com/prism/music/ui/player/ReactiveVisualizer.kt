@@ -381,16 +381,17 @@ internal class ReactiveVisualizerState {
     // 보컬 성량 연동 가사 타이포용 부드러운 에너지 (0f..1f)
     var vocalEnergySmooth: Float = 0f
 
-    // 120fps 스튜디오 스펙트럼 & 중력 피크-홀드 도트 상태 (GC 0)
-    val displayBands: FloatArray = FloatArray(ReactiveAudioEngine.BAND_COUNT)
-    val peakCaps: FloatArray = FloatArray(ReactiveAudioEngine.BAND_COUNT)
-    private val peakHoldSec: FloatArray = FloatArray(ReactiveAudioEngine.BAND_COUNT)
-    private val peakDropVel: FloatArray = FloatArray(ReactiveAudioEngine.BAND_COUNT)
+    // NOCT v2.1 §5.1: Acoustic Backlight Resonance (20~120Hz RMS, Attack 120ms / Release 450ms)
+    var acousticResonance: Float = 0f
 
-    // 서브베이스 백라이트 블룸 & 킥 광학 공명 링 상태
+    // NOCT v2.1 §5.1: Optional 5-Bar Micro VU Meter levels (0-Allocation)
+    val microVuLevels: FloatArray = FloatArray(MICRO_VU_BAR_COUNT)
+
+    // 40밴드 내부 스펙트럼 스무딩 버퍼 (5-Bar Micro VU 소스, GC 0)
+    val displayBands: FloatArray = FloatArray(ReactiveAudioEngine.BAND_COUNT)
+
+    // 서브베이스 백라이트 스무딩 상태
     var subGlowSmooth: Float = 0f
-    var kickRingProgress: Float = 1f
-    var kickRingStrength: Float = 0f
 
     // 공통 시간
     var auroraTimeSec: Float = 0f
@@ -400,19 +401,13 @@ internal class ReactiveVisualizerState {
     var melodyHaloRms: Float = 0f
     var melodyShimmer: Float = 0f
 
-    // 베이스 모드 (Bass / Pulse) 물리 상태
+    // 베이스 모드 에너지 상태 (표지 흔들림/색수차 제거 — 오직 백라이트·무드 연동 에너지용)
     var bassBounce: Float = 0f
     var bassBackdropPulse: Float = 0f
     var bassRmsSmooth: Float = 0f
     var kickImpulse: Float = 0f
-    var shakeXDp: Float = 0f
-    var shakeYDp: Float = 0f
-    var rotationDeg: Float = 0f
-    var chromaPx: Float = 0f
 
     private var prevBass: Float = 0f
-    private var kickDir: Float = 1f
-    private var kickAngle: Float = 0f
     private var kickCooldownSec: Float = 0f
 
     /** Smoothstep easing 적용된 최종 가시 계수 (0f..1f). */
@@ -436,12 +431,9 @@ internal class ReactiveVisualizerState {
     fun resetToRest() {
         frame.clear()
         displayBands.fill(0f)
-        peakCaps.fill(0f)
-        peakHoldSec.fill(0f)
-        peakDropVel.fill(0f)
+        microVuLevels.fill(0f)
+        acousticResonance = 0f
         subGlowSmooth = 0f
-        kickRingProgress = 1f
-        kickRingStrength = 0f
         presence = 0f
         presenceState.floatValue = 0f
         sceneBlend = 0f
@@ -462,17 +454,13 @@ internal class ReactiveVisualizerState {
         bassBackdropPulse = 0f
         bassRmsSmooth = 0f
         kickImpulse = 0f
-        shakeXDp = 0f
-        shakeYDp = 0f
-        rotationDeg = 0f
-        chromaPx = 0f
         prevBass = 0f
         kickCooldownSec = 0f
         frameTick.longValue++
     }
 
     fun stepPhysics(dtSec: Float, style: VisualizerStyle, playing: Boolean) {
-        val dt = dtSec.coerceIn(0.001f, 0.05f)
+        val dt = dtSec.coerceIn(0.001f, 0.08f)
 
         presence = if (playing) {
             (presence + dt / 0.28f).coerceAtMost(1f)
@@ -486,8 +474,19 @@ internal class ReactiveVisualizerState {
         val midHigh = frame.midHighEnergy * pEase
         val rms = frame.rmsEnergy * pEase
 
+        // NOCT v2.1 §5.1: Acoustic Backlight Resonance (20~120Hz RMS, Attack 120ms / Release 450ms)
+        val lowBandTarget = maxOf(bass, sub * 0.92f).coerceIn(0f, 1f)
+        val resTau = if (lowBandTarget >= acousticResonance) {
+            ACOUSTIC_RESONANCE_ATTACK_SEC
+        } else {
+            ACOUSTIC_RESONANCE_RELEASE_SEC
+        }
+        val resAlpha = 1f - exp((-dt / resTau).toDouble()).toFloat()
+        acousticResonance += (lowBandTarget - acousticResonance) * resAlpha
+        if (acousticResonance < 0.002f) acousticResonance = 0f
+
         // 서브베이스 백라이트 블룸 스무딩
-        val subTau = if (sub > subGlowSmooth) 0.045f else 0.19f
+        val subTau = if (sub > subGlowSmooth) 0.065f else 0.24f
         subGlowSmooth += (sub - subGlowSmooth) * (1f - exp((-dt / subTau).toDouble()).toFloat())
         if (subGlowSmooth < 0.002f) subGlowSmooth = 0f
 
@@ -496,15 +495,9 @@ internal class ReactiveVisualizerState {
         val vocalAlpha = 1f - exp((-dt / 0.105f).toDouble()).toFloat()
         vocalEnergySmooth += (vocalTarget - vocalEnergySmooth) * vocalAlpha
 
-        // 40밴드 스튜디오 스펙트럼 & 중력 피크-홀드 도트 물리 업데이트 (GC 0)
+        // 40밴드 내부 스무딩 + 5-Bar Micro VU 집계 (GC 0)
         if (style != VisualizerStyle.OFF) {
-            stepSpectrumPhysics(dt, pEase)
-        }
-
-        // 광학 공명 링 진행
-        if (kickRingProgress < 1f) {
-            kickRingProgress = (kickRingProgress + dt / 0.56f).coerceAtMost(1f)
-            if (kickRingProgress >= 1f) kickRingStrength = 0f
+            stepMicroVuPhysics(dt, pEase)
         }
 
         when (style) {
@@ -524,7 +517,6 @@ internal class ReactiveVisualizerState {
             }
 
             VisualizerStyle.AUTO -> {
-                // 최근 ~1.6초 구간 오디오 특성(킥 밀도, 저음, 보컬/고음, 전체 성량)으로 3상태(멜로디 / 베이스 / 클라이맥스 융합) 자동 분류
                 val slowAlpha = 1f - exp((-dt / 1.55f).toDouble()).toFloat()
                 autoBassAvg += (bass - autoBassAvg) * slowAlpha
                 autoMidHighAvg += (midHigh - autoMidHighAvg) * slowAlpha
@@ -543,7 +535,6 @@ internal class ReactiveVisualizerState {
                     autoClimaxDwellSec += dt
                 }
 
-                // 1) 단독 멜로디 ↔ 단독 베이스 전환 (히스테리시스 + 민첩한 최소 체류 시간)
                 val enterBass = !autoTargetBass && autoDwellSec >= 1.5f && (bassScore >= 0.48f || (bass >= 0.70f && autoRmsAvg >= 0.36f))
                 val returnMelody = autoTargetBass && autoDwellSec >= 2.2f && bassScore <= 0.30f
                 if (enterBass) {
@@ -554,7 +545,6 @@ internal class ReactiveVisualizerState {
                     autoDwellSec = 0f
                 }
 
-                // 2) 멜로디(보컬·선율) + 저음(킥·베이스)이 함께 터지는 사비/클라이맥스 융합 판정
                 val bothHigh = autoMidHighAvg >= 0.38f && autoRmsAvg >= 0.40f && (autoKickDensity >= 0.28f || autoBassAvg >= 0.28f || subGlowSmooth >= 0.35f)
                 val explosiveDrop = playing && midHigh >= 0.48f && bass >= 0.56f && rms >= 0.44f
                 val exitClimax = autoMidHighAvg <= 0.26f || autoRmsAvg <= 0.30f || (autoKickDensity <= 0.16f && autoBassAvg <= 0.18f && subGlowSmooth <= 0.20f)
@@ -609,46 +599,45 @@ internal class ReactiveVisualizerState {
         frameTick.longValue++
     }
 
-    private fun stepSpectrumPhysics(dt: Float, pEase: Float) {
+    private fun stepMicroVuPhysics(dt: Float, pEase: Float) {
         val raw = frame.bands
         val n = displayBands.size
-        val attackAlpha = 1f - exp((-dt / 0.022f).toDouble()).toFloat()
-        val releaseAlpha = 1f - exp((-dt / 0.130f).toDouble()).toFloat()
+        val bandAttack = 1f - exp((-dt / 0.045f).toDouble()).toFloat()
+        val bandRelease = 1f - exp((-dt / 0.180f).toDouble()).toFloat()
         for (i in 0 until n) {
-            val left = raw[if (i > 0) i - 1 else 0]
-            val center = raw[i]
-            val right = raw[if (i + 1 < n) i + 1 else n - 1]
-            val blended = (left * 0.15f + center * 0.70f + right * 0.15f).coerceIn(0f, 1f)
-            val target = (blended.pow(0.86f) * pEase).coerceIn(0f, 1f)
+            val target = (raw[i].coerceIn(0f, 1f).pow(0.88f) * pEase).coerceIn(0f, 1f)
             val prev = displayBands[i]
-            val a = if (target >= prev) attackAlpha else releaseAlpha
+            val a = if (target >= prev) bandAttack else bandRelease
             val next = prev + (target - prev) * a
             displayBands[i] = if (next < 0.002f) 0f else next
+        }
 
-            // 중력 피크-홀드 마이크로 도트 물리
-            val cur = displayBands[i]
-            if (cur >= peakCaps[i]) {
-                peakCaps[i] = cur
-                peakHoldSec[i] = 0.16f
-                peakDropVel[i] = 0f
-            } else {
-                if (peakHoldSec[i] > 0f) {
-                    peakHoldSec[i] = (peakHoldSec[i] - dt).coerceAtLeast(0f)
-                } else {
-                    peakDropVel[i] = (peakDropVel[i] + dt * 1.90f).coerceAtMost(2.8f)
-                    val dropped = (peakCaps[i] - peakDropVel[i] * dt).coerceAtLeast(cur)
-                    peakCaps[i] = if (dropped < 0.003f) 0f else dropped
-                }
+        // 5 logarithmic studio bands for the optional 1.5dp x 10dp Micro VU Meter (Attack 60ms / Release 240ms)
+        val vuAttack = 1f - exp((-dt / 0.060f).toDouble()).toFloat()
+        val vuRelease = 1f - exp((-dt / 0.240f).toDouble()).toFloat()
+        for (bar in 0 until MICRO_VU_BAR_COUNT) {
+            val startIdx = MICRO_VU_BIN_STARTS[bar]
+            val endIdx = MICRO_VU_BIN_ENDS[bar].coerceAtMost(n - 1)
+            var sum = 0f
+            var peak = 0f
+            var count = 0
+            for (b in startIdx..endIdx) {
+                val v = displayBands[b]
+                sum += v
+                if (v > peak) peak = v
+                count++
             }
+            val avg = if (count > 0) sum / count else 0f
+            val target = (avg * 0.55f + peak * 0.45f).coerceIn(0f, 1f)
+            val prev = microVuLevels[bar]
+            val a = if (target >= prev) vuAttack else vuRelease
+            val next = prev + (target - prev) * a
+            microVuLevels[bar] = if (next < 0.002f) 0f else next
         }
     }
 
     private fun clearBassMotion() {
         kickImpulse = 0f
-        shakeXDp = 0f
-        shakeYDp = 0f
-        rotationDeg = 0f
-        chromaPx = 0f
         bassBounce = 0f
         bassBackdropPulse = 0f
     }
@@ -668,14 +657,14 @@ internal class ReactiveVisualizerState {
 
     private fun stepBassPhysics(dt: Float, pEase: Float, bass: Float, midHigh: Float, rms: Float, playing: Boolean) {
         val targetBounce = bass.pow(1.60f)
-        val bounceAlpha = if (targetBounce >= bassBounce) 1f else 1f - exp((-dt / 0.075f).toDouble()).toFloat()
+        val bounceAlpha = if (targetBounce >= bassBounce) 1f else 1f - exp((-dt / 0.120f).toDouble()).toFloat()
         bassBounce += (targetBounce - bassBounce) * bounceAlpha
 
         val targetPulse = maxOf(bass.pow(1.25f), subGlowSmooth * 0.82f)
-        val pulseAlpha = 1f - exp((-dt / (if (targetPulse > bassBackdropPulse) 0.060f else 0.19f)).toDouble()).toFloat()
+        val pulseAlpha = 1f - exp((-dt / (if (targetPulse > bassBackdropPulse) 0.120f else 0.450f)).toDouble()).toFloat()
         bassBackdropPulse += (targetPulse - bassBackdropPulse) * pulseAlpha
 
-        val rmsAlpha = 1f - exp((-dt / 0.20f).toDouble()).toFloat()
+        val rmsAlpha = 1f - exp((-dt / 0.22f).toDouble()).toFloat()
         bassRmsSmooth += (rms - bassRmsSmooth) * rmsAlpha
 
         kickCooldownSec = (kickCooldownSec - dt).coerceAtLeast(0f)
@@ -683,40 +672,36 @@ internal class ReactiveVisualizerState {
         if (isHardKick) {
             val over = ((bass - HARD_KICK_THRESHOLD) / (1f - HARD_KICK_THRESHOLD)).coerceIn(0f, 1f)
             kickImpulse = (0.70f + 0.30f * over).coerceAtLeast(kickImpulse)
-            if (kickRingProgress >= 0.42f) {
-                kickRingProgress = 0f
-                kickRingStrength = (0.58f + 0.42f * over).coerceIn(0f, 1f)
-            }
-            kickDir = -kickDir
-            kickAngle += 2.39996f
             kickCooldownSec = 0.105f
         }
-
         if (kickImpulse > 0.008f) {
-            kickImpulse *= exp((-dt / 0.036f).toDouble()).toFloat()
-            val osc = sin(kickImpulse * 13f)
-            shakeXDp = 2.0f * kickImpulse * kickDir * cos(kickAngle)
-            shakeYDp = 1.7f * kickImpulse * sin(kickAngle) * (0.6f + 0.4f * osc)
-            rotationDeg = 0.58f * kickImpulse * kickDir
-            chromaPx = 1.45f * kickImpulse
+            kickImpulse *= exp((-dt / 0.060f).toDouble()).toFloat()
         } else {
             kickImpulse = 0f
-            shakeXDp = 0f
-            shakeYDp = 0f
-            rotationDeg = 0f
-            chromaPx = 0f
         }
     }
 
     companion object {
         const val HARD_KICK_THRESHOLD = 0.62f
+        /** NOCT v2.1 §5.1: Acoustic Backlight Resonance analog attack (120ms). */
+        const val ACOUSTIC_RESONANCE_ATTACK_SEC = 0.120f
+        /** NOCT v2.1 §5.1: Acoustic Backlight Resonance analog release (450ms). */
+        const val ACOUSTIC_RESONANCE_RELEASE_SEC = 0.450f
+        /** NOCT v2.1 §5.1: 5-Bar Micro VU Meter band count. */
+        const val MICRO_VU_BAR_COUNT = 5
+        /** NOCT v2.1 §7.3: LTPO idle ambient pacing (~36fps within 30~45fps target). */
+        const val IDLE_AMBIENT_FPS = 36f
+        const val IDLE_AMBIENT_FRAME_INTERVAL_NS = 27_777_778L
+
+        private val MICRO_VU_BIN_STARTS = intArrayOf(0, 5, 12, 20, 29)
+        private val MICRO_VU_BIN_ENDS = intArrayOf(4, 11, 19, 28, 37)
     }
 }
 
 /**
- * 실시간 오디오 반응형 비주얼라이저 120fps 생명주기 및 박자 자동 싱크 컨트롤러.
- * - 일시정지 시: 백그라운드 FFT 워커는 즉시 정지(CPU 0%)하고, UI 이펙트는 약 0.7초간 부드럽게 페이드아웃한 뒤 자동 종료.
- * - `Off`, 미니 플레이어 축소, 가사/대기열/시트 덮임, 비디오 모드, 백그라운드·화면 꺼짐 시 즉시 중단.
+ * NOCT v2.1 Acoustic Backlight Resonance lifecycle & BT-sync controller.
+ * - Uses LTPO-friendly ~36fps idle ambient pacing (30~45fps range) instead of forcing 120Hz while idle.
+ * - Stops FFT collection immediately when paused, hidden, covered, in video mode, or backgrounded.
  */
 @Composable
 internal fun rememberReactiveVisualizer(
@@ -734,7 +719,6 @@ internal fun rememberReactiveVisualizer(
 
     val pc = LocalContainer.current.player
     val context = androidx.compose.ui.platform.LocalContext.current
-    val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val audioSyncOffsetMs by com.prism.music.custom.AudioSyncPresetStore.observeActiveOffsetMs(context).collectAsState()
     val audioSyncOffsetRef = androidx.compose.runtime.rememberUpdatedState(audioSyncOffsetMs)
@@ -773,15 +757,6 @@ internal fun rememberReactiveVisualizer(
         onDispose { }
     }
 
-    DisposableEffect(audioActive, view) {
-        if (audioActive && Build.VERSION.SDK_INT >= 35) {
-            FrameRate120Gate.acquire(view)
-            onDispose { FrameRate120Gate.release(view) }
-        } else {
-            onDispose { }
-        }
-    }
-
     val jumps by pc.jumps.collectAsState()
     LaunchedEffect(renderEligible, isPlaying, style, songId, jumps) {
         if (!renderEligible) {
@@ -795,19 +770,22 @@ internal fun rememberReactiveVisualizer(
 
         val mediaIdHash = songId.hashCode()
         var shownPosMs = pc.position.toDouble()
-        var lastNanos = -1L
+        var lastEmittedNanos = -1L
 
         while (true) {
             var keepRunning = true
             withFrameNanos { nowNanos ->
+                if (lastEmittedNanos >= 0L && (nowNanos - lastEmittedNanos) < ReactiveVisualizerState.IDLE_AMBIENT_FRAME_INTERVAL_NS) {
+                    return@withFrameNanos
+                }
                 val actualPosMs = pc.position
                 val player = pc.player
                 val dtSec: Float
-                if (lastNanos < 0L) {
+                if (lastEmittedNanos < 0L) {
                     shownPosMs = actualPosMs.toDouble()
-                    dtSec = 1f / 120f
+                    dtSec = 1f / ReactiveVisualizerState.IDLE_AMBIENT_FPS
                 } else {
-                    val dtMs = ((nowNanos - lastNanos) / 1_000_000.0).coerceIn(0.5, 50.0)
+                    val dtMs = ((nowNanos - lastEmittedNanos) / 1_000_000.0).coerceIn(1.0, 80.0)
                     dtSec = (dtMs / 1000.0).toFloat()
                     if (isPlaying && player?.isPlaying == true) {
                         val speed = player.playbackParameters.speed.coerceIn(0.25f, 4f)
@@ -818,7 +796,7 @@ internal fun rememberReactiveVisualizer(
                         shownPosMs = actualPosMs.toDouble()
                     }
                 }
-                lastNanos = nowNanos
+                lastEmittedNanos = nowNanos
 
                 val syncedPosMs = com.prism.music.custom.AudioSyncPresetStore.applySyncedPosition(
                     shownPosMs.toLong(),
@@ -908,18 +886,21 @@ internal fun rememberReactiveVocalState(
         }
         val mediaIdHash = songId.hashCode()
         var shownPosMs = pc.position.toDouble()
-        var lastNanos = -1L
+        var lastEmittedNanos = -1L
 
         while (true) {
             withFrameNanos { nowNanos ->
+                if (lastEmittedNanos >= 0L && (nowNanos - lastEmittedNanos) < ReactiveVisualizerState.IDLE_AMBIENT_FRAME_INTERVAL_NS) {
+                    return@withFrameNanos
+                }
                 val actualPosMs = pc.position
                 val player = pc.player
                 val dtSec: Float
-                if (lastNanos < 0L) {
+                if (lastEmittedNanos < 0L) {
                     shownPosMs = actualPosMs.toDouble()
-                    dtSec = 1f / 60f
+                    dtSec = 1f / ReactiveVisualizerState.IDLE_AMBIENT_FPS
                 } else {
-                    val dtMs = ((nowNanos - lastNanos) / 1_000_000.0).coerceIn(0.5, 50.0)
+                    val dtMs = ((nowNanos - lastEmittedNanos) / 1_000_000.0).coerceIn(1.0, 80.0)
                     dtSec = (dtMs / 1000.0).toFloat()
                     if (player?.isPlaying == true) {
                         val speed = player.playbackParameters.speed.coerceIn(0.25f, 4f)
@@ -930,7 +911,7 @@ internal fun rememberReactiveVocalState(
                         shownPosMs = actualPosMs.toDouble()
                     }
                 }
-                lastNanos = nowNanos
+                lastEmittedNanos = nowNanos
 
                 val syncedPosMs = com.prism.music.custom.AudioSyncPresetStore.applySyncedPosition(
                     shownPosMs.toLong(),
@@ -979,126 +960,49 @@ internal fun ReactiveControlLegibilityScrim(
     )
 }
 
-// ---------------------------------------------------------------------------- 표지 변형 (graphicsLayer 전용)
+// ---------------------------------------------------------------------------- 표지 레이어 (NOCT v2.1: LP 재킷 고정 — 흔들림/색수차 금지)
 
 internal fun Modifier.reactiveCoverLayer(
-    state: ReactiveVisualizerState?,
-    style: VisualizerStyle,
+    @Suppress("UNUSED_PARAMETER") state: ReactiveVisualizerState?,
+    @Suppress("UNUSED_PARAMETER") style: VisualizerStyle,
     baseScale: () -> Float,
     baseTranslationX: () -> Float,
     baseAlpha: () -> Float,
-    visibility: () -> Float,
+    @Suppress("UNUSED_PARAMETER") visibility: () -> Float,
 ): Modifier = this.graphicsLayer {
-    val vis = visibility().coerceIn(0f, 1f)
     val idle = baseScale()
-    var extraScale = 1f
-    var shakeX = 0f
-    var shakeY = 0f
-    var rotZ = 0f
-
-    if (state != null && vis > 0.005f) {
-        @Suppress("UNUSED_VARIABLE")
-        val tick = state.frameTick.longValue
-        val pVis = vis * state.smoothPresence()
-        if (pVis > 0.005f) {
-            when (style) {
-                VisualizerStyle.MELODY -> {
-                    extraScale = 1f + 0.032f * state.melodyBreath * pVis
-                }
-                VisualizerStyle.BASS -> {
-                    extraScale = 1f + 0.068f * state.bassBounce * pVis
-                    if (state.kickImpulse > 0.008f) {
-                        shakeX = state.shakeXDp.dp.toPx() * pVis
-                        shakeY = state.shakeYDp.dp.toPx() * pVis
-                        rotZ = state.rotationDeg * pVis
-                    }
-                }
-                VisualizerStyle.AUTO -> {
-                    val b = state.smoothSceneBlend()
-                    val f = state.smoothClimaxFusion()
-                    val bassPower = maxOf(b, f)
-                    val mScale = 0.032f * state.melodyBreath * (1f - bassPower)
-                    val bScale = 0.068f * state.bassBounce * bassPower
-                    extraScale = 1f + (mScale + bScale) * pVis
-                    if (bassPower > 0.05f && state.kickImpulse > 0.008f) {
-                        val kVis = pVis * bassPower
-                        shakeX = state.shakeXDp.dp.toPx() * kVis
-                        shakeY = state.shakeYDp.dp.toPx() * kVis
-                        rotZ = state.rotationDeg * kVis
-                    }
-                }
-                VisualizerStyle.OFF -> {}
-            }
-        }
-    }
-
-    val totalScale = idle * extraScale
-    scaleX = totalScale
-    scaleY = totalScale
-    translationX = baseTranslationX() + shakeX
-    translationY = shakeY
-    rotationZ = rotZ
+    scaleX = idle
+    scaleY = idle
+    translationX = baseTranslationX()
+    translationY = 0f
+    rotationZ = 0f
     alpha = baseAlpha()
 }
 
 internal fun Modifier.reactiveCoverChroma(
-    state: ReactiveVisualizerState?,
-    style: VisualizerStyle,
-    visibility: () -> Float,
-): Modifier = if (state == null || (style != VisualizerStyle.BASS && style != VisualizerStyle.AUTO)) {
-    this
-} else {
-    this.drawWithContent {
-        drawContent()
-        @Suppress("UNUSED_VARIABLE")
-        val tick = state.frameTick.longValue
-        val sceneMul = if (style == VisualizerStyle.AUTO) maxOf(state.smoothSceneBlend(), state.smoothClimaxFusion()) else 1f
-        val pVis = visibility().coerceIn(0f, 1f) * state.smoothPresence() * sceneMul
-        if (pVis > 0.02f && state.kickImpulse > 0.02f && state.chromaPx > 0.08f) {
-            val shiftPx = (state.chromaPx * pVis * 1.15f).coerceIn(0.4f, 3.0f)
-            val alpha = (state.kickImpulse * 0.24f * pVis).coerceIn(0f, 0.24f)
-            if (alpha > 0.01f) {
-                val w = size.width
-                val h = size.height
-                val corner = min(w, h) * 0.08f
-                val paint = state.drawCache.screenStrokePaint
-                val rect = state.drawCache.tempRect
-                paint.shader = null
-                paint.strokeWidth = 1.5.dp.toPx()
-                // Leica optical chromatic dispersion (cool moonlight silver-blue + warm champagne rose)
-                paint.color = android.graphics.Color.argb((alpha * 255f).roundToInt().coerceIn(0, 255), 0xC6, 0xD8, 0xEE)
-                rect.set(shiftPx, 0f, w + shiftPx, h)
-                drawContext.canvas.nativeCanvas.drawRoundRect(rect, corner, corner, paint)
-                paint.color = android.graphics.Color.argb((alpha * 255f).roundToInt().coerceIn(0, 255), 0xE6, 0xC6, 0xB8)
-                rect.set(-shiftPx, 0f, w - shiftPx, h)
-                drawContext.canvas.nativeCanvas.drawRoundRect(rect, corner, corner, paint)
-                paint.alpha = 255
-            }
-        }
-    }
-}
+    @Suppress("UNUSED_PARAMETER") state: ReactiveVisualizerState?,
+    @Suppress("UNUSED_PARAMETER") style: VisualizerStyle,
+    @Suppress("UNUSED_PARAMETER") visibility: () -> Float,
+): Modifier = this
 
-// ---------------------------------------------------------------------------- 앨범 아트 뒤편 확산광 (Backlight Ambient Glow — 다중 대역 블룸 + 광학 공명 링, Recomposition 0회)
+// ---------------------------------------------------------------------------- NOCT v2.1 어쿠스틱 백라이트 공명 (0px 추가 도형 · Recomposition 0회)
 
 /**
- * Diffused behind-artwork ambient backlight glow that gently breathes and swells with audio beat,
- * sub-bass depth, high-frequency vocal shimmer, and subtle expanding optical kick rings.
- *
- * - Reads all reactive providers strictly inside the Draw phase (`Modifier.drawWithCache { ... onDrawBehind { ... } }`)
- *   for 0 recompositions and 0 allocations at 120fps.
+ * NOCT Design Specification v2.1 §5.1 — Acoustic Backlight Resonance:
+ * - Zero extra geometry (`0px`) around album artwork (no rings, waves, or perimeter bars).
+ * - Low-band energy (`20~120Hz RMS`, smoothed with Attack `120ms` / Release `450ms`) gently
+ *   swells only the existing 3D album backlight radius (`+4~8%`) and luminance (`+0.05~0.09f`).
+ * - Reads all providers strictly inside `Modifier.drawWithCache { ... onDrawBehind { ... } }`
+ *   for 0 recompositions and 0 allocations.
  */
 @Composable
 internal fun ObsidianArtworkBacklightGlow(
     primaryColor: Color,
     secondaryColor: Color,
-    beatProvider: () -> Float,
+    resonanceProvider: () -> Float,
     breathProvider: () -> Float,
     visibilityProvider: () -> Float,
     modifier: Modifier = Modifier,
-    midHighProvider: () -> Float = { 0f },
-    subBassProvider: () -> Float = { 0f },
-    kickRingProgressProvider: () -> Float = { 1f },
-    kickRingStrengthProvider: () -> Float = { 0f },
 ) {
     androidx.compose.foundation.layout.Box(
         modifier = modifier.drawWithCache {
@@ -1107,8 +1011,6 @@ internal fun ObsidianArtworkBacklightGlow(
             val minSide = min(size.width, size.height).coerceAtLeast(1f)
             val baseRadius = (minSide * 0.74f).coerceAtLeast(1f)
             val secondaryOffset = Offset(size.width * 0.56f, size.height * 0.62f)
-            val ringStroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.25.dp.toPx())
-            val ringColor = lerp(primaryColor, Color.White, 0.38f)
             val primaryBrush = Brush.radialGradient(
                 0.00f to primaryColor.copy(alpha = 0.88f),
                 0.42f to primaryColor.copy(alpha = 0.36f),
@@ -1128,14 +1030,13 @@ internal fun ObsidianArtworkBacklightGlow(
                 val vis = visibilityProvider().coerceIn(0f, 1f)
                 if (vis <= 0.005f || size.width <= 1f || size.height <= 1f) return@onDrawBehind
 
-                val beat = beatProvider().coerceIn(0f, 1f)
-                val sub = subBassProvider().coerceIn(0f, 1f)
-                val midHigh = midHighProvider().coerceIn(0f, 1f)
+                val resonance = resonanceProvider().coerceIn(0f, 1f)
                 val breathWave = 0.5f + 0.5f * sin(breathProvider() * (2.0 * PI).toFloat())
-                val lowEnergy = maxOf(beat, sub * 0.88f)
-                val scale = 1.04f + breathWave * 0.055f + lowEnergy * 0.17f + midHigh * 0.045f
-                val primaryAlpha = ((0.18f + breathWave * 0.05f + lowEnergy * 0.20f) * vis).coerceIn(0f, 0.46f)
-                val secondaryAlpha = ((0.11f + (1f - breathWave) * 0.04f + midHigh * 0.15f + beat * 0.07f) * vis).coerceIn(0f, 0.34f)
+
+                // v2.1 §5.1: Backlight radius +4~8% and luminance +0.05~0.09f on low-band resonance
+                val scale = 1.02f + breathWave * 0.03f + resonance * 0.08f
+                val primaryAlpha = ((0.18f + breathWave * 0.03f + resonance * 0.09f) * vis).coerceIn(0f, 0.32f)
+                val secondaryAlpha = ((0.11f + (1f - breathWave) * 0.025f + resonance * 0.05f) * vis).coerceIn(0f, 0.22f)
 
                 drawContext.canvas.save()
                 drawContext.canvas.translate(cx, cy)
@@ -1156,249 +1057,10 @@ internal fun ObsidianArtworkBacklightGlow(
                     blendMode = BlendMode.Screen,
                 )
                 drawContext.canvas.restore()
-
-                // Expanding optical resonance ring on punchy kick hits
-                val ringProg = kickRingProgressProvider().coerceIn(0f, 1f)
-                val ringStr = kickRingStrengthProvider().coerceIn(0f, 1f)
-                if (ringProg in 0.001f..0.995f && ringStr > 0.02f) {
-                    val easeOut = 1f - (1f - ringProg) * (1f - ringProg)
-                    val fade = (1f - ringProg) * (1f - ringProg)
-                    val ringAlpha = (fade * ringStr * 0.22f * vis).coerceIn(0f, 0.24f)
-                    if (ringAlpha > 0.008f) {
-                        val ringRadius = minSide * (0.48f + 0.34f * easeOut)
-                        drawCircle(
-                            color = ringColor.copy(alpha = ringAlpha),
-                            radius = ringRadius,
-                            center = Offset(cx, cy),
-                            style = ringStroke,
-                            blendMode = BlendMode.Screen,
-                        )
-                    }
-                }
             }
         },
     )
 }
 
-// ---------------------------------------------------------------------------- NOCT 스튜디오 정밀 헤어라인 스펙트럼 + 중력 피크 도트 (120fps, 0-Allocation)
-
-/**
- * Symmetric studio hairline spectrum analyzer with 120fps gravity peak-hold micro-dots.
- * Anchored cleanly along the artwork-to-title horizon (matching `PLAYER_GUTTER` width) strictly when
- * the user enables the Visualizer.
- */
-@Composable
-internal fun ObsidianReactiveSpectrumBar(
-    state: ReactiveVisualizerState?,
-    primaryColor: Color,
-    secondaryColor: Color,
-    visibilityProvider: () -> Float,
-    modifier: Modifier = Modifier,
-) {
-    if (state == null) return
-    val pArgb = primaryColor.toArgb()
-    val sArgb = secondaryColor.toArgb()
-    val pR = (pArgb shr 16) and 0xFF
-    val pG = (pArgb shr 8) and 0xFF
-    val pB = pArgb and 0xFF
-    val sR = (sArgb shr 16) and 0xFF
-    val sG = (sArgb shr 8) and 0xFF
-    val sB = sArgb and 0xFF
-
-    Box(
-        modifier = modifier.drawWithCache {
-            val pairCount = 24
-            val totalBars = pairCount * 2
-            val barWidthPx = 1.8.dp.toPx()
-            val barRadiusPx = barWidthPx * 0.5f
-            val minBarPx = 1.6.dp.toPx()
-            val dotRadiusPx = 0.95.dp.toPx()
-            val dotGapPx = 1.8.dp.toPx()
-            val baselineStrokePx = 0.6.dp.toPx()
-
-            // Precompute Gaussian horizontal taper & band index map (0 allocation per frame)
-            val edgeWeights = FloatArray(totalBars) { idx ->
-                val u = (idx + 0.5f) / totalBars.toFloat()
-                (0.24f + 0.76f * sin(u * PI).toFloat().coerceAtLeast(0f).pow(0.55f))
-            }
-            val mirrorBandIdx = IntArray(totalBars) { idx ->
-                val distFromCenter = if (idx < pairCount) (pairCount - 1 - idx) else (idx - pairCount)
-                // Map center -> low/mid bass (bins 0..31) and outer edges -> crisp treble (up to bin 35)
-                ((distFromCenter.toFloat() / (pairCount - 1).coerceAtLeast(1)) * 34f)
-                    .roundToInt()
-                    .coerceIn(0, ReactiveAudioEngine.BAND_COUNT - 1)
-            }
-            val mirrorMix = FloatArray(totalBars) { idx ->
-                val distFromCenter = if (idx < pairCount) (pairCount - 1 - idx) else (idx - pairCount)
-                (distFromCenter.toFloat() / (pairCount - 1).coerceAtLeast(1)).coerceIn(0f, 1f)
-            }
-
-            onDrawBehind {
-                @Suppress("UNUSED_VARIABLE")
-                val tick = state.frameTick.longValue
-                val pVis = visibilityProvider().coerceIn(0f, 1f) * state.smoothPresence()
-                if (pVis <= 0.008f || size.width <= 4f || size.height <= 4f) return@onDrawBehind
-
-                val w = size.width
-                val h = size.height
-                val baseY = h - 1f
-                val maxExcursion = (h - dotRadiusPx * 2f - dotGapPx - 1f).coerceAtLeast(minBarPx)
-                val stepX = w / totalBars.toFloat()
-                val nativeCanvas = drawContext.canvas.nativeCanvas
-                val fillPaint = state.drawCache.srcFillPaint
-                val rect = state.drawCache.tempRect
-                fillPaint.shader = null
-
-                // Whisper-subtle calibrated horizon baseline
-                fillPaint.color = android.graphics.Color.argb((pVis * 0.11f * 255f).roundToInt().coerceIn(0, 255), 0xEF, 0xEF, 0xF4)
-                rect.set(0f, baseY - baselineStrokePx, w, baseY)
-                nativeCanvas.drawRect(rect, fillPaint)
-
-                val bands = state.displayBands
-                val peaks = state.peakCaps
-                for (i in 0 until totalBars) {
-                    val bIdx = mirrorBandIdx[i]
-                    val taper = edgeWeights[i]
-                    val level = (bands[bIdx] * taper).coerceIn(0f, 1f)
-                    val peak = (peaks[bIdx] * taper).coerceIn(0f, 1f)
-                    val barH = minBarPx + level * (maxExcursion - minBarPx)
-                    val cx = (i + 0.5f) * stepX
-                    val halfW = barWidthPx * 0.5f
-
-                    // Color blend: center primaryColor -> edge secondaryColor -> moonlight silver lift on high energy
-                    val m = mirrorMix[i]
-                    val lift = (level * 0.42f + 0.18f).coerceIn(0f, 0.72f)
-                    val baseR = pR + ((sR - pR) * m)
-                    val baseG = pG + ((sG - pG) * m)
-                    val baseB = pB + ((sB - pB) * m)
-                    val r = (baseR + (244f - baseR) * lift).roundToInt().coerceIn(0, 255)
-                    val g = (baseG + (244f - baseG) * lift).roundToInt().coerceIn(0, 255)
-                    val b = (baseB + (248f - baseB) * lift).roundToInt().coerceIn(0, 255)
-                    val barAlpha = ((0.24f + 0.62f * level) * pVis).coerceIn(0f, 0.86f)
-
-                    fillPaint.color = android.graphics.Color.argb((barAlpha * 255f).roundToInt().coerceIn(0, 255), r, g, b)
-                    rect.set(cx - halfW, baseY - barH, cx + halfW, baseY)
-                    nativeCanvas.drawRoundRect(rect, barRadiusPx, barRadiusPx, fillPaint)
-
-                    // Floating gravity peak-hold micro-dot (PureWhite moonlight pinpoint)
-                    if (peak > 0.08f) {
-                        val peakY = (baseY - (minBarPx + peak * (maxExcursion - minBarPx)) - dotGapPx)
-                            .coerceIn(dotRadiusPx, baseY - minBarPx)
-                        val dotAlpha = ((0.30f + 0.46f * peak) * pVis).coerceIn(0f, 0.76f)
-                        fillPaint.color = android.graphics.Color.argb((dotAlpha * 255f).roundToInt().coerceIn(0, 255), 0xFF, 0xFF, 0xFF)
-                        nativeCanvas.drawCircle(cx, peakY, dotRadiusPx, fillPaint)
-                    }
-                }
-            }
-        },
-    )
-}
-
-// ---------------------------------------------------------------------------- 하단 옵시디언 실크 하모닉 웨이브 (Backdrop Layer, 120fps 0-Allocation)
-
-/**
- * Feather-soft dual silk Bezier harmonic wave undulating along the lower edge of the player backdrop
- * when Visualizer is enabled. Drawn beneath [ReactiveControlLegibilityScrim] so transport controls
- * stay 100% legible.
- */
-@Composable
-internal fun ObsidianAcousticHorizon(
-    state: ReactiveVisualizerState?,
-    primaryColor: Color,
-    secondaryColor: Color,
-    visibilityProvider: () -> Float,
-    modifier: Modifier = Modifier,
-) {
-    if (state == null) return
-    val pRgb = primaryColor.toArgb() and 0x00FFFFFF
-    val sRgb = secondaryColor.toArgb() and 0x00FFFFFF
-
-    Box(
-        modifier = modifier.drawWithCache {
-            val knotCount = 17 // 16 smooth Bezier spans across width
-            val xs = FloatArray(knotCount)
-            val ysPrimary = FloatArray(knotCount)
-            val ysEcho = FloatArray(knotCount)
-            val crestWidthPx = 1.1.dp.toPx()
-
-            onDrawBehind {
-                @Suppress("UNUSED_VARIABLE")
-                val tick = state.frameTick.longValue
-                val pVis = visibilityProvider().coerceIn(0f, 1f) * state.smoothPresence()
-                if (pVis <= 0.008f || size.width <= 4f || size.height <= 4f) return@onDrawBehind
-
-                val w = size.width
-                val h = size.height
-                val bands = state.displayBands
-                val phase = state.auroraTimeSec
-                val bassEnergy = maxOf(state.bassBounce, state.subGlowSmooth * 0.85f)
-                val crestBoost = 0.72f + 0.28f * maxOf(state.smoothSceneBlend(), state.smoothClimaxFusion())
-
-                for (i in 0 until knotCount) {
-                    val u = i.toFloat() / (knotCount - 1).toFloat()
-                    xs[i] = u * w
-                    // Symmetric frequency mapping: center = bass/low-mid, flanks = mid/highs
-                    val centerDist = abs(u - 0.5f) * 2f
-                    val bIdx = (centerDist * 28f).roundToInt().coerceIn(0, ReactiveAudioEngine.BAND_COUNT - 1)
-                    val env = sin(u * PI).toFloat().coerceAtLeast(0f).pow(0.85f)
-                    val harmonic = 0.5f + 0.5f * sin(u * 5.2f + phase * 1.35f)
-                    val ampPrimary = (bands[bIdx] * 0.72f + bassEnergy * 0.20f + harmonic * state.melodyShimmer * 0.14f)
-                        .coerceIn(0f, 1f) * env * crestBoost
-                    val ampEcho = (bands[(bIdx + 6).coerceAtMost(ReactiveAudioEngine.BAND_COUNT - 1)] * 0.62f +
-                        state.melodyHaloRms * 0.20f + (1f - harmonic) * 0.10f)
-                        .coerceIn(0f, 1f) * env
-
-                    ysPrimary[i] = h - (h * 0.08f + h * 0.66f * ampPrimary)
-                    ysEcho[i] = h - (h * 0.05f + h * 0.52f * ampEcho)
-                }
-
-                val cache = state.drawCache
-                val nativeCanvas = drawContext.canvas.nativeCanvas
-                val fillPaint = cache.screenFillPaint
-                val strokePaint = cache.screenStrokePaint
-
-                // Secondary silk echo wave (behind)
-                val echoPath = cache.nativeEchoPath
-                echoPath.reset()
-                echoPath.moveTo(0f, h)
-                echoPath.lineTo(xs[0], ysEcho[0])
-                for (i in 1 until knotCount) {
-                    val midX = (xs[i - 1] + xs[i]) * 0.5f
-                    echoPath.cubicTo(midX, ysEcho[i - 1], midX, ysEcho[i], xs[i], ysEcho[i])
-                }
-                echoPath.lineTo(w, h)
-                echoPath.close()
-
-                fillPaint.shader = null
-                fillPaint.color = withArgbAlpha(sRgb, (0.13f + 0.08f * state.melodyShimmer) * pVis)
-                nativeCanvas.drawPath(echoPath, fillPaint)
-
-                // Primary silk wave fill + luminous crest hairline
-                val fillPath = cache.nativeFillPath
-                val wavePath = cache.nativeWavePath
-                fillPath.reset()
-                wavePath.reset()
-                fillPath.moveTo(0f, h)
-                fillPath.lineTo(xs[0], ysPrimary[0])
-                wavePath.moveTo(xs[0], ysPrimary[0])
-                for (i in 1 until knotCount) {
-                    val midX = (xs[i - 1] + xs[i]) * 0.5f
-                    fillPath.cubicTo(midX, ysPrimary[i - 1], midX, ysPrimary[i], xs[i], ysPrimary[i])
-                    wavePath.cubicTo(midX, ysPrimary[i - 1], midX, ysPrimary[i], xs[i], ysPrimary[i])
-                }
-                fillPath.lineTo(w, h)
-                fillPath.close()
-
-                fillPaint.color = withArgbAlpha(pRgb, (0.16f + 0.09f * bassEnergy) * pVis)
-                nativeCanvas.drawPath(fillPath, fillPaint)
-
-                strokePaint.shader = null
-                strokePaint.strokeWidth = crestWidthPx
-                strokePaint.color = withArgbAlpha(0xEFEFF4, (0.16f + 0.16f * maxOf(bassEnergy, state.melodyShimmer)) * pVis)
-                nativeCanvas.drawPath(wavePath, strokePaint)
-            }
-        },
-    )
-}
 
 

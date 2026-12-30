@@ -58,6 +58,7 @@ object CustomSettings {
     private const val KEY_BASS_HAPTIC_BT_AUTO = "bass_haptic_bt_auto_delay"
     private const val KEY_BASS_HAPTIC_BT_DELAY_MS = "bass_haptic_bt_delay_ms"
     private const val KEY_VOCAL_REACTIVE_LYRICS = "vocal_reactive_lyrics"
+    private const val KEY_VISUALIZER_MICRO_VU = "visualizer_micro_vu"
     private const val KEY_MOOD_EFFECT_ENABLED = "mood_effect_enabled"
     private const val KEY_MOOD_EFFECT_OVERRIDE = "mood_effect_override"
     private const val KEY_MOOD_EFFECT_V2_MIGRATED = "mood_effect_v2_migrated"
@@ -88,6 +89,7 @@ object CustomSettings {
     const val DEFAULT_BASS_HAPTIC_BT_DELAY_MS = 180
 
     const val DEFAULT_VOCAL_REACTIVE_LYRICS = false
+    const val DEFAULT_VISUALIZER_MICRO_VU = false
     const val DEFAULT_MOOD_EFFECT_ENABLED = false
     const val DEFAULT_MOOD_EFFECT_INTENSITY = 1 // Fixed balanced intensity
     const val DEFAULT_MOOD_EFFECT_OVERRIDE = ""
@@ -119,6 +121,7 @@ object CustomSettings {
     private var _bassHapticBtAutoFlow: MutableStateFlow<Boolean>? = null
     private var _bassHapticBtDelayMsFlow: MutableStateFlow<Int>? = null
     private var _vocalReactiveLyricsFlow: MutableStateFlow<Boolean>? = null
+    private var _visualizerMicroVuFlow: MutableStateFlow<Boolean>? = null
     private var _moodEffectEnabledFlow: MutableStateFlow<Boolean>? = null
     private var _moodEffectOverrideFlow: MutableStateFlow<String>? = null
     private var _lyricsTransBrightnessFlow: MutableStateFlow<Float>? = null
@@ -605,7 +608,9 @@ object CustomSettings {
     fun getMoodEffectOverride(context: Context): String {
         migrateMoodEffectV2IfNeeded(context)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_MOOD_EFFECT_OVERRIDE, DEFAULT_MOOD_EFFECT_OVERRIDE) ?: DEFAULT_MOOD_EFFECT_OVERRIDE
+        val raw = prefs.getString(KEY_MOOD_EFFECT_OVERRIDE, DEFAULT_MOOD_EFFECT_OVERRIDE) ?: DEFAULT_MOOD_EFFECT_OVERRIDE
+        if (raw.isBlank()) return ""
+        return PlayerAtmosphereEffect.fromStoredOrLegacy(raw)?.takeIf { it.isActive }?.name.orEmpty()
     }
 
     fun setMoodEffectOverride(context: Context, themeName: String) {
@@ -646,6 +651,7 @@ object CustomSettings {
 
     /** Resets all custom settings displayed on Settings → Player back to NOCT defaults. */
     fun resetPlayerCustomSettings(context: Context) {
+        setVisualizerMicroVuEnabled(context, DEFAULT_VISUALIZER_MICRO_VU)
         setBassHapticLevel(context, DEFAULT_BASS_HAPTIC_LEVEL)
         setBassHapticSyncMs(context, DEFAULT_BASS_HAPTIC_SYNC_MS)
         setBassHapticBtAutoDelayEnabled(context, DEFAULT_BASS_HAPTIC_BT_AUTO)
@@ -669,6 +675,7 @@ object CustomSettings {
         _titleTranslationFlow?.value = isTitleTranslationEnabled(context)
         _titleTranslateEnglishFlow?.value = isTitleTranslateEnglishEnabled(context)
         _titleTranslationScaleFlow?.value = getTitleTranslationScale(context)
+        _visualizerMicroVuFlow?.value = isVisualizerMicroVuEnabled(context)
         _bassHapticLevelFlow?.value = getBassHapticLevel(context)
         _bassHapticSyncMsFlow?.value = getBassHapticSyncMs(context)
         _bassHapticBtAutoFlow?.value = isBassHapticBtAutoDelayEnabled(context)
@@ -845,6 +852,36 @@ object CustomSettings {
     fun rememberDisableDrc(): Boolean {
         val context = LocalContext.current
         val flow = remember(context) { getDisableDrcFlow(context) }
+        val state by flow.collectAsState()
+        return state
+    }
+
+    private fun getVisualizerMicroVuFlow(context: Context): MutableStateFlow<Boolean> {
+        return _visualizerMicroVuFlow ?: synchronized(this) {
+            _visualizerMicroVuFlow ?: MutableStateFlow(isVisualizerMicroVuEnabled(context)).also {
+                _visualizerMicroVuFlow = it
+            }
+        }
+    }
+
+    fun observeVisualizerMicroVuEnabled(context: Context): kotlinx.coroutines.flow.StateFlow<Boolean> =
+        getVisualizerMicroVuFlow(context.applicationContext)
+
+    fun isVisualizerMicroVuEnabled(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_VISUALIZER_MICRO_VU, DEFAULT_VISUALIZER_MICRO_VU)
+    }
+
+    fun setVisualizerMicroVuEnabled(context: Context, enabled: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_VISUALIZER_MICRO_VU, enabled).apply()
+        getVisualizerMicroVuFlow(context).value = enabled
+    }
+
+    @Composable
+    fun rememberVisualizerMicroVuEnabled(): Boolean {
+        val context = LocalContext.current
+        val flow = remember(context) { getVisualizerMicroVuFlow(context) }
         val state by flow.collectAsState()
         return state
     }

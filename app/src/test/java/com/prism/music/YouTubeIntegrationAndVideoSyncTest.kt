@@ -713,12 +713,15 @@ class YouTubeIntegrationAndVideoSyncTest {
         assertFalse("VideoCaptionSheet must not show verbose auto-select boilerplate row", captionSheet.contains("자동 선택 (제공 자막 우선"))
         assertFalse("VideoCaptionSheet must not duplicate Off row with verbose copy", captionSheet.contains("자막 사용 안 함"))
 
-        // 2. Portrait video/MV aligns horizontally to sleeveMaxWidth (PLAYER_GUTTER) instead of overflowing screen edges
+        // 2. NOCT v2.1 §4.3 & §5.1: Portrait video uses 0.dp full-bleed inside Fixed Media Stage, neutral TitaniumMoonlight darkroom
+        //    + empty mini-lyrics collapse for general YouTube videos, and pure Acoustic Backlight Resonance (0 spectrum/horizon clutter).
         val nowPlaying = File(root, "app/src/main/java/com/prism/music/ui/player/NowPlaying.kt").readText()
-        assertTrue("Portrait video must compute width from sleeveMaxWidth", nowPlaying.contains("val columnVideoWidth = sleeveMaxWidth.coerceAtLeast(160.dp)"))
-        assertFalse("Portrait video must not overflow past PLAYER_GUTTER with fullBleedVideoWidth", nowPlaying.contains("fullBleedVideoWidth"))
-        assertTrue("NowPlaying must wire ObsidianReactiveSpectrumBar", nowPlaying.contains("ObsidianReactiveSpectrumBar("))
-        assertTrue("NowPlaying must wire ObsidianAcousticHorizon", nowPlaying.contains("ObsidianAcousticHorizon("))
+        assertTrue("Portrait video must compute full-bleed width inside Fixed Media Stage", nowPlaying.contains("val fullBleedVideoWidth = (sleeveMaxWidth + PLAYER_GUTTER * 2).coerceAtLeast(160.dp)"))
+        assertTrue("General YouTube videos must lock to TitaniumMoonlight neutral darkroom", nowPlaying.contains("ObsidianMoodPalette.TitaniumMoonlight"))
+        assertTrue("General YouTube videos with empty lyrics must collapse mini-lyrics strip", nowPlaying.contains("val hideEmptyVideoStrip = isYouTubeOnly && lyricsState.lines.isEmpty()"))
+        assertTrue("NowPlaying must wire Acoustic Backlight Resonance into PlayheadScrubber", nowPlaying.contains("st.acousticResonance * st.smoothPresence()"))
+        assertFalse("NowPlaying must not render removed ObsidianReactiveSpectrumBar", nowPlaying.contains("ObsidianReactiveSpectrumBar("))
+        assertFalse("NowPlaying must not render removed ObsidianAcousticHorizon", nowPlaying.contains("ObsidianAcousticHorizon("))
 
         // 3. FullscreenVideo HUD removes quality/BT pills and bottom 4-button row, using Settings icon for options sheet
         val fullscreenVideo = File(root, "app/src/main/java/com/prism/music/ui/player/NowPlayingVideo.kt").readText()

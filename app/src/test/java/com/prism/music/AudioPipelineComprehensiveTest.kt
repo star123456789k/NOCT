@@ -1193,24 +1193,82 @@ class AudioPipelineComprehensiveTest {
         }
         assertTrue("Adaptive AGC should bring quiet -34 dBFS tone clearly alive >= 0.45f (got $maxQuietBand)", maxQuietBand >= 0.45f)
 
-        // 3. ReactiveVisualizerState 120fps peak-hold gravity & optical kick ring
+        // 3. NOCT v2.1 §5.1: Acoustic Backlight Resonance (Attack 120ms / Release 450ms) & 5-Bar Micro VU Meter
         val vizState = com.prism.music.ui.player.ReactiveVisualizerState()
-        // Warm up presence & hit a peak on band 4 + hard kick
-        vizState.frame.bassImpact = 0.85f
-        vizState.frame.subBassEnergy = 0.72f
-        vizState.frame.rmsEnergy = 0.65f
-        vizState.frame.bands[4] = 0.92f
-        repeat(40) { vizState.stepPhysics(1f / 120f, com.prism.music.data.prefs.VisualizerStyle.BASS, playing = true) }
-        val peakBeforeDrop = vizState.peakCaps[4]
-        assertTrue("Peak cap should capture high band energy (got $peakBeforeDrop)", peakBeforeDrop >= 0.60f)
-        assertTrue("Hard kick should launch optical resonance ring", vizState.kickRingProgress < 1f)
-
-        // Drop signal to 0 and advance past 0.16s peak-hold window -> peakCap glides downward under gravity
-        vizState.frame.clear()
-        repeat(60) { vizState.stepPhysics(1f / 120f, com.prism.music.data.prefs.VisualizerStyle.BASS, playing = true) }
+        assertEquals(0.120f, com.prism.music.ui.player.ReactiveVisualizerState.ACOUSTIC_RESONANCE_ATTACK_SEC, 0.001f)
+        assertEquals(0.450f, com.prism.music.ui.player.ReactiveVisualizerState.ACOUSTIC_RESONANCE_RELEASE_SEC, 0.001f)
+        assertEquals(5, vizState.microVuLevels.size)
         assertTrue(
-            "Peak cap must glide down under gravity after hold expires (before=$peakBeforeDrop, after=${vizState.peakCaps[4]})",
-            vizState.peakCaps[4] < peakBeforeDrop,
+            "LTPO idle ambient pacing must lie within 30..45fps",
+            com.prism.music.ui.player.ReactiveVisualizerState.IDLE_AMBIENT_FPS in 30f..45f,
         )
+
+        vizState.frame.bassImpact = 0.88f
+        vizState.frame.subBassEnergy = 0.78f
+        vizState.frame.rmsEnergy = 0.65f
+        vizState.frame.bands[2] = 0.90f
+        vizState.frame.bands[15] = 0.72f
+        vizState.frame.bands[32] = 0.54f
+        val dt36 = 1f / com.prism.music.ui.player.ReactiveVisualizerState.IDLE_AMBIENT_FPS
+        repeat(18) { vizState.stepPhysics(dt36, com.prism.music.data.prefs.VisualizerStyle.AUTO, playing = true) }
+        val resonancePeak = vizState.acousticResonance
+        val vuBar0Peak = vizState.microVuLevels[0]
+        assertTrue("Acoustic Backlight Resonance must swell smoothly on low-band energy (got $resonancePeak)", resonancePeak >= 0.55f)
+        assertTrue("5-Bar Micro VU bar 0 must respond to bass bins (got $vuBar0Peak)", vuBar0Peak >= 0.40f)
+        assertTrue("5-Bar Micro VU bar 2 must respond to vocal bins (got ${vizState.microVuLevels[2]})", vizState.microVuLevels[2] > 0.10f)
+
+        // Drop signal to 0 -> 450ms analog release decays smoothly without abrupt cutoff
+        vizState.frame.clear()
+        repeat(12) { vizState.stepPhysics(dt36, com.prism.music.data.prefs.VisualizerStyle.AUTO, playing = true) }
+        assertTrue(
+            "Acoustic Backlight Resonance must decay smoothly with 450ms release (peak=$resonancePeak, after=${vizState.acousticResonance})",
+            vizState.acousticResonance in 0.15f..resonancePeak,
+        )
+
+        // 4. NOCT v2.1 §7.4: Hardware Audio Offload Protection & Zero-Work Pass-Through
+        assertTrue(
+            "Hardware offload must be enabled by default when Visualizer/Haptics/DSP are all OFF",
+            com.prism.music.playback.AudioOffloadPolicy.shouldEnableHardwareOffload(
+                visualizerStyle = com.prism.music.data.prefs.VisualizerStyle.OFF,
+                bassHapticLevel = 0,
+                vocalReactiveLyricsOn = false,
+            ),
+        )
+        assertFalse(
+            "Hardware offload must disable when Visualizer is ON",
+            com.prism.music.playback.AudioOffloadPolicy.shouldEnableHardwareOffload(
+                visualizerStyle = com.prism.music.data.prefs.VisualizerStyle.AUTO,
+                bassHapticLevel = 0,
+                vocalReactiveLyricsOn = false,
+            ),
+        )
+        assertFalse(
+            "Hardware offload must disable when Bass Haptics > 0",
+            com.prism.music.playback.AudioOffloadPolicy.shouldEnableHardwareOffload(
+                visualizerStyle = com.prism.music.data.prefs.VisualizerStyle.OFF,
+                bassHapticLevel = 2,
+                vocalReactiveLyricsOn = false,
+            ),
+        )
+        assertFalse(
+            "Hardware offload must disable when playback speed != 1.0x",
+            com.prism.music.playback.AudioOffloadPolicy.shouldEnableHardwareOffload(
+                visualizerStyle = com.prism.music.data.prefs.VisualizerStyle.OFF,
+                bassHapticLevel = 0,
+                vocalReactiveLyricsOn = false,
+                playbackSpeed = 1.25f,
+            ),
+        )
+        assertFalse(
+            "Hardware offload must disable when loudness normalization or lossless float is ON",
+            com.prism.music.playback.AudioOffloadPolicy.shouldEnableHardwareOffload(
+                visualizerStyle = com.prism.music.data.prefs.VisualizerStyle.OFF,
+                bassHapticLevel = 0,
+                vocalReactiveLyricsOn = false,
+                normalizeEnabled = true,
+            ),
+        )
+        val processor = com.prism.music.playback.ReactiveAudioProcessor()
+        assertEquals(!com.prism.music.playback.ReactiveAudioEngine.isListening, processor.isZeroWorkPassThrough)
     }
 }

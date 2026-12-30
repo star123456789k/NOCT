@@ -21,14 +21,20 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import com.prism.music.custom.vfx.MoodTransitionPhysics
 import com.prism.music.custom.vfx.MoodVfxRecipe
 import com.prism.music.custom.vfx.MoodVfxRecipeRegistry
 import com.prism.music.custom.vfx.OpticalParticlePool
+import com.prism.music.custom.vfx.OpticalSpatialMask
 import com.prism.music.custom.vfx.OpticalVfxCoordinator
 import com.prism.music.ui.theme.obsidian.ObsidianMoodPalette
 import androidx.lifecycle.Lifecycle
@@ -39,7 +45,7 @@ import com.prism.music.data.lyrics.LyricLine
 import com.prism.music.data.model.Song
 import com.prism.music.data.prefs.PerformancePart
 import com.prism.music.ui.components.rememberArtPalette
-import com.prism.music.ui.player.FrameRate120Gate
+import com.prism.music.ui.player.ReactiveVisualizerState
 import com.prism.music.ui.player.onDark
 import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.LocalContainer
@@ -155,9 +161,9 @@ enum class MoodEffectTheme(
 }
 
 /**
- * NOCT 디자인 헌법 v2.0 플레이어 전용 추상 광학 대기 이펙트 6종 (`OFF` + 활성 5종).
- * - 보관함 `분위기별 모음`의 60종 [MoodEffectTheme] AI 분류 자산은 그대로 보존하고,
- *   메인 플레이어 시각 연출은 이 5가지 절제된 추상 광학 대기(최대 알파 `0.25f`)로만 수렴시킵니다.
+ * NOCT Design Specification v2.1 §5.2 — 플레이어 전용 추상 광학 대기 6종 (`OFF` + 활성 6종).
+ * - 보관함 `분위기별 모음`의 60종 [MoodEffectTheme] AI 가사 감성 분류 엔진은 100% 보존하고,
+ *   재생 화면 시각 연출은 구상적 쇼 요소 없이 6개의 순수 추상 광학 대기(최대 알파 `0.18f..0.25f`)로만 매핑합니다.
  */
 enum class PlayerAtmosphereEffect(
     val labelKo: String,
@@ -166,11 +172,12 @@ enum class PlayerAtmosphereEffect(
     val subtitleEn: String,
 ) {
     OFF("없음", "Off", "이펙트 끄기", "Effect off"),
-    RAIN_STREAK("빗결", "Rain Streak", "잔잔한 사선 빗줄기", "Subtle diagonal rain"),
-    SOFT_SNOW_DOF("설경 보케", "Soft Snow", "부드럽게 흩날리는 눈꽃", "Soft drifting snow"),
-    STARDUST_VEIL("별빛 성단", "Stardust", "은은한 별빛과 유성", "Subtle starlight & meteors"),
-    GLASS_RAINDROP("유리창 물방울", "Raindrop", "유리창을 흐르는 물방울", "Raindrops on glass"),
-    DREAM_VEIL("실크 오로라", "Aurora", "은은하게 번지는 오로라", "Soft drifting aurora");
+    GLASS_RAIN("유리창 빗방울", "Glass Rain", "외곽 유리면을 흐르는 빗방울 궤적", "Slow raindrop trails on outer glass"),
+    FINE_DUST("극세사 부유", "Fine Dust", "3중 심도로 흐르는 미세 입자", "3-tier DOF fine drifting particles"),
+    WARM_CANDLELIGHT("촛불 온기", "Warm Candlelight", "가장자리의 앰버·로즈 보케와 플리커", "Warm edge amber bokeh & flicker"),
+    SILK_VEIL("실크 광막", "Silk Veil", "앨범 뒤편을 느리게 횡단하는 유체 광막", "Slow fluid silk veil behind art"),
+    ANALOG_FILM("아날로그 필름", "Analog Film", "미세 그레인 · 더스트 · 모서리 라이트 리크", "Fine grain, dust & edge light leak"),
+    OPTICAL_SHIMMER("아나모픽 광택", "Optical Shimmer", "얇은 수평 아나모픽 플레어와 미세 글린트", "Thin horizontal flare & micro glints");
 
     val label: String
         get() = com.prism.music.trBi(labelKo, labelEn)
@@ -183,89 +190,93 @@ enum class PlayerAtmosphereEffect(
 
     companion object {
         val ACTIVE_EFFECTS: List<PlayerAtmosphereEffect> = listOf(
-            RAIN_STREAK,
-            SOFT_SNOW_DOF,
-            STARDUST_VEIL,
-            GLASS_RAINDROP,
-            DREAM_VEIL,
+            GLASS_RAIN,
+            FINE_DUST,
+            WARM_CANDLELIGHT,
+            SILK_VEIL,
+            ANALOG_FILM,
+            OPTICAL_SHIMMER,
         )
 
-        /** 60종 AI 분위기 분류 결과를 5종 추상 광학 대기로 완전 매핑 (누락 없음). */
+        /** 60종 AI 분위기 분류 결과를 v2.1 6종 순수 추상 광학 대기로 완전 매핑 (누락 없음). */
         fun fromMoodTheme(theme: MoodEffectTheme): PlayerAtmosphereEffect = when (theme) {
-            // 빗결 (Rain Streak) — 10종
+            // 1. Glass Rain (비, 도시비, 이별, 폭풍, 카페 등) — 8종
             MoodEffectTheme.RAIN,
             MoodEffectTheme.CITY_RAIN,
+            MoodEffectTheme.BREAKUP,
             MoodEffectTheme.STORM,
             MoodEffectTheme.THUNDER_CLOUD,
-            MoodEffectTheme.MIDNIGHT_DRIVE,
-            MoodEffectTheme.NEON_CITY,
-            MoodEffectTheme.CYBER,
-            MoodEffectTheme.FIRE_SPARKS,
-            MoodEffectTheme.DESERT,
-            MoodEffectTheme.BAMBOO_WIND,
-            -> RAIN_STREAK
+            MoodEffectTheme.COFFEE_CAFE,
+            MoodEffectTheme.CHERRY_WINE,
+            MoodEffectTheme.WATER_RIPPLE,
+            -> GLASS_RAIN
 
-            // 설경 보케 (Soft Snow DOF) — 14종
+            // 2. Fine Dust (눈, 겨울, 밤하늘, 우주, 유성우, 성탄 등) — 12종
             MoodEffectTheme.SNOW,
             MoodEffectTheme.BLIZZARD,
             MoodEffectTheme.WINTER,
             MoodEffectTheme.SNOWY_NIGHT,
-            MoodEffectTheme.CHERRY_BLOSSOM,
-            MoodEffectTheme.SPRING,
-            MoodEffectTheme.AUTUMN,
-            MoodEffectTheme.DANDELION,
-            MoodEffectTheme.WISTERIA,
-            MoodEffectTheme.SUNFLOWER,
-            MoodEffectTheme.FOREST,
-            MoodEffectTheme.LOVE,
-            MoodEffectTheme.FIREFLY,
-            MoodEffectTheme.LANTERN,
-            -> SOFT_SNOW_DOF
-
-            // 별빛 성단 (Stardust Veil) — 14종
             MoodEffectTheme.NIGHT_SKY,
             MoodEffectTheme.COSMIC_DUST,
             MoodEffectTheme.SPACE,
             MoodEffectTheme.METEOR_SHOWER,
             MoodEffectTheme.MOONLIGHT,
-            MoodEffectTheme.BLOOD_MOON,
-            MoodEffectTheme.FIREWORKS,
-            MoodEffectTheme.FIRE,
-            MoodEffectTheme.GOLD_LUXURY,
-            MoodEffectTheme.CRYSTAL_PRISM,
-            MoodEffectTheme.SUN_GLINT,
-            MoodEffectTheme.CLUB,
+            MoodEffectTheme.DANDELION,
+            MoodEffectTheme.FIREFLY,
             MoodEffectTheme.ANIME_MAGIC,
-            MoodEffectTheme.SUMMER,
-            -> STARDUST_VEIL
+            -> FINE_DUST
 
-            // 유리창 물방울 (Glass Raindrop) — 10종
-            MoodEffectTheme.BREAKUP,
-            MoodEffectTheme.COFFEE_CAFE,
-            MoodEffectTheme.CHERRY_WINE,
-            MoodEffectTheme.VINYL_LOUNGE,
-            MoodEffectTheme.NOSTALGIA,
-            MoodEffectTheme.ROSE,
+            // 3. Warm Candlelight (사랑, 촛불, 풍등, 불꽃, 노을, 재즈바 등) — 11종
+            MoodEffectTheme.LOVE,
             MoodEffectTheme.CANDLELIGHT,
-            MoodEffectTheme.WATER_RIPPLE,
+            MoodEffectTheme.LANTERN,
+            MoodEffectTheme.FIRE,
+            MoodEffectTheme.FIREWORKS,
+            MoodEffectTheme.FIRE_SPARKS,
+            MoodEffectTheme.SUNSET,
+            MoodEffectTheme.GOLDEN_HOUR,
+            MoodEffectTheme.DAWN,
+            MoodEffectTheme.ROSE,
+            MoodEffectTheme.GOLD_LUXURY,
+            -> WARM_CANDLELIGHT
+
+            // 4. Silk Veil (바다, 호수, 심해, 오로라, 꿈, 안개, 구름 등) — 12종
+            MoodEffectTheme.OCEAN,
             MoodEffectTheme.UNDERWATER,
             MoodEffectTheme.MIDNIGHT_OCEAN,
-            -> GLASS_RAINDROP
-
-            // 실크 오로라 (Dream Veil) — 12종
-            MoodEffectTheme.DREAM,
             MoodEffectTheme.AURORA,
+            MoodEffectTheme.DREAM,
             MoodEffectTheme.MIST_FOG,
             MoodEffectTheme.CLOUD_SKY,
             MoodEffectTheme.PASTEL_CLOUDS,
-            MoodEffectTheme.DAWN,
-            MoodEffectTheme.SUNSET,
-            MoodEffectTheme.GOLDEN_HOUR,
-            MoodEffectTheme.RAINBOW,
-            MoodEffectTheme.OCEAN,
+            MoodEffectTheme.FOREST,
+            MoodEffectTheme.BAMBOO_WIND,
             MoodEffectTheme.BUTTERFLY,
             MoodEffectTheme.PAPER_PLANE,
-            -> DREAM_VEIL
+            -> SILK_VEIL
+
+            // 5. Analog Film (레트로, 바이닐, 가을, 사막, 붉은 달 등) — 5종
+            MoodEffectTheme.NOSTALGIA,
+            MoodEffectTheme.VINYL_LOUNGE,
+            MoodEffectTheme.AUTUMN,
+            MoodEffectTheme.DESERT,
+            MoodEffectTheme.BLOOD_MOON,
+            -> ANALOG_FILM
+
+            // 6. Optical Shimmer (사이버, 네온, 드라이브, 프리즘, 봄·여름·벚꽃 등) — 12종
+            MoodEffectTheme.CYBER,
+            MoodEffectTheme.NEON_CITY,
+            MoodEffectTheme.MIDNIGHT_DRIVE,
+            MoodEffectTheme.CRYSTAL_PRISM,
+            MoodEffectTheme.RAINBOW,
+            MoodEffectTheme.SPRING,
+            MoodEffectTheme.SUMMER,
+            MoodEffectTheme.CHERRY_BLOSSOM,
+            MoodEffectTheme.WISTERIA,
+            MoodEffectTheme.SUNFLOWER,
+            MoodEffectTheme.SUN_GLINT,
+            MoodEffectTheme.CLUB,
+            -> OPTICAL_SHIMMER
         }
 
         fun fromKey(raw: String?): PlayerAtmosphereEffect? {
@@ -277,8 +288,17 @@ enum class PlayerAtmosphereEffect(
             }
         }
 
-        fun fromStoredOrLegacy(raw: String?): PlayerAtmosphereEffect? =
-            fromKey(raw) ?: MoodEffectTheme.fromKey(raw)?.let(::fromMoodTheme)
+        /** Safely migrates legacy v2.0 5-mode keys and 60-theme keys onto the v2.1 6 optical engines. */
+        fun fromStoredOrLegacy(raw: String?): PlayerAtmosphereEffect? {
+            fromKey(raw)?.let { return it }
+            val norm = raw?.trim()?.uppercase() ?: return null
+            return when (norm) {
+                "RAIN_STREAK", "GLASS_RAINDROP" -> GLASS_RAIN
+                "SOFT_SNOW_DOF", "STARDUST_VEIL" -> FINE_DUST
+                "DREAM_VEIL" -> SILK_VEIL
+                else -> MoodEffectTheme.fromKey(raw)?.let(::fromMoodTheme)
+            }
+        }
     }
 }
 
@@ -2113,15 +2133,6 @@ fun MoodEffectOverlayLayer(
         anim.hasCurrentMood() ||
         anim.hasOutgoingMood()
     val activeAnim = visible && lifecycleStarted && !overlayPaused && hasEffect
-    val view = LocalView.current
-    DisposableEffect(activeAnim && isPlaying, view) {
-        if (activeAnim && isPlaying && Build.VERSION.SDK_INT >= 35) {
-            FrameRate120Gate.acquire(view)
-            onDispose { FrameRate120Gate.release(view) }
-        } else {
-            onDispose { }
-        }
-    }
 
     LaunchedEffect(activeAnim) {
         if (!activeAnim) {
@@ -2133,10 +2144,13 @@ fun MoodEffectOverlayLayer(
         if (!canvasMounted && (anim.hasCurrentMood() || anim.hasOutgoingMood())) {
             canvasMounted = true
         }
+        // NOCT v2.1 §7.3: LTPO OLED dual frame pacing — idle optical atmosphere paces at ~36fps (30~45fps band)
+        // so LTPO panels enter low-power refresh rates while keeping touch/scroll transitions at 120fps.
+        val activeIdleIntervalNs = ReactiveVisualizerState.IDLE_AMBIENT_FRAME_INTERVAL_NS
         val pausedFrameIntervalSec = 1f / 24f
         val pausedIdleParkSec = 45f
-        var lastNanos = -1L
-        var smoothDt = 1f / 60f
+        var lastEmittedNanos = -1L
+        var smoothDt = 1f / ReactiveVisualizerState.IDLE_AMBIENT_FPS
         var firstFrame = true
         var pausedAccumDt = 0f
         var pausedIdleSec = 0f
@@ -2144,11 +2158,18 @@ fun MoodEffectOverlayLayer(
             var parkForEmpty = false
             var parkForPausedIdle = false
             withFrameNanos { nowNanos ->
-                val rawDt = if (lastNanos < 0L) (1f / 60f) else ((nowNanos - lastNanos) / 1_000_000_000f).coerceIn(0.002f, 0.035f)
-                lastNanos = nowNanos
+                if (lastEmittedNanos >= 0L && (nowNanos - lastEmittedNanos) < activeIdleIntervalNs) {
+                    return@withFrameNanos
+                }
+                val rawDt = if (lastEmittedNanos < 0L) {
+                    1f / ReactiveVisualizerState.IDLE_AMBIENT_FPS
+                } else {
+                    ((nowNanos - lastEmittedNanos) / 1_000_000_000f).coerceIn(0.004f, 0.080f)
+                }
+                lastEmittedNanos = nowNanos
                 smoothDt = if (firstFrame) rawDt else (smoothDt * 0.72f + rawDt * 0.28f)
                 firstFrame = false
-                val dt = smoothDt.coerceIn(0.002f, 0.035f)
+                val dt = smoothDt.coerceIn(0.004f, 0.080f)
 
                 val hasMood = anim.hasCurrentMood()
                 val wantVisible = hasMood && visibleRef.value
@@ -2229,14 +2250,14 @@ fun MoodEffectOverlayLayer(
                 if (anim.hasCurrentMood() && visibleRef.value && !canvasMounted) {
                     canvasMounted = true
                 }
-                lastNanos = -1L
+                lastEmittedNanos = -1L
                 firstFrame = true
                 pausedAccumDt = 0f
                 pausedIdleSec = 0f
             } else if (parkForPausedIdle) {
                 val parkedMoodTick = moodChangeTick.longValue
                 snapshotFlow { isPlayingRef.value || !visibleRef.value || moodChangeTick.longValue != parkedMoodTick }.first { it }
-                lastNanos = -1L
+                lastEmittedNanos = -1L
                 firstFrame = true
                 pausedAccumDt = 0f
                 pausedIdleSec = 0f
@@ -2255,7 +2276,28 @@ fun MoodEffectOverlayLayer(
     Box(
         modifier
             .fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithCache {
+                val w = size.width.coerceAtLeast(1f)
+                val h = size.height.coerceAtLeast(1f)
+                val cx = w * 0.50f
+                val cy = h * 0.54f
+                val rx = (w * 0.42f).coerceAtLeast(1f)
+                val ry = (h * 0.44f).coerceAtLeast(1f)
+                val scaleY = (ry / rx).coerceAtLeast(0.1f)
+                val invScaleY = 1f / scaleY
+                val maskTop = cy - cy * invScaleY
+                val maskHeight = h * invScaleY
+                // NOCT v2.1 §5.2 Guardrail 2: Cached outer-15% sanctuary DstIn mask (0 allocations/frame).
+                // Central artwork/lyrics/controls stay <= 0.20f alpha while outer 15% rails & top crown breathe at 1.0f.
+                val sanctuaryMaskBrush = Brush.radialGradient(
+                    0.00f to Color.Black.copy(alpha = 0.16f),
+                    0.56f to Color.Black.copy(alpha = OpticalSpatialMask.PLAYER_SANCTUARY_CENTER_MAX_ALPHA),
+                    0.82f to Color.Black.copy(alpha = 0.72f),
+                    1.00f to Color.Black,
+                    center = Offset(cx, cy),
+                    radius = rx,
+                )
                 onDrawBehind {
                     @Suppress("UNUSED_VARIABLE")
                     val tick = frameTick.longValue
@@ -2311,6 +2353,19 @@ fun MoodEffectOverlayLayer(
                             )
                         }
                     }
+
+                    // Enforce outer-15% + top-crown sanctuary mask via single cached elliptical DstIn pass
+                    drawContext.canvas.save()
+                    drawContext.canvas.translate(cx, cy)
+                    drawContext.canvas.scale(1f, scaleY)
+                    drawContext.canvas.translate(-cx, -cy)
+                    drawRect(
+                        brush = sanctuaryMaskBrush,
+                        topLeft = Offset(0f, maskTop),
+                        size = Size(w, maskHeight),
+                        blendMode = BlendMode.DstIn,
+                    )
+                    drawContext.canvas.restore()
                 }
             },
     )

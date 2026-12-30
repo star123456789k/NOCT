@@ -317,14 +317,7 @@ internal object ObsidianMoodSymbols {
         moveTo(6.4f, 17.6f); lineTo(17.6f, 6.4f)
     }
 
-    /** Restrained diagonal fine light streaks for Rain Streak ("빗결"). */
-    val RainStreak: ImageVector = symbol("RainStreak") {
-        moveTo(8.5f, 4.5f); lineTo(5.5f, 13.5f)
-        moveTo(14.5f, 4.5f); lineTo(10.5f, 16.5f)
-        moveTo(19f, 8.5f); lineTo(16f, 18.5f)
-    }
-
-    /** Soft vertical-ribbon silk aurora for Dream Veil ("실크 오로라"). */
+    /** Soft vertical-ribbon silk veil for Silk Veil ("실크 광막"). */
     val SilkAurora: ImageVector = symbol("SilkAurora") {
         moveTo(4.5f, 17.5f)
         curveTo(7.5f, 11f, 9.5f, 11f, 12f, 15.5f)
@@ -333,17 +326,37 @@ internal object ObsidianMoodSymbols {
         curveTo(7.5f, 6.5f, 10.5f, 6.5f, 13.5f, 10.5f)
     }
 
-    /** Monochrome symbol mapper for the 6 curated v2.0 player optical atmosphere modes. */
-    fun of(atmosphere: com.prism.music.custom.PlayerAtmosphereEffect): ImageVector = when (atmosphere) {
-        com.prism.music.custom.PlayerAtmosphereEffect.OFF -> AtmosphereOff
-        com.prism.music.custom.PlayerAtmosphereEffect.RAIN_STREAK -> RainStreak
-        com.prism.music.custom.PlayerAtmosphereEffect.SOFT_SNOW_DOF -> SnowFlake
-        com.prism.music.custom.PlayerAtmosphereEffect.STARDUST_VEIL -> NightStars
-        com.prism.music.custom.PlayerAtmosphereEffect.GLASS_RAINDROP -> RainDrop
-        com.prism.music.custom.PlayerAtmosphereEffect.DREAM_VEIL -> SilkAurora
+    /** Minimal 35mm analog film frame for Analog Film ("아날로그 필름"). */
+    val FilmFrame: ImageVector = symbol("FilmFrame") {
+        moveTo(4.5f, 5.5f); lineTo(19.5f, 5.5f); lineTo(19.5f, 18.5f); lineTo(4.5f, 18.5f); close()
+        moveTo(8f, 5.5f); lineTo(8f, 18.5f)
+        moveTo(16f, 5.5f); lineTo(16f, 18.5f)
+        moveTo(4.5f, 9.8f); lineTo(8f, 9.8f)
+        moveTo(4.5f, 14.2f); lineTo(8f, 14.2f)
+        moveTo(16f, 9.8f); lineTo(19.5f, 9.8f)
+        moveTo(16f, 14.2f); lineTo(19.5f, 14.2f)
     }
 
-    /** Returns the full curated player atmosphere->symbol map (6 entries). */
+    /** Horizontal anamorphic cinema lens flare streak for Optical Shimmer ("아나모픽 광택"). */
+    val AnamorphicFlare: ImageVector = symbol("AnamorphicFlare") {
+        moveTo(3f, 12f); lineTo(21f, 12f)
+        moveTo(12f, 6f); lineTo(12f, 18f)
+        moveTo(8.5f, 8.5f); lineTo(15.5f, 15.5f)
+        moveTo(15.5f, 8.5f); lineTo(8.5f, 15.5f)
+    }
+
+    /** Monochrome symbol mapper for NOCT v2.1 6 curated optical atmosphere engines + OFF (7 entries). */
+    fun of(atmosphere: com.prism.music.custom.PlayerAtmosphereEffect): ImageVector = when (atmosphere) {
+        com.prism.music.custom.PlayerAtmosphereEffect.OFF -> AtmosphereOff
+        com.prism.music.custom.PlayerAtmosphereEffect.GLASS_RAIN -> RainDrop
+        com.prism.music.custom.PlayerAtmosphereEffect.FINE_DUST -> NightStars
+        com.prism.music.custom.PlayerAtmosphereEffect.WARM_CANDLELIGHT -> FlameMinimal
+        com.prism.music.custom.PlayerAtmosphereEffect.SILK_VEIL -> SilkAurora
+        com.prism.music.custom.PlayerAtmosphereEffect.ANALOG_FILM -> FilmFrame
+        com.prism.music.custom.PlayerAtmosphereEffect.OPTICAL_SHIMMER -> AnamorphicFlare
+    }
+
+    /** Returns the full curated player atmosphere->symbol map (7 entries: OFF + 6 optical engines). */
     fun allAtmosphereSymbols(): Map<com.prism.music.custom.PlayerAtmosphereEffect, ImageVector> =
         com.prism.music.custom.PlayerAtmosphereEffect.entries.associateWith(::of)
 

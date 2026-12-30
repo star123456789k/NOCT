@@ -351,7 +351,7 @@ class ObsidianDesignSystemTest {
         assertTrue(com.prism.music.ui.player.ObsidianMoodSymbols.AutoSparkle.root.size > 0)
         assertTrue(com.prism.music.ui.player.ObsidianMoodSymbols.AccentRing.root.size > 0)
         val atmoMap = com.prism.music.ui.player.ObsidianMoodSymbols.allAtmosphereSymbols()
-        assertEquals(6, atmoMap.size)
+        assertEquals(7, atmoMap.size)
         for ((atmo, vector) in atmoMap) {
             assertTrue("Vector for ${atmo.name} should have non-empty nodes", vector.root.size > 0)
             assertEquals(24.dp, vector.defaultWidth)
@@ -615,64 +615,82 @@ class ObsidianDesignSystemTest {
         assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_ALPHA in 0.35f..0.55f)
         assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE > com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_IDLE)
 
-        // 4. Pure-text Geist Mono audio quality telemetry below scrubber
-        assertEquals(10.5.sp, com.prism.music.ui.player.NOCT_QUALITY_TEXT_SIZE)
+        // 4. Pure-text Geist Mono DAC audio/video telemetry below scrubber (NOCT v2.1 §4.3)
+        assertEquals(10.sp, com.prism.music.ui.player.NOCT_QUALITY_TEXT_SIZE)
         assertEquals(0.08.em, com.prism.music.ui.player.NOCT_QUALITY_LETTER_SPACING)
         assertEquals(" · ", com.prism.music.ui.player.NOCT_QUALITY_SEPARATOR)
         assertEquals(Color.White.copy(alpha = 0.60f), com.prism.music.ui.player.NOCT_QUALITY_CODEC_COLOR)
+        assertEquals(Color.White.copy(alpha = 0.54f), com.prism.music.ui.player.NOCT_QUALITY_LOSSY_CODEC_COLOR)
+        assertEquals(Color.White.copy(alpha = 0.82f), com.prism.music.ui.player.NOCT_QUALITY_PREMIUM_ITAG_COLOR)
         assertEquals(Color.White.copy(alpha = 0.28f), com.prism.music.ui.player.NOCT_QUALITY_SEPARATOR_COLOR)
-        assertEquals(Color.White.copy(alpha = 0.54f), com.prism.music.ui.player.NOCT_QUALITY_DETAIL_COLOR)
+        assertEquals(Color.White.copy(alpha = 0.48f), com.prism.music.ui.player.NOCT_QUALITY_DETAIL_COLOR)
         assertEquals(3.5.dp, com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_DOT_SIZE)
+        assertEquals(2.5.dp, com.prism.music.ui.player.NOCT_QUALITY_PREMIUM_OPUS_DOT_SIZE)
         assertEquals(6.dp, com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_GLOW_RADIUS)
         assertEquals(Color(0xFFE2C08D), com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_DOT_COLOR)
-        assertEquals(Color(0xFFEFE2CE).copy(alpha = 0.78f), com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_CODEC_COLOR)
+        assertEquals(Color(0xFFDCE3EC), com.prism.music.ui.player.NOCT_QUALITY_PREMIUM_OPUS_DOT_COLOR)
+        assertEquals(Color(0xFFEFE2CE).copy(alpha = 0.80f), com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_CODEC_COLOR)
 
         val opus774 = com.prism.music.ui.player.resolveNoctAudioQuality(
             com.prism.music.playback.NerdStats(codec = "audio/opus", itag = 774, sampleRate = 48_000, streamBitrateKbps = 250),
         )!!
-        assertEquals("OPUS 774 · 250 KBPS", opus774.displayText)
+        assertEquals("OPUS 774 · 250K", opus774.displayText)
+        assertEquals("OPUS 774 · 48K", opus774.compactDisplayText)
+        assertTrue(opus774.isPremiumOpus)
         assertFalse(opus774.isLosslessOrHiRes)
 
         val opus251 = com.prism.music.ui.player.resolveNoctAudioQuality(
             com.prism.music.playback.NerdStats(codec = "opus", itag = 251, sampleRate = 48_000, streamBitrateKbps = 117),
         )!!
-        assertEquals("OPUS 251 · 117 KBPS", opus251.displayText)
+        assertEquals("OPUS 251 · 117K", opus251.displayText)
+        assertEquals("OPUS 251 · 48K", opus251.compactDisplayText)
+        assertFalse(opus251.isPremiumOpus)
         assertFalse(opus251.isLosslessOrHiRes)
+
+        val video1080 = com.prism.music.ui.player.resolveNoctAudioQuality(
+            com.prism.music.playback.NerdStats(codec = "opus", itag = 251, sampleRate = 48_000, streamBitrateKbps = 128),
+            videoMode = true,
+            videoHeight = 1080,
+        )!!
+        assertEquals("1080P · OPUS 251", video1080.displayText)
+        assertEquals("1080P", video1080.videoPrefix)
+        assertFalse(video1080.isLosslessOrHiRes)
 
         val aac140 = com.prism.music.ui.player.resolveNoctAudioQuality(
             com.prism.music.playback.NerdStats(codec = "mp4a.40.2", itag = 140, sampleRate = 44_100, streamBitrateKbps = 129),
         )!!
-        assertEquals("AAC 140 · 129 KBPS", aac140.displayText)
+        assertEquals("AAC 140 · 129K", aac140.displayText)
         assertFalse(aac140.isLosslessOrHiRes)
 
         val mp3Local = com.prism.music.ui.player.resolveNoctAudioQuality(
             com.prism.music.playback.NerdStats(source = "On this phone · MP3", codec = "audio/mpeg", sampleRate = 44_100, streamBitrateKbps = 320),
         )!!
-        assertEquals("MP3 · 320 KBPS", mp3Local.displayText)
+        assertEquals("MP3 · 320K", mp3Local.displayText)
         assertFalse(mp3Local.isLosslessOrHiRes)
 
         val flac16 = com.prism.music.ui.player.resolveNoctAudioQuality(
             com.prism.music.playback.NerdStats(source = "Lossless · FLAC", codec = "audio/flac", bitDepth = 16, sampleRate = 48_000, streamBitrateKbps = 980),
         )!!
-        assertEquals("FLAC 16/48 · 980 KBPS", flac16.displayText)
+        assertEquals("FLAC · 16/48", flac16.displayText)
+        assertEquals("FLAC · 16/48", flac16.compactDisplayText)
         assertTrue(flac16.isLosslessOrHiRes)
 
         val flac24 = com.prism.music.ui.player.resolveNoctAudioQuality(
             com.prism.music.playback.NerdStats(source = "Lossless · FLAC", codec = "audio/flac", bitDepth = 24, sampleRate = 96_000, streamBitrateKbps = 2840),
         )!!
-        assertEquals("FLAC 24/96 · 2840 KBPS", flac24.displayText)
+        assertEquals("FLAC · 24/96", flac24.displayText)
         assertTrue(flac24.isLosslessOrHiRes)
 
         val alac16 = com.prism.music.ui.player.resolveNoctAudioQuality(
             com.prism.music.playback.NerdStats(source = "Lossless · ALAC", codec = "alac", bitDepth = 16, sampleRate = 44_100, streamBitrateKbps = 910),
         )!!
-        assertEquals("ALAC 16/44.1 · 910 KBPS", alac16.displayText)
+        assertEquals("ALAC · 16/44.1", alac16.displayText)
         assertTrue(alac16.isLosslessOrHiRes)
 
         val wavNoBitrate = com.prism.music.ui.player.resolveNoctAudioQuality(
             com.prism.music.playback.NerdStats(source = "Lossless · WAV", codec = "audio/raw", bitDepth = 24, sampleRate = 96_000),
         )!!
-        assertEquals("WAV 24/96", wavNoBitrate.displayText)
+        assertEquals("WAV · 24/96", wavNoBitrate.displayText)
         assertEquals("", wavNoBitrate.bitrateText)
         assertTrue(wavNoBitrate.isLosslessOrHiRes)
 
@@ -1783,5 +1801,55 @@ class ObsidianDesignSystemTest {
         assertTrue(readme.contains("Nocturne Eclipse"))
         assertTrue(readme.contains("Pretendard JP"))
         assertFalse("README must not mention removed Edge Mood Ring", readme.contains("Edge Mood Ring", ignoreCase = true))
+    }
+
+    @Test
+    fun noctDesignSpecV2_1_tokensTitleCleanerAndOfficialSpecDocAreVerified() {
+        // 1. Official v2.1 Final tokens on ObsidianColors
+        assertEquals(Color(0xFFB2B2BC), ObsidianColors.TextSubtitle)
+        assertEquals(Color(0xFF868692), ObsidianColors.TextMetaOnL0)
+        assertEquals(Color(0xFF9494A0), ObsidianColors.TextMetaOnL2)
+        assertEquals(Color(0xFFE2C08D), ObsidianColors.LedLossless)
+        assertEquals(Color(0xFFDCE3EC), ObsidianColors.LedPremiumOpus)
+        assertEquals(Color(0xFF829AB8), ObsidianColors.AccentAiSlate)
+
+        // 2. Whitelist-based ObsidianTitleCleaner protects artistic titles and dims noisy tags
+        assertTrue(
+            "Artistic parenthetical '404 (New Era)' must NOT be dimmed",
+            com.prism.music.ui.theme.obsidian.ObsidianTitleCleaner.dimmedTagRanges("404 (New Era)").isEmpty(),
+        )
+        assertTrue(
+            "Artistic parenthetical '연애의 조건 (LOVE OPTION)' must NOT be dimmed",
+            com.prism.music.ui.theme.obsidian.ObsidianTitleCleaner.dimmedTagRanges("연애의 조건 (LOVE OPTION)").isEmpty(),
+        )
+        val mvRanges = com.prism.music.ui.theme.obsidian.ObsidianTitleCleaner.dimmedTagRanges("밤양갱 (Official M/V)")
+        assertEquals(1, mvRanges.size)
+        assertEquals("(Official M/V)", "밤양갱 (Official M/V)".substring(mvRanges[0].first, mvRanges[0].last + 1))
+
+        val liveBracketRanges = com.prism.music.ui.theme.obsidian.ObsidianTitleCleaner.dimmedTagRanges("Idol [4K 60fps Live 직캠]")
+        assertEquals(1, liveBracketRanges.size)
+        assertEquals("[4K 60fps Live 직캠]", "Idol [4K 60fps Live 직캠]".substring(liveBracketRanges[0].first, liveBracketRanges[0].last + 1))
+
+        val pipeTitle = "Nocturne (feat. Artist) | Official Audio"
+        val pipeRanges = com.prism.music.ui.theme.obsidian.ObsidianTitleCleaner.dimmedTagRanges(pipeTitle)
+        assertEquals(2, pipeRanges.size)
+        assertEquals("(feat. Artist)", pipeTitle.substring(pipeRanges[0].first, pipeRanges[0].last + 1))
+        assertTrue(pipeTitle.substring(pipeRanges[1].first, pipeRanges[1].last + 1).contains("Official Audio"))
+
+        val formatted = com.prism.music.ui.theme.obsidian.ObsidianTitleCleaner.format(pipeTitle)
+        assertEquals(pipeTitle, formatted.text)
+        assertTrue(formatted.spanStyles.any { it.item.color == ObsidianColors.TextMetaOnL0 })
+
+        // 3. Official Design Specification v2.1 Final document saved in docs/
+        val repoRoot = java.io.File(".").canonicalFile.let {
+            if (java.io.File(it, "docs/NOCT_DESIGN_SPEC_v2.1.md").exists()) it else it.parentFile
+        }
+        val specDoc = java.io.File(repoRoot, "docs/NOCT_DESIGN_SPEC_v2.1.md")
+        assertTrue("docs/NOCT_DESIGN_SPEC_v2.1.md must exist", specDoc.isFile)
+        val specText = specDoc.readText()
+        assertTrue(specText.contains("NOCT Design System & UI Specification (v2.1 Final)"))
+        assertTrue(specText.contains("Acoustic Backlight Resonance"))
+        assertTrue(specText.contains("Hardware Audio Offload"))
+        assertTrue(specText.contains("ObsidianTitleCleaner") || specText.contains("화이트리스트 기반 타이틀 클리너"))
     }
 }

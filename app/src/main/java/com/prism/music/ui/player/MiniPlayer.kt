@@ -355,11 +355,19 @@ fun MiniPlayer(
                         .fillMaxWidth()
                         .clipToBounds(),
                 ) {
+                    val miniTitleInk = if (dark) com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary else scheme.onSurface
+                    val miniCleanedTitle = remember(song.title, miniTitleInk) {
+                        com.prism.music.ui.theme.obsidian.ObsidianTitleCleaner.format(
+                            title = song.title,
+                            primaryColor = miniTitleInk,
+                            dimColor = com.prism.music.ui.theme.obsidian.ObsidianColors.TextMetaOnL2,
+                        )
+                    }
                     Text(
-                        song.title,
+                        miniCleanedTitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        color = if (dark) com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary else scheme.onSurface,
+                        color = miniTitleInk,
                         style = com.prism.music.custom.CustomScriptLocale.applyScriptLocale(
                             MaterialTheme.typography.titleSmall,
                             song.title,

@@ -345,6 +345,9 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         // Matching the display to the video's frame rate also throttled the whole
         // app (lyrics included) to 60 Hz; the UI should stay at the panel's full rate.
         player.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+        // NOCT v2.1 §7.4: Enable Hardware Audio Offload at startup whenever Visualizer/DSP are OFF;
+        // subsequent mode transitions occur strictly at track boundaries (onMediaItemTransition).
+        applyAudioOffloadPolicy()
         // Shuffled, Previous goes back to the song played last (see HistoryShuffleOrder).
         player.setShuffleOrder(HistoryShuffleOrder(IntArray(0)) { player.currentMediaItemIndex })
         player.addListener(this)
@@ -965,6 +968,8 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         // Next pressed (or a song picked) before this one had its say: a skip, for recommendations' sake.
         flushPlayTime(skipped = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)
         applyLiveVideo()
+        // NOCT v2.1 §7.4: Re-evaluate Hardware Audio Offload strictly at track boundary (0 mid-track pops/dropouts).
+        applyAudioOffloadPolicy()
         val song = mediaItem?.toSong() ?: run {
             if (::floatingLyrics.isInitialized) floatingLyrics.onSongChanged()
             return
@@ -2539,6 +2544,50 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
         }
     }
 
+    private var lastAppliedAudioOffload: Boolean? = null
+
+    /**
+     * NOCT v2.1 §7.4 — Hardware Audio Offload Protection:
+     * Keeps Android hardware audio offload 100% enabled when Visualizer (`OFF` default), Bass Haptics,
+     * Vocal-Reactive Lyrics, custom speed/pitch, normalization, lossless float output, in-app volume
+     * scaling, and crossfade mixing are all inactive. Called only at service init or track boundaries
+     * ([onMediaItemTransition]) so mid-track playback never glitches or pops.
+     */
+    private fun applyAudioOffloadPolicy() {
+        val s = c.settings.current
+        val bassHapticLevel = com.prism.music.custom.CustomSettings.getBassHapticLevel(this)
+        val vocalLyricsOn = com.prism.music.custom.CustomSettings.isVocalReactiveLyricsEnabled(this)
+        val appVol = if (s.volumeControl == com.prism.music.data.prefs.VolumeControl.PRISM) s.appVolume else 1f
+        val enableOffload = AudioOffloadPolicy.shouldEnableHardwareOffload(
+            visualizerStyle = s.visualizer,
+            bassHapticLevel = bassHapticLevel,
+            vocalReactiveLyricsOn = vocalLyricsOn,
+            playbackSpeed = player.playbackParameters.speed,
+            playbackPitch = player.playbackParameters.pitch,
+            normalizeEnabled = s.normalize,
+            losslessEnabled = s.lossless,
+            mixEnabled = s.mix.on,
+            appVolume = appVol,
+        )
+        if (lastAppliedAudioOffload == enableOffload) return
+        lastAppliedAudioOffload = enableOffload
+        val offloadPrefs = androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.Builder()
+            .setAudioOffloadMode(
+                if (enableOffload) {
+                    androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+                } else {
+                    androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+                },
+            )
+            .setIsGaplessSupportRequired(false)
+            .setIsSpeedChangeSupportRequired(false)
+            .build()
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .setAudioOffloadPreferences(offloadPrefs)
+            .build()
+    }
+
     /** Switches back to the audio version after a video failure; the video can be tried again. */
     private suspend fun revertVideo(songId: String) {
         videoWatchdog?.cancel()
@@ -3809,3 +3858,35 @@ private const val SMART_LOOK_AHEAD = 12
 private const val QUEUE_AHEAD = 3
 /** How far ahead the player loads: a whole song (and the start of the next, near its end). */
 private const val WHOLE_SONG_MS = 300_000
+
+/**
+ * NOCT Design Specification v2.1 §7.4 — Hardware Audio Offload protection policy.
+ * - Enables Android Hardware Audio Offload (`AUDIO_OFFLOAD_MODE_ENABLED`) when Visualizer (`OFF`),
+ *   Bass Haptics (`0`), Vocal-Reactive Lyrics (`false`), speed/pitch (`1x`), normalization (`false`),
+ *   lossless float (`false`), crossfade mix (`false`), and app volume (`1.0f`) require zero software PCM DSP.
+ */
+internal object AudioOffloadPolicy {
+    fun shouldEnableHardwareOffload(
+        visualizerStyle: com.prism.music.data.prefs.VisualizerStyle,
+        bassHapticLevel: Int,
+        vocalReactiveLyricsOn: Boolean,
+        playbackSpeed: Float = 1f,
+        playbackPitch: Float = 1f,
+        normalizeEnabled: Boolean = false,
+        losslessEnabled: Boolean = false,
+        mixEnabled: Boolean = false,
+        appVolume: Float = 1f,
+    ): Boolean {
+        if (visualizerStyle != com.prism.music.data.prefs.VisualizerStyle.OFF) return false
+        if (bassHapticLevel > 0) return false
+        if (vocalReactiveLyricsOn) return false
+        if (kotlin.math.abs(playbackSpeed - 1f) > 0.01f) return false
+        if (kotlin.math.abs(playbackPitch - 1f) > 0.01f) return false
+        if (normalizeEnabled) return false
+        if (losslessEnabled) return false
+        if (mixEnabled) return false
+        if (appVolume < 0.999f) return false
+        return true
+    }
+}
+

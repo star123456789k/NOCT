@@ -146,7 +146,7 @@ class SettingsAuditFixTest {
         CustomSettings.setBassHapticBtDelayMs(ctx, 90)
         CustomSettings.setVocalReactiveLyricsEnabled(ctx, true)
         CustomSettings.setMoodEffectEnabled(ctx, true)
-        CustomSettings.setMoodEffectOverride(ctx, com.prism.music.custom.PlayerAtmosphereEffect.RAIN_STREAK.name)
+        CustomSettings.setMoodEffectOverride(ctx, com.prism.music.custom.PlayerAtmosphereEffect.GLASS_RAIN.name)
 
         assertEquals(7, playerCustomChanges(ctx).size)
 

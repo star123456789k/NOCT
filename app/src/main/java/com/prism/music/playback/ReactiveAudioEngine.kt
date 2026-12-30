@@ -1021,6 +1021,10 @@ class ReactiveAudioProcessor(
         identifyPeriod()
     }
 
+    /** NOCT v2.1 §7.4: True when no visualizer/haptic consumer is active and PCM passes through with 0 DSP work. */
+    val isZeroWorkPassThrough: Boolean
+        get() = !ReactiveAudioEngine.isListening
+
     override fun queueInput(inputBuffer: ByteBuffer) {
         val bytes = inputBuffer.remaining()
         if (bytes == 0) return
@@ -1032,8 +1036,20 @@ class ReactiveAudioProcessor(
         }
 
         val listening = ReactiveAudioEngine.isListening
-        val src = if (listening) inputBuffer.duplicate().order(ByteOrder.nativeOrder()) else null
-        val gen = if (listening) ReactiveAudioEngine.currentFlushGen else 0
+        if (!listening) {
+            // NOCT v2.1 §7.4: Zero-work pass-through without mid-track AudioProcessor detach (0 pop noise, ~0% CPU).
+            val frames = bytes / frameBytes
+            receivedFramesSinceFlush += frames
+            val streamFrame = flushOffsetFrames + receivedFramesSinceFlush + skippedFrames()
+            while (periodFrames > 0L && (streamFrame - periodStartStreamFrame) >= periodFrames) {
+                advanceToNextPeriod()
+            }
+            replaceOutputBuffer(bytes).put(inputBuffer).flip()
+            return
+        }
+
+        val src = inputBuffer.duplicate().order(ByteOrder.nativeOrder())
+        val gen = ReactiveAudioEngine.currentFlushGen
         val skipped = skippedFrames()
         var remainingFrames = bytes / frameBytes
 
@@ -1049,21 +1065,19 @@ class ReactiveAudioProcessor(
             } else {
                 remainingFrames
             }
-            if (listening && src != null) {
-                val srcStartPos = src.position()
-                val mediaTimeMs = (posInPeriod.coerceAtLeast(0L) * 1000L) / rate
-                ReactiveAudioEngine.pushPcmBuffer(
-                    src = src,
-                    frames = chunkFrames,
-                    channels = channels,
-                    isFloat = isFloat,
-                    startMediaTimeMs = mediaTimeMs,
-                    sampleRate = rate,
-                    mediaIdHash = mediaIdHash,
-                    flushGen = gen,
-                )
-                src.position((srcStartPos + chunkFrames * frameBytes).coerceAtMost(src.limit()))
-            }
+            val srcStartPos = src.position()
+            val mediaTimeMs = (posInPeriod.coerceAtLeast(0L) * 1000L) / rate
+            ReactiveAudioEngine.pushPcmBuffer(
+                src = src,
+                frames = chunkFrames,
+                channels = channels,
+                isFloat = isFloat,
+                startMediaTimeMs = mediaTimeMs,
+                sampleRate = rate,
+                mediaIdHash = mediaIdHash,
+                flushGen = gen,
+            )
+            src.position((srcStartPos + chunkFrames * frameBytes).coerceAtMost(src.limit()))
             receivedFramesSinceFlush += chunkFrames
             remainingFrames -= chunkFrames
         }
