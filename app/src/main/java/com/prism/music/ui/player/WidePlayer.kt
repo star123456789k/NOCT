@@ -143,8 +143,6 @@ internal fun WidePlayerContent(
     val settings by c.settings.flow.collectAsState()
     val window = LocalWindowLayout.current
     val density = LocalDensity.current
-    val liveVideoQuality by com.prism.music.playback.YouTubeVideoRegistry.activeVideoMaxHeight.collectAsState()
-    val visualizerMicroVuOn = com.prism.music.custom.CustomSettings.rememberVisualizerMicroVuEnabled()
 
     val pastStart by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { position.value > 3000 } }
     val scrubberLyricMarks = remember(lyricsState.lines, pc.shownDuration) {
@@ -167,21 +165,17 @@ internal fun WidePlayerContent(
                             st.acousticResonance * st.smoothPresence()
                         }
                     },
+                    acousticStringProvider = if (reactiveState != null && !videoMode) {
+                        {
+                            @Suppress("UNUSED_VARIABLE") val tick = reactiveState.frameTick.longValue
+                            reactiveState.stringControlOffsets
+                        }
+                    } else null,
                 ) {
                     QualityLabel(
                         modifier = Modifier.align(Alignment.Center),
                         selected = pane == PlayerPane.STATS,
                         videoMode = videoMode,
-                        videoHeight = liveVideoQuality ?: settings.videoMaxHeight,
-                        microVuProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
-                            {
-                                @Suppress("UNUSED_VARIABLE") val tick = reactiveState.frameTick.longValue
-                                reactiveState.microVuLevels
-                            }
-                        } else null,
-                        microVuPresenceProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
-                            { reactiveState.presenceState.floatValue }
-                        } else null,
                         onClick = {
                             onPane(if (pane == PlayerPane.STATS) PlayerPane.LYRICS else PlayerPane.STATS)
                         },

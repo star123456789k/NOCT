@@ -1193,11 +1193,26 @@ class AudioPipelineComprehensiveTest {
         }
         assertTrue("Adaptive AGC should bring quiet -34 dBFS tone clearly alive >= 0.45f (got $maxQuietBand)", maxQuietBand >= 0.45f)
 
-        // 3. NOCT v2.1 §5.1: Acoustic Backlight Resonance (Attack 120ms / Release 450ms) & 5-Bar Micro VU Meter
+        // 3. NOCT Acoustic String Scrubber + Acoustic Backlight Resonance (Attack 90ms/Release 340ms, Pin-End spring dampingRatio=0.7f)
         val vizState = com.prism.music.ui.player.ReactiveVisualizerState()
         assertEquals(0.120f, com.prism.music.ui.player.ReactiveVisualizerState.ACOUSTIC_RESONANCE_ATTACK_SEC, 0.001f)
         assertEquals(0.450f, com.prism.music.ui.player.ReactiveVisualizerState.ACOUSTIC_RESONANCE_RELEASE_SEC, 0.001f)
-        assertEquals(5, vizState.microVuLevels.size)
+        assertEquals(7, com.prism.music.ui.player.ReactiveVisualizerState.ACOUSTIC_STRING_CONTROL_POINTS)
+        assertEquals(7, vizState.stringControlOffsets.size)
+        assertEquals(7, vizState.stringControlEnvelopes.size)
+        assertTrue(
+            "Acoustic String attack must be within 80..100ms",
+            com.prism.music.ui.player.ReactiveVisualizerState.ACOUSTIC_STRING_ATTACK_SEC in 0.080f..0.100f,
+        )
+        assertTrue(
+            "Acoustic String release must be within 300..380ms",
+            com.prism.music.ui.player.ReactiveVisualizerState.ACOUSTIC_STRING_RELEASE_SEC in 0.300f..0.380f,
+        )
+        assertEquals(
+            0.7f,
+            com.prism.music.ui.player.ReactiveVisualizerState.ACOUSTIC_STRING_PAUSE_DAMPING_RATIO,
+            0.001f,
+        )
         assertTrue(
             "LTPO idle ambient pacing must lie within 30..45fps",
             com.prism.music.ui.player.ReactiveVisualizerState.IDLE_AMBIENT_FPS in 30f..45f,
@@ -1208,22 +1223,61 @@ class AudioPipelineComprehensiveTest {
         vizState.frame.rmsEnergy = 0.65f
         vizState.frame.bands[2] = 0.90f
         vizState.frame.bands[15] = 0.72f
-        vizState.frame.bands[32] = 0.54f
-        val dt36 = 1f / com.prism.music.ui.player.ReactiveVisualizerState.IDLE_AMBIENT_FPS
-        repeat(18) { vizState.stepPhysics(dt36, com.prism.music.data.prefs.VisualizerStyle.AUTO, playing = true) }
+        vizState.frame.bands[26] = 0.64f
+        vizState.frame.bands[35] = 0.54f
+        val dtAmbient = 1f / com.prism.music.ui.player.ReactiveVisualizerState.IDLE_AMBIENT_FPS
+        var peakStringDeflection = 0f
+        repeat(24) {
+            vizState.stepPhysics(dtAmbient, com.prism.music.data.prefs.VisualizerStyle.AUTO, playing = true)
+            for (v in vizState.stringControlOffsets) {
+                val a = kotlin.math.abs(v)
+                if (a > peakStringDeflection) peakStringDeflection = a
+            }
+        }
         val resonancePeak = vizState.acousticResonance
-        val vuBar0Peak = vizState.microVuLevels[0]
         assertTrue("Acoustic Backlight Resonance must swell smoothly on low-band energy (got $resonancePeak)", resonancePeak >= 0.55f)
-        assertTrue("5-Bar Micro VU bar 0 must respond to bass bins (got $vuBar0Peak)", vuBar0Peak >= 0.40f)
-        assertTrue("5-Bar Micro VU bar 2 must respond to vocal bins (got ${vizState.microVuLevels[2]})", vizState.microVuLevels[2] > 0.10f)
+        assertTrue("Acoustic String control envelopes must respond to compressed FFT bands", vizState.stringControlEnvelopes[0] >= 0.35f)
+        assertTrue("Acoustic String mid control point must respond to vocal/mid bands", vizState.stringControlEnvelopes[3] >= 0.25f)
+        assertTrue("Acoustic String must vibrate tautly within [-1, 1] (peak=$peakStringDeflection)", peakStringDeflection in 0.15f..1.0f)
+        assertFalse("Vibrating string must report !isStringAtRest()", vizState.isStringAtRest())
 
-        // Drop signal to 0 -> 450ms analog release decays smoothly without abrupt cutoff
+        // Verify Path.cubicTo Pin-End spline geometry: both 0:00 (x=0) and playhead (x=filled) stay strictly pinned to centerY
+        val segments = com.prism.music.ui.player.computeAcousticStringCubicSegments(
+            filled = 420f,
+            centerY = 36f,
+            controls = vizState.stringControlOffsets,
+            maxAmpPx = 24f,
+        )
+        assertEquals(8, segments.size) // 7 interior control points + 2 pinned endpoints = 8 cubic segments
+        assertTrue("First cubic segment starts smoothly from x=0", segments.first().c1x > 0f && segments.first().x2 > segments.first().c1x)
+        assertEquals(420f, segments.last().x2, 1e-4f)
+        assertEquals(36f, segments.last().y2, 1e-4f)
+        segments.forEach { seg ->
+            assertTrue("Spline Y must stay within amplitude clamp", seg.c1y in (36f - 27f)..(36f + 27f))
+            assertTrue("Spline Y must stay within amplitude clamp", seg.c2y in (36f - 27f)..(36f + 27f))
+            assertTrue("Spline endpoint Y must stay within amplitude clamp", seg.y2 in (36f - 27f)..(36f + 27f))
+        }
+        // Drag mode (maxAmpPx = 0f) flattens immediately to a dead-straight line at centerY
+        val flatDragSegments = com.prism.music.ui.player.computeAcousticStringCubicSegments(
+            filled = 420f,
+            centerY = 36f,
+            controls = vizState.stringControlOffsets,
+            maxAmpPx = 0f,
+        )
+        assertTrue(flatDragSegments.all { it.c1y == 36f && it.c2y == 36f && it.y2 == 36f })
+
+        // Pause transition: spring physics (dampingRatio = 0.7f) decays with brief organic tail and converges cleanly to 0f
         vizState.frame.clear()
-        repeat(12) { vizState.stepPhysics(dt36, com.prism.music.data.prefs.VisualizerStyle.AUTO, playing = true) }
+        vizState.stepPhysics(dtAmbient, com.prism.music.data.prefs.VisualizerStyle.AUTO, playing = false)
+        assertFalse("First paused frame should preserve organic damped spring tail instead of hard snapping", vizState.isStringAtRest())
+        repeat(12) { vizState.stepPhysics(dtAmbient, com.prism.music.data.prefs.VisualizerStyle.AUTO, playing = false) }
         assertTrue(
             "Acoustic Backlight Resonance must decay smoothly with 450ms release (peak=$resonancePeak, after=${vizState.acousticResonance})",
             vizState.acousticResonance in 0.15f..resonancePeak,
         )
+        repeat(48) { vizState.stepPhysics(dtAmbient, com.prism.music.data.prefs.VisualizerStyle.AUTO, playing = false) }
+        assertTrue("Paused Acoustic String must converge cleanly to a flat straight line", vizState.isStringAtRest())
+        assertTrue(vizState.stringControlOffsets.all { it == 0f })
 
         // 4. NOCT v2.1 §7.4: Hardware Audio Offload Protection & Zero-Work Pass-Through
         assertTrue(
@@ -1315,7 +1369,7 @@ class AudioPipelineComprehensiveTest {
         melodicState.frame.bassImpact = 0f
         melodicState.frame.subBassEnergy = 0f
         for (i in 0..5) melodicState.frame.bands[i] = 0.72f
-        repeat(18) { melodicState.stepPhysics(dt36, com.prism.music.data.prefs.VisualizerStyle.AUTO, playing = true) }
+        repeat(18) { melodicState.stepPhysics(dtAmbient, com.prism.music.data.prefs.VisualizerStyle.AUTO, playing = true) }
         assertTrue(
             "Expected low-band FFT RMS to smoothly resonate melodic tracks (>0.35), got ${melodicState.acousticResonance}",
             melodicState.acousticResonance > 0.35f,

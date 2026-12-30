@@ -159,18 +159,140 @@ fun formatTime(ms: Long): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s % 3600) / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
-/** NOCT Luminous Tip Scrubber design tokens (3dp idle -> 7dp elastic spring expansion on touch/drag). */
+/** NOCT Luminous Tip & Acoustic String Scrubber design tokens (idle -> 6dp elastic spring expansion on touch/drag). */
 val NOCT_SCRUBBER_IDLE_HEIGHT: Dp = 3.dp
-val NOCT_SCRUBBER_ACTIVE_HEIGHT: Dp = 7.dp
+val NOCT_SCRUBBER_ACTIVE_HEIGHT: Dp = 6.dp
+val NOCT_ACOUSTIC_STRING_UNPLAYED_HEIGHT: Dp = 2.dp
+const val NOCT_ACOUSTIC_STRING_UNPLAYED_ALPHA: Float = 0.16f
+val NOCT_ACOUSTIC_STRING_STROKE_WIDTH: Dp = 1.9.dp
+val NOCT_ACOUSTIC_STRING_MAX_AMPLITUDE: Dp = 8.dp
 val NOCT_LUMINOUS_TIP_GLOW_RADIUS_IDLE: Dp = 8.dp
 val NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE: Dp = 16.dp
 const val NOCT_LUMINOUS_TIP_GLOW_ALPHA: Float = 0.44f
 const val NOCT_LUMINOUS_TIP_GLOW_ALPHA_ACTIVE: Float = 0.72f
 
+/** One C1-smooth cubic Bézier segment of the Acoustic String Scrubber (`Path.cubicTo`). */
+internal data class AcousticStringCubicSegment(
+    val c1x: Float,
+    val c1y: Float,
+    val c2x: Float,
+    val c2y: Float,
+    val x2: Float,
+    val y2: Float,
+)
+
+/**
+ * Pure-Kotlin Pin-End Catmull-Rom cubic Bézier solver for the Acoustic String Scrubber.
+ * Guarantees exact `0` deflection at start (`x = 0`) and playhead (`x = filled`), and bounds
+ * control points within `±maxAmpPx * 1.12f` to eliminate sawtooth spikes.
+ */
+internal fun computeAcousticStringCubicSegments(
+    filled: Float,
+    centerY: Float,
+    controls: FloatArray?,
+    maxAmpPx: Float,
+): List<AcousticStringCubicSegment> {
+    if (filled <= 0f) return emptyList()
+    val count = controls?.size ?: 0
+    if (count == 0 || maxAmpPx <= 0.05f) {
+        return listOf(
+            AcousticStringCubicSegment(
+                c1x = filled / 3f,
+                c1y = centerY,
+                c2x = filled * 2f / 3f,
+                c2y = centerY,
+                x2 = filled,
+                y2 = centerY,
+            ),
+        )
+    }
+    val knotY = FloatArray(count + 2)
+    val last = count + 1
+    knotY[0] = centerY
+    for (i in 0 until count) {
+        knotY[i + 1] = centerY + controls!![i].coerceIn(-1f, 1f) * maxAmpPx
+    }
+    knotY[last] = centerY
+
+    val dx = filled / last.toFloat()
+    val clampLimit = maxAmpPx * 1.12f
+    val minY = centerY - clampLimit
+    val maxY = centerY + clampLimit
+    val out = ArrayList<AcousticStringCubicSegment>(last)
+    for (i in 0 until last) {
+        val x0 = i * dx
+        val x1 = (i + 1) * dx
+        val y0 = knotY[i]
+        val y1 = knotY[i + 1]
+        val m0 = if (i == 0) (knotY[1] - knotY[0]) * 0.75f else (knotY[i + 1] - knotY[i - 1]) * 0.5f
+        val m1 = if (i + 1 == last) (knotY[last] - knotY[last - 1]) * 0.75f else (knotY[i + 2] - knotY[i]) * 0.5f
+        out.add(
+            AcousticStringCubicSegment(
+                c1x = x0 + dx / 3f,
+                c1y = (y0 + m0 / 3f).coerceIn(minY, maxY),
+                c2x = x1 - dx / 3f,
+                c2y = (y1 - m1 / 3f).coerceIn(minY, maxY),
+                x2 = x1,
+                y2 = y1,
+            ),
+        )
+    }
+    return out
+}
+
+/**
+ * Zero-allocation Draw-phase `Path.cubicTo` spline builder for the Acoustic String Scrubber.
+ * Pins `(0f, centerY)` and `(filled, centerY)` strictly to zero amplitude and interpolates the
+ * 5~7 smoothed control points cleanly without raw FFT jaggedness.
+ */
+internal fun populateAcousticStringPath(
+    path: androidx.compose.ui.graphics.Path,
+    knotY: FloatArray,
+    filled: Float,
+    centerY: Float,
+    controls: FloatArray?,
+    maxAmpPx: Float,
+) {
+    path.reset()
+    if (filled <= 0f) return
+    val count = (controls?.size ?: 0).coerceIn(0, (knotY.size - 2).coerceAtLeast(0))
+    if (count == 0 || maxAmpPx <= 0.05f) {
+        path.moveTo(0f, centerY)
+        path.cubicTo(filled / 3f, centerY, filled * 2f / 3f, centerY, filled, centerY)
+        return
+    }
+    val last = count + 1
+    knotY[0] = centerY
+    for (i in 0 until count) {
+        knotY[i + 1] = centerY + controls!![i].coerceIn(-1f, 1f) * maxAmpPx
+    }
+    knotY[last] = centerY
+
+    val dx = filled / last.toFloat()
+    val clampLimit = maxAmpPx * 1.12f
+    val minY = centerY - clampLimit
+    val maxY = centerY + clampLimit
+
+    path.moveTo(0f, centerY)
+    for (i in 0 until last) {
+        val x0 = i * dx
+        val x1 = (i + 1) * dx
+        val y0 = knotY[i]
+        val y1 = knotY[i + 1]
+        val m0 = if (i == 0) (knotY[1] - knotY[0]) * 0.75f else (knotY[i + 1] - knotY[i - 1]) * 0.5f
+        val m1 = if (i + 1 == last) (knotY[last] - knotY[last - 1]) * 0.75f else (knotY[i + 2] - knotY[i]) * 0.5f
+        val c1x = x0 + dx / 3f
+        val c1y = (y0 + m0 / 3f).coerceIn(minY, maxY)
+        val c2x = x1 - dx / 3f
+        val c2y = (y1 - m1 / 3f).coerceIn(minY, maxY)
+        path.cubicTo(c1x, c1y, c2x, c2y, x1, y1)
+    }
+}
+
 /** How near the mark (each side) a tap opens it ([ThinSlider]'s markTap). */
 internal val MARK_TAP_HALF = 12.dp
 
-/** A slim Hi-Fi progress capsule with a Luminous Tip leading glow that expands elastically (`3.dp -> 7.dp`) under touch and reads [valueProvider] strictly in Draw phase (0 recompositions). */
+/** A slim Hi-Fi progress capsule with a Luminous Tip leading glow and optional Acoustic String Scrubber (`Path.cubicTo` spline) that expands elastically (`-> 6.dp`) under touch and reads [valueProvider] strictly in Draw phase (0 recompositions). */
 @Composable
 fun ThinSlider(
     value: Float = 0f,
@@ -194,6 +316,8 @@ fun ThinSlider(
     thumbShape: com.prism.music.data.prefs.ScrubberThumb = com.prism.music.data.prefs.ScrubberThumb.DOT,
     /** Optional pulse (0–1, read in Draw phase). */
     pulse: (() -> Float)? = null,
+    /** Optional Acoustic String Scrubber 5~7 control-point offsets (-1f..+1f, read in Draw phase). */
+    acousticStringProvider: (() -> FloatArray?)? = null,
     /** Optional ribbon phase (seconds, read in Draw phase). */
     ribbons: (() -> Float)? = null,
     /** Crossfade bar contour. */
@@ -222,6 +346,7 @@ fun ThinSlider(
     val isPressed by interactionSource.collectIsPressedAsState()
     var dragging by remember { mutableStateOf(false) }
     val expanded = dragging || isPressed
+    val expandedState = rememberUpdatedState(expanded)
     val markTapNow by androidx.compose.runtime.rememberUpdatedState(markTap.takeIf { onMarkTap != null })
     val onMarkTapNow by androidx.compose.runtime.rememberUpdatedState(onMarkTap)
     val outline = remember(shape != null) { if (shape != null) BlendBarPath() else null }
@@ -251,9 +376,11 @@ fun ThinSlider(
     }
     val onChange by androidx.compose.runtime.rememberUpdatedState(onValueChange)
     val onFinished by androidx.compose.runtime.rememberUpdatedState(onValueChangeFinished)
+    val stringModeActive = acousticStringProvider != null && wave == null && shape == null
+    val effectiveIdleHeight = if (stringModeActive) NOCT_ACOUSTIC_STRING_UNPLAYED_HEIGHT else idleHeight
     val heightState = animateDpAsState(
-        targetValue = if (expanded) activeHeight else idleHeight,
-        animationSpec = spring(dampingRatio = 0.52f, stiffness = 420f),
+        targetValue = if (expanded) activeHeight else effectiveIdleHeight,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 420f),
         label = "sliderHeight",
     )
     val dragGlowState = animateFloatAsState(
@@ -394,8 +521,8 @@ fun ThinSlider(
             }
         }
 
-        // Single-pass 120fps drawWithCache Luminous Tip scrubber:
-        // Pre-caches radial glow brushes at Offset.Zero and translates to the leading tip in Draw phase (0 allocations/frame, 0 recompositions).
+        // Single-pass 120fps drawWithCache Luminous Tip & Acoustic String Scrubber:
+        // Pre-caches brushes, Path, knot buffer, and Stroke in drawWithCache (0 allocations/frame, 0 recompositions).
         Spacer(
             Modifier
                 .fillMaxSize()
@@ -405,6 +532,15 @@ fun ThinSlider(
                     val activeGlowRadius = NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE.toPx()
                     val coreExtraIdle = 0.85.dp.toPx()
                     val coreExtraActive = 2.40.dp.toPx()
+                    val acousticStringPath = androidx.compose.ui.graphics.Path()
+                    val acousticStringKnots = FloatArray(16)
+                    val acousticStringStroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = NOCT_ACOUSTIC_STRING_STROKE_WIDTH.toPx(),
+                        cap = StrokeCap.Round,
+                        join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                    )
+                    val acousticStringMaxAmpPx = NOCT_ACOUSTIC_STRING_MAX_AMPLITUDE.toPx()
+                    val acousticStringLengthRampPx = 44.dp.toPx()
                     val idleGlowBrush = Brush.radialGradient(
                         0.00f to Color.White.copy(alpha = NOCT_LUMINOUS_TIP_GLOW_ALPHA),
                         0.42f to Color.White.copy(alpha = NOCT_LUMINOUS_TIP_GLOW_ALPHA * 0.36f),
@@ -421,6 +557,8 @@ fun ThinSlider(
                     )
                     onDrawBehind {
                         val fraction = (valueProvider?.invoke() ?: value).coerceIn(0f, 1f)
+                        val dragT = dragGlowState.value.coerceIn(0f, 1f)
+                        val isExpandedNow = expandedState.value
                         val barH = heightState.value.toPx().coerceIn(1f, size.height)
                         val barTop = (size.height - barH) * 0.5f
                         val centerY = size.height * 0.5f
@@ -450,6 +588,78 @@ fun ThinSlider(
                                 if (filled > 0f) {
                                     clipRect(right = filled) {
                                         if (brush != null) drawPath(path, brush) else drawPath(path, Color.White)
+                                    }
+                                }
+                            }
+                        } else if (acousticStringProvider != null) {
+                            // Subscribe unconditionally to Compose Draw snapshot state (frameTick).
+                            val controls = acousticStringProvider()
+                            val isFlatDrag = isExpandedNow || dragT > 0.40f
+                            val stringGain = if (isExpandedNow) 0f else ((0.40f - dragT) / 0.40f).coerceIn(0f, 1f)
+                            val unplayedAlpha = NOCT_ACOUSTIC_STRING_UNPLAYED_ALPHA + (0.22f - NOCT_ACOUSTIC_STRING_UNPLAYED_ALPHA) * dragT
+
+                            if (isFlatDrag) {
+                                // Drag/seek mode: immediately flatten to taut straight bar expanding cleanly to 6.dp
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = unplayedAlpha),
+                                    topLeft = Offset(0f, barTop),
+                                    size = Size(size.width, barH),
+                                    cornerRadius = r,
+                                )
+                                if (secondary > 0f) {
+                                    drawRoundRect(
+                                        color = Color.White.copy(alpha = 0.12f),
+                                        topLeft = Offset(0f, barTop),
+                                        size = Size(size.width * secondary.coerceIn(0f, 1f), barH),
+                                        cornerRadius = r,
+                                    )
+                                }
+                                if (filled > 0f) {
+                                    val played = Size(filled.coerceAtLeast(barH).coerceAtMost(size.width), barH)
+                                    if (brush != null) {
+                                        drawRoundRect(brush, topLeft = Offset(0f, barTop), size = played, cornerRadius = r)
+                                    } else {
+                                        drawRoundRect(Color.White, topLeft = Offset(0f, barTop), size = played, cornerRadius = r)
+                                    }
+                                }
+                            } else {
+                                // Acoustic String mode:
+                                // 1. Unplayed segment (filled -> width): static straight line (2.dp, white @ 0.16f)
+                                val unplayedStart = filled.coerceIn(0f, size.width)
+                                val unplayedW = (size.width - unplayedStart).coerceAtLeast(0f)
+                                if (unplayedW > 0.5f) {
+                                    drawRoundRect(
+                                        color = Color.White.copy(alpha = NOCT_ACOUSTIC_STRING_UNPLAYED_ALPHA),
+                                        topLeft = Offset(unplayedStart, barTop),
+                                        size = Size(unplayedW, barH),
+                                        cornerRadius = r,
+                                    )
+                                    val bufferedEnd = size.width * secondary.coerceIn(0f, 1f)
+                                    if (bufferedEnd > unplayedStart + 1f) {
+                                        drawRoundRect(
+                                            color = Color.White.copy(alpha = 0.10f),
+                                            topLeft = Offset(unplayedStart, barTop),
+                                            size = Size((bufferedEnd - unplayedStart).coerceAtMost(unplayedW), barH),
+                                            cornerRadius = r,
+                                        )
+                                    }
+                                }
+                                // 2. Played segment (0 -> filled): single pure-white ray via Path.cubicTo Pin-End spline
+                                if (filled > 0f) {
+                                    val lengthFactor = (filled / acousticStringLengthRampPx).coerceIn(0f, 1f)
+                                    val ampPx = acousticStringMaxAmpPx * lengthFactor * stringGain
+                                    populateAcousticStringPath(
+                                        path = acousticStringPath,
+                                        knotY = acousticStringKnots,
+                                        filled = filled,
+                                        centerY = centerY,
+                                        controls = controls,
+                                        maxAmpPx = ampPx,
+                                    )
+                                    if (brush != null) {
+                                        drawPath(acousticStringPath, brush = brush, style = acousticStringStroke)
+                                    } else {
+                                        drawPath(acousticStringPath, color = Color.White, style = acousticStringStroke)
                                     }
                                 }
                             }
@@ -487,7 +697,6 @@ fun ThinSlider(
                         // Hi-Fi Luminous Tip: crisp pure-white core + smoothly expanding optical diffusion halo (0 allocations)
                         // When Visualizer Acoustic Backlight Resonance is active, `pulse` gently swells and brightens the tip halo.
                         if (wave == null && filled > 0f && !(thumb && thumbShape == com.prism.music.data.prefs.ScrubberThumb.LINE)) {
-                            val dragT = dragGlowState.value.coerceIn(0f, 1f)
                             val resonance = (pulse?.invoke() ?: 0f).coerceIn(0f, 1f)
                             val halfH = barH * 0.5f
                             val tipX = filled.coerceIn(halfH, (size.width - halfH).coerceAtLeast(halfH))
@@ -618,12 +827,14 @@ fun PlayheadScrubber(
     durationMs: Long,
     lyricMarks: List<Float> = emptyList(),
     resonanceProvider: (() -> Float)? = null,
+    acousticStringProvider: (() -> FloatArray?)? = null,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) = PlayerScrubberInternal(
     positionState = position,
     durationMs = durationMs,
     lyricMarks = lyricMarks,
     resonanceProvider = resonanceProvider,
+    acousticStringProvider = acousticStringProvider,
     centerLabel = centerLabel,
 )
 
@@ -634,6 +845,7 @@ fun PlayerScrubber(
     durationMs: Long,
     lyricMarks: List<Float> = emptyList(),
     resonanceProvider: (() -> Float)? = null,
+    acousticStringProvider: (() -> FloatArray?)? = null,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     val state = rememberUpdatedState(positionMs)
@@ -642,6 +854,7 @@ fun PlayerScrubber(
         durationMs = durationMs,
         lyricMarks = lyricMarks,
         resonanceProvider = resonanceProvider,
+        acousticStringProvider = acousticStringProvider,
         centerLabel = centerLabel,
     )
 }
@@ -652,6 +865,7 @@ private fun PlayerScrubberInternal(
     durationMs: Long,
     lyricMarks: List<Float> = emptyList(),
     resonanceProvider: (() -> Float)? = null,
+    acousticStringProvider: (() -> FloatArray?)? = null,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     val pc = LocalContainer.current.player
@@ -801,6 +1015,7 @@ private fun PlayerScrubberInternal(
             fill = fill,
             wave = wave,
             pulse = resonanceProvider,
+            acousticStringProvider = acousticStringProvider,
             ribbons = if (style == ScrubberStyle.RIBBONS && !waved) ({ ribbonPhase.floatValue }) else null,
             shape = blendShape,
             quietMarks = if (blendShape?.fadesOut == true) remember(blendShape) { listOf(blendShape.outFrom) } else emptyList(),
@@ -1294,9 +1509,8 @@ val VOLUME_ROW_HEIGHT = 32.dp
 
 /** Slimmed Obsidian progress bar heights with unmistakable 3dp -> 7dp elastic touch expansion. */
 fun barHeights(style: ScrubberStyle, thick: Float): Pair<Dp, Dp> = when (style) {
-    ScrubberStyle.HAIRLINE -> NOCT_SCRUBBER_IDLE_HEIGHT to NOCT_SCRUBBER_ACTIVE_HEIGHT
+    ScrubberStyle.HAIRLINE, ScrubberStyle.THUMB -> NOCT_SCRUBBER_IDLE_HEIGHT to NOCT_SCRUBBER_ACTIVE_HEIGHT
     ScrubberStyle.BOLD, ScrubberStyle.WAVE -> 5.dp to 9.dp
-    ScrubberStyle.THUMB -> 3.dp to 7.dp
     ScrubberStyle.RIBBONS -> 3.5.dp to 7.5.dp
 }.let { (idle, held) -> idle * thick to held * thick }
 
@@ -2346,14 +2560,11 @@ val NOCT_QUALITY_LOSSLESS_DOT_COLOR = ObsidianColors.LedLossless
 val NOCT_QUALITY_LOSSLESS_CODEC_COLOR = Color(0xFFEFE2CE).copy(alpha = 0.80f)
 val NOCT_QUALITY_PREMIUM_OPUS_DOT_SIZE = 2.5.dp
 val NOCT_QUALITY_PREMIUM_OPUS_DOT_COLOR = ObsidianColors.LedPremiumOpus
-val NOCT_MICRO_VU_BAR_WIDTH = 1.5.dp
-val NOCT_MICRO_VU_HEIGHT = 10.dp
-const val NOCT_MICRO_VU_BAR_COUNT = 5
 
 private val LOSSLESS_CODECS = setOf("FLAC", "ALAC", "WAV", "AIFF", "PCM")
 private val LOSSY_CODECS = setOf("OPUS", "AAC", "MP3", "VORBIS", "EC3", "AC3")
 
-/** Structured NOCT audio/video DAC telemetry readout rendered centered between scrubber timestamps. */
+/** Structured NOCT audio DAC telemetry readout rendered centered between scrubber timestamps. */
 data class NoctAudioQualityInfo(
     val codec: String,
     val detail: String,
@@ -2364,7 +2575,7 @@ data class NoctAudioQualityInfo(
     val sampleRateCompact: String = "",
     val showBitrate: Boolean = false,
 ) {
-    /** Full telemetry string (default: `OPUS 774`, `OPUS 251`, `FLAC · 16/48`, `1080P · OPUS 251`; optional bitrate: `OPUS 774 · 256K`). */
+    /** Full telemetry string (default: `OPUS 774`, `OPUS 251`, `FLAC · 16/48`; optional bitrate: `OPUS 774 · 256K`). */
     val displayText: String
         get() = formatText(compact = false)
 
@@ -2373,16 +2584,6 @@ data class NoctAudioQualityInfo(
         get() = formatText(compact = true)
 
     private fun formatText(compact: Boolean): String = buildString {
-        if (videoPrefix.isNotEmpty()) {
-            append(videoPrefix)
-            append(NOCT_QUALITY_SEPARATOR)
-            append(codec)
-            if (detail.isNotEmpty()) {
-                append(' ')
-                append(detail)
-            }
-            return@buildString
-        }
         append(codec)
         if (isLosslessOrHiRes) {
             if (detail.isNotEmpty()) {
@@ -2425,18 +2626,18 @@ private fun formatKhzCompact(hz: Int): String =
     if (hz % 1000 == 0) "${hz / 1000}" else "%.1f".format(java.util.Locale.ROOT, hz / 1000f)
 
 /**
- * Resolves the NOCT scrubber DAC telemetry readout from [stats]:
+ * Resolves the NOCT scrubber DAC audio telemetry readout from [stats]:
  * - Default (`showBitrate = false`): clean `OPUS 774`, `OPUS 251`, `AAC 140`, `MP3` (no dot before OPUS, no bitrate suffix)
  * - Optional (`showBitrate = true`): `OPUS 774 · 256K`, `OPUS 251 · 128K`, `AAC 140 · 129K`, `MP3 · 320K`
- * - Video playback: `1080P · OPUS 251` (or `VP9 · OPUS 251` when resolution is unavailable)
+ * - Video playback: audio codec only (never shows video resolution/quality like `1080P` or `VP9` below the scrubber)
  * - Lossless / Hi-Res: `FLAC · 16/48`, `FLAC · 24/96`, `ALAC · 16/44.1` (`3.5.dp` `#E2C08D` champagne-gold LED)
  * Returns null when no codec metadata is known yet.
  */
 fun resolveNoctAudioQuality(
     stats: com.prism.music.playback.NerdStats,
     videoMode: Boolean = false,
-    videoHeight: Int? = null,
-    videoCodecLabel: String? = null,
+    @Suppress("UNUSED_PARAMETER") videoHeight: Int? = null,
+    @Suppress("UNUSED_PARAMETER") videoCodecLabel: String? = null,
     showBitrate: Boolean = false,
 ): NoctAudioQualityInfo? {
     val codec = normalizeTelemetryCodec(stats)
@@ -2447,20 +2648,10 @@ fun resolveNoctAudioQuality(
             stats.source.startsWith("Lossless", ignoreCase = true) ||
             stats.bitDepth >= 24
         )
-    val isPremiumOpus = !videoMode && !isLosslessOrHiRes && codec == "OPUS" && stats.itag == 774
+    val isPremiumOpus = !isLosslessOrHiRes && codec == "OPUS" && stats.itag == 774
     val rateHz = stats.sampleRate.takeIf { it > 0 } ?: stats.outputSampleRate.takeIf { it > 0 } ?: 0
     val sampleRateCompact = if (rateHz > 0) "${formatKhzCompact(rateHz)}K" else ""
     val bitrateText = if (stats.streamBitrateKbps > 0) "${stats.streamBitrateKbps}K" else ""
-
-    val videoPrefix = if (videoMode) {
-        when {
-            videoHeight != null && videoHeight > 0 -> "${videoHeight}P"
-            !videoCodecLabel.isNullOrBlank() -> videoCodecLabel.uppercase(java.util.Locale.ROOT)
-            else -> "VP9"
-        }
-    } else {
-        ""
-    }
 
     val detail = if (isLosslessOrHiRes) {
         when {
@@ -2482,13 +2673,13 @@ fun resolveNoctAudioQuality(
         bitrateText = bitrateText,
         isLosslessOrHiRes = isLosslessOrHiRes,
         isPremiumOpus = isPremiumOpus,
-        videoPrefix = videoPrefix,
+        videoPrefix = "",
         sampleRateCompact = sampleRateCompact,
         showBitrate = showBitrate,
     )
 }
 
-/** Formats the NOCT scrubber audio/video telemetry string. */
+/** Formats the NOCT scrubber audio telemetry string (never prefixes video resolution/quality). */
 fun formatNoctAudioTelemetry(
     stats: com.prism.music.playback.NerdStats,
     videoMode: Boolean = false,
@@ -2510,20 +2701,17 @@ fun formatNoctAudioTelemetry(
  * Renders in `Geist Mono` (`10.sp`, `+0.08em`, ALL CAPS, `tnum`) with zero border or pill:
  * - YTM Premium (`OPUS 774`): clean `OPUS 774` by default (optional `· 256K` when enabled in Settings), no dot before OPUS.
  * - YTM Standard/Lossy: clean `OPUS 251`, `AAC 140` (optional `· 128K` when enabled in Settings).
- * - Video playback: `1080P · OPUS 251` (or `VP9 · OPUS 251`).
+ * - Video playback: audio codec only (never renders video resolution/quality below the scrubber).
  * - Lossless / Hi-Res (`FLAC`, `ALAC`, `WAV`): `3.5.dp` `#E2C08D` champagne-gold luminous dot + `FLAC` (`#EFE2CE @ 0.80f`) · `16/48`.
  * - Narrow-width defense: automatically omits bitrate instead of truncating with `...`.
- * - Optional 5-Bar Micro VU Meter (`1.5.dp × 10.dp`) left of telemetry text when enabled in Visualizer options.
  */
 @Composable
 fun QualityLabel(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     videoMode: Boolean = false,
-    videoHeight: Int? = null,
+    @Suppress("UNUSED_PARAMETER") videoHeight: Int? = null,
     showBitrate: Boolean = com.prism.music.custom.CustomSettings.rememberShowAudioBitrateEnabled(),
-    microVuProvider: (() -> FloatArray?)? = null,
-    microVuPresenceProvider: (() -> Float)? = null,
     onClick: () -> Unit,
 ) {
     val stats by LocalContainer.current.nerdStats.collectAsState()
@@ -2536,13 +2724,11 @@ fun QualityLabel(
         stats.streamBitrateKbps,
         stats.source,
         videoMode,
-        videoHeight,
         showBitrate,
     ) {
         resolveNoctAudioQuality(
             stats,
             videoMode = videoMode,
-            videoHeight = videoHeight,
             showBitrate = showBitrate,
         )
     } ?: return
@@ -2569,24 +2755,6 @@ fun QualityLabel(
         buildAnnotatedString {
             val sepColor = if (selected) Color.White.copy(alpha = 0.34f) else NOCT_QUALITY_SEPARATOR_COLOR
             val detailColor = if (selected) Color.White.copy(alpha = 0.62f) else NOCT_QUALITY_DETAIL_COLOR
-
-            if (info.videoPrefix.isNotEmpty()) {
-                val prefixColor = if (selected) Color.White.copy(alpha = 0.88f) else NOCT_QUALITY_CODEC_COLOR
-                withStyle(SpanStyle(color = prefixColor, fontWeight = FontWeight.Medium)) {
-                    append(info.videoPrefix)
-                }
-                withStyle(SpanStyle(color = sepColor, fontWeight = FontWeight.Normal)) {
-                    append(NOCT_QUALITY_SEPARATOR)
-                }
-                withStyle(SpanStyle(color = detailColor, fontWeight = FontWeight.Normal)) {
-                    append(info.codec)
-                    if (info.detail.isNotEmpty()) {
-                        append(' ')
-                        append(info.detail)
-                    }
-                }
-                return@buildAnnotatedString
-            }
 
             val codecColor = when {
                 info.isLosslessOrHiRes && selected -> NOCT_QUALITY_LOSSLESS_CODEC_COLOR.copy(alpha = 0.94f)
@@ -2640,8 +2808,8 @@ fun QualityLabel(
         }
     }
 
-    val hasLeading = microVuProvider != null || info.isLosslessOrHiRes
-    val leadingGapDp = if (info.isLosslessOrHiRes) 5.dp else 6.dp
+    val hasLeading = info.isLosslessOrHiRes
+    val leadingGapDp = 5.dp
 
     Box(
         modifier = modifier
@@ -2681,46 +2849,32 @@ fun QualityLabel(
                     },
                 )
                 if (hasLeading) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        if (microVuProvider != null) {
-                            NoctMicroVuMeter(
-                                levelsProvider = microVuProvider,
-                                presenceProvider = microVuPresenceProvider ?: { 1f },
-                                tint = if (info.isLosslessOrHiRes) NOCT_QUALITY_LOSSLESS_DOT_COLOR else NOCT_QUALITY_PREMIUM_OPUS_DOT_COLOR,
-                            )
-                        }
-                        if (info.isLosslessOrHiRes) {
-                            Box(
-                                modifier = Modifier
-                                    .testTag("noct_scrubber_lossless_dot")
-                                    .size(NOCT_QUALITY_LOSSLESS_DOT_SIZE)
-                                    .drawBehind {
-                                        val glowR = NOCT_QUALITY_LOSSLESS_GLOW_RADIUS.toPx()
-                                        drawCircle(
-                                            brush = Brush.radialGradient(
-                                                colorStops = arrayOf(
-                                                    0.00f to NOCT_QUALITY_LOSSLESS_DOT_COLOR.copy(alpha = 0.42f),
-                                                    0.45f to NOCT_QUALITY_LOSSLESS_DOT_COLOR.copy(alpha = 0.16f),
-                                                    1.00f to Color.Transparent,
-                                                ),
-                                                center = center,
-                                                radius = glowR,
-                                            ),
-                                            radius = glowR,
-                                            center = center,
-                                        )
-                                        drawCircle(
-                                            color = NOCT_QUALITY_LOSSLESS_DOT_COLOR,
-                                            radius = size.minDimension / 2f,
-                                            center = center,
-                                        )
-                                    },
-                            )
-                        }
-                    }
+                    Box(
+                        modifier = Modifier
+                            .testTag("noct_scrubber_lossless_dot")
+                            .size(NOCT_QUALITY_LOSSLESS_DOT_SIZE)
+                            .drawBehind {
+                                val glowR = NOCT_QUALITY_LOSSLESS_GLOW_RADIUS.toPx()
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colorStops = arrayOf(
+                                            0.00f to NOCT_QUALITY_LOSSLESS_DOT_COLOR.copy(alpha = 0.42f),
+                                            0.45f to NOCT_QUALITY_LOSSLESS_DOT_COLOR.copy(alpha = 0.16f),
+                                            1.00f to Color.Transparent,
+                                        ),
+                                        center = center,
+                                        radius = glowR,
+                                    ),
+                                    radius = glowR,
+                                    center = center,
+                                )
+                                drawCircle(
+                                    color = NOCT_QUALITY_LOSSLESS_DOT_COLOR,
+                                    radius = size.minDimension / 2f,
+                                    center = center,
+                                )
+                            },
+                    )
                 }
             },
         ) { measurables, constraints ->
@@ -2751,7 +2905,7 @@ fun QualityLabel(
     }
 }
 
-/** Placement result for centered scrubber audio telemetry with optional leading indicators. */
+/** Placement result for centered scrubber audio telemetry with optional leading indicator. */
 internal data class CenteredTelemetryPlacement(
     val totalWidthPx: Int,
     val textX: Int,
@@ -2760,8 +2914,8 @@ internal data class CenteredTelemetryPlacement(
 
 /**
  * Computes symmetric container width and child positions so the telemetry text (`OPUS 774`, `FLAC · 16/48`)
- * stays strictly centered horizontally inside `ScrubberTimeRow` even when the optional 5-Bar Micro VU Meter
- * or Lossless champagne-gold LED dot is displayed to its left.
+ * stays strictly centered horizontally inside `ScrubberTimeRow` even when the Lossless champagne-gold LED dot
+ * is displayed to its left.
  */
 internal fun computeCenteredTelemetryPlacement(
     maxWidthPx: Int,
@@ -2789,49 +2943,3 @@ internal fun computeCenteredTelemetryPlacement(
     )
 }
 
-/**
- * Restrained NOCT v2.1 5-Bar Micro VU Meter (`1.5.dp × 10.dp` per bar) rendered strictly in Draw phase
- * immediately left of the DAC audio telemetry label when enabled in Visualizer options (0 allocations).
- * Always reads both [levelsProvider] (frameTick subscription) and [presenceProvider] before any early
- * return so Compose Draw snapshot observation never starves on the initial zero-presence frame.
- */
-@Composable
-internal fun NoctMicroVuMeter(
-    levelsProvider: () -> FloatArray?,
-    presenceProvider: () -> Float,
-    tint: Color = NOCT_QUALITY_PREMIUM_OPUS_DOT_COLOR,
-    modifier: Modifier = Modifier,
-) {
-    val gapDp = 1.5.dp
-    val totalWidth = NOCT_MICRO_VU_BAR_WIDTH * NOCT_MICRO_VU_BAR_COUNT + gapDp * (NOCT_MICRO_VU_BAR_COUNT - 1)
-    Box(
-        modifier = modifier
-            .testTag("noct_micro_vu_meter")
-            .size(width = totalWidth, height = NOCT_MICRO_VU_HEIGHT)
-            .drawWithCache {
-                val barW = NOCT_MICRO_VU_BAR_WIDTH.toPx()
-                val gap = gapDp.toPx()
-                val radius = CornerRadius(barW * 0.5f, barW * 0.5f)
-                val minH = 2.dp.toPx()
-                onDrawBehind {
-                    // Subscribe to Compose State readers unconditionally before any early return.
-                    val levels = levelsProvider()
-                    val vis = presenceProvider().coerceIn(0f, 1f)
-                    if (vis <= 0.01f) return@onDrawBehind
-                    val h = size.height
-                    for (i in 0 until NOCT_MICRO_VU_BAR_COUNT) {
-                        val v = (levels?.getOrNull(i) ?: 0f).coerceIn(0f, 1f)
-                        val barH = minH + (h - minH) * v
-                        val x = i * (barW + gap)
-                        val alpha = ((0.38f + 0.58f * v) * vis).coerceIn(0f, 0.94f)
-                        drawRoundRect(
-                            color = tint.copy(alpha = alpha),
-                            topLeft = Offset(x, h - barH),
-                            size = Size(barW, barH),
-                            cornerRadius = radius,
-                        )
-                    }
-                }
-            },
-    )
-}

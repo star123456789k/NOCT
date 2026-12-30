@@ -44,7 +44,6 @@ fun PlayerPage(bottomPadding: Dp, find: String? = null, showBack: Boolean = true
     val context = LocalContext.current
     // Subscribe to custom settings displayed on this page so PageReset reacts immediately to changes.
     com.prism.music.custom.CustomSettings.rememberShowAudioBitrateEnabled()
-    com.prism.music.custom.CustomSettings.rememberVisualizerMicroVuEnabled()
     com.prism.music.custom.CustomSettings.rememberBassHapticLevel()
     com.prism.music.custom.CustomSettings.rememberBassHapticSyncMs()
     com.prism.music.custom.CustomSettings.rememberBassHapticBtAutoDelayEnabled()
@@ -346,30 +345,16 @@ internal fun PlayerVisualizerRows() {
     val prefs = LocalContainer.current.settings
     val context = LocalContext.current
     val visualizerOn = s.visualizer != VisualizerStyle.OFF
-    val microVuOn = com.prism.music.custom.CustomSettings.rememberVisualizerMicroVuEnabled()
     SwitchRow(
         tr(R.string.visualizer),
         visualizerOn,
         info = trBi(
-            "저음역대(20~120Hz) 에너지로 앨범 뒤편 3D 백라이트와 스크러버 루미너스 팁만 은은하게 공명시킵니다(추가 도형 없음).",
-            "Acoustic Backlight Resonance gently swells the 3D album backlight and scrubber luminous tip with low-band energy (0px extra geometry).",
+            "어쿠스틱 스트링 스크러버: 재생바 진행 구간 자체가 악기 현처럼 부드럽게 진동하며 앨범 뒤편 3D 백라이트와 함께 공명합니다(추가 도형 없음).",
+            "Acoustic String Scrubber: the scrubber progress ray vibrates like a taut instrument string alongside subtle 3D album backlight breathing (0px extra UI).",
         ),
         changed = ch("visualizer"),
     ) { on ->
         prefs.setVisualizer(if (on) VisualizerStyle.AUTO else VisualizerStyle.OFF)
-    }
-    if (visualizerOn) {
-        SwitchRow(
-            trBi("5-Bar 마이크로 VU 미터", "5-Bar Micro VU Meter"),
-            microVuOn,
-            info = trBi(
-                "오디오 스펙 텍스트 좌측에 초소형(1.5×10dp) 5-Bar 마이크로 VU 계기판을 표시합니다.",
-                "Display a restrained 1.5×10dp 5-Bar Micro VU gauge beside the DAC audio telemetry label.",
-            ),
-            changed = microVuOn != com.prism.music.custom.CustomSettings.DEFAULT_VISUALIZER_MICRO_VU,
-        ) { on ->
-            com.prism.music.custom.CustomSettings.setVisualizerMicroVuEnabled(context, on)
-        }
     }
     val hapticLevel = com.prism.music.custom.CustomSettings.rememberBassHapticLevel()
     val hapticSyncMs = com.prism.music.custom.CustomSettings.rememberBassHapticSyncMs()
@@ -616,12 +601,7 @@ val playerIndex: List<SettingEntry> by lazy {
             SettingEntry(page, g.onIt, trBi("플레이어 볼륨 바 표시", "Show volume slider on player"), "볼륨 바 슬라이더 표시 숨김 앱 볼륨 volume slider bar show hide"),
             SettingEntry(page, g.onIt, tr(R.string.the_volume_slider_changes), tr(R.string.volume_independent_app_volume_prism_s), needs = volumeShown),
             // Modes
-            SettingEntry(page, g.modes, tr(R.string.visualizer), "비주얼라이저 어쿠스틱 백라이트 공명 오디오 반응형 스펙트럼 visualizer acoustic backlight resonance"),
-            SettingEntry(
-                page, g.modes, trBi("5-Bar 마이크로 VU 미터", "5-Bar Micro VU Meter"),
-                "마이크로 VU 미터 계기판 비주얼라이저 오디오 스펙 micro vu meter gauge visualizer",
-                needs = turnOn(tr(R.string.visualizer)) { it.visualizer != VisualizerStyle.OFF },
-            ),
+            SettingEntry(page, g.modes, tr(R.string.visualizer), "비주얼라이저 어쿠스틱 스트링 스크러버 백라이트 공명 오디오 반응형 재생바 현 진동 visualizer acoustic string scrubber backlight resonance"),
             SettingEntry(page, g.modes, trBi("서브우퍼 저음 햅틱 (전역)", "Subwoofer bass haptics (global)"), "서브우퍼 저음 베이스 진동 햅틱 타격 킥 드럼 전역 싱크 블루투스 지연 bass subwoofer haptic vibration sync bluetooth delay"),
             SettingEntry(page, g.modes, trBi("보컬 성량 연동 가사 타이포", "Vocal-reactive lyrics typography"), "보컬 반응 가사 성량 광채 호흡 타이포 vocal reactive lyrics glow"),
             SettingEntry(page, g.modes, trBi("자동 분위기 이펙트", "Auto mood effects"), "분위기 이펙트 자동 분위기 유리창 빗방울 극세사 부유 촛불 온기 실크 광막 아날로그 필름 아나모픽 광택 AI 가사 Glass Rain Fine Dust Warm Candlelight Silk Veil Analog Film Optical Shimmer mood atmosphere"),

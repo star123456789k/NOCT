@@ -94,9 +94,14 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 
-// The phone's own music files have their own page (Local files, from Playlists), with Songs, Artists and Albums.
-// Tags (1.8.3) last, and only once there's a tag: the other tabs keep their places.
-private enum class LibTab(val label: String) { PLAYLISTS(tr(R.string.playlists)), SONGS(tr(R.string.songs)), ALBUMS(tr(R.string.albums)), ARTISTS(tr(R.string.artists)), HISTORY(tr(R.string.history)), DOWNLOADS(tr(R.string.downloads)), TAGS(tr(R.string.tags)) }
+// Library top tabs in NOCT order: Playlists, History, Replay, Downloads (plus Tags only when user has tags).
+internal enum class LibTab(val label: String) {
+    PLAYLISTS(tr(R.string.playlists)),
+    HISTORY(tr(R.string.history)),
+    REPLAY(tr(R.string.replay_2)),
+    DOWNLOADS(tr(R.string.downloads)),
+    TAGS(tr(R.string.tags)),
+}
 
 /** One row of History (#118): a play, or a run of plays of the same song one after another. */
 private data class HistoryEntry(val song: com.prism.music.data.model.Song, val at: Long, val times: Int, val ids: List<Long> = emptyList())
@@ -178,39 +183,6 @@ private fun HistoryHeading(title: String) {
     )
 }
 
-private enum class SongSort(val label: String) { RECENT(tr(R.string.recently_liked)), TITLE(tr(R.string.title)), ARTIST(tr(R.string.artist)), ALBUM(tr(R.string.album)) }
-/** DOWNLOADED (Reddit 1.7): albums with the most downloaded songs first, the rest after in library order. */
-/** Library → Albums' filter (Reddit, 1.7.9.1): by the kind YouTube gives first in a release's subtitle ("Single • …"). */
-private enum class AlbumKind {
-    ALL, ALBUMS, SINGLES;
-
-    fun shows(a: com.prism.music.data.model.BrowseItem): Boolean {
-        val single = a.subtitle.split(" • ").firstOrNull()?.trim().let { it == "Single" || it == "EP" || it == tr(R.string.single) }
-        return when (this) { ALL -> true; ALBUMS -> !single; SINGLES -> single }
-    }
-}
-
-/**
- * Saved by name ("library:albums" in [com.prism.music.data.LibraryRepository.sortOf]): new ones are added at the end and
- * none is renamed. ADDED (1.8.4, D56): newest in the library first, by [com.prism.music.data.AlbumFirstSeen].
- */
-internal enum class AlbumSort(val label: String) {
-    LIBRARY(tr(R.string.library_order)), DOWNLOADED(tr(R.string.downloaded_first)), MOST(tr(R.string.most_songs)), TITLE(tr(R.string.title)), ARTIST(tr(R.string.artist)),
-    ADDED(tr(R.string.recently_added));
-
-    companion object {
-        /** The sort a saved name stands for; Library order for none, or for one this version doesn't know. */
-        fun of(stored: String?): AlbumSort = entries.firstOrNull { it.name == stored } ?: LIBRARY
-    }
-}
-
-/**
- * Library → Albums by "Recently added": albums saved on the phone by when they were saved ([saved]), the account's by
- * when Prism first saw them ([seen]), newest first; the rest (and ties) in library order.
- */
-internal fun <T : com.prism.music.data.model.BrowseItem> albumsRecentlyAdded(albums: List<T>, saved: Map<String, Long>, seen: Map<String, Long>): List<T> =
-    com.prism.music.data.AlbumFirstSeen.newestFirst(albums) { saved[it.id] ?: seen[it.id] }
-private enum class ArtistSort(val label: String) { LIBRARY(tr(R.string.library_order)), MOST(tr(R.string.most_songs)), NAME(tr(R.string.name)) }
 /** Saved by name ([com.prism.music.data.LibraryRepository.playlistSort]); CUSTOM is the listener's own order. */
 private enum class PlaylistSort(val label: String) { CUSTOM(tr(R.string.your_order)), LIBRARY(tr(R.string.recent_activity)), TITLE(tr(R.string.title)) }
 
@@ -220,16 +192,13 @@ fun LibraryScreen(bottomPadding: Dp) {
     val nav = LocalNavigator.current
     val settings = LocalAppSettings.current
     val playlists by c.library.playlists.collectAsState()
-    val remoteAlbums by c.library.albums.collectAsState()
-    val remoteArtists by c.library.artists.collectAsState()
     val liked by c.library.likedShown.collectAsState()
     val sync by c.library.syncState.collectAsState()
     val dls by c.downloadState.collectAsState()
-    val thumbs by c.library.artistThumbs.collectAsState()
-    val favorites by c.artistPrefs.favorites.collectAsState()
-    // Playlists and albums kept on the phone (without an account, the only ones there are).
+    val savedVideos by c.videoState.collectAsState()
+    val watchLaterIds by c.watchLater.ids.collectAsState()
+    // Playlists kept on the phone (without an account, the only ones there are).
     val prismLists by c.prismLibrary.lists.collectAsState()
-    val savedAlbums by c.prismLibrary.albums.collectAsState()
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
     val tagList by c.tags.summaries.collectAsState()
@@ -241,11 +210,8 @@ fun LibraryScreen(bottomPadding: Dp) {
             pager.scrollToPage(tabs.lastIndex)
         }
     }
-    // Each of Playlists, Albums and Artists can be a list or a grid of its own (1.7.6).
     fun listFor(tab: LibTab) = (settings.library.views[tab.name] ?: settings.library.view) == com.prism.music.data.prefs.LibraryView.LIST
     val currentTab = tabs.getOrElse(pager.currentPage) { tabs.first() }
-    val viewTab = currentTab.takeIf { it == LibTab.PLAYLISTS || it == LibTab.ALBUMS || it == LibTab.ARTISTS }
-    val asList = listFor(viewTab ?: LibTab.PLAYLISTS)
     val pinned by c.library.pinned.collectAsState()
     val folders by c.prismLibrary.folders.collectAsState()
     // Without the details (1.7.6): titles only under Library's covers and rows.
@@ -292,66 +258,8 @@ fun LibraryScreen(bottomPadding: Dp) {
         }
     }
 
-    val targetTab = tabs.getOrNull(pager.targetPage)
-    val songsActive = currentTab == LibTab.SONGS || targetTab == LibTab.SONGS
-    val albumsActive = currentTab == LibTab.ALBUMS || targetTab == LibTab.ALBUMS
-    val artistsActive = currentTab == LibTab.ARTISTS || targetTab == LibTab.ARTISTS
-
-    // The account's saved albums / artists first, then the ones your liked and downloaded songs come from.
-    val mine = remember(albumsActive || artistsActive, liked, dls) {
-        if (!albumsActive && !artistsActive) emptyList()
-        else (liked + dls.values.filter { it.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED }.mapNotNull { it.song }).distinctBy { it.id }
-    }
-    // Signed in, Albums is the account's saved albums (and ones saved in Prism), as in YouTube Music (#191: 56 saved
-    // showed as many more, singles too, since the albums of every liked and downloaded song were added). Without an
-    // account, those songs' albums are all there is to show. Downloaded albums are on the Downloads page either way.
-    val signedIn = settings.isLoggedIn
-    val albums = remember(albumsActive, remoteAlbums, mine, savedAlbums, signedIn) {
-        if (!albumsActive) emptyList()
-        else (savedAlbums.map { it.item() } + remoteAlbums + if (signedIn) emptyList() else LibraryRepository.albumsFrom(mine)).distinctBy { it.id }
-    }
-    // Starred artists lead, marked as favourites.
-    val artists = remember(artistsActive, remoteArtists, mine, thumbs, favorites) {
-        if (!artistsActive) emptyList()
-        else {
-            val starred = favorites.map { f -> ArtistItem(f.id, f.name, tr(R.string.favorite), f.thumbnail) }
-            (starred + remoteArtists + LibraryRepository.artistsFrom(mine)).distinctBy { it.id }.map { a ->
-                // Your own photo of them (1.7.6) first.
-                val own = c.covers.custom(c.covers.artistKey(a.id))
-                if (a is ArtistItem && own != null) a.copy(thumbnail = own)
-                else if (a.thumbnail == null && a is ArtistItem) a.copy(thumbnail = thumbs[a.id]) else a
-            }
-        }
-    }
-
-    // ---- Sorting (each tab remembers its own, kept between visits)
-    var songSort by remember { mutableStateOf(SongSort.entries.firstOrNull { it.name == c.library.sortOf("library:songs") } ?: SongSort.RECENT) }
-    var songQuery by rememberSaveable { mutableStateOf("") }
-    // What's typed in each tab's search (#357), as the Songs tab has had since #184.
     var playlistQuery by rememberSaveable { mutableStateOf("") }
-    var albumQuery by rememberSaveable { mutableStateOf("") }
-    var artistQuery by rememberSaveable { mutableStateOf("") }
-    var albumSort by remember { mutableStateOf(AlbumSort.of(c.library.sortOf("library:albums"))) }
-    val albumsSeen by c.library.albumsSeen.times.collectAsState()
-    var artistSort by remember { mutableStateOf(ArtistSort.entries.firstOrNull { it.name == c.library.sortOf("library:artists") } ?: ArtistSort.LIBRARY) }
-    // Songs "From" (1.8.3, #382): liked songs and the songs of playlists the listener picks, once each. Prism's own
-    // lists are read as they are now; YouTube's are loaded whole once per session.
-    var songsFrom by remember { mutableStateOf(com.prism.music.data.SongsFrom.decode(c.library.sortOf(com.prism.music.data.SongsFrom.KEY))) }
-    val fromLoaded by androidx.compose.runtime.produceState(emptyMap<String, List<com.prism.music.data.model.Song>>(), songsActive, songsFrom.playlists) {
-        if (!songsActive) return@produceState
-        songsFrom.playlists.filter { !com.prism.music.data.PrismLibrary.isPrismList(it) }.forEach { id ->
-            c.playlistSongs.songs(id)?.let { value = value + (id to it) }
-        }
-    }
-    val fromLoading = songsFrom.playlists.any { !com.prism.music.data.PrismLibrary.isPrismList(it) && it !in fromLoaded }
-    val songsBase = remember(songsActive, liked, songsFrom, prismLists, fromLoaded) {
-        if (!songsActive) emptyList()
-        else if (songsFrom.isDefault) liked
-        else com.prism.music.data.SongsFrom.merge(liked, songsFrom.playlists.map { id -> prismLists.firstOrNull { it.id == id }?.songs ?: fromLoaded[id].orEmpty() }, songsFrom)
-    }
-    var choosingFrom by remember { mutableStateOf(false) }
     val libContext = androidx.compose.ui.platform.LocalContext.current
-    val artistSortVersion = com.prism.music.custom.CustomArtistSortStore.rememberVersion()
     val moodVer by com.prism.music.custom.CustomMoodEffects.moodCollectionsVersion.collectAsState()
     val moodSummaries = remember(moodVer) {
         com.prism.music.custom.CustomMoodEffects.getMoodCollectionSummaries(libContext)
@@ -376,81 +284,7 @@ fun LibraryScreen(bottomPadding: Dp) {
             com.prism.music.custom.CustomMoodEffects.syncExistingAiCaches(libContext, known)
         }
     }
-    val sortedSongs = remember(songsActive, songsBase, songSort, artistSortVersion) {
-        if (!songsActive) emptyList()
-        else when (songSort) {
-            SongSort.RECENT -> songsBase
-            SongSort.TITLE -> songsBase.sortedBy { it.title.lowercase() }
-            SongSort.ARTIST -> songsBase.sortedWith(
-                compareBy<com.prism.music.data.model.Song> { com.prism.music.custom.CustomArtistSortStore.sortKey(libContext, it) }
-                    .thenBy { it.album?.title?.trim()?.lowercase()?.ifEmpty { "\uFFFF" } ?: "\uFFFF" }
-                    .thenBy { it.album?.id ?: "" }
-                    .thenBy { it.title.lowercase() }
-            )
-            SongSort.ALBUM -> songsBase.sortedWith(compareBy<com.prism.music.data.model.Song> { it.album?.title?.lowercase() ?: "\uFFFF" }.thenBy { it.title.lowercase() })
-        }
-    }
-    val shownSongs = remember(songsActive, sortedSongs, songQuery) {
-        if (!songsActive) emptyList()
-        else (if (songQuery.isBlank()) sortedSongs else sortedSongs.filter { s -> libraryMatches(songQuery, s.title, s.artistText, s.album?.title.orEmpty()) })
-            .distinctBy { it.id }
-    }
-    val albumSongs = remember(albumsActive, mine) {
-        if (!albumsActive) emptyMap()
-        else mine.filter { it.album?.id != null }.groupBy { it.album!!.id!! }
-    }
-    // Downloaded songs per album: by the album's id, and by its title for albums YouTube lists under another edition's id.
-    val downloadedPerAlbum = remember(albumsActive, dls) {
-        if (!albumsActive) emptyMap<String, Int>() to emptyMap<String, Int>()
-        else {
-            val done = dls.values.filter { it.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED }.mapNotNull { it.song }
-            done.mapNotNull { s -> s.album?.id?.let { it to s } }.groupingBy { it.first }.eachCount() to
-                done.mapNotNull { s -> s.album?.title?.lowercase()?.let { it to s } }.groupingBy { it.first }.eachCount()
-        }
-    }
-    fun artistOf(a: com.prism.music.data.model.BrowseItem) = albumSongs[a.id]?.first()?.primaryArtist ?: a.subtitle.split(" • ").firstOrNull { it != "Album" && it != "Single" && it != "EP" } ?: ""
-    val sortedAlbums = remember(albumsActive, albums, albumSort, albumSongs, downloadedPerAlbum, albumsSeen, savedAlbums) {
-        if (!albumsActive) emptyList()
-        else {
-            fun downloaded(a: com.prism.music.data.model.BrowseItem) = downloadedPerAlbum.first[a.id] ?: downloadedPerAlbum.second[a.title.lowercase()] ?: 0
-            when (albumSort) {
-                AlbumSort.LIBRARY -> albums
-                AlbumSort.DOWNLOADED -> albums.sortedByDescending { downloaded(it) }
-                AlbumSort.MOST -> albums.sortedByDescending { albumSongs[it.id]?.size ?: 0 }
-                AlbumSort.TITLE -> albums.sortedBy { it.title.lowercase() }
-                AlbumSort.ARTIST -> albums.sortedWith(compareBy<com.prism.music.data.model.BrowseItem> { artistOf(it).lowercase() }.thenBy { it.title.lowercase() })
-                AlbumSort.ADDED -> albumsRecentlyAdded(albums, savedAlbums.associate { it.id to it.savedAt }, albumsSeen)
-            }
-        }
-    }
-    var albumKind by remember { mutableStateOf(AlbumKind.entries.firstOrNull { it.name == c.library.sortOf("library:albums:kind") } ?: AlbumKind.ALL) }
-    val albumKinds = remember(albums) { albums.map { AlbumKind.ALBUMS.shows(it) }.toSet() }
-    val shownAlbums = remember(albumsActive, sortedAlbums, albumKind, albumQuery, pinned) {
-        if (!albumsActive) emptyList()
-        else {
-            val single = tr(R.string.single)
-            pinnedFirst(sortedAlbums.filter { a -> albumKind.shows(a) && (albumQuery.isBlank() || libraryMatches(albumQuery, a.title, *albumNames(a.subtitle, single).toTypedArray())) })
-        }
-    }
-    val artistSongs = remember(artistsActive, mine) {
-        if (!artistsActive) emptyMap()
-        else mine.flatMap { s -> s.artists.mapNotNull { it.id } }.groupingBy { it }.eachCount()
-    }
-    val sortedArtists = remember(artistsActive, artists, artistSort, artistSongs, favorites) {
-        if (!artistsActive) emptyList()
-        else {
-            val fav = favorites.map { it.id }.toSet()
-            when (artistSort) {
-                ArtistSort.LIBRARY -> artists
-                ArtistSort.MOST -> artists.sortedWith(compareByDescending<com.prism.music.data.model.BrowseItem> { it.id in fav }.thenByDescending { artistSongs[it.id] ?: 0 })
-                ArtistSort.NAME -> artists.sortedWith(compareByDescending<com.prism.music.data.model.BrowseItem> { it.id in fav }.thenBy { it.title.lowercase().removePrefix("the ") })
-            }
-        }
-    }
-    val shownArtists = remember(artistsActive, sortedArtists, artistQuery, pinned) {
-        if (!artistsActive) emptyList()
-        else pinnedFirst(if (artistQuery.isBlank()) sortedArtists else sortedArtists.filter { libraryMatches(artistQuery, it.title) })
-    }
+
     // Playlists: YouTube Music's order, by title, or the listener's own (arranged in Rearrange mode).
     val playlistOrder by c.library.playlistOrder.collectAsState()
     val playlistSortName by c.library.playlistSort.collectAsState()
@@ -470,12 +304,6 @@ fun LibraryScreen(bottomPadding: Dp) {
                 ?: tr(R.string.spot_playlist_subtitle, com.prism.music.data.model.songCount(l.songs.size)))
         } } + (if (settings.isLoggedIn) emptyList() else savedPlaylists.map { it.item() }) + playlists.filter { it.id != "LM" })
             .distinctBy { it.id }
-    }
-    if (choosingFrom) SongsFromSheet(songsFrom, myPlaylists, { choosingFrom = false }) { chosen ->
-        // Opened again: a YouTube playlist picked anew is read afresh.
-        chosen.playlists.filter { it !in songsFrom.playlists }.forEach { c.playlistSongs.refresh(it) }
-        songsFrom = chosen
-        c.library.setSort(com.prism.music.data.SongsFrom.KEY, if (chosen.isDefault) null else chosen.encode())
     }
     // Spotify playlists the listener follows or saved (1.8.1): named after the playlists, greyed, their songs not shared.
     val spotifyFollowed by c.spotify.followedShown.collectAsState()
@@ -549,14 +377,7 @@ fun LibraryScreen(bottomPadding: Dp) {
         c.library.setPlaylistSort(PlaylistSort.CUSTOM.name)
     }
 
-    LaunchedEffect(currentTab == LibTab.ARTISTS, artists.size) {
-        if (currentTab == LibTab.ARTISTS) c.library.loadArtistThumbs(artists.filter { it.thumbnail == null }.take(60).map { it.id })
-    }
-
     val ytSubscribedChannels by c.youtubeSubscriptions.channels.collectAsState()
-    val ytSubsLoading by c.youtubeSubscriptions.loading.collectAsState()
-    val ytSubsHasMore by c.youtubeSubscriptions.hasMore.collectAsState()
-    var showingYtSubscribed by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(settings.isLoggedIn) {
         // Once per session (Prism also syncs at launch); the refresh button forces another.
@@ -569,27 +390,15 @@ fun LibraryScreen(bottomPadding: Dp) {
 
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var headerMenuOpen by remember { mutableStateOf(false) }
-    val searchableTab = currentTab == LibTab.PLAYLISTS || currentTab == LibTab.SONGS || currentTab == LibTab.ALBUMS || currentTab == LibTab.ARTISTS
+    val searchableTab = currentTab == LibTab.PLAYLISTS
     LaunchedEffect(searchableTab) {
         if (!searchableTab && searchOpen) searchOpen = false
     }
-    val activeTabQuery = when (currentTab) {
-        LibTab.PLAYLISTS -> playlistQuery
-        LibTab.SONGS -> songQuery
-        LibTab.ALBUMS -> albumQuery
-        LibTab.ARTISTS -> artistQuery
-        else -> ""
-    }
+    val activeTabQuery = if (currentTab == LibTab.PLAYLISTS) playlistQuery else ""
     val activeSearchOpen = searchableTab && (searchOpen || activeTabQuery.isNotEmpty())
     fun closeActiveSearch() {
         searchOpen = false
-        when (currentTab) {
-            LibTab.PLAYLISTS -> playlistQuery = ""
-            LibTab.SONGS -> songQuery = ""
-            LibTab.ALBUMS -> albumQuery = ""
-            LibTab.ARTISTS -> artistQuery = ""
-            else -> Unit
-        }
+        if (currentTab == LibTab.PLAYLISTS) playlistQuery = ""
     }
     val hasActiveSubMode = activeSearchOpen ||
         (currentTab == LibTab.PLAYLISTS && (rearranging || onlyMoods || onlyFolders || onlyHidden))
@@ -668,12 +477,72 @@ fun LibraryScreen(bottomPadding: Dp) {
         }
         PagerChips(tabs.map { it.label }, pager)
 
+        var downloadedVideoMenu by remember { mutableStateOf<com.prism.music.data.model.Song?>(null) }
+        downloadedVideoMenu?.let { videoSong ->
+            val isDirectVideo = com.prism.music.playback.YouTubeVideoRegistry.isYouTubeOnly(videoSong.id) || videoSong.isVideo
+            val savedWl = videoSong.id in watchLaterIds
+            com.prism.music.ui.components.PrismSheet(onDismiss = { downloadedVideoMenu = null }) { close ->
+                Text(
+                    videoSong.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+                )
+                com.prism.music.ui.components.SheetAction(PrismIcons.Play, tr(R.string.widget_play)) {
+                    close {
+                        if (isDirectVideo) {
+                            val item = com.prism.music.data.innertube.YouTubeVideoItem(
+                                videoId = videoSong.id,
+                                title = videoSong.title,
+                                channelName = videoSong.artistText,
+                                channelId = videoSong.artists.firstOrNull()?.id,
+                                thumbnail = videoSong.thumbnail ?: "https://i.ytimg.com/vi/${videoSong.id}/hqdefault.jpg",
+                                durationSec = videoSong.durationSec,
+                                durationText = videoSong.durationSec.takeIf { it > 0 }?.let { com.prism.music.data.model.formatDuration(it) },
+                                isLive = videoSong.isLive,
+                            )
+                            c.player.playYouTubeVideos(listOf(item), 0, com.prism.music.trBi("다운로드한 유튜브 영상", "Downloaded YouTube Videos"))
+                        } else {
+                            c.player.playSingle(videoSong)
+                            c.player.setVideoMode(true)
+                        }
+                    }
+                }
+                com.prism.music.ui.components.SheetAction(
+                    if (savedWl) PrismIcons.BookmarkFilled else PrismIcons.Bookmark,
+                    if (savedWl) com.prism.music.trBi("나중에 보기에서 삭제", "Remove from Watch Later")
+                    else com.prism.music.trBi("나중에 보기에 추가", "Add to Watch Later"),
+                ) {
+                    close {
+                        c.watchLater.toggle(videoSong, youtubeOnly = com.prism.music.playback.YouTubeVideoRegistry.isYouTubeOnly(videoSong.id))
+                    }
+                }
+                com.prism.music.ui.components.SheetAction(
+                    PrismIcons.Delete,
+                    if (isDirectVideo) tr(R.string.remove_download)
+                    else com.prism.music.trBi("저장된 영상 삭제", "Remove downloaded video"),
+                ) {
+                    close {
+                        if (isDirectVideo) c.downloads.remove(videoSong.id)
+                        else c.downloads.removeVideo(videoSong.id)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+
         HorizontalPager(
             pager,
             Modifier.weight(1f),
             beyondViewportPageCount = 0,
         ) { page ->
             val tab = tabs.getOrNull(page) ?: return@HorizontalPager
+            if (tab == LibTab.REPLAY) {
+                ReplayContent(bottomPadding = bottomPadding, embedded = true)
+                return@HorizontalPager
+            }
             @Suppress("NAME_SHADOWING") val asList = listFor(tab)
             val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
             // Swapping playlists and tiles: back to the top, or the list would stay on the tile it showed and hide what moved above.
@@ -706,13 +575,34 @@ fun LibraryScreen(bottomPadding: Dp) {
                 }.value
             } else null
             val fromAccountShown = fromAccount && settings.isLoggedIn
-            // "Go to the playing song" (D54) on Songs: its place among the songs shown (-1: not one of them).
-            val locate = remember { com.prism.music.ui.components.LocateState() }
-            val playingId = if (tab == LibTab.SONGS) c.player.currentSong.collectAsState().value?.id else null
-            // A music video row played as its song (Songs in radios) counts too: the queue knows the pair.
-            val playingVideo = playingId?.let { c.queue.counterparts[it] }
-            val playingAt = remember(shownSongs, playingId, playingVideo) { com.prism.music.ui.components.LocatePlaying.indexIn(shownSongs, playingId, playingVideo) }
-            val playingRowId = com.prism.music.ui.components.LocatePlaying.rowId(shownSongs, playingAt, playingId)
+
+            // Downloads separation: Songs vs YouTube Videos
+            var downloadTab by rememberSaveable { mutableStateOf(DownloadKind.SONGS) }
+            val completedDownloads = remember(tab == LibTab.DOWNLOADS, dls) {
+                if (tab == LibTab.DOWNLOADS) c.downloads.completedSongs() else emptyList()
+            }
+            val (downloadedSongs, downloadedVideos) = remember(tab == LibTab.DOWNLOADS, completedDownloads, savedVideos) {
+                if (tab != LibTab.DOWNLOADS) emptyList<com.prism.music.data.model.Song>() to emptyList()
+                else DownloadKind.partition(
+                    songs = completedDownloads,
+                    videoSaved = { s -> savedVideos[s.id]?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED },
+                )
+            }
+            val downloadedVideoItems = remember(downloadedVideos) {
+                downloadedVideos.map { s ->
+                    com.prism.music.data.innertube.YouTubeVideoItem(
+                        videoId = s.id,
+                        title = s.title,
+                        channelName = s.artistText,
+                        channelId = s.artists.firstOrNull()?.id,
+                        thumbnail = s.thumbnail ?: "https://i.ytimg.com/vi/${s.id}/hqdefault.jpg",
+                        durationSec = s.durationSec,
+                        durationText = s.durationSec.takeIf { it > 0 }?.let { com.prism.music.data.model.formatDuration(it) },
+                        isLive = s.isLive,
+                    )
+                }
+            }
+
             /** The search at the top of a tab; toggled from the header search button (or stays open while typed). */
             fun androidx.compose.foundation.lazy.grid.LazyGridScope.findField(query: String, hint: String, count: Int, onChange: (String) -> Unit) {
                 if (!searchOpen && query.isEmpty()) return
@@ -726,26 +616,18 @@ fun LibraryScreen(bottomPadding: Dp) {
                 }
             }
             // What the slider's bubble says for each row (#376): the letter when the list goes by name, else its place.
-            val rowMarks = remember(tab, shownSongs, shownAlbums, shownArtists, foundPlaylists, songSort, albumSort, artistSort, playlistSort) {
+            val rowMarks = remember(tab, foundPlaylists, playlistSort) {
                 lazy {
                     when (tab) {
                         LibTab.PLAYLISTS -> scrollMarks(foundPlaylists, { "p" + it.id }) { p -> p.title.takeIf { playlistSort == PlaylistSort.TITLE } }
-                        LibTab.SONGS -> scrollMarks(shownSongs, { "s" + it.id }) { s ->
-                            when (songSort) { SongSort.RECENT -> null; SongSort.TITLE -> s.title; SongSort.ARTIST -> s.primaryArtist; SongSort.ALBUM -> s.album?.title }
-                        }
-                        LibTab.ALBUMS -> scrollMarks(shownAlbums, { "a" + it.id }) { a ->
-                            when (albumSort) { AlbumSort.TITLE -> a.title; AlbumSort.ARTIST -> artistOf(a); else -> null }
-                        }
-                        LibTab.ARTISTS -> scrollMarks(shownArtists, { "r" + it.id }) { a -> a.title.removePrefix("The ").removePrefix("the ").takeIf { artistSort == ArtistSort.NAME } }
                         else -> emptyMap()
                     }
                 }
             }
             Box(Modifier.fillMaxSize()) {
-            // Select many (1.8.3): the songs shown on Songs or History are what "All" picks; another tab ends the picking.
-            val pickList = remember(tab, shownSongs, fromAccountShown, accountHistory, phoneHistory) {
+            // Select many (1.8.3): the songs shown on History are what "All" picks; another tab ends the picking.
+            val pickList = remember(tab, fromAccountShown, accountHistory, phoneHistory) {
                 when (tab) {
-                    LibTab.SONGS -> shownSongs
                     LibTab.HISTORY -> if (fromAccountShown) accountHistory?.getOrNull().orEmpty().flatMap { it.second }.distinctBy { it.id }
                         else phoneHistory?.second.orEmpty().flatMap { day -> day.second.map { it.song } }.distinctBy { it.id }
                     else -> emptyList()
@@ -772,35 +654,19 @@ fun LibraryScreen(bottomPadding: Dp) {
             )
             LazyVerticalGrid(
                 when {
-                    asList -> GridCells.Fixed(1)
+                    asList || tab == LibTab.HISTORY || tab == LibTab.DOWNLOADS -> GridCells.Fixed(1)
                     settings.library.columns.count > 0 -> GridCells.Fixed(settings.library.columns.count)
                     else -> GridCells.Adaptive(160.dp)
                 },
                 Modifier.fillMaxSize(),
                 state = gridState,
-                contentPadding = PaddingValues(start = if (asList) 0.dp else 12.dp, end = if (asList) 0.dp else 12.dp, top = 4.dp, bottom = bottomPadding + 16.dp),
+                contentPadding = PaddingValues(
+                    start = if (asList || tab == LibTab.HISTORY || tab == LibTab.DOWNLOADS) 0.dp else 12.dp,
+                    end = if (asList || tab == LibTab.HISTORY || tab == LibTab.DOWNLOADS) 0.dp else 12.dp,
+                    top = 4.dp,
+                    bottom = bottomPadding + 16.dp,
+                ),
             ) {
-                val empty = when (tab) {
-                    LibTab.ALBUMS -> albums.isEmpty()
-                    LibTab.ARTISTS -> !showingYtSubscribed && artists.isEmpty() && !settings.isLoggedIn && ytSubscribedChannels.isEmpty()
-                    LibTab.SONGS -> songsBase.isEmpty() && songsFrom.isDefault
-                    else -> false
-                }
-                if (empty) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (!settings.isLoggedIn) {
-                            // Without an account the library is still the listener's own, kept on the phone.
-                            when (tab) {
-                                LibTab.SONGS -> EmptyState(PrismIcons.HeartFilled, tr(R.string.no_liked_songs_yet), tr(R.string.tap_the_heart_on_the_player))
-                                LibTab.ALBUMS -> EmptyState(PrismIcons.Album, tr(R.string.no_albums_yet), tr(R.string.tap_the_bookmark_on_an_album))
-                                else -> EmptyState(PrismIcons.Person, tr(R.string.no_artists_yet), tr(R.string.star_an_artist_on_their_page))
-                            }
-                            PrismTextButton(onClick = { nav.go(Routes.LOGIN) }) { Text(tr(R.string.or_sign_in_to_sync_your)) }
-                        } else {
-                            EmptyState(PrismIcons.LibraryFilled, tr(R.string.nothing_here_yet), tr(R.string.like_or_download_songs_or_star))
-                        }
-                    }
-                }
                 when (tab) {
                     LibTab.PLAYLISTS -> {
                       // The tiles picked and ordered with the edit button at the top (Settings → Library & Replay too).
@@ -808,14 +674,24 @@ fun LibraryScreen(bottomPadding: Dp) {
                         settings.library.tiles.forEach { t ->
                             when (t) {
                                 LibraryTile.LIKED -> item(key = "tile-liked") { ShortcutTile(tr(R.string.liked_songs), com.prism.music.data.model.songCount(liked.size), PrismIcons.HeartFilled, asList, art = c.covers.custom("liked"), onLongClick = { menu(com.prism.music.ui.components.Playable.Liked) }) { nav.goTab(Routes.liked()) } }
-                                LibraryTile.DOWNLOADS -> item(key = "tile-downloads") { ShortcutTile(tr(R.string.downloads), com.prism.music.data.model.songCount(dls.values.count { it.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED }), PrismIcons.DownloadDone, asList, onLongClick = { menu(com.prism.music.ui.components.Playable.Downloads) }) { nav.goTab(Routes.DOWNLOADS) } }
+                                LibraryTile.DOWNLOADS -> item(key = "tile-downloads") {
+                                    ShortcutTile(tr(R.string.downloads), com.prism.music.data.model.songCount(dls.values.count { it.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED }), PrismIcons.DownloadDone, asList, onLongClick = { menu(com.prism.music.ui.components.Playable.Downloads) }) {
+                                        val idx = tabs.indexOf(LibTab.DOWNLOADS)
+                                        if (idx >= 0) scope.launch { pager.animateScrollToPage(idx) } else nav.goTab(Routes.DOWNLOADS)
+                                    }
+                                }
                                 LibraryTile.LOCAL -> item(key = "tile-local") {
                                     ShortcutTile(
                                         tr(R.string.local_files), if (localTracks.isEmpty()) tr(R.string.music_files_on_this_phone) else com.prism.music.data.model.songCount(localTracks.size),
                                         PrismIcons.Phone, asList,
                                     ) { nav.go(Routes.LOCAL) }
                                 }
-                                LibraryTile.REPLAY -> item(key = "tile-replay") { ShortcutTile(tr(R.string.replay_2), tr(R.string.your_listening_recap), if (LibraryTile.HISTORY in settings.library.tiles) PrismIcons.Replay else PrismIcons.History, asList) { nav.goTab(Routes.REPLAY) } }
+                                LibraryTile.REPLAY -> item(key = "tile-replay") {
+                                    ShortcutTile(tr(R.string.replay_2), tr(R.string.your_listening_recap), if (LibraryTile.HISTORY in settings.library.tiles) PrismIcons.Replay else PrismIcons.History, asList) {
+                                        val idx = tabs.indexOf(LibTab.REPLAY)
+                                        if (idx >= 0) scope.launch { pager.animateScrollToPage(idx) } else nav.go(Routes.REPLAY)
+                                    }
+                                }
                                 // Replay keeps its clock unless History's tile is there too, which takes it (Replay gets its chart).
                                 LibraryTile.HISTORY -> item(key = "tile-history") {
                                     ShortcutTile(tr(R.string.history), tr(R.string.everything_you_ve_played), PrismIcons.History, asList) {
@@ -832,18 +708,7 @@ fun LibraryScreen(bottomPadding: Dp) {
                                 LibraryTile.IMPORT -> if (settings.isLoggedIn) item(key = "tile-import") { ShortcutTile(tr(R.string.import_playlists), tr(R.string.from_spotify_apple_music), PrismIcons.PlaylistAdd, asList) { nav.go(Routes.IMPORT) } }
                                 // Only for an account with uploads (#332): for anyone else there's nothing behind it.
                                 LibraryTile.UPLOADS -> if (settings.isLoggedIn && hasUploads) item(key = "tile-uploads") { ShortcutTile(tr(R.string.uploads), tr(R.string.uploads_tile_subtitle), PrismIcons.Upload, asList) { nav.go(Routes.UPLOADS) } }
-                                // #565: the Artists tab from the top of Library, only while there are artists.
-                                LibraryTile.ARTISTS -> if (artists.isNotEmpty()) item(key = "tile-artists") {
-                                    Box(Modifier.testTag("tile-artists")) {
-                                        ShortcutTile(
-                                            tr(R.string.your_artists), if (settings.library.subtitles) trp(R.plurals.n_artists, artists.size) else "",
-                                            PrismIcons.Person, asList,
-                                        ) {
-                                            val idx = tabs.indexOf(LibTab.ARTISTS)
-                                            if (idx >= 0) scope.launch { pager.animateScrollToPage(idx) }
-                                        }
-                                    }
-                                }
+                                LibraryTile.ARTISTS -> Unit
                                 LibraryTile.SAVED -> item(key = "tile-saved") { ShortcutTile(tr(R.string.saved_while_playing), tr(R.string.saved_while_playing_tile), PrismIcons.DownloadDone, asList) { nav.go(Routes.SAVED) } }
                             }
                         }
@@ -1046,215 +911,6 @@ fun LibraryScreen(bottomPadding: Dp) {
                           }
                       }
                     }
-                    LibTab.SONGS -> {
-                        // As the Liked songs page has them (#184: the tab had no search, Shuffle or Play): a search through
-                        // your liked songs, and Shuffle / Play for what's shown.
-                        val source = com.prism.music.playback.QueueSource(com.prism.music.playback.QueueKind.LIBRARY, if (songsFrom.isDefault) tr(R.string.liked_songs) else tr(R.string.songs))
-                        // Where the songs come from (1.8.3, #382): liked songs, and playlists of the listener's choosing.
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "songsFrom") {
-                            Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                                com.prism.music.ui.components.PrismChip(
-                                    !songsFrom.isDefault, { choosingFrom = true }, songsFromLabel(songsFrom),
-                                    Modifier.testTag("songsFrom"), icon = PrismIcons.QueueMusic,
-                                )
-                                if (fromLoading) {
-                                    Spacer(Modifier.width(10.dp))
-                                    com.prism.music.ui.theme.obsidian.NoctLoadingRing(Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                        if (songsBase.isNotEmpty()) item(key = "songsActions", span = { GridItemSpan(maxLineSpan) }) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (searchOpen || songQuery.isNotEmpty()) {
-                                    com.prism.music.ui.components.SearchField(songQuery, if (songsFrom.isDefault) tr(R.string.search_liked_songs) else tr(R.string.search_these_songs), { q -> songQuery = q }, Modifier.weight(1f))
-                                } else {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                                // D54: the tab has no ⋯ menu, so it's a button here, only while the playing song is one of the songs shown.
-                                locate.go?.let { go ->
-                                    Spacer(Modifier.width(8.dp))
-                                    com.prism.music.ui.components.RoundAction(PrismIcons.Song, tr(R.string.go_to_the_playing_song)) { go() }
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                com.prism.music.ui.components.RoundAction(PrismIcons.Shuffle, tr(R.string.shuffle)) { if (shownSongs.isNotEmpty()) c.player.playQueue(shownSongs, 0, source, shuffle = true) }
-                                Spacer(Modifier.width(8.dp))
-                                com.prism.music.ui.components.RoundAction(PrismIcons.Play, tr(R.string.widget_play)) { if (shownSongs.isNotEmpty()) c.player.playQueue(shownSongs, 0, source) }
-                            }
-                        }
-                        if (songsBase.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                            // With playlists' songs too, the first order is liked songs, then each playlist's own order.
-                            SortBar(com.prism.music.data.model.songCount(shownSongs.size), SongSort.entries, songSort, {
-                                if (it == SongSort.RECENT && !songsFrom.isDefault) tr(R.string.original_order) else it.label
-                            }) { songSort = it; c.library.setSort("library:songs", it.name) }
-                        }
-                        items(shownSongs.size, key = { "s" + shownSongs[it].id }, span = { GridItemSpan(maxLineSpan) }) { i ->
-                            val s = shownSongs[i]
-                            SongRow(s, Modifier.locatePulse(locate, s.id), position = i) { c.player.playTapped(shownSongs, i, source) }
-                        }
-                        if (songsBase.isNotEmpty() && shownSongs.isEmpty() && songQuery.isNotBlank()) nothingFound(tr(R.string.songs), songQuery)
-                    }
-                    LibTab.ALBUMS -> {
-                        findField(albumQuery, tr(R.string.search_albums), albums.size) { albumQuery = it }
-                        if (albums.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                            SortBar(
-                                trp(R.plurals.n_albums, if (albumQuery.isBlank()) albums.size else shownAlbums.size),
-                                AlbumSort.entries,
-                                albumSort,
-                                { it.label },
-                                trailing = {
-                                    com.prism.music.ui.components.RoundAction(
-                                        if (asList) PrismIcons.Customize else PrismIcons.Queue,
-                                        if (asList) tr(R.string.show_as_grid) else tr(R.string.show_as_list),
-                                        Modifier.testTag("library_view_toggle_albums"),
-                                        bare = true,
-                                    ) {
-                                        c.settings.setLibraryTabView(
-                                            LibTab.ALBUMS.name,
-                                            if (asList) com.prism.music.data.prefs.LibraryView.GRID else com.prism.music.data.prefs.LibraryView.LIST,
-                                        )
-                                    }
-                                },
-                            ) { albumSort = it; c.library.setSort("library:albums", it.name) }
-                        }
-                        // Albums or singles and EPs (Reddit, 1.7.9.1: YouTube's library fills with singles), when there are both.
-                        if (albums.isNotEmpty() && albumKinds.size > 1) item(span = { GridItemSpan(maxLineSpan) }) {
-                            Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for ((kind, label) in listOf(AlbumKind.ALL to tr(R.string.all), AlbumKind.ALBUMS to tr(R.string.albums), AlbumKind.SINGLES to tr(R.string.singles_eps))) {
-                                    com.prism.music.ui.components.PrismChip(albumKind == kind, { albumKind = kind; c.library.setSort("library:albums:kind", kind.name) }, label)
-                                }
-                            }
-                        }
-                        items(shownAlbums, key = { "a" + it.id }) { a -> LibraryItem(shown(a), asList, onLongClick = { itemMenu = a }) { nav.open(a, onSong) } }
-                        if (albums.isNotEmpty() && shownAlbums.isEmpty() && albumQuery.isNotBlank()) nothingFound(tr(R.string.albums), albumQuery)
-                    }
-                    LibTab.ARTISTS -> {
-                        if (settings.isLoggedIn || ytSubscribedChannels.isNotEmpty()) {
-                            item(key = "artists-yt-mode", span = { GridItemSpan(maxLineSpan) }) {
-                                Row(
-                                    modifier = Modifier
-                                        .horizontalScroll(androidx.compose.foundation.rememberScrollState())
-                                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    com.prism.music.ui.components.PrismChip(
-                                        selected = !showingYtSubscribed,
-                                        onClick = { showingYtSubscribed = false },
-                                        label = tr(R.string.artists),
-                                        icon = PrismIcons.Person,
-                                    )
-                                    com.prism.music.ui.components.PrismChip(
-                                        selected = showingYtSubscribed,
-                                        onClick = {
-                                            showingYtSubscribed = true
-                                            if (settings.isLoggedIn && ytSubscribedChannels.isEmpty()) {
-                                                scope.launch { c.youtubeSubscriptions.sync() }
-                                            }
-                                        },
-                                        label = com.prism.music.trBi("YouTube 구독 채널", "YouTube Subscriptions"),
-                                        icon = PrismIcons.Video,
-                                    )
-                                }
-                            }
-                        }
-                        if (showingYtSubscribed) {
-                            val shownSubs = if (artistQuery.isBlank()) ytSubscribedChannels else ytSubscribedChannels.filter { ch ->
-                                libraryMatches(artistQuery, ch.title, ch.handle.orEmpty())
-                            }
-                            findField(artistQuery, com.prism.music.trBi("구독 채널 검색", "Search subscribed channels"), ytSubscribedChannels.size) { artistQuery = it }
-                            if (ytSubsLoading && ytSubscribedChannels.isEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-                                        com.prism.music.ui.theme.obsidian.NoctLoadingRing(Modifier.size(26.dp), color = ObsidianColors.PureWhite)
-                                    }
-                                }
-                            } else if (ytSubscribedChannels.isEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        EmptyState(
-                                            PrismIcons.Video,
-                                            com.prism.music.trBi("구독 중인 YouTube 채널이 없어요", "No subscribed YouTube channels"),
-                                            com.prism.music.trBi(
-                                                "YouTube에서 구독한 채널이 여기에 표시됩니다.",
-                                                "Channels you subscribe to on YouTube appear here.",
-                                            ),
-                                        )
-                                        if (settings.isLoggedIn) {
-                                            PrismTextButton(onClick = { scope.launch { c.youtubeSubscriptions.sync(force = true) } }) {
-                                                Text(com.prism.music.trBi("다시 불러오기", "Reload"))
-                                            }
-                                        }
-                                    }
-                                }
-                            } else {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            com.prism.music.trBi("YouTube 구독 채널 %d개", "%d YouTube channels", shownSubs.size),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        com.prism.music.ui.components.RoundAction(
-                                            PrismIcons.Refresh,
-                                            com.prism.music.trBi("새로고침", "Refresh"),
-                                            bare = true,
-                                        ) { scope.launch { c.youtubeSubscriptions.sync(force = true) } }
-                                    }
-                                }
-                                items(shownSubs, key = { "ytsub:${it.channelId}" }, span = { GridItemSpan(maxLineSpan) }) { ch ->
-                                    YouTubeChannelRow(channel = ch) {
-                                        nav.go(Routes.artistYouTube(ch.channelId, ch.title))
-                                    }
-                                }
-                                if (ytSubsHasMore && artistQuery.isBlank()) {
-                                    item(key = "ytsub-more", span = { GridItemSpan(maxLineSpan) }) {
-                                        LaunchedEffect(ytSubscribedChannels.size) { c.youtubeSubscriptions.loadMore() }
-                                        Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                                            com.prism.music.ui.theme.obsidian.NoctLoadingRing(Modifier.size(20.dp), color = ObsidianColors.TextSecondary)
-                                        }
-                                    }
-                                }
-                                if (shownSubs.isEmpty() && artistQuery.isNotBlank()) {
-                                    nothingFound(com.prism.music.trBi("구독 채널", "Subscriptions"), artistQuery)
-                                }
-                            }
-                        } else {
-                            findField(artistQuery, tr(R.string.search_artists), artists.size) { artistQuery = it }
-                            if (artists.isEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    EmptyState(PrismIcons.Person, tr(R.string.no_artists_yet), tr(R.string.like_or_download_songs_or_star))
-                                }
-                            } else {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    SortBar(
-                                        trp(R.plurals.n_artists, if (artistQuery.isBlank()) artists.size else shownArtists.size),
-                                        ArtistSort.entries,
-                                        artistSort,
-                                        { it.label },
-                                        trailing = {
-                                            com.prism.music.ui.components.RoundAction(
-                                                if (asList) PrismIcons.Customize else PrismIcons.Queue,
-                                                if (asList) tr(R.string.show_as_grid) else tr(R.string.show_as_list),
-                                                Modifier.testTag("library_view_toggle_artists"),
-                                                bare = true,
-                                            ) {
-                                                c.settings.setLibraryTabView(
-                                                    LibTab.ARTISTS.name,
-                                                    if (asList) com.prism.music.data.prefs.LibraryView.GRID else com.prism.music.data.prefs.LibraryView.LIST,
-                                                )
-                                            }
-                                        },
-                                    ) { artistSort = it; c.library.setSort("library:artists", it.name) }
-                                }
-                                items(shownArtists, key = { "r" + it.id }) { a -> LibraryItem(shown(a), asList, onLongClick = { itemMenu = a }) { nav.open(a, onSong) } }
-                                if (shownArtists.isEmpty() && artistQuery.isNotBlank()) nothingFound(tr(R.string.artists), artistQuery)
-                            }
-                        }
-                    }
                     LibTab.HISTORY -> {
                         if (settings.isLoggedIn) item(span = { GridItemSpan(maxLineSpan) }) {
                             Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1266,7 +922,7 @@ fun LibraryScreen(bottomPadding: Dp) {
                         val historyCount = if (fromAccountShown) accountHistory?.getOrNull().orEmpty().sumOf { it.second.size } else phoneHistory?.first ?: 0
                         // u/JaguarOld648 (1.8.8.5): shuffle what History lists (the search's songs, when searching).
                         if (pickList.isNotEmpty() || historyQuery.isNotEmpty()) item(key = "find", span = { GridItemSpan(maxLineSpan) }) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = if (asList) 16.dp else 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (historyQuery.isNotEmpty() || historyCount >= LIBRARY_SEARCH_FROM) {
                                     com.prism.music.ui.components.SearchField(historyQuery, tr(R.string.search_history), { historyQuery = it }, Modifier.weight(1f))
                                     Spacer(Modifier.width(8.dp))
@@ -1332,7 +988,148 @@ fun LibraryScreen(bottomPadding: Dp) {
                             }
                         }
                     }
-                    LibTab.DOWNLOADS -> item(span = { GridItemSpan(maxLineSpan) }) { DownloadsSummary() }
+                    LibTab.REPLAY -> Unit
+                    LibTab.DOWNLOADS -> {
+                        item(key = "dl-kind-chips", span = { GridItemSpan(maxLineSpan) }) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                com.prism.music.ui.components.PrismChip(
+                                    selected = downloadTab == DownloadKind.SONGS,
+                                    onClick = { downloadTab = DownloadKind.SONGS },
+                                    label = if (downloadedSongs.isNotEmpty()) "${tr(R.string.songs)} · ${downloadedSongs.size}" else tr(R.string.songs),
+                                    modifier = Modifier.testTag("library_downloads_songs"),
+                                    icon = PrismIcons.Song,
+                                )
+                                com.prism.music.ui.components.PrismChip(
+                                    selected = downloadTab == DownloadKind.VIDEOS,
+                                    onClick = { downloadTab = DownloadKind.VIDEOS },
+                                    label = if (downloadedVideos.isNotEmpty()) {
+                                        "${com.prism.music.trBi("유튜브 영상", "YouTube Videos")} · ${downloadedVideos.size}"
+                                    } else {
+                                        com.prism.music.trBi("유튜브 영상", "YouTube Videos")
+                                    },
+                                    modifier = Modifier.testTag("library_downloads_videos"),
+                                    icon = PrismIcons.Video,
+                                )
+                            }
+                        }
+                        item(key = "dl-summary-bar", span = { GridItemSpan(maxLineSpan) }) {
+                            val active = dls.values.filter { it.state != androidx.media3.exoplayer.offline.Download.STATE_COMPLETED }
+                            val waiting by c.downloads.waitingForNetwork.collectAsState()
+                            val songBytes = downloadedSongs.sumOf { dls[it.id]?.bytes ?: 0L }
+                            val videoBytes = downloadedVideos.sumOf { s ->
+                                (savedVideos[s.id]?.bytes ?: 0L) + if (com.prism.music.playback.YouTubeVideoRegistry.isYouTubeOnly(s.id) || s.isVideo) (dls[s.id]?.bytes ?: 0L) else 0L
+                            }
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    val metaText = if (downloadTab == DownloadKind.SONGS) {
+                                        "${com.prism.music.data.model.songCount(downloadedSongs.size)} · ${tr(R.string.t_1f_mb_used).format(songBytes / 1_048_576.0)}"
+                                    } else {
+                                        "${com.prism.music.trBi("영상 %d개", "%d videos", downloadedVideos.size)} · ${tr(R.string.t_1f_mb_used).format(videoBytes / 1_048_576.0)}"
+                                    }
+                                    Text(
+                                        text = metaText,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (downloadTab == DownloadKind.SONGS && downloadedSongs.isNotEmpty()) {
+                                        val dlSource = com.prism.music.playback.QueueSource(com.prism.music.playback.QueueKind.LIBRARY, tr(R.string.downloads))
+                                        com.prism.music.ui.components.RoundAction(PrismIcons.Shuffle, tr(R.string.shuffle), bare = true) {
+                                            c.player.playQueue(downloadedSongs, 0, dlSource, shuffle = true)
+                                        }
+                                        com.prism.music.ui.components.RoundAction(PrismIcons.Play, tr(R.string.widget_play), bare = true) {
+                                            c.player.playQueue(downloadedSongs, 0, dlSource)
+                                        }
+                                    }
+                                    PrismTextButton(onClick = { nav.go(Routes.DOWNLOADS) }) {
+                                        Text(tr(R.string.open_downloads))
+                                    }
+                                }
+                                if (active.isNotEmpty()) {
+                                    com.prism.music.ui.screens.DownloadQueueStatus(active)
+                                    active.forEach { d ->
+                                        d.song?.let { s ->
+                                            Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Text(s.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(com.prism.music.ui.screens.downloadStateText(d, waiting), style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (downloadTab == DownloadKind.SONGS) {
+                            if (downloadedSongs.isEmpty()) {
+                                item(key = "dl-songs-empty", span = { GridItemSpan(maxLineSpan) }) {
+                                    EmptyState(
+                                        PrismIcons.DownloadDone,
+                                        com.prism.music.trBi("다운로드한 노래가 없습니다", "No downloaded songs"),
+                                        com.prism.music.trBi("노래를 저장하면 오프라인에서도 바로 감상할 수 있습니다.", "Download songs to listen offline anytime."),
+                                    )
+                                }
+                            } else {
+                                val dlSource = com.prism.music.playback.QueueSource(com.prism.music.playback.QueueKind.LIBRARY, tr(R.string.downloads))
+                                items(downloadedSongs.size, key = { "dls:" + downloadedSongs[it].id }, span = { GridItemSpan(maxLineSpan) }) { i ->
+                                    val s = downloadedSongs[i]
+                                    SongRow(s, position = i) { c.player.playTapped(downloadedSongs, i, dlSource) }
+                                }
+                            }
+                        } else {
+                            if (downloadedVideos.isEmpty()) {
+                                item(key = "dl-videos-empty", span = { GridItemSpan(maxLineSpan) }) {
+                                    EmptyState(
+                                        PrismIcons.Video,
+                                        com.prism.music.trBi("다운로드한 유튜브 영상이 없습니다", "No downloaded YouTube videos"),
+                                        com.prism.music.trBi("유튜브 영상이나 뮤직비디오를 저장하면 여기에서 따로 모아 볼 수 있습니다.", "Saved YouTube videos and music videos appear here."),
+                                    )
+                                }
+                            } else {
+                                items(downloadedVideos.size, key = { "dlv:" + downloadedVideos[it].id }, span = { GridItemSpan(maxLineSpan) }) { i ->
+                                    val s = downloadedVideos[i]
+                                    val item = downloadedVideoItems[i]
+                                    val vdl = savedVideos[s.id]
+                                    val dl = dls[s.id]
+                                    YouTubeVideoRow(
+                                        video = item,
+                                        savedWatchLater = s.id in watchLaterIds,
+                                        downloadState = vdl?.state ?: dl?.state,
+                                        downloadPercent = vdl?.percent ?: dl?.percent ?: 100f,
+                                        showChannel = true,
+                                        onClick = {
+                                            if (com.prism.music.playback.YouTubeVideoRegistry.isYouTubeOnly(s.id) || s.isVideo) {
+                                                c.player.playYouTubeVideos(
+                                                    downloadedVideoItems,
+                                                    i,
+                                                    com.prism.music.trBi("다운로드한 유튜브 영상", "Downloaded YouTube Videos"),
+                                                )
+                                            } else {
+                                                c.player.playTapped(
+                                                    downloadedVideos,
+                                                    i,
+                                                    com.prism.music.playback.QueueSource(com.prism.music.playback.QueueKind.LIBRARY, com.prism.music.trBi("다운로드한 영상", "Downloaded Videos")),
+                                                )
+                                                c.player.setVideoMode(true)
+                                            }
+                                        },
+                                        onToggleWatchLater = {
+                                            c.watchLater.toggle(s, youtubeOnly = com.prism.music.playback.YouTubeVideoRegistry.isYouTubeOnly(s.id))
+                                        },
+                                        onMore = { downloadedVideoMenu = s },
+                                    )
+                                }
+                            }
+                        }
+                    }
                     // 1.8.3: the listener's tags, each opening its songs (to play, shuffle, rename or delete).
                     LibTab.TAGS -> {
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -1364,10 +1161,6 @@ fun LibraryScreen(bottomPadding: Dp) {
                 gridState, Modifier.align(Alignment.CenterEnd).padding(bottom = bottomPadding),
                 description = tr(R.string.scroll_through_the_list), thumbOnly = true,
             ) { _ -> gridState.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { rowMarks.value[it.key as? String] } }
-            // D54. Above the songs: where they're from, then (with any songs) the search and the sort.
-            if (tab == LibTab.SONGS) LocatePlayingRow(locate, gridState, inList = playingAt >= 0, songId = playingRowId, bottomPadding = bottomPadding) {
-                playingAt + 1 + (if (songsBase.isNotEmpty()) 2 else 0)
-            }
             if (tab == LibTab.HISTORY) HistoryUndoBar(
                 historyUndo, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = bottomPadding + 8.dp),
                 onGone = { historyUndo = null },
@@ -1612,50 +1405,6 @@ private fun LibraryOrderSample(playlistsFirst: Boolean) {
     }
 }
 
-@Composable
-private fun DownloadsSummary() {
-    val c = LocalContainer.current
-    val nav = LocalNavigator.current
-    val dls by c.downloadState.collectAsState()
-    val done = dls.values.filter { it.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED }
-    val active = dls.values.filter { it.state != androidx.media3.exoplayer.offline.Download.STATE_COMPLETED }
-    val waiting by c.downloads.waitingForNetwork.collectAsState()
-    // Only what's actually moving: ones waiting for Wi-Fi, paused or failed are counted under the card, with what to do.
-    val running = active.count {
-        when (it.state) {
-            androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING, androidx.media3.exoplayer.offline.Download.STATE_RESTARTING -> true
-            androidx.media3.exoplayer.offline.Download.STATE_QUEUED -> !waiting
-            else -> false
-        }
-    }
-    val ink = featureInk()
-    Column(Modifier.padding(8.dp)) {
-        Box(
-            Modifier.fillMaxWidth().featurePane(com.prism.music.ui.theme.LocalUi.current.card)
-                .clickable { nav.go(Routes.DOWNLOADS) }.padding(20.dp),
-        ) {
-            Column {
-                Text(tr(R.string.offline, com.prism.music.data.model.songCount(done.size)), style = MaterialTheme.typography.titleLarge, color = ink)
-                Text(
-                    tr(R.string.t_1f_mb_used).format(done.sumOf { it.bytes } / 1_048_576.0) + if (running > 0) tr(R.string.in_progress, running) else "",
-                    style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.8f),
-                )
-                Text(tr(R.string.open_downloads), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
-            }
-        }
-        if (active.isNotEmpty()) com.prism.music.ui.screens.DownloadQueueStatus(active)
-        active.forEach { d ->
-            d.song?.let { s ->
-                Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.title, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
-                    Text(com.prism.music.ui.screens.downloadStateText(d, waiting), style = MaterialTheme.typography.labelMedium, color = Color.Gray)
-                }
-            }
-        }
-    }
-}
-
-
 /** A playlist id in a pasted YouTube or YouTube Music link ("…?list=PL…"), or null. */
 internal fun playlistIdIn(text: String): String? =
     Regex("""https?://\S*(?:youtube\.com|youtu\.be)\S*[?&]list=([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)
@@ -1680,55 +1429,6 @@ private fun OpenPlaylistLinkDialog(onDismiss: () -> Unit, onOpen: (String) -> Un
         confirmButton = { PrismTextButton(onClick = { id?.let(onOpen) }, enabled = id != null) { Text(tr(R.string.open)) } },
         dismissButton = { PrismTextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) } },
     )
-}
-
-/** Songs' "From" chip: "Liked songs", "Liked songs + 2 playlists", "3 playlists". */
-internal fun songsFromLabel(from: com.prism.music.data.SongsFrom): String = listOfNotNull(
-    tr(R.string.liked_songs).takeIf { from.liked },
-    from.playlists.size.takeIf { it > 0 }?.let { trp(R.plurals.n_playlists, it) },
-).joinToString(" + ")
-
-/** Library → Songs → From (1.8.3, #382): liked songs and any of the listener's playlists, ticked. Only a view. */
-@Composable
-private fun SongsFromSheet(
-    current: com.prism.music.data.SongsFrom,
-    playlists: List<com.prism.music.data.model.BrowseItem>,
-    onDismiss: () -> Unit,
-    onDone: (com.prism.music.data.SongsFrom) -> Unit,
-) {
-    var liked by remember { mutableStateOf(current.liked) }
-    val picked = remember { androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(current.playlists) } }
-    @Composable
-    fun Tick(label: String, sub: String?, on: Boolean, tag: String, toggle: () -> Unit) = Row(
-        Modifier.fillMaxWidth().clickable(onClick = toggle).padding(horizontal = 12.dp, vertical = 6.dp).testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        androidx.compose.material3.Checkbox(on, { toggle() })
-        Column(Modifier.weight(1f).padding(start = 6.dp)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if (!sub.isNullOrBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        }
-    }
-    com.prism.music.ui.components.PrismSheet(onDismiss = onDismiss) {
-        Column(Modifier.padding(bottom = 16.dp).testTag("songsFromSheet")) {
-            Text(tr(R.string.songs_from), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp))
-            Text(tr(R.string.your_likes_stay_as_they_are), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 8.dp))
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(bottom = 16.dp)) {
-                item { Tick(tr(R.string.liked_songs), null, liked, "from:liked") { liked = !liked } }
-                items(playlists.size, key = { playlists[it].id }) { i ->
-                    val p = playlists[i]
-                    Tick(p.title, p.subtitle, p.id in picked, "from:${p.id}") { if (p.id in picked) picked.remove(p.id) else picked.add(p.id) }
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-                PrismTextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) }
-                // Nothing ticked would be an empty tab: it needs one or the other.
-                PrismTextButton(onClick = { onDone(com.prism.music.data.SongsFrom(liked, picked.toList())); onDismiss() }, enabled = liked || picked.isNotEmpty(), modifier = Modifier.testTag("fromDone")) {
-                    Text(tr(R.string.done))
-                }
-            }
-        }
-    }
 }
 
 @Composable

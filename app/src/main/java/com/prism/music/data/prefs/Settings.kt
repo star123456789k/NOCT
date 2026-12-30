@@ -1439,8 +1439,8 @@ enum class LibraryTile(val label: String) {
         /** A new install's tiles: Liked songs and New playlist. */
         val initial = listOf(LIKED, NEW_PLAYLIST)
 
-        /** What the tile editor offers: Uploads only to an account that has some. */
-        fun offered(hasUploads: Boolean) = if (hasUploads) entries else entries - UPLOADS
+        /** What the tile editor offers: Uploads only to an account that has some; Artists tab was removed. */
+        fun offered(hasUploads: Boolean) = (if (hasUploads) entries else entries - UPLOADS) - ARTISTS
 
         /** [tiles] with Uploads, after Local files (or Downloads, or Liked songs) when those are shown; last otherwise. */
         fun withUploads(tiles: List<LibraryTile>): List<LibraryTile> {
@@ -1894,7 +1894,7 @@ data class AppSettings(
     val navStyle: NavBarStyle = NavBarStyle.FLOATING,
     val navLabels: NavLabels = NavLabels.ALWAYS,
     val navHideOnScroll: Boolean = false,
-    val navTabs: List<NavTab> = listOf(NavTab.HOME, NavTab.REPLAY, NavTab.LIBRARY, NavTab.SEARCH),
+    val navTabs: List<NavTab> = listOf(NavTab.HOME, NavTab.LIBRARY, NavTab.SEARCH),
     /** Tabs given their own names (1.7.6); the rest keep theirs. */
     val tabNames: Map<NavTab, String> = emptyMap(),
     val navBarSize: NavBarSize = NavBarSize.STANDARD,
@@ -3068,7 +3068,9 @@ class SettingsRepository(
             navStyle = p.enum(K.navStyle, d.navStyle),
             navLabels = p.enum(K.navLabels, d.navLabels),
             navHideOnScroll = p[K.navHideOnScroll] ?: d.navHideOnScroll,
-            navTabs = p[K.navTabs]?.split(",")?.mapNotNull { n -> NavTab.entries.firstOrNull { it.name == n } }?.takeIf { it.isNotEmpty() } ?: d.navTabs,
+            navTabs = p[K.navTabs]?.split(",")
+                ?.mapNotNull { n -> NavTab.entries.firstOrNull { it.name == n && it != NavTab.REPLAY } }
+                ?.takeIf { it.size >= 2 } ?: d.navTabs,
             tabNames = p[K.tabNames]?.let(::parseTabNames) ?: d.tabNames,
             navBarSize = p.enum(K.navBarSize, d.navBarSize),
             navBarFill = p.enum(K.navBarFill, d.navBarFill),
@@ -3076,7 +3078,7 @@ class SettingsRepository(
             miniPlayerJoined = p[K.miniPlayerJoined] ?: d.miniPlayerJoined,
             localSections = p[K.localSections]?.split(",")?.mapNotNull { n -> LocalSection.entries.firstOrNull { it.name == n } }?.takeIf { it.isNotEmpty() } ?: d.localSections,
             localSort = p[K.localSort] ?: d.localSort,
-            startTab = p.enum(K.startTab, d.startTab),
+            startTab = p.enum(K.startTab, d.startTab).takeUnless { it == NavTab.REPLAY } ?: d.startTab,
             miniPlayerStyle = p.enum(K.miniPlayerStyle, d.miniPlayerStyle),
             miniSkipButtons = p[K.miniSkipButtons] ?: d.miniSkipButtons,
             miniPrevButton = p[K.miniPrevButton] ?: d.miniPrevButton,
@@ -3619,7 +3621,7 @@ class SettingsRepository(
     fun setNavStyle(v: NavBarStyle) = edit { it[K.navStyle] = v.name }
     fun setNavLabels(v: NavLabels) = edit { it[K.navLabels] = v.name }
     fun setNavHideOnScroll(v: Boolean) = edit { it[K.navHideOnScroll] = v }
-    fun setNavTabs(v: List<NavTab>) = edit { it[K.navTabs] = v.joinToString(",") { t -> t.name } }
+    fun setNavTabs(v: List<NavTab>) = edit { it[K.navTabs] = v.filterNot { t -> t == NavTab.REPLAY }.joinToString(",") { t -> t.name } }
     /** A tab's own name; blank gives it back its own. */
     fun setTabName(tab: NavTab, name: String) = edit {
         val names = (it[K.tabNames]?.let(::parseTabNames) ?: emptyMap()).toMutableMap()

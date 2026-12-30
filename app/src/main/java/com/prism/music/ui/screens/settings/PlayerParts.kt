@@ -279,10 +279,6 @@ internal fun playerCustomChanges(context: android.content.Context): List<String>
     if (showBitrate != cs.DEFAULT_SHOW_AUDIO_BITRATE) {
         add(resetLine(com.prism.music.trBi("오디오 비트레이트 표시", "Show audio bitrate"), onOff(showBitrate), onOff(cs.DEFAULT_SHOW_AUDIO_BITRATE)))
     }
-    val microVu = cs.isVisualizerMicroVuEnabled(context)
-    if (microVu != cs.DEFAULT_VISUALIZER_MICRO_VU) {
-        add(resetLine(com.prism.music.trBi("5-Bar 마이크로 VU 미터", "5-Bar Micro VU Meter"), onOff(microVu), onOff(cs.DEFAULT_VISUALIZER_MICRO_VU)))
-    }
     val hapticLvl = cs.getBassHapticLevel(context)
     if (hapticLvl != cs.DEFAULT_BASS_HAPTIC_LEVEL) {
         add(resetLine(com.prism.music.trBi("서브우퍼 저음 햅틱 (전역)", "Subwoofer bass haptics (global)"), cs.BASS_HAPTIC_LABELS[hapticLvl], cs.BASS_HAPTIC_LABELS[cs.DEFAULT_BASS_HAPTIC_LEVEL]))

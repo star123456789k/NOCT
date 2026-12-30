@@ -356,6 +356,7 @@ fun ReplayScreen(bottomPadding: Dp) = ReplayContent(bottomPadding)
 internal fun ReplayContent(
     bottomPadding: Dp,
     startPeriod: String? = null,
+    embedded: Boolean = false,
     showStory: @Composable (ReplayStory, () -> Unit) -> Unit = { s, close -> ReplayStoryDialog(s, close) },
 ) {
     val c = LocalContainer.current
@@ -437,13 +438,26 @@ internal fun ReplayContent(
     val scrolled by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 24 } }
     val edge by androidx.compose.animation.core.animateFloatAsState(if (scrolled) 1f else 0f, tween(220), label = "edge")
     Box(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = bottomPadding + 44.dp)) {
-        item {
-            com.prism.music.ui.components.ScreenHeader(
-                tr(R.string.replay_2),
-                subtitle = replayIncludes(counted) ?: tr(R.string.your_listening_recapped_on_device),
-                titleStyle = ObsidianTheme.typography.editorialTitle,
-            )
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = if (embedded) 4.dp else 0.dp, bottom = bottomPadding + 44.dp)) {
+        if (!embedded) {
+            item {
+                com.prism.music.ui.components.ScreenHeader(
+                    tr(R.string.replay_2),
+                    subtitle = replayIncludes(counted) ?: tr(R.string.your_listening_recapped_on_device),
+                    titleStyle = ObsidianTheme.typography.editorialTitle,
+                )
+            }
+        } else {
+            replayIncludes(counted)?.let { includes ->
+                item {
+                    Text(
+                        text = includes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ObsidianColors.TextSecondary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                    )
+                }
+            }
         }
         // #296: while history is paused, Replay says so (and how to turn it back on).
         if (historyPaused) item { HistoryPausedNote() }
@@ -742,7 +756,18 @@ internal fun ReplayContent(
             }
         }
     }
-    com.prism.music.ui.components.TopScrollEdge({ edge })
+    if (embedded) {
+        if (edge > 0.01f) {
+            com.prism.music.ui.theme.obsidian.ObsidianTopFadeScrim(
+                height = 20.dp,
+                modifier = Modifier.align(Alignment.TopCenter),
+                color = if (com.prism.music.ui.theme.LocalIsDark.current) ObsidianColors.Canvas else MaterialTheme.colorScheme.surface,
+                alphaProvider = { edge },
+            )
+        }
+    } else {
+        com.prism.music.ui.components.TopScrollEdge({ edge })
+    }
     }
 }
 

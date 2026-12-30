@@ -1070,7 +1070,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             } else 0f
         })
     }
-    val visualizerMicroVuOn = com.prism.music.custom.CustomSettings.rememberVisualizerMicroVuEnabled()
     val extractedObsidianMood = rememberObsidianMoodPalette(songArt)
     // NOCT v2.1 §2.4: General YouTube videos (no official album art) lock to neutral Titanium Moonlight
     // to prevent clickbait thumbnails from polluting the darkroom; official MVs preserve album art backlight.
@@ -2442,21 +2441,17 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                                 st.acousticResonance * st.smoothPresence()
                                             }
                                         },
+                                        acousticStringProvider = if (reactiveState != null && !videoMode) {
+                                            {
+                                                @Suppress("UNUSED_VARIABLE") val tick = reactiveState.frameTick.longValue
+                                                reactiveState.stringControlOffsets
+                                            }
+                                        } else null,
                                     ) {
                                         QualityLabel(
                                             modifier = Modifier.align(Alignment.Center),
                                             selected = statsOpen,
                                             videoMode = videoMode,
-                                            videoHeight = liveVideoQuality ?: settings.videoMaxHeight,
-                                            microVuProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
-                                                {
-                                                    @Suppress("UNUSED_VARIABLE") val tick = reactiveState.frameTick.longValue
-                                                    reactiveState.microVuLevels
-                                                }
-                                            } else null,
-                                            microVuPresenceProvider = if (reactiveState != null && visualizerMicroVuOn && !videoMode) {
-                                                { reactiveState.presenceState.floatValue }
-                                            } else null,
                                             onClick = {
                                                 showComments = false
                                                 toggleStats()

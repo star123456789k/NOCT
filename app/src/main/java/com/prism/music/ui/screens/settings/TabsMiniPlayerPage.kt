@@ -228,7 +228,7 @@ private fun TabsList() {
     }
     Column(Modifier.fillMaxWidth().testTag(SETTINGS_LIST_TAG).padding(vertical = 4.dp)) {
         ReorderList(tabs, { it }, { prefs.setNavTabs(it) }) { t, _, _, mod -> TabRow(t, mod, Modifier.dragHandle()) }
-        NavTab.entries.filter { it !in tabs }.forEach { t -> TabRow(t, Modifier, null) }
+        NavTab.entries.filter { it !in tabs && it != NavTab.REPLAY }.forEach { t -> TabRow(t, Modifier, null) }
     }
 }
 

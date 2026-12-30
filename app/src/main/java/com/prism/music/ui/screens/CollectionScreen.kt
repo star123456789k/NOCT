@@ -1054,7 +1054,11 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                 }
                 if (kindChips) item(key = "downloadKinds") {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for ((kind, label) in listOf(DownloadKind.ALL to tr(R.string.all), DownloadKind.SONGS to tr(R.string.songs), DownloadKind.VIDEOS to tr(R.string.videos))) {
+                        for ((kind, label) in listOf(
+                            DownloadKind.ALL to tr(R.string.all),
+                            DownloadKind.SONGS to tr(R.string.songs),
+                            DownloadKind.VIDEOS to com.prism.music.trBi("유튜브 영상", "YouTube Videos"),
+                        )) {
                             com.prism.music.ui.components.PrismChip(downloadKind == kind, { downloadKind = kind }, label, Modifier.testTag("downloadKind:${kind.name}"), idle = frosted)
                         }
                     }

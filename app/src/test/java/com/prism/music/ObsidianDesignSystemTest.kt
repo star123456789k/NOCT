@@ -270,8 +270,8 @@ class ObsidianDesignSystemTest {
         val ribbons = com.prism.music.ui.player.barHeights(com.prism.music.data.prefs.ScrubberStyle.RIBBONS, 1f)
 
         assertEquals(5.dp to 9.dp, bold)
-        assertEquals(3.dp to 7.dp, hairline)
-        assertEquals(3.dp to 7.dp, thumb)
+        assertEquals(3.dp to 6.dp, hairline)
+        assertEquals(3.dp to 6.dp, thumb)
         assertEquals(3.5.dp to 7.5.dp, ribbons)
         assertEquals("tnum", ObsidianTypography.create().tabularTime.fontFeatureSettings)
     }
@@ -608,14 +608,18 @@ class ObsidianDesignSystemTest {
         assertTrue(com.prism.music.ui.player.NOCT_LYRIC_BREATHING_TOP >= 14.dp)
         assertEquals(22.dp, com.prism.music.ui.player.NOCT_HEADER_ACTION_ICON_SIZE)
 
-        // 3. Hi-Fi Luminous Tip Scrubber defaults to 3dp idle -> 7dp elastic active spring
+        // 3. Hi-Fi Luminous Tip & Acoustic String Scrubber: 3dp default / 2dp string idle -> 6dp elastic active spring
         assertEquals(3.dp, com.prism.music.ui.player.NOCT_SCRUBBER_IDLE_HEIGHT)
-        assertEquals(7.dp, com.prism.music.ui.player.NOCT_SCRUBBER_ACTIVE_HEIGHT)
+        assertEquals(6.dp, com.prism.music.ui.player.NOCT_SCRUBBER_ACTIVE_HEIGHT)
+        assertEquals(2.dp, com.prism.music.ui.player.NOCT_ACOUSTIC_STRING_UNPLAYED_HEIGHT)
+        assertEquals(0.16f, com.prism.music.ui.player.NOCT_ACOUSTIC_STRING_UNPLAYED_ALPHA, 0.001f)
+        assertTrue(com.prism.music.ui.player.NOCT_ACOUSTIC_STRING_STROKE_WIDTH in 1.8.dp..2.0.dp)
+        assertTrue(com.prism.music.ui.player.NOCT_ACOUSTIC_STRING_MAX_AMPLITUDE in 6.dp..9.dp)
         assertEquals(com.prism.music.data.prefs.ScrubberStyle.HAIRLINE, com.prism.music.data.prefs.AppSettings().scrubberStyle)
         assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_ALPHA in 0.35f..0.55f)
         assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE > com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_IDLE)
 
-        // 4. Pure-text Geist Mono DAC audio/video telemetry below scrubber (NOCT v2.1 §4.3)
+        // 4. Pure-text Geist Mono DAC audio telemetry below scrubber (video quality intentionally omitted)
         assertEquals(10.sp, com.prism.music.ui.player.NOCT_QUALITY_TEXT_SIZE)
         assertEquals(0.08.em, com.prism.music.ui.player.NOCT_QUALITY_LETTER_SPACING)
         assertEquals(" · ", com.prism.music.ui.player.NOCT_QUALITY_SEPARATOR)
@@ -661,13 +665,17 @@ class ObsidianDesignSystemTest {
         assertEquals("OPUS 251 · 117K", opus251WithBitrate.displayText)
         assertEquals("OPUS 251", opus251WithBitrate.compactDisplayText)
 
+        // Video resolution / codec must never be rendered below the scrubber
         val video1080 = com.prism.music.ui.player.resolveNoctAudioQuality(
             com.prism.music.playback.NerdStats(codec = "opus", itag = 251, sampleRate = 48_000, streamBitrateKbps = 128),
             videoMode = true,
             videoHeight = 1080,
+            videoCodecLabel = "VP9",
         )!!
-        assertEquals("1080P · OPUS 251", video1080.displayText)
-        assertEquals("1080P", video1080.videoPrefix)
+        assertEquals("OPUS 251", video1080.displayText)
+        assertEquals("", video1080.videoPrefix)
+        assertFalse(video1080.displayText.contains("1080"))
+        assertFalse(video1080.displayText.contains("VP9"))
         assertFalse(video1080.isLosslessOrHiRes)
 
         val aac140 = com.prism.music.ui.player.resolveNoctAudioQuality(
@@ -1939,10 +1947,13 @@ class ObsidianDesignSystemTest {
 
         val playerPageSrc = java.io.File(srcRoot, "ui/screens/settings/PlayerPage.kt").readText()
         val playerPartsSrc = java.io.File(srcRoot, "ui/screens/settings/PlayerParts.kt").readText()
+        val customSettingsSrc = java.io.File(srcRoot, "custom/CustomSettings.kt").readText()
         assertTrue(playerPageSrc.contains("오디오 비트레이트 표시"))
-        assertTrue(playerPageSrc.contains("5-Bar 마이크로 VU 미터"))
+        assertTrue(playerPageSrc.contains("어쿠스틱 스트링 스크러버"))
+        assertFalse("10.dp Micro VU toggle must be removed from PlayerPage", playerPageSrc.contains("5-Bar 마이크로 VU 미터"))
         assertTrue(playerPartsSrc.contains("isShowAudioBitrateEnabled"))
-        assertTrue(playerPartsSrc.contains("isVisualizerMicroVuEnabled"))
+        assertFalse("Micro VU reset must be removed from PlayerParts", playerPartsSrc.contains("isVisualizerMicroVuEnabled"))
+        assertFalse("Micro VU pref must be removed from CustomSettings", customSettingsSrc.contains("KEY_VISUALIZER_MICRO_VU"))
 
         // 4. ObsidianTitleCleaner also dims full-width CJK YouTube brackets while protecting artistic titles
         val cjkRanges = com.prism.music.ui.theme.obsidian.ObsidianTitleCleaner.dimmedTagRanges("夜に駆ける 【Official MV】")
@@ -1955,34 +1966,31 @@ class ObsidianDesignSystemTest {
     }
 
     @Test
-    fun microVuTabRippleTelemetryCenteringAndDeadCodeCleanup_areVerified() {
+    fun acousticStringNavLibraryDownloadsAndDeadCodeCleanup_areVerified() {
         val srcRoot = java.io.File("src/main/java/com/prism/music").let {
             if (it.exists()) it else java.io.File("app/src/main/java/com/prism/music")
         }
 
-        // 1. 5-Bar Micro VU Meter subscribes to levelsProvider (frameTick) BEFORE any early return and observes Compose presenceState
+        // 1. Acoustic String Scrubber replaces Micro VU & perimeter waves; subscribes to frameTick in Draw phase
         val controlsSrc = java.io.File(srcRoot, "ui/player/PlayerControls.kt").readText()
-        val microVuBody = controlsSrc.substringAfter("internal fun NoctMicroVuMeter(")
-        val levelsIdx = microVuBody.indexOf("val levels = levelsProvider()")
-        val earlyReturnIdx = microVuBody.indexOf("if (vis <= 0.01f) return@onDrawBehind")
-        assertTrue("NoctMicroVuMeter must read levelsProvider()", levelsIdx >= 0)
-        assertTrue("NoctMicroVuMeter must check vis <= 0.01f", earlyReturnIdx > 0)
-        assertTrue(
-            "NoctMicroVuMeter must read levelsProvider() BEFORE early return so Draw snapshot never starves on frame 1",
-            levelsIdx < earlyReturnIdx,
-        )
         val nowPlayingSrc = java.io.File(srcRoot, "ui/player/NowPlaying.kt").readText()
         val widePlayerSrc = java.io.File(srcRoot, "ui/player/WidePlayer.kt").readText()
+        assertFalse("NoctMicroVuMeter must be completely removed", controlsSrc.contains("NoctMicroVuMeter"))
+        assertTrue("ThinSlider must render Acoustic String via populateAcousticStringPath", controlsSrc.contains("populateAcousticStringPath("))
+        assertTrue("Acoustic String must use Path.cubicTo splines", controlsSrc.contains("path.cubicTo("))
         assertTrue(
-            "NowPlaying must pass reactiveState.presenceState.floatValue to microVuPresenceProvider",
-            nowPlayingSrc.contains("{ reactiveState.presenceState.floatValue }"),
+            "NowPlaying must wire acousticStringProvider from reactiveState.stringControlOffsets",
+            nowPlayingSrc.contains("reactiveState.stringControlOffsets"),
         )
         assertTrue(
-            "WidePlayer must pass reactiveState.presenceState.floatValue to microVuPresenceProvider",
-            widePlayerSrc.contains("{ reactiveState.presenceState.floatValue }"),
+            "WidePlayer must wire acousticStringProvider from reactiveState.stringControlOffsets",
+            widePlayerSrc.contains("reactiveState.stringControlOffsets"),
         )
+        // Video mode must never pass video resolution/height to QualityLabel below scrubber
+        assertFalse("NowPlaying must not pass videoHeight to QualityLabel", nowPlayingSrc.contains("videoHeight ="))
+        assertFalse("WidePlayer must not pass videoHeight to QualityLabel", widePlayerSrc.contains("videoHeight ="))
 
-        // 2. Home bottom TabBar & TabItem apply press scale BEFORE concentric CircleShape clip and bounded ripple
+        // 2. Home bottom TabBar & TabItem remove Replay tab and keep identical concentric CircleShape ripple
         val mainActivitySrc = java.io.File(srcRoot, "MainActivity.kt").readText()
         val tabBarBody = mainActivitySrc.substringAfter("private fun TabBar(").substringBefore("private fun swipeBetweenTabs(")
         assertTrue("TabBar sliding lens must use CircleShape", tabBarBody.contains("val lensShape = CircleShape"))
@@ -1994,8 +2002,45 @@ class ObsidianDesignSystemTest {
             tabItemBody.contains("modifier.then(pressMod).clip(tabShape)"),
         )
         assertFalse("TabItem must not hardcode RoundedCornerShape(26.dp)", tabItemBody.contains("RoundedCornerShape(26.dp)"))
+        assertEquals(
+            listOf(
+                com.prism.music.data.prefs.NavTab.HOME,
+                com.prism.music.data.prefs.NavTab.LIBRARY,
+                com.prism.music.data.prefs.NavTab.SEARCH,
+            ),
+            com.prism.music.data.prefs.AppSettings().navTabs,
+        )
+        val tabsMiniPlayerSrc = java.io.File(srcRoot, "ui/screens/settings/TabsMiniPlayerPage.kt").readText()
+        assertTrue("Bottom bar picker must exclude NavTab.REPLAY", tabsMiniPlayerSrc.contains("it != NavTab.REPLAY"))
 
-        // 3. QualityLabel (OPUS 774 / FLAC) stays dead-center horizontally whether Micro VU or Lossless dot is present
+        // 3. Library tabs follow exact order: Playlists, History, Replay, Downloads (Songs/Albums/Artists removed)
+        //    and Downloads cleanly separates YouTube videos from songs
+        val libTabNames = com.prism.music.ui.screens.LibTab.entries.map { it.name }
+        assertEquals(listOf("PLAYLISTS", "HISTORY", "REPLAY", "DOWNLOADS", "TAGS"), libTabNames)
+        assertFalse("SONGS tab must be removed from Library", "SONGS" in libTabNames)
+        assertFalse("ALBUMS tab must be removed from Library", "ALBUMS" in libTabNames)
+        assertFalse("ARTISTS tab must be removed from Library", "ARTISTS" in libTabNames)
+        val libraryScreenSrc = java.io.File(srcRoot, "ui/screens/LibraryScreen.kt").readText()
+        assertTrue("Library Replay tab must embed ReplayContent", libraryScreenSrc.contains("ReplayContent(bottomPadding = bottomPadding, embedded = true)"))
+        assertTrue("Library Downloads must expose Songs chip", libraryScreenSrc.contains("library_downloads_songs"))
+        assertTrue("Library Downloads must expose YouTube Videos chip", libraryScreenSrc.contains("library_downloads_videos"))
+
+        val musicTrack = com.prism.music.data.model.Song(id = "song_01", title = "Track", artists = emptyList(), isVideo = false)
+        val mvWithSavedVideo = com.prism.music.data.model.Song(id = "song_02", title = "MV Track", artists = emptyList(), isVideo = false)
+        val explicitVideo = com.prism.music.data.model.Song(id = "vid_01", title = "YouTube Video", artists = emptyList(), isVideo = true)
+        val registryYouTubeOnly = com.prism.music.data.model.Song(id = "yt_01", title = "Vlog", artists = emptyList(), isVideo = false)
+        val (partSongs, partVideos) = com.prism.music.ui.screens.DownloadKind.partition(
+            songs = listOf(musicTrack, mvWithSavedVideo, explicitVideo, registryYouTubeOnly),
+            videoSaved = { it.id == "song_02" },
+            youtubeOnly = { it.id == "yt_01" },
+        )
+        assertEquals(listOf("song_01", "song_02"), partSongs.map { it.id })
+        assertEquals(listOf("song_02", "vid_01", "yt_01"), partVideos.map { it.id })
+        assertFalse(com.prism.music.ui.screens.DownloadKind.SONGS.shows(explicitVideo, videoSaved = false, youtubeOnly = false))
+        assertFalse(com.prism.music.ui.screens.DownloadKind.SONGS.shows(registryYouTubeOnly, videoSaved = false, youtubeOnly = true))
+        assertTrue(com.prism.music.ui.screens.DownloadKind.VIDEOS.shows(registryYouTubeOnly, videoSaved = false, youtubeOnly = true))
+
+        // 4. QualityLabel (OPUS 774 / FLAC) stays dead-center horizontally with or without Lossless dot
         val plain = com.prism.music.ui.player.computeCenteredTelemetryPlacement(
             maxWidthPx = 600,
             textWidthPx = 160,
@@ -2005,30 +2050,29 @@ class ObsidianDesignSystemTest {
         assertEquals(160, plain.totalWidthPx)
         assertEquals(0, plain.textX)
 
-        val withMicroVu = com.prism.music.ui.player.computeCenteredTelemetryPlacement(
+        val withLeadingDot = com.prism.music.ui.player.computeCenteredTelemetryPlacement(
             maxWidthPx = 600,
             textWidthPx = 160,
-            leadingWidthPx = 42,
+            leadingWidthPx = 12,
             gapPx = 18,
         )
-        // Symmetric container width = 160 + 2 * (42 + 18) = 280 -> text center == container center (140 == 60 + 80)
-        assertEquals(280, withMicroVu.totalWidthPx)
-        assertEquals(60, withMicroVu.textX)
-        assertEquals(0, withMicroVu.leadingX)
-        assertEquals(withMicroVu.totalWidthPx / 2, withMicroVu.textX + 160 / 2)
+        // Symmetric container width = 160 + 2 * (12 + 18) = 220 -> text center == container center (110 == 30 + 80)
+        assertEquals(220, withLeadingDot.totalWidthPx)
+        assertEquals(30, withLeadingDot.textX)
+        assertEquals(0, withLeadingDot.leadingX)
+        assertEquals(withLeadingDot.totalWidthPx / 2, withLeadingDot.textX + 160 / 2)
 
         val narrow = com.prism.music.ui.player.computeCenteredTelemetryPlacement(
-            maxWidthPx = 240,
+            maxWidthPx = 200,
             textWidthPx = 160,
-            leadingWidthPx = 42,
+            leadingWidthPx = 12,
             gapPx = 18,
         )
-        // Narrow clamp prevents overlap between leading Micro VU and telemetry text
-        assertEquals(240, narrow.totalWidthPx)
-        assertEquals(60, narrow.textX)
+        assertEquals(200, narrow.totalWidthPx)
+        assertEquals(30, narrow.textX)
         assertEquals(0, narrow.leadingX)
 
-        // 4. Dead audio tap, non-functional settings, unused UI code, and legacy M3 styling cleaned up
+        // 5. Dead audio tap, non-functional settings, unused UI code, and legacy M3 styling cleaned up
         val playbackServiceSrc = java.io.File(srcRoot, "playback/PlaybackService.kt").readText()
         assertFalse(
             "PlaybackService must not attach unused legacy TeeAudioProcessor(VisualizerTap)",
