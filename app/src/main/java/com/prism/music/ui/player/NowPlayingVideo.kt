@@ -572,7 +572,6 @@ internal fun FullscreenVideo(
                         FullscreenHudIconButton(
                             icon = if (fillScreen) VideoFitArrowsIcon else VideoFillArrowsIcon,
                             description = if (fillScreen) tr(R.string.fit_video) else tr(R.string.fill),
-                            active = fillScreen,
                         ) {
                             controlsTick++
                             fillScreen = !fillScreen
@@ -809,7 +808,6 @@ internal fun FullscreenVideo(
 private fun FullscreenHudIconButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
-    active: Boolean = false,
     loading: Boolean = false,
     onClick: () -> Unit,
 ) {

@@ -928,12 +928,13 @@ class YouTubeIntegrationAndVideoSyncTest {
 
         // 4 & 5. Artist sort scope, Music Videos entry-only sort, CollectionScreen default order, and ArtistTopBar buttons
         val artistScreen = File(root, "app/src/main/java/com/prism/music/ui/screens/ArtistScreen.kt").readText()
-        val artistTopBarBody = artistScreen.substringAfter("private fun ArtistTopBar(")
+        val artistTopBarBody = artistScreen.substringAfter("internal fun ArtistTopBar(")
             .substringBefore("private fun ArtistHero(")
-        assertFalse("ArtistTopBar must remove Video button", artistTopBarBody.contains("PrismIcons.Video"))
-        assertFalse("ArtistTopBar must remove Radio/Mix button", artistTopBarBody.contains("PrismIcons.Radio"))
-        assertTrue("ArtistTopBar must keep More menu button", artistTopBarBody.contains("PrismIcons.More"))
-        val artistPageBody = artistScreen.substringBefore("private fun ArtistTopBar(")
+        val artistTopBarActions = artistTopBarBody.substringBefore("PrismDropdownMenu")
+        assertFalse("ArtistTopBar must remove Video button", artistTopBarActions.contains("PrismIcons.Video"))
+        assertFalse("ArtistTopBar must remove Radio/Mix button", artistTopBarActions.contains("PrismIcons.Radio"))
+        assertTrue("ArtistTopBar must keep More menu button", artistTopBarActions.contains("PrismIcons.More"))
+        val artistPageBody = artistScreen.substringBefore("internal fun ArtistTopBar(")
         assertFalse("ArtistScreen outer view must not show ArtistTrackSortChipRow", artistPageBody.contains("ArtistTrackSortChipRow"))
         val browseScreenBody = artistScreen.substringAfter("fun BrowseScreen(")
         assertTrue("BrowseScreen must keep toggleable sort chips for videos", browseScreenBody.contains("ArtistTrackSortChipRow"))
