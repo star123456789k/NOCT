@@ -35,13 +35,17 @@ object CustomLyricsTranslation {
         val configKey = CustomTranslationManager.rememberConfigKey()
         val retranslateVer = CustomTranslationManager.rememberLyricsRetranslateVersion()
         val displayMode = CustomSettings.rememberLyricsDisplayMode()
+        val ytCaptionVer by com.prism.music.data.lyrics.YouTubeCaptions.activeVersion.collectAsState()
+        val nativeYtTranslated = remember(state.song.id, ytCaptionVer) {
+            com.prism.music.data.lyrics.YouTubeCaptions.isNativeAutoTranslated(state.song.id)
+        }
         var lastConfigKey by remember { mutableStateOf(configKey) }
-        var translation by remember(state.song.id, lines, translateTo, enabled, configKey, retranslateVer, displayMode) {
+        var translation by remember(state.song.id, lines, translateTo, enabled, configKey, retranslateVer, displayMode, nativeYtTranslated) {
             mutableStateOf<LyricsTranslator.Translation?>(null)
         }
 
-        LaunchedEffect(state.song.id, lines, translateTo, enabled, configKey, retranslateVer, displayMode) {
-            if (!enabled || lines.isEmpty() || state.song.isEpisode) return@LaunchedEffect
+        LaunchedEffect(state.song.id, lines, translateTo, enabled, configKey, retranslateVer, displayMode, nativeYtTranslated) {
+            if (!enabled || lines.isEmpty() || state.song.isEpisode || nativeYtTranslated) return@LaunchedEffect
 
             val texts = lines.map { l ->
                 if (l.isGap || (l.text.startsWith("[") && l.text.endsWith("]"))) "" else l.text

@@ -205,7 +205,7 @@ object GuideTours {
         category = com.prism.music.trBi("사운드 · 옵션", "Sound & Effects"),
         icon = PrismIcons.Equalizer,
         title = com.prism.music.trBi("플레이어 옵션에서 사운드·효과 제어", "Open Player Sound & Effects Menu"),
-        caption = com.prism.music.trBi("⋯ 메뉴에서 서브우퍼 저음 햅틱, 비주얼라이저, 5종 광학 대기 이펙트(자동 매칭)와 AI 분석을 바로 조절해요.", "Adjust subwoofer haptics, visualizer, 5 optical atmospheres (auto-match), and AI insights from the ⋯ menu."),
+        caption = com.prism.music.trBi("⋯ 메뉴에서 서브우퍼 햅틱, 비주얼라이저, 자동 분위기 이펙트와 AI 곡 해석을 바로 조절해요.", "Adjust subwoofer haptics, visualizer, auto mood effects, and AI insights from the ⋯ menu."),
         missionHint = com.prism.music.trBi("곡 제목 옆 ⋯ 버튼을 눌러 옵션 시트를 열어 보세요", "Tap ⋯ next to the track title to open options"),
         done = { it.playerOptionsOpen },
         prep = {

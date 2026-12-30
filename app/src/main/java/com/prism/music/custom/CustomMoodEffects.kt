@@ -165,12 +165,12 @@ enum class PlayerAtmosphereEffect(
     val subtitleKo: String,
     val subtitleEn: String,
 ) {
-    OFF("없음", "Off", "순수 백라이트 · 기본값", "Pure backlight · Default"),
-    RAIN_STREAK("빗결", "Rain Streak", "극도로 절제된 사선 미세 빛줄기", "Restrained diagonal fine light streaks"),
-    SOFT_SNOW_DOF("설경 보케", "Soft Snow DOF", "느리게 떠다니는 저밀도 3중 심도 보케", "Slow low-density 3-tier depth bokeh"),
-    STARDUST_VEIL("별빛 성단", "Stardust Veil", "극세사 핀포인트 별빛 명멸 · 드문 은빛 유성", "Pinpoint starlight shimmer · rare silver meteor"),
-    GLASS_RAINDROP("유리창 물방울", "Glass Raindrop", "유리창 위 느린 투명 물방울 궤적", "Slow clear glass raindrop trails"),
-    DREAM_VEIL("실크 오로라", "Dream Veil", "미세 부유 먼지 · 은은한 실크 광막", "Floating micro dust · soft silk veil");
+    OFF("없음", "Off", "이펙트 끄기", "Effect off"),
+    RAIN_STREAK("빗결", "Rain Streak", "잔잔한 사선 빗줄기", "Subtle diagonal rain"),
+    SOFT_SNOW_DOF("설경 보케", "Soft Snow", "부드럽게 흩날리는 눈꽃", "Soft drifting snow"),
+    STARDUST_VEIL("별빛 성단", "Stardust", "은은한 별빛과 유성", "Subtle starlight & meteors"),
+    GLASS_RAINDROP("유리창 물방울", "Raindrop", "유리창을 흐르는 물방울", "Raindrops on glass"),
+    DREAM_VEIL("실크 오로라", "Aurora", "은은하게 번지는 오로라", "Soft drifting aurora");
 
     val label: String
         get() = com.prism.music.trBi(labelKo, labelEn)

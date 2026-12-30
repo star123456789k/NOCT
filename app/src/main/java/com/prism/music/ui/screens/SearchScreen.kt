@@ -144,6 +144,8 @@ fun SearchScreen(bottomPadding: Dp) {
     }
     var top by remember { mutableStateOf<Load<TopSearch>?>(null) }
     var list by remember { mutableStateOf<Load<List<BrowseItem>>?>(null) }
+    var ytChannelsList by remember { mutableStateOf<Load<List<com.prism.music.data.innertube.YouTubeChannelItem>>?>(null) }
+    var ytChannelsContinuation by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var continuation by remember { mutableStateOf<String?>(null) }
     var searchGeneration by remember { mutableStateOf(0) }
@@ -169,6 +171,8 @@ fun SearchScreen(bottomPadding: Dp) {
             live = ""
             top = null
             list = null
+            ytChannelsList = null
+            ytChannelsContinuation = null
             continuation = null
             searchGeneration += 1
         }
@@ -221,8 +225,9 @@ fun SearchScreen(bottomPadding: Dp) {
     }
     LaunchedEffect(live, filter, onPhone) {
         continuation = null
+        ytChannelsContinuation = null
         searchGeneration += 1
-        if (live.isBlank()) { top = null; list = null; loading = false; return@LaunchedEffect }
+        if (live.isBlank()) { top = null; list = null; ytChannelsList = null; loading = false; return@LaunchedEffect }
         if (onPhone) { loading = false; return@LaunchedEffect }
         loading = true
         // Earlier results stay on screen until these land, so nothing flashes.
@@ -242,6 +247,19 @@ fun SearchScreen(bottomPadding: Dp) {
                 val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
                 if (cm?.isActiveNetworkMetered == false && !song.isLive) c.scope.launch(kotlinx.coroutines.Dispatchers.IO) { c.warmUp(song.id) }
             }
+        } else if (filter == SearchFilter.YOUTUBE_CHANNELS) {
+            if (ytChannelsList == null) ytChannelsList = Load.Loading
+            ytChannelsList = runCatching { c.youtubeChannels.searchChannels(live) }
+                .fold(
+                    onSuccess = { page ->
+                        ytChannelsContinuation = page.continuation
+                        Load.Ok(page.channels)
+                    },
+                    onFailure = {
+                        if (it is kotlinx.coroutines.CancellationException) throw it
+                        Load.Err(it.friendlyMessage(tr(R.string.search_failed)))
+                    },
+                )
         } else {
             if (list == null) list = Load.Loading
             list = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { c.ytm.search(live, filter) } }
@@ -255,6 +273,12 @@ fun SearchScreen(bottomPadding: Dp) {
         value = emptyList()
         if (live.isBlank() || onPhone) return@produceState
         value = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { c.lyricSearch.find(live) } }.getOrDefault(emptyList())
+    }
+    // General YouTube channels searched in parallel with Top results so regular non-music YouTubers & OACs appear grouped together.
+    val ytChannelHits by produceState(emptyList<com.prism.music.data.innertube.YouTubeChannelItem>(), live, onPhone) {
+        value = emptyList()
+        if (live.isBlank() || onPhone) return@produceState
+        value = runCatching { c.youtubeChannels.searchChannels(live).channels.take(10) }.getOrDefault(emptyList())
     }
 
     val moods = rememberLoad(c.ytm.moodsLoadKey()) { c.taste.rank(runCatching { c.ytm.moodsAndGenres() }.getOrDefault(emptyList())) }
@@ -333,7 +357,7 @@ fun SearchScreen(bottomPadding: Dp) {
                             },
                     )
                 }
-                if (query.isNotEmpty()) IconButton(onClick = { query = ""; live = ""; top = null; list = null; continuation = null; searchGeneration += 1; focusRequester.requestFocus() }) {
+                if (query.isNotEmpty()) IconButton(onClick = { query = ""; live = ""; top = null; list = null; ytChannelsList = null; ytChannelsContinuation = null; continuation = null; searchGeneration += 1; focusRequester.requestFocus() }) {
                     Icon(PrismIcons.Close, tr(R.string.clear))
                 } else IconButton(onClick = { nav.go(com.prism.music.ui.Routes.RECOGNIZE) }) {
                     // What's playing around you (song recognition).
@@ -378,19 +402,122 @@ fun SearchScreen(bottomPadding: Dp) {
             if (loading) com.prism.music.ui.components.PrismProgressBar(null, Modifier.fillMaxWidth())
         }
 
+        val openYouTubeChannel: (com.prism.music.data.innertube.YouTubeChannelItem) -> Unit = { ch ->
+            saveQuery(live)
+            focus.clearFocus()
+            nav.go(com.prism.music.ui.Routes.artistYouTube(ch.channelId, ch.title))
+        }
+
         if (onPhone) PhoneResults(live, bottomPadding) { saveQuery(live); focus.clearFocus() }
         else if (filter == SearchFilter.TOP) {
             when (val r = top) {
+                null, Load.Loading -> if (ytChannelHits.isNotEmpty()) {
+                    TopResults(
+                        r = TopSearch(null, emptyList()),
+                        query = live,
+                        inLibrary = inLibrary,
+                        onPhoneHits = onPhoneHits,
+                        lyricHits = lyricHits,
+                        ytChannelHits = ytChannelHits,
+                        bottomPadding = bottomPadding,
+                        onSeeAll = { filter = it },
+                        onSeePhone = { onPhone = true },
+                        open = open,
+                        onOpenYouTubeChannel = openYouTubeChannel,
+                        onSongs = { songs, i ->
+                            saveQuery(live); focus.clearFocus()
+                            c.player.playTapped(songs, i, com.prism.music.playback.QueueSource(com.prism.music.playback.QueueKind.OTHER, tr(R.string.search)))
+                        },
+                        onPlay = { item ->
+                            saveQuery(live)
+                            focus.clearFocus()
+                            scope.launch { playTop(c, item) }
+                        },
+                    )
+                } else LoadingState()
+                is Load.Err -> if (ytChannelHits.isNotEmpty()) {
+                    TopResults(
+                        r = TopSearch(null, emptyList()),
+                        query = live,
+                        inLibrary = inLibrary,
+                        onPhoneHits = onPhoneHits,
+                        lyricHits = lyricHits,
+                        ytChannelHits = ytChannelHits,
+                        bottomPadding = bottomPadding,
+                        onSeeAll = { filter = it },
+                        onSeePhone = { onPhone = true },
+                        open = open,
+                        onOpenYouTubeChannel = openYouTubeChannel,
+                        onSongs = { songs, i ->
+                            saveQuery(live); focus.clearFocus()
+                            c.player.playTapped(songs, i, com.prism.music.playback.QueueSource(com.prism.music.playback.QueueKind.OTHER, tr(R.string.search)))
+                        },
+                        onPlay = { item ->
+                            saveQuery(live)
+                            focus.clearFocus()
+                            scope.launch { playTop(c, item) }
+                        },
+                    )
+                } else ErrorState(r.message)
+                is Load.Ok -> TopResults(
+                    r = r.value,
+                    query = live,
+                    inLibrary = inLibrary,
+                    onPhoneHits = onPhoneHits,
+                    lyricHits = lyricHits,
+                    ytChannelHits = ytChannelHits,
+                    bottomPadding = bottomPadding,
+                    onSeeAll = { filter = it },
+                    onSeePhone = { onPhone = true },
+                    open = open,
+                    onOpenYouTubeChannel = openYouTubeChannel,
+                    onSongs = { songs, i ->
+                        saveQuery(live); focus.clearFocus()
+                        c.player.playTapped(songs, i, com.prism.music.playback.QueueSource(com.prism.music.playback.QueueKind.OTHER, tr(R.string.search)))
+                    },
+                    onPlay = { item ->
+                        saveQuery(live)
+                        focus.clearFocus()
+                        scope.launch { playTop(c, item) }
+                    },
+                )
+            }
+        } else if (filter == SearchFilter.YOUTUBE_CHANNELS) {
+            when (val r = ytChannelsList) {
                 null, Load.Loading -> LoadingState()
                 is Load.Err -> ErrorState(r.message)
-                is Load.Ok -> TopResults(r.value, live, inLibrary, onPhoneHits, lyricHits, bottomPadding, onSeeAll = { filter = it }, onSeePhone = { onPhone = true }, open = open, onSongs = { songs, i ->
-                    saveQuery(live); focus.clearFocus()
-                    c.player.playTapped(songs, i, com.prism.music.playback.QueueSource(com.prism.music.playback.QueueKind.OTHER, tr(R.string.search)))
-                }, onPlay = { item ->
-                    saveQuery(live)
-                    focus.clearFocus()
-                    scope.launch { playTop(c, item) }
-                })
+                is Load.Ok -> if (r.value.isEmpty()) {
+                    ErrorState(tr(R.string.no_results))
+                } else Box(Modifier.fillMaxSize()) {
+                    val resultsState = androidx.compose.foundation.lazy.rememberLazyListState()
+                    LazyColumn(state = resultsState, contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 16.dp)) {
+                        items(r.value.distinctBy { it.channelId }, key = { "ytch:${it.channelId}" }) { ch ->
+                            YouTubeChannelRow(channel = ch) { openYouTubeChannel(ch) }
+                        }
+                        if (ytChannelsContinuation != null) item(key = "ytch-cont:$searchGeneration:$ytChannelsContinuation") {
+                            LaunchedEffect(ytChannelsContinuation, searchGeneration) {
+                                val token = ytChannelsContinuation ?: return@LaunchedEffect
+                                val gen = searchGeneration
+                                val q = live
+                                runCatching { c.youtubeChannels.searchChannels(q, token) }.onSuccess { more ->
+                                    if (searchGeneration != gen) return@onSuccess
+                                    ytChannelsContinuation = more.continuation
+                                    val currentItems = (ytChannelsList as? Load.Ok)?.value ?: r.value
+                                    val existingIds = currentItems.mapTo(HashSet(currentItems.size)) { it.channelId }
+                                    ytChannelsList = Load.Ok(currentItems + more.channels.filter { it.channelId !in existingIds })
+                                }.onFailure { err ->
+                                    if (err is kotlinx.coroutines.CancellationException) throw err
+                                    if (searchGeneration == gen) ytChannelsContinuation = null
+                                }
+                            }
+                            LoadingState()
+                        }
+                    }
+                    com.prism.music.ui.components.FastScroller(
+                        resultsState, Modifier.align(Alignment.CenterEnd).padding(bottom = bottomPadding),
+                        description = tr(R.string.scroll_through_the_list), thumbOnly = true,
+                    ) { _ -> (resultsState.firstVisibleItemIndex + 1).toString() }
+                }
             }
         } else when (val r = list) {
             null, Load.Loading -> LoadingState()
@@ -527,18 +654,21 @@ private suspend fun playTop(c: com.prism.music.AppContainer, item: BrowseItem) {
     }
 }
 
-/** The best match up top, then songs, albums, artists, playlists and videos, best-matching first. */
+/** The best match up top, then songs, albums, artists, YouTube channels, playlists and videos, best-matching first. */
 @Composable
 private fun TopResults(
     r: TopSearch, query: String, inLibrary: List<BrowseItem>, onPhoneHits: List<com.prism.music.data.model.Song>,
     lyricHits: List<com.prism.music.data.lyrics.LyricSearch.Hit>,
+    ytChannelHits: List<com.prism.music.data.innertube.YouTubeChannelItem>,
     bottomPadding: Dp, onSeeAll: (SearchFilter) -> Unit, onSeePhone: () -> Unit, open: (BrowseItem) -> Unit,
+    onOpenYouTubeChannel: (com.prism.music.data.innertube.YouTubeChannelItem) -> Unit,
     onSongs: (List<com.prism.music.data.model.Song>, Int) -> Unit, onPlay: (BrowseItem) -> Unit,
 ) {
     // Lyric matches only when the search didn't find the song by its name: when the top card's title has half the words
     // typed or more ("the best you ever had" → "Tonight (Best You Ever Had)"), they were only clutter. Songs already
     // among the results don't show again.
     val uniqueInLibrary = remember(inLibrary) { inLibrary.distinctBy { it.id } }
+    val uniqueYtChannels = remember(ytChannelHits) { ytChannelHits.distinctBy { it.channelId } }
     val hits = remember(r, query, lyricHits) {
         val q = com.prism.music.data.lyrics.LyricSearch.words(query)
         val titleFits = r.top?.let { t -> com.prism.music.data.lyrics.LyricSearch.coverage(q, com.prism.music.data.lyrics.LyricSearch.words(t.title)) >= 0.5f } == true
@@ -548,7 +678,10 @@ private fun TopResults(
             com.prism.music.data.lyrics.LyricSearch.toShow(lyricHits, shownIds, shownTitles).distinctBy { it.song.id }
         }
     }
-    if (r.isEmpty && uniqueInLibrary.isEmpty() && onPhoneHits.isEmpty() && hits.isEmpty()) { ErrorState(tr(R.string.no_results)); return }
+    if (r.isEmpty && uniqueInLibrary.isEmpty() && onPhoneHits.isEmpty() && hits.isEmpty() && uniqueYtChannels.isEmpty()) {
+        ErrorState(tr(R.string.no_results))
+        return
+    }
     // A line typed nearly word for word: the song it's from comes first.
     val lyricsFirst = hits.firstOrNull()?.sure == true
     val hitSongs = remember(hits) { hits.map { it.song } }
@@ -556,6 +689,31 @@ private fun TopResults(
         if (hits.isEmpty()) return
         item("lyr-h") { SectionHeader(tr(R.string.from_the_lyrics)) }
         items(hits, key = { "lyr:" + it.song.id }) { h -> LyricHitRow(h) { onSongs(hitSongs, hitSongs.indexOf(h.song)) } }
+    }
+    fun androidx.compose.foundation.lazy.LazyListScope.youtubeChannelsSection(asRows: Boolean) {
+        if (uniqueYtChannels.isEmpty()) return
+        item("h:yt-channels") {
+            SectionHeader(
+                com.prism.music.trBi("YouTube 채널", "YouTube channels"),
+                onMore = { onSeeAll(SearchFilter.YOUTUBE_CHANNELS) },
+            )
+        }
+        if (asRows) {
+            items(uniqueYtChannels.take(8), key = { "ytch-row:${it.channelId}" }) { ch ->
+                YouTubeChannelRow(channel = ch) { onOpenYouTubeChannel(ch) }
+            }
+        } else {
+            item("c:yt-channels") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(uniqueYtChannels, key = { "ytch-card:${it.channelId}" }) { ch ->
+                        YouTubeChannelCard(channel = ch) { onOpenYouTubeChannel(ch) }
+                    }
+                }
+            }
+        }
     }
     // Select many (1.8.3): every song row shown here is what "All" picks.
     val shownSongs = remember(hitSongs, uniqueInLibrary, onPhoneHits, r) {
@@ -578,6 +736,12 @@ private fun TopResults(
             item("phone-h") { SectionHeader(tr(R.string.on_this_phone), onMore = onSeePhone) }
             items(onPhoneHits, key = { "ph:" + it.id }) { s -> com.prism.music.ui.components.SwipeToQueue(s) { SongRow(s) { onSongs(onPhoneHits, onPhoneHits.indexOf(s)) } } }
         }
+        val hasArtistsSection = r.sections.any { it.first == SearchFilter.ARTISTS }
+        var ytChannelsShown = false
+        if (r.sections.isEmpty() && uniqueYtChannels.isNotEmpty()) {
+            youtubeChannelsSection(asRows = true)
+            ytChannelsShown = true
+        }
         r.sections.forEach { (f, items) ->
             item("h:${f.name}") { SectionHeader(f.label, onMore = { onSeeAll(f) }) }
             when (f) {
@@ -591,6 +755,14 @@ private fun TopResults(
                     ItemCarousel(items, open, cardWidth = if (f == SearchFilter.VIDEOS || f == SearchFilter.LIVE) 150.dp else 140.dp)
                 }
             }
+            // Place general YouTube channels right beside Artists when present.
+            if (!ytChannelsShown && hasArtistsSection && f == SearchFilter.ARTISTS) {
+                youtubeChannelsSection(asRows = false)
+                ytChannelsShown = true
+            }
+        }
+        if (!ytChannelsShown && uniqueYtChannels.isNotEmpty()) {
+            youtubeChannelsSection(asRows = false)
         }
     }
     }

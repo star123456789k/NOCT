@@ -578,8 +578,17 @@ class AppContainer(val app: Application) {
     val prismLibrary = com.prism.music.data.PrismLibrary(java.io.File(app.filesDir, "library")).also { lib ->
         lib.onDeleted = { id -> scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { transitions.forgetPlaylist(id) } } }
     }
-    /** Direct www.youtube.com channel API (Official Artist Channels: Videos, Shorts, Live, Playlists). */
+    /** Direct www.youtube.com channel API (Official Artist Channels, channel search, subscriptions). */
     val youtubeChannels by lazy { com.prism.music.data.innertube.YouTubeChannelApi(innerTube) }
+    /** Signed-in YouTube subscribed channels repository (`FEchannels` + `guide` fallback + local JSON cache). */
+    val youtubeSubscriptions by lazy {
+        com.prism.music.data.YouTubeSubscriptionsRepository(
+            libraryDir = java.io.File(app.filesDir, "library"),
+            innerTube = innerTube,
+            channelApi = youtubeChannels,
+            scope = scope,
+        )
+    }
     /** Watch Later ("나중에 보기") repository: local files/library/watch_later.json + signed-in YouTube VLWL two-way sync. */
     val watchLater by lazy {
         com.prism.music.playback.YouTubeVideoRegistry.init(app)

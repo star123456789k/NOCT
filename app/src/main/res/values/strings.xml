@@ -5767,7 +5767,7 @@
     <string name="welcome_intro_desc">Search and play music right away without signing in. Sign in with Google anytime to bring over your YouTube Music playlists and likes.</string>
     <string name="welcome_guest_hint">You can sign in later anytime from Settings.</string>
     <string name="welcome_line_music">Ad-free streaming &amp; studio audio</string>
-    <string name="welcome_line_music_sub">High-res playback, true-peak loudness normalization, subwoofer haptics, and 5 curated optical atmospheres.</string>
+    <string name="welcome_line_music_sub">High-res playback, true-peak loudness normalization, subwoofer haptics, and auto mood effects.</string>
     <string name="welcome_line_ai">AI lyrics, title translation &amp; song insights</string>
     <string name="welcome_line_ai_sub">Translate foreign titles and lyrics naturally with Gemini or OpenAI, and explore song meaning.</string>
     <string name="welcome_line_lyrics">Optical Pill &amp; Cinema HUD floating lyrics</string>
@@ -5796,7 +5796,7 @@
     <string name="guide_show_me_how_line">A short tour, done for real.</string>
     <string name="guide_since">Since %1$s</string>
     <string name="guide_topic_playing">Playing</string>
-    <string name="guide_topic_playing_line">Player, optical atmospheres, video, queue</string>
+    <string name="guide_topic_playing_line">Player, auto mood effects, video, queue</string>
     <string name="guide_topic_lyrics">Lyrics</string>
     <string name="guide_topic_lyrics_line">Synced lyrics, AI translation, floating HUD</string>
     <string name="guide_topic_library">Your library</string>

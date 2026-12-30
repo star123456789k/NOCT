@@ -34,6 +34,8 @@ enum class SearchFilter(val label: String, val params: String?) {
     VIDEOS(tr(R.string.videos), "EgWKAQIQAWoMEA4QChADEAQQCRAF"),
     ALBUMS(tr(R.string.albums), "EgWKAQIYAWoMEA4QChADEAQQCRAF"),
     ARTISTS(tr(R.string.artists), "EgWKAQIgAWoMEA4QChADEAQQCRAF"),
+    /** General YouTube channels from www.youtube.com (creators, non-music channels, and OACs). */
+    YOUTUBE_CHANNELS(com.prism.music.trBi("YouTube 채널", "YouTube channels"), null),
     /** Playlists made by YouTube Music itself (#130). */
     FEATURED_PLAYLISTS(tr(R.string.featured_playlists), "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU%3D"),
     /** Playlists made by people. */
@@ -576,6 +578,7 @@ class YouTubeMusic(
 
     suspend fun search(query: String, filter: SearchFilter, continuation: String? = null, hlOverride: String? = null): SearchResult {
         if (filter == SearchFilter.LIVE) return searchLive(query, continuation)
+        if (filter == SearchFilter.YOUTUBE_CHANNELS) return SearchResult(emptyList(), null)
         val body = if (continuation != null) buildJsonObject { put("continuation", continuation) } else buildJsonObject {
             put("query", query)
             filter.params?.let { put("params", it.replace("%3D", "=")) }
@@ -1082,6 +1085,9 @@ class YouTubeMusic(
             put("contentCheckOk", true)
         }
         runCatching { api.webPost("player", body) }.getOrNull()?.takeIf(::hasTracks)?.let { return it }
+        if (api.signedIn) {
+            runCatching { api.webPostSignedIn("player", body) }.getOrNull()?.takeIf(::hasTracks)?.let { return it }
+        }
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { api.visionOsPlayer(videoId) }.getOrNull()
         }?.takeIf(::hasTracks)?.let { return it }

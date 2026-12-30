@@ -553,9 +553,15 @@ fun LibraryScreen(bottomPadding: Dp) {
         if (currentTab == LibTab.ARTISTS) c.library.loadArtistThumbs(artists.filter { it.thumbnail == null }.take(60).map { it.id })
     }
 
+    val ytSubscribedChannels by c.youtubeSubscriptions.channels.collectAsState()
+    val ytSubsLoading by c.youtubeSubscriptions.loading.collectAsState()
+    val ytSubsHasMore by c.youtubeSubscriptions.hasMore.collectAsState()
+    var showingYtSubscribed by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(settings.isLoggedIn) {
         // Once per session (Prism also syncs at launch); the refresh button forces another.
         if (settings.isLoggedIn && (playlists.isEmpty() || sync == SyncState.IDLE)) c.library.sync()
+        if (settings.isLoggedIn) c.youtubeSubscriptions.sync()
     }
     // Whether the account has uploads (#332): one request every few hours, whatever comes of it.
     val hasUploads by c.uploads.has.collectAsState()
@@ -603,7 +609,12 @@ fun LibraryScreen(bottomPadding: Dp) {
         com.prism.music.ui.components.ScreenHeader(tr(R.string.library), eyebrow = "LIBRARY") {
             if (settings.isLoggedIn) {
                 if (sync == SyncState.SYNCING) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { com.prism.music.ui.components.PrismSpinner(Modifier.size(22.dp), stroke = 2.dp) }
-                else com.prism.music.ui.components.RoundAction(PrismIcons.Sync, tr(R.string.sync_with_youtube_music), bare = true) { scope.launch { c.library.sync() } }
+                else com.prism.music.ui.components.RoundAction(PrismIcons.Sync, tr(R.string.sync_with_youtube_music), bare = true) {
+                    scope.launch {
+                        c.library.sync()
+                        c.youtubeSubscriptions.sync(force = true)
+                    }
+                }
             }
             if (searchableTab) {
                 com.prism.music.ui.components.RoundAction(
@@ -771,7 +782,7 @@ fun LibraryScreen(bottomPadding: Dp) {
             ) {
                 val empty = when (tab) {
                     LibTab.ALBUMS -> albums.isEmpty()
-                    LibTab.ARTISTS -> artists.isEmpty()
+                    LibTab.ARTISTS -> !showingYtSubscribed && artists.isEmpty() && !settings.isLoggedIn && ytSubscribedChannels.isEmpty()
                     LibTab.SONGS -> songsBase.isEmpty() && songsFrom.isDefault
                     else -> false
                 }
@@ -848,6 +859,21 @@ fun LibraryScreen(bottomPadding: Dp) {
                                 asList = asList,
                                 art = wlArt,
                             ) { nav.go(Routes.WATCH_LATER) }
+                        }
+                        item(key = "tile-yt-subscriptions") {
+                            val subArt = ytSubscribedChannels.firstOrNull()?.thumbnail
+                            ShortcutTile(
+                                title = com.prism.music.trBi("구독 채널", "Subscriptions"),
+                                subtitle = if (!settings.library.subtitles) ""
+                                else when {
+                                    !settings.isLoggedIn -> com.prism.music.trBi("YouTube 로그인 필요", "Sign in to YouTube")
+                                    ytSubscribedChannels.isNotEmpty() -> com.prism.music.trBi("YouTube 채널 %d개", "%d YouTube channels", ytSubscribedChannels.size)
+                                    else -> com.prism.music.trBi("YouTube 구독 채널", "YouTube channels")
+                                },
+                                icon = PrismIcons.Video,
+                                asList = asList,
+                                art = subArt,
+                            ) { nav.go(Routes.YOUTUBE_SUBSCRIPTIONS) }
                         }
                       }
                       val folderTile: @Composable (com.prism.music.data.PlaylistFolder) -> Unit = { f ->
@@ -1102,30 +1128,132 @@ fun LibraryScreen(bottomPadding: Dp) {
                         if (albums.isNotEmpty() && shownAlbums.isEmpty() && albumQuery.isNotBlank()) nothingFound(tr(R.string.albums), albumQuery)
                     }
                     LibTab.ARTISTS -> {
-                        findField(artistQuery, tr(R.string.search_artists), artists.size) { artistQuery = it }
-                        if (artists.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                            SortBar(
-                                trp(R.plurals.n_artists, if (artistQuery.isBlank()) artists.size else shownArtists.size),
-                                ArtistSort.entries,
-                                artistSort,
-                                { it.label },
-                                trailing = {
-                                    com.prism.music.ui.components.RoundAction(
-                                        if (asList) PrismIcons.Customize else PrismIcons.Queue,
-                                        if (asList) tr(R.string.show_as_grid) else tr(R.string.show_as_list),
-                                        Modifier.testTag("library_view_toggle_artists"),
-                                        bare = true,
-                                    ) {
-                                        c.settings.setLibraryTabView(
-                                            LibTab.ARTISTS.name,
-                                            if (asList) com.prism.music.data.prefs.LibraryView.GRID else com.prism.music.data.prefs.LibraryView.LIST,
-                                        )
-                                    }
-                                },
-                            ) { artistSort = it; c.library.setSort("library:artists", it.name) }
+                        if (settings.isLoggedIn || ytSubscribedChannels.isNotEmpty()) {
+                            item(key = "artists-yt-mode", span = { GridItemSpan(maxLineSpan) }) {
+                                Row(
+                                    modifier = Modifier
+                                        .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+                                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    com.prism.music.ui.components.PrismChip(
+                                        selected = !showingYtSubscribed,
+                                        onClick = { showingYtSubscribed = false },
+                                        label = tr(R.string.artists),
+                                        icon = PrismIcons.Person,
+                                    )
+                                    com.prism.music.ui.components.PrismChip(
+                                        selected = showingYtSubscribed,
+                                        onClick = {
+                                            showingYtSubscribed = true
+                                            if (settings.isLoggedIn && ytSubscribedChannels.isEmpty()) {
+                                                scope.launch { c.youtubeSubscriptions.sync() }
+                                            }
+                                        },
+                                        label = com.prism.music.trBi("YouTube 구독 채널", "YouTube Subscriptions"),
+                                        icon = PrismIcons.Video,
+                                    )
+                                }
+                            }
                         }
-                        items(shownArtists, key = { "r" + it.id }) { a -> LibraryItem(shown(a), asList, onLongClick = { itemMenu = a }) { nav.open(a, onSong) } }
-                        if (artists.isNotEmpty() && shownArtists.isEmpty() && artistQuery.isNotBlank()) nothingFound(tr(R.string.artists), artistQuery)
+                        if (showingYtSubscribed) {
+                            val shownSubs = if (artistQuery.isBlank()) ytSubscribedChannels else ytSubscribedChannels.filter { ch ->
+                                libraryMatches(artistQuery, ch.title, ch.handle.orEmpty())
+                            }
+                            findField(artistQuery, com.prism.music.trBi("구독 채널 검색", "Search subscribed channels"), ytSubscribedChannels.size) { artistQuery = it }
+                            if (ytSubsLoading && ytSubscribedChannels.isEmpty()) {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                                        com.prism.music.ui.theme.obsidian.NoctLoadingRing(Modifier.size(26.dp), color = ObsidianColors.PureWhite)
+                                    }
+                                }
+                            } else if (ytSubscribedChannels.isEmpty()) {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        EmptyState(
+                                            PrismIcons.Video,
+                                            com.prism.music.trBi("구독 중인 YouTube 채널이 없어요", "No subscribed YouTube channels"),
+                                            com.prism.music.trBi(
+                                                "YouTube에서 구독한 채널이 여기에 표시됩니다.",
+                                                "Channels you subscribe to on YouTube appear here.",
+                                            ),
+                                        )
+                                        if (settings.isLoggedIn) {
+                                            PrismTextButton(onClick = { scope.launch { c.youtubeSubscriptions.sync(force = true) } }) {
+                                                Text(com.prism.music.trBi("다시 불러오기", "Reload"))
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            com.prism.music.trBi("YouTube 구독 채널 %d개", "%d YouTube channels", shownSubs.size),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        com.prism.music.ui.components.RoundAction(
+                                            PrismIcons.Refresh,
+                                            com.prism.music.trBi("새로고침", "Refresh"),
+                                            bare = true,
+                                        ) { scope.launch { c.youtubeSubscriptions.sync(force = true) } }
+                                    }
+                                }
+                                items(shownSubs, key = { "ytsub:${it.channelId}" }, span = { GridItemSpan(maxLineSpan) }) { ch ->
+                                    YouTubeChannelRow(channel = ch) {
+                                        nav.go(Routes.artistYouTube(ch.channelId, ch.title))
+                                    }
+                                }
+                                if (ytSubsHasMore && artistQuery.isBlank()) {
+                                    item(key = "ytsub-more", span = { GridItemSpan(maxLineSpan) }) {
+                                        LaunchedEffect(ytSubscribedChannels.size) { c.youtubeSubscriptions.loadMore() }
+                                        Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                                            com.prism.music.ui.theme.obsidian.NoctLoadingRing(Modifier.size(20.dp), color = ObsidianColors.TextSecondary)
+                                        }
+                                    }
+                                }
+                                if (shownSubs.isEmpty() && artistQuery.isNotBlank()) {
+                                    nothingFound(com.prism.music.trBi("구독 채널", "Subscriptions"), artistQuery)
+                                }
+                            }
+                        } else {
+                            findField(artistQuery, tr(R.string.search_artists), artists.size) { artistQuery = it }
+                            if (artists.isEmpty()) {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    EmptyState(PrismIcons.Person, tr(R.string.no_artists_yet), tr(R.string.like_or_download_songs_or_star))
+                                }
+                            } else {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    SortBar(
+                                        trp(R.plurals.n_artists, if (artistQuery.isBlank()) artists.size else shownArtists.size),
+                                        ArtistSort.entries,
+                                        artistSort,
+                                        { it.label },
+                                        trailing = {
+                                            com.prism.music.ui.components.RoundAction(
+                                                if (asList) PrismIcons.Customize else PrismIcons.Queue,
+                                                if (asList) tr(R.string.show_as_grid) else tr(R.string.show_as_list),
+                                                Modifier.testTag("library_view_toggle_artists"),
+                                                bare = true,
+                                            ) {
+                                                c.settings.setLibraryTabView(
+                                                    LibTab.ARTISTS.name,
+                                                    if (asList) com.prism.music.data.prefs.LibraryView.GRID else com.prism.music.data.prefs.LibraryView.LIST,
+                                                )
+                                            }
+                                        },
+                                    ) { artistSort = it; c.library.setSort("library:artists", it.name) }
+                                }
+                                items(shownArtists, key = { "r" + it.id }) { a -> LibraryItem(shown(a), asList, onLongClick = { itemMenu = a }) { nav.open(a, onSong) } }
+                                if (shownArtists.isEmpty() && artistQuery.isNotBlank()) nothingFound(tr(R.string.artists), artistQuery)
+                            }
+                        }
                     }
                     LibTab.HISTORY -> {
                         if (settings.isLoggedIn) item(span = { GridItemSpan(maxLineSpan) }) {

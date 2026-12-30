@@ -5485,7 +5485,7 @@
     <string name="welcome_intro_desc">로그인하지 않아도 지금 바로 음악을 검색하고 감상할 수 있어요. Google 계정으로 로그인하면 내 YouTube Music 재생목록과 좋아요가 그대로 이어집니다.</string>
     <string name="welcome_guest_hint">로그인하지 않고 시작해도 언제든 설정에서 나중에 로그인할 수 있어요.</string>
     <string name="welcome_line_music">광고 없는 스트리밍 &amp; 스튜디오 사운드</string>
-    <string name="welcome_line_music_sub">고음질 재생, 트루 피크 음량 평준화, 서브우퍼 햅틱과 5종 추상 광학 대기를 지원해요.</string>
+    <string name="welcome_line_music_sub">고음질 재생, 트루 피크 음량 평준화, 서브우퍼 햅틱과 자동 분위기 이펙트를 지원해요.</string>
     <string name="welcome_line_ai">AI 가사·곡명 번역 &amp; 심층 곡 해석</string>
     <string name="welcome_line_ai_sub">외국어 제목과 가사를 자연스럽게 번역하고 곡의 감정 흐름과 배경까지 AI가 정리해 줘요.</string>
     <string name="welcome_line_lyrics">옵티컬 필 &amp; 시네마 HUD 플로팅 가사</string>
@@ -5512,7 +5512,7 @@
     <string name="guide_show_me_how_line">직접 해 보는 짧은 둘러보기.</string>
     <string name="guide_since">%1$s부터</string>
     <string name="guide_topic_playing">재생</string>
-    <string name="guide_topic_playing_line">플레이어, 광학 대기 이펙트, MV, 대기열</string>
+    <string name="guide_topic_playing_line">플레이어, 자동 분위기 이펙트, MV, 대기열</string>
     <string name="guide_topic_lyrics">가사</string>
     <string name="guide_topic_lyrics_line">실시간 가사, AI 번역, 플로팅 HUD</string>
     <string name="guide_topic_library">내 보관함</string>

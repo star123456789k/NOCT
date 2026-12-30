@@ -463,6 +463,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     val buffering by pc.buffering.collectAsState()
     val videoMode by pc.videoMode.collectAsState()
     val videoAvailable by pc.videoAvailable.collectAsState()
+    val isYouTubeOnly by pc.currentYouTubeOnly.collectAsState()
     val hasNext by pc.hasNext.collectAsState()
     val hasPrevious by pc.hasPrevious.collectAsState()
     val liked by c.library.likedIds.collectAsState()
@@ -494,7 +495,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     var showAnalysis by remember { mutableStateOf(false) }
     var showLyricsSize by remember { mutableStateOf(false) }
     var fullscreenVideo by rememberSaveable { mutableStateOf(false) }
-    var videoFill by rememberSaveable { mutableStateOf(true) }
+    var videoFill by rememberSaveable { mutableStateOf(NOCT_PORTRAIT_VIDEO_FILL_DEFAULT) }
 
     // A sheet over the player (⋯, lyrics source, sleep timer): what moves underneath it every frame (the animated
     // cover, the word sweep, the title marquee) holds still, since both windows draw on the same thread and dragging
@@ -511,7 +512,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     // song fading out under the chosen one's cover; the time they follow is the shown song's too ([rememberPositionState]).
     val lyricsState = rememberLyricsState(
         song,
-        opened = lyricsOpen || showProviders || layout == com.prism.music.data.prefs.PlayerLayout.LYRICS || (videoMode && (fullscreenVideo || sidewaysFull) && !inPip)
+        opened = lyricsOpen || showProviders || layout == com.prism.music.data.prefs.PlayerLayout.LYRICS || (videoMode && (fullscreenVideo || sidewaysFull || isYouTubeOnly) && !inPip)
     )
     // With the lyrics in, the best part can start where a line does (or come from the chorus, without a heat curve).
     // Highlight (BestPart) feature removed.
@@ -723,6 +724,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             lyricsState = lyricsState,
             forceLandscape = fullscreenVideo && !inPip,
             pip = inPip,
+            isYouTubeOnly = isYouTubeOnly,
             onExit = { leaveFullscreenVideo() }
         )
         return
@@ -1108,7 +1110,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         }
     }
 
-    val isYouTubeOnly by pc.currentYouTubeOnly.collectAsState()
     val liveVideoQuality by com.prism.music.playback.YouTubeVideoRegistry.activeVideoMaxHeight.collectAsState()
     val btSyncOffsetMs = com.prism.music.custom.AudioSyncPresetStore.rememberActiveOffsetMs()
     val btVideoSyncEnabled = com.prism.music.custom.AudioSyncPresetStore.rememberVideoSyncEnabled()
@@ -1117,6 +1118,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     var showVideoQuality by remember { mutableStateOf(false) }
     var showVideoDetails by remember { mutableStateOf(false) }
     var showVideoSyncSheet by remember { mutableStateOf(false) }
+    var showVideoCaptions by remember { mutableStateOf(false) }
 
     // The sheets that open over the player.
     val playerSheets = @Composable {
@@ -1148,6 +1150,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             onVideoQuality = { showVideoQuality = true },
             onVideoDetails = { showVideoDetails = true },
             onAudioSync = { showVideoSyncSheet = true },
+            onVideoCaptions = { showVideoCaptions = true },
             onLyricsSource = { showProviders = true },
             onLyricsTiming = { showTiming = true },
             onRedownloadLyrics = { lyricsState.redownload() },
@@ -1192,6 +1195,14 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         }
         if (showVideoSyncSheet) {
             com.prism.music.custom.AudioSyncCalibrationSheet { showVideoSyncSheet = false }
+        }
+        if (showVideoCaptions) {
+            val vid = pc.player?.currentMediaItem?.videoModeId ?: song.id
+            com.prism.music.ui.components.VideoCaptionSheet(
+                videoId = vid,
+                lyricsState = lyricsState,
+                onDismiss = { showVideoCaptions = false },
+            )
         }
     }
 
@@ -1633,7 +1644,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             val rawRatio = pc.videoAspectRatio.value
                             val dynRatio = com.prism.music.playback.clampPortraitVideoAspectRatio(rawRatio)
                             val videoSlotHeight = fullArt + ART_TITLE_GAP / 2
-                            val videoDynHeight = (sleeveMaxWidth.coerceAtLeast(160.dp) / dynRatio)
+                            val fullBleedWidth = (sleeveMaxWidth + PLAYER_GUTTER * 2).coerceAtLeast(160.dp)
+                            val videoDynHeight = (fullBleedWidth / dynRatio)
                                 .coerceAtMost(videoSlotHeight)
                             val centeredBottom = (videoSlotHeight + videoDynHeight) / 2f
                             statusTop + DISMISS_STRIP + ART_BOX_TOP_PAD + groupTop + centeredBottom + 6.dp
@@ -1650,11 +1662,11 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     fun titleTop(): Dp = lerp(groupTop + fullArt + ART_TITLE_GAP + titleDrop, 0.dp, p())
                     fun titleStart(): Dp = lerp(0.dp, THUMB_SIZE + 12.dp, p())
 
-                    // ---- Music video: dynamic VideoSize aspect ratio (1.0..2.39) with TextureView & 120fps breathing glow.
+                    // ---- Cinema Video Frame: 0.dp sharp corners + edge-to-edge full-bleed with upper/lower ambient cove lighting.
                     if (videoMode && !collapsePastHalf) {
                         val rawVideoRatio by pc.videoAspectRatio.collectAsState()
                         val portraitVideoRatio = com.prism.music.playback.clampPortraitVideoAspectRatio(rawVideoRatio)
-                        val videoShape = RoundedCornerShape(20.dp)
+                        val videoShape = androidx.compose.ui.graphics.RectangleShape
                         val (_, chipsShown) = resolveVideoOverlayVisibility(
                             controlsHide = settings.view.videoControlsHide,
                             buttonsHide = settings.view.videoButtonsHide,
@@ -1700,15 +1712,15 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             }
                         }
                         val videoSlotHeight = fullArt + ART_TITLE_GAP / 2
-                        val videoSlotInnerWidth = sleeveMaxWidth.coerceAtLeast(160.dp)
-                        val fittedVideoWidth = minOf(videoSlotInnerWidth, videoSlotHeight * portraitVideoRatio)
+                        val fullBleedVideoWidth = (sleeveMaxWidth + PLAYER_GUTTER * 2).coerceAtLeast(160.dp)
+                        val fittedVideoWidth = minOf(fullBleedVideoWidth, videoSlotHeight * portraitVideoRatio)
                         val fittedVideoHeight = (fittedVideoWidth / portraitVideoRatio).coerceAtMost(videoSlotHeight)
                         Box(
                             Modifier
                                 // requiredWidth wider than the column overflows equally on
                                 // both sides, so this already reaches both screen edges.
                                 .offset { IntOffset(0, artTop().roundToPx()) }
-                                .requiredWidth(sleeveMaxWidth + PLAYER_GUTTER * 2)
+                                .requiredWidth(fullBleedVideoWidth)
                                 .height(videoSlotHeight)
                                 .graphicsLayer {
                                     clip = false
@@ -1735,20 +1747,17 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         ) {
                             if (!videoBehind) {
                                 val videoBreathPhase = rememberObsidianVideoBreathPhase()
-                                // Exact aspect-fitted frame sized to the stream's VideoSize ratio (1.0..2.39)
-                                // clamped within the slot so zero letterbox bars appear and all 4 overlay chips
-                                // stay strictly inside the resized video frame's bottom-right safe area.
+                                // 0.dp sharp full-bleed cinema frame: spans edge-to-edge horizontally with zero corner clipping;
+                                // upper/lower theater cove lighting spills behind the top and bottom edges.
                                 val frameModifier = if (videoFill) {
-                                    Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = PLAYER_GUTTER)
+                                    Modifier.fillMaxSize()
                                 } else {
                                     Modifier
                                         .align(Alignment.Center)
                                         .size(width = fittedVideoWidth, height = fittedVideoHeight)
                                 }
                                 Box(frameModifier) {
-                                    // 120fps phase-skipping 2-Orb radial glow spreading 120% W x 140% H behind the video frame
+                                    // 120fps phase-skipping 2-Orb cove lighting spreading softly behind the top & bottom edges
                                     ObsidianVideoBreathingGlow(
                                         palette = obsidianMood,
                                         breathPhase = { videoBreathPhase.value },
@@ -1757,14 +1766,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                     Box(
                                         Modifier
                                             .matchParentSize()
-                                            .obsidianDropShadow(
-                                                shape = videoShape,
-                                                color = Color(0xFF000000).copy(alpha = 0.55f),
-                                                blurRadius = 28.dp,
-                                                offsetY = 12.dp,
-                                            )
                                             .clip(videoShape)
-                                            .background(ObsidianColors.SurfaceLevel1),
+                                            .background(Color.Black),
                                     ) {
                                         MusicVideoSurface(
                                             modifier = Modifier.fillMaxSize(),
@@ -1772,7 +1775,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                             bottomFade = 0f,
                                         )
                                     }
-                                    // Top-left auto-hiding micro-pills: YOUTUBE badge, live resolution switcher, and active BT video sync readout.
+                                    // Top-left auto-hiding micro-pills: YOUTUBE badge, live resolution switcher, CC captions, and active BT video sync readout.
                                     if (chipsShown || chipsAlpha > 0.01f) {
                                         Row(
                                             modifier = Modifier
@@ -1826,6 +1829,32 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                                     )
                                                 }
                                             }
+                                            if (!song.isLocal && !song.isEpisode) {
+                                                val ccActive = lyricsState.lyrics != null
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(CircleShape)
+                                                        .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.88f))
+                                                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                                                        .clickable {
+                                                            if (chipsShown) {
+                                                                videoChipsTick++
+                                                                showVideoCaptions = true
+                                                            }
+                                                        }
+                                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                                ) {
+                                                    Text(
+                                                        text = "CC",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                        ),
+                                                        color = if (ccActive) ObsidianColors.PureWhite else ObsidianColors.TextSecondary,
+                                                    )
+                                                }
+                                            }
                                             if (effectiveBtVideoSyncMs > 0) {
                                                 Box(
                                                     modifier = Modifier
@@ -1853,7 +1882,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                             }
                                         }
                                     }
-                                    // 4 circular overlay buttons strictly anchored inside the video frame's bottom-right safe padding
+                                    // 4 circular overlay buttons strictly anchored inside the sharp video frame's bottom-right safe padding (12.dp)
                                     renderOverlayChips(
                                         Modifier
                                             .align(Alignment.BottomEnd)
@@ -1864,7 +1893,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 renderOverlayChips(
                                     Modifier
                                         .align(Alignment.BottomEnd)
-                                        .padding(end = 16.dp, bottom = 14.dp),
+                                        .padding(end = 12.dp, bottom = 12.dp),
                                 )
                             }
                         }
@@ -2519,6 +2548,10 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
 }
 
 internal const val NOCT_PORTRAIT_MV_OVERLAY_AUTO_HIDE_MS: Long = 3_000L
+/** Full-bleed sharp cinema frame corner radius for the active video player body (0.dp = zero rounded corner cropping). */
+internal val NOCT_VIDEO_PLAYER_CORNER_DP = 0.dp
+/** Portrait MV/YouTube video defaults to compact fitted aspect ratio; tapping the expand chip grows to album size. */
+internal const val NOCT_PORTRAIT_VIDEO_FILL_DEFAULT: Boolean = false
 
 /**
  * The status bar's room at the top, also while it's hidden (Hide status bar): the player keeps its place and only the bar

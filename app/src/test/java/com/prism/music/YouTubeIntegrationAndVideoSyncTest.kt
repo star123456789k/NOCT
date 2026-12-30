@@ -427,6 +427,281 @@ class YouTubeIntegrationAndVideoSyncTest {
         assertFalse("Must never use LinearProgressIndicator", qualitySheet.contains("LinearProgressIndicator"))
     }
 
+    // =========================================================================
+    // 6. General YouTube Channel Search, Subscriptions, Captions, 0.dp Cinema Frame & Copy Polish
+    // =========================================================================
+
+    @Test
+    fun youtubeChannelApi_parsesGeneralChannelSearchAndNormalizesProtocolRelativeThumbnails() {
+        val json = """
+            {
+              "contents": {
+                "twoColumnSearchResultsRenderer": {
+                  "primaryContents": {
+                    "sectionListRenderer": {
+                      "contents": [
+                        {
+                          "itemSectionRenderer": {
+                            "contents": [
+                              {
+                                "channelRenderer": {
+                                  "channelId": "UCUj6rrhMTR9pipbAWBAMvUQ",
+                                  "title": { "simpleText": "침착맨" },
+                                  "subscriberCountText": { "simpleText": "@ChimChakMan_Official" },
+                                  "videoCountText": { "simpleText": "구독자 280만명" },
+                                  "thumbnail": { "thumbnails": [{ "url": "//yt3.ggpht.com/chim_avatar=s176" }] },
+                                  "ownerBadges": [{ "metadataBadgeRenderer": { "style": "BADGE_STYLE_TYPE_VERIFIED" } }]
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "continuationItemRenderer": {
+                            "continuationEndpoint": {
+                              "continuationCommand": { "token": "CH_SEARCH_NEXT_1" }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+
+        val page = YouTubeChannelApi.parseChannelSearchResponse(InnerTube.json.parseToJsonElement(json))
+        assertEquals(1, page.channels.size)
+        val ch = page.channels.first()
+        assertEquals("UCUj6rrhMTR9pipbAWBAMvUQ", ch.channelId)
+        assertEquals("침착맨", ch.title)
+        assertEquals("@ChimChakMan_Official", ch.handle)
+        assertEquals("구독자 280만명", ch.subscribers)
+        assertEquals("https://yt3.ggpht.com/chim_avatar=s176", ch.thumbnail)
+        assertTrue(ch.verified)
+        assertFalse(ch.verifiedArtist)
+        assertEquals("CH_SEARCH_NEXT_1", page.continuation)
+    }
+
+    @Test
+    fun youtubeChannelApi_parsesSubscribedChannelsFeChannelsAndGuideFallback() {
+        val feChannelsJson = """
+            {
+              "contents": {
+                "twoColumnBrowseResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "itemSectionRenderer": {
+                                  "contents": [
+                                    {
+                                      "shelfRenderer": {
+                                        "content": {
+                                          "expandedShelfContentsRenderer": {
+                                            "items": [
+                                              {
+                                                "channelRenderer": {
+                                                  "channelId": "UC3SyT4_WLHzN7JmHQwKQZww",
+                                                  "title": { "simpleText": "이지금 [IU Official]" },
+                                                  "subscriberCountText": { "simpleText": "@dlwlrma" },
+                                                  "videoCountText": { "simpleText": "구독자 1020만명" },
+                                                  "thumbnail": { "thumbnails": [{ "url": "//yt3.ggpht.com/iu_sub=s176" }] },
+                                                  "ownerBadges": [{ "metadataBadgeRenderer": { "style": "BADGE_STYLE_TYPE_VERIFIED_ARTIST" } }]
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+        """.trimIndent()
+        val fePage = YouTubeChannelApi.parseSubscribedChannelsResponse(InnerTube.json.parseToJsonElement(feChannelsJson))
+        assertEquals(1, fePage.channels.size)
+        assertEquals("UC3SyT4_WLHzN7JmHQwKQZww", fePage.channels.first().channelId)
+        assertTrue(fePage.channels.first().verifiedArtist)
+        assertEquals("https://yt3.ggpht.com/iu_sub=s176", fePage.channels.first().thumbnail)
+
+        val guideJson = """
+            {
+              "items": [
+                {
+                  "guideSubscriptionsSectionRenderer": {
+                    "items": [
+                      {
+                        "guideEntryRenderer": {
+                          "navigationEndpoint": {
+                            "browseEndpoint": {
+                              "browseId": "UCsJ6RuBiTVWRX156FVbeaGg",
+                              "canonicalBaseUrl": "/@syukaworld"
+                            }
+                          },
+                          "formattedTitle": { "simpleText": "슈카월드" },
+                          "thumbnail": { "thumbnails": [{ "url": "https://yt3.ggpht.com/syuka=s88" }] }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val guideChannels = YouTubeChannelApi.parseGuideSubscriptionsResponse(InnerTube.json.parseToJsonElement(guideJson))
+        assertEquals(1, guideChannels.size)
+        assertEquals("UCsJ6RuBiTVWRX156FVbeaGg", guideChannels.first().channelId)
+        assertEquals("슈카월드", guideChannels.first().title)
+        assertEquals("@syukaworld", guideChannels.first().handle)
+    }
+
+    @Test
+    fun youtubeCaptions_supportsManualAsrAndNativeAutoTranslateWithShortVideoCues() {
+        val playerJson = InnerTube.json.parseToJsonElement(
+            """
+            {
+              "captions": {
+                "playerCaptionsTracklistRenderer": {
+                  "captionTracks": [
+                    {
+                      "baseUrl": "https://www.youtube.com/api/timedtext?v=abc12345678&lang=en&kind=asr",
+                      "name": { "simpleText": "English (auto-generated)" },
+                      "vssId": "a.en",
+                      "languageCode": "en",
+                      "kind": "asr",
+                      "isTranslatable": true
+                    },
+                    {
+                      "baseUrl": "https://www.youtube.com/api/timedtext?v=abc12345678&lang=ja",
+                      "name": { "simpleText": "日本語" },
+                      "vssId": ".ja",
+                      "languageCode": "ja",
+                      "isTranslatable": true
+                    }
+                  ],
+                  "translationLanguages": [
+                    { "languageCode": "ko", "languageName": { "simpleText": "한국어" } },
+                    { "languageCode": "en", "languageName": { "simpleText": "English" } }
+                  ]
+                }
+              }
+            }
+            """.trimIndent(),
+        ) as kotlinx.serialization.json.JsonObject
+
+        val catalog = com.prism.music.data.lyrics.YouTubeCaptions.extractCatalog(playerJson)
+        assertEquals(2, catalog.tracks.size)
+        assertEquals(1, catalog.manualTracks.size)
+        assertEquals(1, catalog.asrTracks.size)
+        assertEquals(2, catalog.translationLanguages.size)
+
+        val vlog = Song(id = "abc12345678", title = "Tokyo Vlog", artists = listOf(ArtistRef("Creator")), isVideo = true)
+        // General video selection includes ASR fallback, while still preferring creator-provided manual tracks first
+        val generalOrdered = com.prism.music.data.lyrics.YouTubeCaptions.selectTracksForVideo(
+            tracks = catalog.tracks,
+            song = vlog,
+            preferredLang = "ko",
+            includeAsr = true,
+        )
+        assertEquals(2, generalOrdered.size)
+        assertFalse(generalOrdered.first().isAsr)
+        assertTrue(generalOrdered.last().isAsr)
+
+        // When only ASR tracks exist, general video selection still returns them (music-only selectTracks keeps excluding ASR)
+        val asrOnly = catalog.asrTracks
+        assertEquals(1, com.prism.music.data.lyrics.YouTubeCaptions.selectTracksForVideo(asrOnly, vlog, "ko", includeAsr = true).size)
+        assertTrue(com.prism.music.data.lyrics.YouTubeCaptions.selectTracks(asrOnly, vlog).isEmpty())
+
+        // YouTube native auto-translate query param builder
+        val translatedUrl = com.prism.music.data.lyrics.YouTubeCaptions.withParams(
+            "https://www.youtube.com/api/timedtext?v=abc12345678&fmt=srv1&tlang=fr",
+            fmt = "json3",
+            tlang = "ko",
+        )
+        assertTrue(translatedUrl.contains("fmt=json3"))
+        assertTrue(translatedUrl.contains("tlang=ko"))
+        assertFalse(translatedUrl.contains("tlang=fr"))
+
+        // Short general video / Shorts with a single spoken cue still parses when minLines = 1
+        val singleCueJson3 = """
+            {
+              "events": [
+                {
+                  "tStartMs": 1000,
+                  "dDurationMs": 2200,
+                  "segs": [{ "utf8": "안녕하세요 반갑습니다" }]
+                }
+              ]
+            }
+        """.trimIndent()
+        assertNotNull(
+            com.prism.music.data.lyrics.YouTubeCaptions.parseJson3ToTtml(
+                singleCueJson3,
+                minLines = 1,
+                keepNonLyricCues = true,
+            ),
+        )
+    }
+
+    @Test
+    fun cinemaVideoFrame_enforcesZeroDpSharpCornersFullscreenOptionsAndCleanMoodCopy() {
+        val root = locateProjectRoot()
+        assertEquals(0f, com.prism.music.ui.player.NOCT_VIDEO_PLAYER_CORNER_DP.value, 0.001f)
+        assertFalse(
+            "Portrait video/MV should default to compact fitted aspect ratio (expand button fills album slot)",
+            com.prism.music.ui.player.NOCT_PORTRAIT_VIDEO_FILL_DEFAULT,
+        )
+
+        val nowPlaying = File(root, "app/src/main/java/com/prism/music/ui/player/NowPlaying.kt").readText()
+        assertTrue(
+            "Portrait video frame must use RectangleShape (0.dp sharp corners)",
+            nowPlaying.contains("val videoShape = androidx.compose.ui.graphics.RectangleShape"),
+        )
+        assertFalse(
+            "Portrait video frame must not reintroduce RoundedCornerShape(20.dp) clipping",
+            nowPlaying.contains("val videoShape = RoundedCornerShape(20.dp)"),
+        )
+        assertTrue(
+            "Portrait video frame must preserve ambient cove lighting glow",
+            nowPlaying.contains("ObsidianVideoBreathingGlow"),
+        )
+
+        val widePlayer = File(root, "app/src/main/java/com/prism/music/ui/player/WidePlayer.kt").readText()
+        assertTrue(
+            "WidePlayer video surface must use RectangleShape (0.dp sharp corners)",
+            widePlayer.contains(".clip(androidx.compose.ui.graphics.RectangleShape)"),
+        )
+
+        val fullscreenVideo = File(root, "app/src/main/java/com/prism/music/ui/player/NowPlayingVideo.kt").readText()
+        assertTrue("FullscreenVideo must include FullscreenVideoOptionsSheet", fullscreenVideo.contains("FullscreenVideoOptionsSheet"))
+        assertTrue("FullscreenVideo must wire VideoCaptionSheet", fullscreenVideo.contains("VideoCaptionSheet"))
+        assertTrue("FullscreenVideo must wire VideoStreamQualitySheet", fullscreenVideo.contains("VideoStreamQualitySheet"))
+        assertTrue("FullscreenVideo must wire VideoQualityDownloadSheet", fullscreenVideo.contains("VideoQualityDownloadSheet"))
+        assertTrue("FullscreenVideo must wire AudioSyncCalibrationSheet", fullscreenVideo.contains("AudioSyncCalibrationSheet"))
+
+        val playerOptions = File(root, "app/src/main/java/com/prism/music/ui/player/PlayerOptions.kt").readText()
+        assertTrue("PlayerOptions mood toggle should use clean Korean title", playerOptions.contains("자동 분위기 이펙트"))
+        assertFalse("PlayerOptions must not leak '(최대 25%)' spec jargon", playerOptions.contains("추상 광학 대기 (최대 25%)"))
+
+        val playerPage = File(root, "app/src/main/java/com/prism/music/ui/screens/settings/PlayerPage.kt").readText()
+        assertTrue("PlayerPage mood setting should use clean Korean title", playerPage.contains("자동 분위기 이펙트"))
+        assertFalse("PlayerPage must not leak '(기본 OFF)' spec jargon", playerPage.contains("플레이어 추상 광학 대기 (기본 OFF)"))
+    }
+
     private fun locateProjectRoot(): File {
         var dir = File(System.getProperty("user.dir") ?: ".").canonicalFile
         repeat(4) {

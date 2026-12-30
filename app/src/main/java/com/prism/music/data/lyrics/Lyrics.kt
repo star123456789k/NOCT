@@ -762,27 +762,123 @@ class LyricsRepository(
         return ytm.lyrics(id)
     }
 
+    /** Loads & caches the full YouTube caption catalog (provided tracks, ASR auto-captions, and auto-translate languages). */
+    suspend fun loadYouTubeCaptionCatalog(videoId: String): YouTubeCaptions.CaptionCatalog = withContext(Dispatchers.IO) {
+        YouTubeCaptions.cachedCatalog(videoId)?.let { return@withContext it }
+        val playerJson = ytm.captionTracksPlayer(videoId) ?: return@withContext YouTubeCaptions.CaptionCatalog()
+        YouTubeCaptions.extractCatalog(playerJson).also { catalog ->
+            YouTubeCaptions.putCatalog(videoId, catalog)
+        }
+    }
+
     /**
-     * Fetches original (non-ASR) embedded captions from the YouTube video itself and converts their
-     * timestamps into word-timed karaoke TTML so they play like karaoke lyrics and flow into AI translation.
+     * Fetches embedded captions from the YouTube video itself (provided manual tracks, YouTube ASR
+     * auto-generated captions on general videos, and YouTube native `tlang` auto-translation when selected)
+     * and converts their timestamps into word-timed karaoke TTML.
      */
     private suspend fun fetchYouTubeCaptions(song: Song): String? {
         if (song.isLocal || song.isRss || song.isEpisode) return null
-        val playerJson = ytm.captionTracksPlayer(song.id) ?: return null
-        val tracks = YouTubeCaptions.extractTracks(playerJson)
-        val candidates = YouTubeCaptions.selectTracks(tracks, song)
-        for (track in candidates.take(3)) {
-            val json3Url = runCatching { YouTubeCaptions.withFormat(track.baseUrl, "json3").toHttpUrl() }.getOrNull()
+        val isGeneralVideo = com.prism.music.playback.YouTubeVideoRegistry.isYouTubeOnly(song.id)
+        val choice = YouTubeCaptions.getChoice(song.id)
+        if (choice is YouTubeCaptions.CaptionChoice.Off) {
+            YouTubeCaptions.setActiveInfo(song.id, null)
+            return null
+        }
+
+        val catalog = loadYouTubeCaptionCatalog(song.id)
+        val tracks = catalog.tracks
+        if (tracks.isEmpty()) {
+            YouTubeCaptions.setActiveInfo(song.id, null)
+            return null
+        }
+
+        val preferredLang = settings().lyrics.translateTo.takeIf { it.isNotBlank() }
+            ?: java.util.Locale.getDefault().language
+        val minLines = if (isGeneralVideo) 1 else 3
+
+        suspend fun downloadTrackTtml(track: YouTubeCaptions.CaptionTrack, tlang: String?): String? {
+            val json3Url = runCatching { YouTubeCaptions.withParams(track.baseUrl, "json3", tlang).toHttpUrl() }.getOrNull()
             val json3Body = json3Url?.let { runCatching { getText(it) }.getOrNull() }
             if (!json3Body.isNullOrBlank()) {
-                YouTubeCaptions.parseJson3ToTtml(json3Body)?.let { return it }
+                YouTubeCaptions.parseJson3ToTtml(json3Body, minLines = minLines, keepNonLyricCues = isGeneralVideo)?.let { return it }
             }
-            val xmlUrl = runCatching { YouTubeCaptions.withFormat(track.baseUrl, "srv3").toHttpUrl() }.getOrNull()
+            val xmlUrl = runCatching { YouTubeCaptions.withParams(track.baseUrl, "srv3", tlang).toHttpUrl() }.getOrNull()
             val xmlBody = xmlUrl?.let { runCatching { getText(it) }.getOrNull() }
             if (!xmlBody.isNullOrBlank()) {
-                YouTubeCaptions.parseXmlToTtml(xmlBody)?.let { return it }
+                YouTubeCaptions.parseXmlToTtml(xmlBody, minLines = minLines, keepNonLyricCues = isGeneralVideo)?.let { return it }
+            }
+            return null
+        }
+
+        when (choice) {
+            is YouTubeCaptions.CaptionChoice.AutoTranslate -> {
+                val baseTrack = choice.sourceVssId?.let { id -> tracks.firstOrNull { it.vssId == id } }
+                    ?: catalog.translatableBaseTrack
+                    ?: return null
+                downloadTrackTtml(baseTrack, tlang = choice.targetLangCode)?.let { ttml ->
+                    YouTubeCaptions.setActiveInfo(
+                        song.id,
+                        YouTubeCaptions.ActiveCaptionInfo(
+                            videoId = song.id,
+                            label = com.prism.music.trBi("자동 번역 · ${choice.targetLangName}", "Auto-translate · ${choice.targetLangName}"),
+                            languageCode = choice.targetLangCode,
+                            isAsr = baseTrack.isAsr,
+                            isAutoTranslated = true,
+                            vssId = baseTrack.vssId,
+                        ),
+                    )
+                    return ttml
+                }
+            }
+            is YouTubeCaptions.CaptionChoice.Track -> {
+                val picked = tracks.firstOrNull { it.vssId == choice.vssId }
+                    ?: tracks.firstOrNull { it.languageCode == choice.languageCode && it.isAsr == choice.isAsr }
+                    ?: tracks.firstOrNull { it.languageCode == choice.languageCode }
+                if (picked != null) {
+                    downloadTrackTtml(picked, tlang = null)?.let { ttml ->
+                        val kindTag = if (picked.isAsr) com.prism.music.trBi("자동 생성", "Auto") else com.prism.music.trBi("제공 자막", "CC")
+                        YouTubeCaptions.setActiveInfo(
+                            song.id,
+                            YouTubeCaptions.ActiveCaptionInfo(
+                                videoId = song.id,
+                                label = "$kindTag · ${picked.name}",
+                                languageCode = picked.languageCode,
+                                isAsr = picked.isAsr,
+                                isAutoTranslated = false,
+                                vssId = picked.vssId,
+                            ),
+                        )
+                        return ttml
+                    }
+                }
+            }
+            YouTubeCaptions.CaptionChoice.Auto, YouTubeCaptions.CaptionChoice.Off -> Unit
+        }
+
+        val candidates = YouTubeCaptions.selectTracksForVideo(
+            tracks = tracks,
+            song = song,
+            preferredLang = if (isGeneralVideo) preferredLang else null,
+            includeAsr = isGeneralVideo,
+        )
+        for (track in candidates.take(4)) {
+            downloadTrackTtml(track, tlang = null)?.let { ttml ->
+                val kindTag = if (track.isAsr) com.prism.music.trBi("자동 생성", "Auto") else com.prism.music.trBi("제공 자막", "CC")
+                YouTubeCaptions.setActiveInfo(
+                    song.id,
+                    YouTubeCaptions.ActiveCaptionInfo(
+                        videoId = song.id,
+                        label = "$kindTag · ${track.name}",
+                        languageCode = track.languageCode,
+                        isAsr = track.isAsr,
+                        isAutoTranslated = false,
+                        vssId = track.vssId,
+                    ),
+                )
+                return ttml
             }
         }
+        YouTubeCaptions.setActiveInfo(song.id, null)
         return null
     }
 
@@ -1091,8 +1187,14 @@ class LyricsRepository(
                 (source == LyricsSource.KUGOU && Editions.otherEdition(Lrc.metaTag(cached.content, "ti"), song.title)) ||
                 // YouTube Music's plain text, saved before its synced lyrics were asked for: asked again once.
                 (source == LyricsSource.YTMUSIC && cached.fetchedAt < YT_SYNCED_SINCE && !Lrc.isLrc(cached.content))
-            if (cached.content.isNotEmpty() && !upgrade && !recheck) return@withContext build(source, cached.content)
-            if (cached.content.isEmpty() && System.currentTimeMillis() - cached.fetchedAt < 86_400_000L) return@withContext null
+            val ytChoiceActive = source == LyricsSource.YOUTUBE_CAPTIONS &&
+                YouTubeCaptions.getChoice(song.id) !is YouTubeCaptions.CaptionChoice.Auto
+            val ytAsrRecheck = source == LyricsSource.YOUTUBE_CAPTIONS &&
+                cached.content.isEmpty() &&
+                com.prism.music.playback.YouTubeVideoRegistry.isYouTubeOnly(song.id) &&
+                cached.fetchedAt < YT_CAPTIONS_ASR_SINCE
+            if (cached.content.isNotEmpty() && !upgrade && !recheck && !ytChoiceActive) return@withContext build(source, cached.content)
+            if (cached.content.isEmpty() && !ytChoiceActive && !ytAsrRecheck && System.currentTimeMillis() - cached.fetchedAt < 86_400_000L) return@withContext null
         }
         // If asking again fails (no network), what was saved still serves.
         val saved = if (force) null else dao.get(song.id, source.name)?.content?.takeIf { it.isNotEmpty() }
@@ -1141,6 +1243,8 @@ class LyricsRepository(
         const val LENGTH_CHECK_SINCE = 1_791_936_000_000L
         /** YouTube Music's synced lyrics came in (1.6.4); plain text from it saved before this is asked for again. */
         const val YT_SYNCED_SINCE = 1_792_627_200_000L // 2026-10-22
+        /** YouTube general video ASR auto-captions & native auto-translation added (2026-12-29). */
+        const val YT_CAPTIONS_ASR_SINCE = 1_798_560_000_000L
         /** How long [auto] waits on a source before asking the next one as well. */
         const val HEAD_START_MS = 1_200L
         /** How long word lyrics wait on line-timed ones to compare with (#301), and when "none to compare with" is asked again. */

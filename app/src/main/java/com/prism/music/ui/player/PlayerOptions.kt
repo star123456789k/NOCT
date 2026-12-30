@@ -128,6 +128,8 @@ fun PlayerOptionsSheet(
     onVideoDetails: (() -> Unit)? = null,
     /** Opens Bluetooth audio/video sync calibration sheet. */
     onAudioSync: (() -> Unit)? = null,
+    /** Opens YouTube captions & auto-translate selector sheet. */
+    onVideoCaptions: (() -> Unit)? = null,
     /** 1.8.6: the loop from the song's music video the player shows now, if that is what it shows. */
     shownClip: com.prism.music.data.canvas.VideoClip? = null,
     onDismiss: () -> Unit,
@@ -441,6 +443,17 @@ fun PlayerOptionsSheet(
                     active = liveQuality != null,
                     onClick = onVideoQuality,
                 ) else null
+                val ytCaptionVer by com.prism.music.data.lyrics.YouTubeCaptions.activeVersion.collectAsState()
+                val activeYtCaption = remember(song.id, ytCaptionVer) {
+                    com.prism.music.data.lyrics.YouTubeCaptions.activeInfo(song.id)
+                }
+                val videoCaptionsRow = if (!local && !song.isEpisode && (videoMode || isYouTubeOnly || song.isVideo) && onVideoCaptions != null) ActionItem(
+                    PrismIcons.Lyrics,
+                    com.prism.music.trBi("YouTube 자막 · 자동 번역", "YouTube captions & translate"),
+                    value = activeYtCaption?.label ?: com.prism.music.trBi("제공 · 자동자막", "CC · Auto"),
+                    active = activeYtCaption != null,
+                    onClick = onVideoCaptions,
+                ) else null
                 val videoSyncRow = if ((videoMode || isYouTubeOnly) && onAudioSync != null) ActionItem(
                     PrismIcons.Headphones,
                     com.prism.music.trBi("블루투스 동영상 싱크", "Bluetooth video sync"),
@@ -490,6 +503,7 @@ fun PlayerOptionsSheet(
                 val editRow = ActionItem(PrismIcons.Edit, tr(R.string.edit_this_menu), keepOpen = true) { editing = true }
                 val unifiedRows = buildList {
                     videoQualityRow?.let(::add)
+                    videoCaptionsRow?.let(::add)
                     videoSyncRow?.let(::add)
                     videoDetailsRow?.let(::add)
                     watchLaterRow?.let(::add)
@@ -822,18 +836,18 @@ private fun VisualizerModeQuickCard(
             else -> ObsidianMoodSymbols.AutoSparkle
         }
         val statusLabel = when {
-            !moodEffectEnabled -> com.prism.music.trBi("없음 · 순수 백라이트", "Off · Pure backlight")
+            !moodEffectEnabled -> com.prism.music.trBi("꺼짐", "Off")
             pinnedAtmosphere != null -> "${pinnedAtmosphere.label} · ${pinnedAtmosphere.subtitle}"
             activeAtmosphere.isActive && activeMood != null -> com.prism.music.trBi(
-                "자동 매칭 · ${activeAtmosphere.label} (${activeMood.theme.label})",
-                "Auto Match · ${activeAtmosphere.label} (${activeMood.theme.label})",
+                "자동 · ${activeAtmosphere.label} (${activeMood.theme.label})",
+                "Auto · ${activeAtmosphere.label} (${activeMood.theme.label})",
             )
             activeAtmosphere.isActive -> com.prism.music.trBi(
-                "자동 매칭 · ${activeAtmosphere.label}",
-                "Auto Match · ${activeAtmosphere.label}",
+                "자동 · ${activeAtmosphere.label}",
+                "Auto · ${activeAtmosphere.label}",
             )
-            noLyricsAccent -> com.prism.music.trBi("자동 매칭 · 강조색 광학 대기", "Auto Match · Accent atmosphere")
-            else -> com.prism.music.trBi("자동 매칭 · 분위기 분석 중", "Auto Match · Analyzing mood")
+            noLyricsAccent -> com.prism.music.trBi("자동 · 앨범 톤 연동", "Auto · Album tone")
+            else -> com.prism.music.trBi("자동 · 분위기 분석 중", "Auto · Analyzing mood")
         }
         val statusTint = if (moodEffectEnabled) ObsidianColors.TextPrimary else ObsidianColors.TextSecondary
 
@@ -855,7 +869,7 @@ private fun VisualizerModeQuickCard(
         ) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(
-                    text = com.prism.music.trBi("추상 광학 대기 (최대 25%)", "Optical Atmosphere (Max 25%)"),
+                    text = com.prism.music.trBi("자동 분위기 이펙트", "Auto Mood Effect"),
                     style = MaterialTheme.typography.labelLarge,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
@@ -951,7 +965,7 @@ private fun VisualizerModeQuickCard(
                         modifier = Modifier.size(13.dp),
                     )
                     Text(
-                        text = com.prism.music.trBi("자동 매칭", "Auto Match"),
+                        text = com.prism.music.trBi("자동", "Auto"),
                         fontSize = 11.5.sp,
                         fontWeight = if (isAuto) FontWeight.SemiBold else FontWeight.Medium,
                         color = contentColor,

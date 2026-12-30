@@ -74,6 +74,7 @@ import androidx.media3.common.util.UnstableApi
 import com.prism.music.R
 import com.prism.music.data.model.Song
 import com.prism.music.data.model.hiRes
+import com.prism.music.playback.videoModeId
 import com.prism.music.tr
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.PrismIcons
@@ -352,8 +353,8 @@ fun MusicVideoSurface(modifier: Modifier, fill: Boolean, bottomFade: Float = 0f,
 val LocalPip = androidx.compose.runtime.compositionLocalOf { false }
 
 /**
- * Edge-to-edge landscape video with tap-to-show controls. In picture-in-picture ([pip]) it's the
- * video alone: Android draws the window's own controls (from the media session) over it.
+ * Edge-to-edge landscape video with tap-to-show cinema HUD controls & full options sheet.
+ * In picture-in-picture ([pip]) it's the video alone: Android draws the window's own controls over it.
  */
 @Composable
 internal fun FullscreenVideo(
@@ -361,20 +362,78 @@ internal fun FullscreenVideo(
     lyricsState: LyricsState,
     forceLandscape: Boolean,
     pip: Boolean = false,
+    isYouTubeOnly: Boolean = false,
     onExit: () -> Unit,
 ) {
-    val pc = LocalContainer.current.player
+    val c = LocalContainer.current
+    val pc = c.player
+    val settings = com.prism.music.ui.theme.LocalAppSettings.current
     val view = LocalView.current
     val context = LocalContext.current
-    val activity = view.context as? Activity
+    val activity = view.context as? com.prism.music.MainActivity
+    val haptics = com.prism.music.ui.theme.obsidian.rememberNoctHaptics()
     val isPlaying by pc.isPlaying.collectAsState()
+    val liveVideoQuality by com.prism.music.playback.YouTubeVideoRegistry.activeVideoMaxHeight.collectAsState()
+    val playbackSpeed by pc.musicSpeed.collectAsState()
+    val watchLaterIds by c.watchLater.ids.collectAsState()
+    val inWatchLater = song.id in watchLaterIds
+    val btSyncOffsetMs = com.prism.music.custom.AudioSyncPresetStore.rememberActiveOffsetMs()
+    val btVideoSyncEnabled = com.prism.music.custom.AudioSyncPresetStore.rememberVideoSyncEnabled()
+    val btVideoExtraMs = com.prism.music.custom.AudioSyncPresetStore.rememberVideoExtraOffsetMs()
+    val effectiveBtVideoSyncMs = com.prism.music.custom.AudioSyncPresetStore.effectiveVideoSyncOffsetMs(
+        btSyncOffsetMs,
+        btVideoSyncEnabled,
+        btVideoExtraMs,
+    )
+    val ytCaptionVer by com.prism.music.data.lyrics.YouTubeCaptions.activeVersion.collectAsState()
+    val activeCaptionInfo = remember(song.id, ytCaptionVer) {
+        com.prism.music.data.lyrics.YouTubeCaptions.activeInfo(song.id)
+    }
+
     var controls by remember { mutableStateOf(true) }
     var controlsTick by remember { mutableIntStateOf(0) }
+    var fillScreen by remember { mutableStateOf(false) }
+    var seekFlash by remember { mutableStateOf<SeekFlash?>(null) }
+
+    // Fullscreen modal option sheets (pausing auto-hide while any sheet is open)
+    var showOptionsSheet by remember { mutableStateOf(false) }
+    var showQualitySheet by remember { mutableStateOf(false) }
+    var showCaptionSheet by remember { mutableStateOf(false) }
+    var showSpeedSheet by remember { mutableStateOf(false) }
+    var showSyncSheet by remember { mutableStateOf(false) }
+    var showCommentsSheet by remember { mutableStateOf(false) }
+    var showDescriptionSheet by remember { mutableStateOf(false) }
+    var showDownloadSheet by remember { mutableStateOf(false) }
+    val anySheetOpen = showOptionsSheet || showQualitySheet || showCaptionSheet || showSpeedSheet ||
+        showSyncSheet || showCommentsSheet || showDescriptionSheet || showDownloadSheet
+
     val showVideoLyrics = com.prism.music.custom.CustomSettings.rememberFullscreenVideoLyricsEnabled()
     val showVideoTranslation = com.prism.music.custom.CustomSettings.rememberFullscreenVideoTranslationEnabled()
     val videoTranslationOnly = com.prism.music.custom.CustomSettings.rememberFullscreenVideoTranslationOnly()
     val position = rememberPositionState(fast = false)
-    val prefs = LocalContainer.current.settings
+    val prefs = c.settings
+    val currentVideoId = pc.player?.currentMediaItem?.videoModeId ?: song.id
+    val commentsSupported = !song.isLocal && !song.isLive && !song.isRss && !song.isEpisode
+
+    fun seekBy(deltaMs: Long) {
+        val dur = pc.shownDuration
+        val target = (pc.position + deltaMs).coerceIn(0L, if (dur > 0L) dur else Long.MAX_VALUE)
+        pc.seekTo(target)
+        controlsTick++
+        val ahead = deltaMs > 0L
+        val now = System.currentTimeMillis()
+        val prev = seekFlash
+        val steps = if (prev != null && prev.ahead == ahead && now - prev.at < 900L) prev.steps + 1 else 1
+        seekFlash = SeekFlash(ahead = ahead, steps = steps, at = now, step = 10)
+    }
+
+    LaunchedEffect(seekFlash?.at) {
+        if (seekFlash != null) {
+            delay(750)
+            seekFlash = null
+        }
+    }
+
     DisposableEffect(forceLandscape) {
         val window = activity?.window
         val ctl = window?.let { WindowCompat.getInsetsController(it, view) }
@@ -388,8 +447,11 @@ internal fun FullscreenVideo(
             if (forceLandscape) activity?.requestedOrientation = previousOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
-    LaunchedEffect(controls, isPlaying, controlsTick) {
-        if (controls && isPlaying) { delay(3500); controls = false }
+    LaunchedEffect(controls, isPlaying, controlsTick, anySheetOpen) {
+        if (controls && isPlaying && !anySheetOpen) {
+            delay(3500)
+            controls = false
+        }
     }
     // #422: a swipe down leaves full screen, as its exit button does (not in picture-in-picture, which has no gestures).
     val leaveAfter = with(androidx.compose.ui.platform.LocalDensity.current) { SidewaysVideo.SWIPE_DOWN_DP.dp.toPx() }
@@ -402,34 +464,71 @@ internal fun FullscreenVideo(
     )
     Box(
         Modifier.fillMaxSize().background(Color.Black)
-            .pointerInput(Unit) { detectTapGestures(onTap = { controls = !controls }, onDoubleTap = { pc.togglePlay() }) }
-            .then(if (pip) Modifier else Modifier.pointerInput(leaveAfter) {
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = {
+                        controls = !controls
+                        if (controls) controlsTick++
+                    },
+                    onDoubleTap = { offset ->
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        when {
+                            offset.x < w * 0.32f -> seekBy(-10_000L)
+                            offset.x > w * 0.68f -> seekBy(10_000L)
+                            else -> {
+                                controlsTick++
+                                pc.togglePlay()
+                            }
+                        }
+                    },
+                )
+            }
+            .then(if (pip) Modifier else Modifier.pointerInput(leaveAfter, anySheetOpen) {
                 var pulled = 0f
                 detectVerticalDragGestures(
                     onDragStart = { pulled = 0f },
-                    onDragEnd = { if (SidewaysVideo.swipeLeaves(pulled, leaveAfter)) exit() },
-                ) { change, dy -> pulled += dy; change.consume() }
+                    onDragEnd = { if (!anySheetOpen && SidewaysVideo.swipeLeaves(pulled, leaveAfter)) exit() },
+                ) { change, dy ->
+                    if (!anySheetOpen) {
+                        pulled += dy
+                        change.consume()
+                    }
+                }
             }),
     ) {
-        MusicVideoSurface(Modifier.fillMaxSize(), fill = false)
+        // 0.dp sharp full-bleed cinema video surface (zero corner clipping)
+        MusicVideoSurface(Modifier.fillMaxSize(), fill = fillScreen)
+
+        seekFlash?.let { flash ->
+            SeekLabel(
+                f = flash,
+                modifier = Modifier
+                    .align(if (flash.ahead) Alignment.CenterEnd else Alignment.CenterStart)
+                    .displayCutoutPadding()
+                    .padding(horizontal = 42.dp),
+            )
+        }
+
         AnimatedVisibility(controls && !pip, enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f))) {
+                // ---- Top cinema HUD bar: title + live status badges + CC + Options + Exit
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .displayCutoutPadding()
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                        .padding(horizontal = 24.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             song.title,
                             color = Color.White,
-                            style = com.prism.music.custom.CustomScriptLocale.applyScriptLocale(MaterialTheme.typography.titleLarge, song.title),
+                            style = com.prism.music.custom.CustomScriptLocale.applyScriptLocale(MaterialTheme.typography.titleMedium, song.title),
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
                         )
                         val fsTranslatedTitle = com.prism.music.custom.CustomTitleTranslator.rememberTranslatedTitle(song)
                         val fsTitleTransScale = com.prism.music.custom.CustomSettings.rememberTitleTranslationScale()
@@ -440,12 +539,12 @@ internal fun FullscreenVideo(
                         )
                         if (fsSubtitle.isNotEmpty()) {
                             val hasFsTrans = !fsTranslatedTitle.isNullOrBlank()
-                            val transSize = (13.5f * fsTitleTransScale).sp
+                            val transSize = (13f * fsTitleTransScale).sp
                             Text(
                                 text = fsSubtitle,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = if (hasFsTrans) transSize else MaterialTheme.typography.bodyMedium.fontSize,
-                                    lineHeight = if (hasFsTrans) transSize * 1.25f else MaterialTheme.typography.bodyMedium.lineHeight,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = if (hasFsTrans) transSize else MaterialTheme.typography.bodySmall.fontSize,
+                                    lineHeight = if (hasFsTrans) transSize * 1.25f else MaterialTheme.typography.bodySmall.lineHeight,
                                 ),
                                 textAlign = TextAlign.Start,
                                 maxLines = 1,
@@ -454,86 +553,223 @@ internal fun FullscreenVideo(
                             )
                         }
                     }
+
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        val hasSyncedLyrics = lyricsState.lines.any { it.timeMs >= 0 }
-                        if (!song.isEpisode && (hasSyncedLyrics || lyricsState.loading)) {
-                            // 3단 자막 토글: 원문+번역 -> 번역만 -> 끄기
-                            val captionModeLabel = when {
-                                !showVideoLyrics -> com.prism.music.trBi("자막 끄기", "Captions off")
-                                videoTranslationOnly -> com.prism.music.trBi("번역만", "Translation")
-                                showVideoTranslation -> com.prism.music.trBi("원문+번역", "Dual")
-                                else -> com.prism.music.trBi("원문만", "Original")
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (showVideoLyrics) ObsidianColors.SurfaceLevel3.copy(alpha = 0.88f)
-                                        else ObsidianColors.SurfaceLevel2.copy(alpha = 0.85f),
-                                    )
-                                    .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
-                                    .clickable {
-                                        controlsTick++
-                                        when {
-                                            !showVideoLyrics -> {
-                                                com.prism.music.custom.CustomSettings.setFullscreenVideoLyricsEnabled(context, true)
-                                                com.prism.music.custom.CustomSettings.setFullscreenVideoTranslationEnabled(context, true)
-                                                com.prism.music.custom.CustomSettings.setFullscreenVideoTranslationOnly(context, false)
-                                            }
-                                            !videoTranslationOnly -> {
-                                                com.prism.music.custom.CustomSettings.setFullscreenVideoLyricsEnabled(context, true)
-                                                com.prism.music.custom.CustomSettings.setFullscreenVideoTranslationEnabled(context, true)
-                                                com.prism.music.custom.CustomSettings.setFullscreenVideoTranslationOnly(context, true)
-                                            }
-                                            else -> {
-                                                com.prism.music.custom.CustomSettings.setFullscreenVideoLyricsEnabled(context, false)
-                                                com.prism.music.custom.CustomSettings.setFullscreenVideoTranslationOnly(context, false)
-                                            }
-                                        }
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        if (!song.isLive && !song.isLocal) {
+                            FullscreenHudPill(
+                                label = liveVideoQuality?.let { "${it}p" } ?: "${settings.videoMaxHeight}p",
+                                active = liveVideoQuality != null,
+                                mono = true,
                             ) {
-                                if (lyricsState.loading && !hasSyncedLyrics) {
-                                    NoctLoadingRing(
-                                        modifier = Modifier.size(14.dp),
-                                        color = Color.White,
-                                    )
-                                } else {
-                                    Icon(PrismIcons.Lyrics, com.prism.music.trBi("자막 모드", "Caption mode"), tint = Color.White, modifier = Modifier.size(17.dp))
-                                }
-                                Text(captionModeLabel, color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                controlsTick++
+                                showQualitySheet = true
                             }
                         }
+                        if (!song.isEpisode && !song.isLocal) {
+                            val captionLabel = when {
+                                !showVideoLyrics -> com.prism.music.trBi("자막 끄기", "CC Off")
+                                activeCaptionInfo?.isAutoTranslated == true -> com.prism.music.trBi("자동 번역", "Auto Trans")
+                                videoTranslationOnly -> com.prism.music.trBi("번역만", "Trans")
+                                showVideoTranslation -> com.prism.music.trBi("자막", "CC")
+                                else -> com.prism.music.trBi("원문 자막", "CC Orig")
+                            }
+                            FullscreenHudPill(
+                                label = captionLabel,
+                                icon = if (lyricsState.loading && lyricsState.lines.none { it.timeMs >= 0 }) null else PrismIcons.Lyrics,
+                                loading = lyricsState.loading && lyricsState.lines.none { it.timeMs >= 0 },
+                                active = showVideoLyrics && lyricsState.lyrics != null,
+                            ) {
+                                controlsTick++
+                                showCaptionSheet = true
+                            }
+                        }
+                        if (effectiveBtVideoSyncMs > 0) {
+                            FullscreenHudPill(
+                                label = "BT +${effectiveBtVideoSyncMs}ms",
+                                active = true,
+                                mono = true,
+                            ) {
+                                controlsTick++
+                                showSyncSheet = true
+                            }
+                        }
+                        // Fit / Fill toggle right in top HUD
+                        FullscreenHudIconButton(
+                            icon = if (fillScreen) VideoFitArrowsIcon else VideoFillArrowsIcon,
+                            description = if (fillScreen) tr(R.string.fit_video) else tr(R.string.fill),
+                            active = fillScreen,
+                        ) {
+                            controlsTick++
+                            fillScreen = !fillScreen
+                        }
+                        // Fullscreen Options (⋯) button
+                        FullscreenHudIconButton(
+                            icon = PrismIcons.More,
+                            description = com.prism.music.trBi("영상 옵션", "Video options"),
+                        ) {
+                            controlsTick++
+                            showOptionsSheet = true
+                        }
+                        // Exit Fullscreen button
+                        FullscreenHudIconButton(
+                            icon = PrismIcons.FullscreenExit,
+                            description = tr(R.string.exit_full_screen),
+                            onClick = onExit,
+                        )
+                    }
+                }
+
+                // ---- Center cinema transport controls (-10s · Play/Pause · +10s)
+                Row(
+                    modifier = Modifier.align(Alignment.Center),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                ) {
+                    if (!song.isLive) {
                         Box(
                             Modifier
                                 .minimumInteractiveComponentSize()
-                                .size(44.dp)
+                                .size(52.dp)
                                 .clip(CircleShape)
-                                .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.85f))
+                                .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.80f))
                                 .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
-                                .clickable(onClick = onExit),
+                                .clickable { seekBy(-10_000L) },
                             contentAlignment = Alignment.Center,
-                        ) { Icon(PrismIcons.FullscreenExit, tr(R.string.exit_full_screen), tint = Color.White) }
+                        ) {
+                            Text(
+                                text = "-10",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = Color.White,
+                            )
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .size(72.dp)
+                            .clip(CircleShape)
+                            .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.88f))
+                            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                            .clickable(remember { MutableInteractionSource() }, indication = null) {
+                                controlsTick++
+                                pc.togglePlay()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (isPlaying) PrismIcons.Pause else PrismIcons.Play,
+                            tr(R.string.play_pause),
+                            tint = Color.White,
+                            modifier = Modifier.size(42.dp),
+                        )
+                    }
+                    if (!song.isLive) {
+                        Box(
+                            Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.80f))
+                                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                                .clickable { seekBy(10_000L) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "+10",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = Color.White,
+                            )
+                        }
                     }
                 }
-                Box(
-                    Modifier.align(Alignment.Center).size(72.dp).clip(CircleShape)
-                        .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.85f))
-                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
-                        .clickable(remember { MutableInteractionSource() }, indication = null) { controlsTick++; pc.togglePlay() },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(if (isPlaying) PrismIcons.Pause else PrismIcons.Play, tr(R.string.play_pause), tint = Color.White, modifier = Modifier.size(44.dp)) }
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().displayCutoutPadding().padding(horizontal = 32.dp, vertical = 16.dp)) {
+
+                // ---- Bottom cinema bar: Scrubber + compact quick-action row
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .displayCutoutPadding()
+                        .padding(horizontal = 28.dp, vertical = 10.dp),
+                ) {
                     PlayheadScrubber(position, pc.shownDuration)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (isYouTubeOnly) {
+                            Text(
+                                text = "YOUTUBE",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+                                    fontSize = 9.5.sp,
+                                    letterSpacing = 1.sp,
+                                ),
+                                color = Color.White.copy(alpha = 0.55f),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        FullscreenHudPill(
+                            label = if (kotlin.math.abs(playbackSpeed - 1f) < 0.01f) "1.0x" else String.format(java.util.Locale.ROOT, "%.2gx", playbackSpeed),
+                            icon = PrismIcons.Speed,
+                            active = kotlin.math.abs(playbackSpeed - 1f) >= 0.01f,
+                            mono = true,
+                        ) {
+                            controlsTick++
+                            showSpeedSheet = true
+                        }
+                        if (commentsSupported) {
+                            FullscreenHudPill(
+                                label = com.prism.music.trBi("댓글", "Comments"),
+                                icon = com.prism.music.custom.CustomCommentIcons.Comment,
+                            ) {
+                                controlsTick++
+                                showCommentsSheet = true
+                            }
+                        }
+                        if (!song.isLocal && !song.isRss) {
+                            FullscreenHudPill(
+                                label = com.prism.music.trBi("나중에 보기", "Watch Later"),
+                                icon = if (inWatchLater) PrismIcons.BookmarkFilled else PrismIcons.Bookmark,
+                                active = inWatchLater,
+                            ) {
+                                controlsTick++
+                                val added = c.watchLater.toggle(song, youtubeOnly = isYouTubeOnly)
+                                if (added) haptics.playlistAddedConfirm() else haptics.lyricMicroTap()
+                                android.widget.Toast.makeText(
+                                    context,
+                                    if (added) com.prism.music.trBi("나중에 보기에 추가됨", "Added to Watch Later")
+                                    else com.prism.music.trBi("나중에 보기에서 삭제됨", "Removed from Watch Later"),
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                        if (!song.isLocal && !song.isLive && !song.isRss) {
+                            FullscreenHudPill(
+                                label = com.prism.music.trBi("저장", "Download"),
+                                icon = PrismIcons.Download,
+                            ) {
+                                controlsTick++
+                                showDownloadSheet = true
+                            }
+                        }
+                    }
                 }
             }
         }
+
         if (!pip) {
             // 22%-height theatrical black cinema scrim behind lowered landscape MV subtitles (#000000 @ 0.00f -> 0.45f)
             if (showVideoLyrics && !song.isEpisode && lyricsState.lines.any { it.timeMs >= 0 }) {
@@ -565,6 +801,356 @@ internal fun FullscreenVideo(
                     .padding(bottom = lyricsBottomPad),
             )
         }
+
+        // ---- Fullscreen modal option sheets
+        if (showOptionsSheet) {
+            FullscreenVideoOptionsSheet(
+                song = song,
+                videoId = currentVideoId,
+                isYouTubeOnly = isYouTubeOnly,
+                liveQuality = liveVideoQuality,
+                defaultMaxHeight = settings.videoMaxHeight,
+                playbackSpeed = playbackSpeed,
+                fillScreen = fillScreen,
+                btVideoSyncMs = effectiveBtVideoSyncMs,
+                activeCaptionLabel = activeCaptionInfo?.label,
+                inWatchLater = inWatchLater,
+                commentsSupported = commentsSupported,
+                canPip = activity != null,
+                onQuality = { showOptionsSheet = false; showQualitySheet = true },
+                onCaptions = { showOptionsSheet = false; showCaptionSheet = true },
+                onSpeed = { showOptionsSheet = false; showSpeedSheet = true },
+                onToggleFill = { fillScreen = !fillScreen },
+                onAudioSync = { showOptionsSheet = false; showSyncSheet = true },
+                onToggleWatchLater = {
+                    val added = c.watchLater.toggle(song, youtubeOnly = isYouTubeOnly)
+                    if (added) haptics.playlistAddedConfirm() else haptics.lyricMicroTap()
+                    android.widget.Toast.makeText(
+                        context,
+                        if (added) com.prism.music.trBi("나중에 보기에 추가됨", "Added to Watch Later")
+                        else com.prism.music.trBi("나중에 보기에서 삭제됨", "Removed from Watch Later"),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                onDownload = { showOptionsSheet = false; showDownloadSheet = true },
+                onComments = { showOptionsSheet = false; showCommentsSheet = true },
+                onDescription = { showOptionsSheet = false; showDescriptionSheet = true },
+                onPip = {
+                    showOptionsSheet = false
+                    if (activity != null && !activity.enterPip()) {
+                        android.widget.Toast.makeText(
+                            context,
+                            tr(R.string.picture_in_picture_is_off_for),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
+                onOpenYouTube = {
+                    showOptionsSheet = false
+                    com.prism.music.ui.screens.openExternalYouTubeUrl(context, "https://www.youtube.com/watch?v=$currentVideoId")
+                },
+                onDismiss = { showOptionsSheet = false },
+            )
+        }
+        if (showQualitySheet) {
+            val availableHeights = remember(currentVideoId) { c.streams.availableVideoHeights(currentVideoId) }
+            com.prism.music.ui.components.VideoStreamQualitySheet(
+                videoId = currentVideoId,
+                currentOverride = liveVideoQuality,
+                defaultMaxHeight = settings.videoMaxHeight,
+                availableHeights = availableHeights,
+                onPick = { h -> pc.setVideoQualityOverride(h) },
+                onDismiss = { showQualitySheet = false },
+            )
+        }
+        if (showCaptionSheet) {
+            com.prism.music.ui.components.VideoCaptionSheet(
+                videoId = currentVideoId,
+                lyricsState = lyricsState,
+                onDismiss = { showCaptionSheet = false },
+            )
+        }
+        if (showSpeedSheet) {
+            SpeedPitchSheet(song) { showSpeedSheet = false }
+        }
+        if (showSyncSheet) {
+            com.prism.music.custom.AudioSyncCalibrationSheet { showSyncSheet = false }
+        }
+        if (showCommentsSheet && commentsSupported) {
+            com.prism.music.custom.YouTubeCommentsSheet(currentVideoId, song.title) { showCommentsSheet = false }
+        }
+        if (showDescriptionSheet) {
+            com.prism.music.ui.screens.YouTubeVideoDescriptionSheet(
+                videoId = currentVideoId,
+                title = song.title,
+                onDismiss = { showDescriptionSheet = false },
+            )
+        }
+        if (showDownloadSheet) {
+            com.prism.music.ui.components.VideoQualityDownloadSheet(
+                songs = listOf(song),
+                youtubeOnly = isYouTubeOnly,
+                onDismiss = { showDownloadSheet = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FullscreenHudIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .minimumInteractiveComponentSize()
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(
+                if (active) ObsidianColors.SurfaceLevel3.copy(alpha = 0.92f)
+                else ObsidianColors.SurfaceLevel2.copy(alpha = 0.85f),
+            )
+            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, description, tint = Color.White, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun FullscreenHudPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    loading: Boolean = false,
+    active: Boolean = false,
+    mono: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(
+                if (active) ObsidianColors.SurfaceLevel3.copy(alpha = 0.92f)
+                else ObsidianColors.SurfaceLevel2.copy(alpha = 0.84f),
+            )
+            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (loading) {
+            NoctLoadingRing(modifier = Modifier.size(13.dp), color = Color.White)
+        } else if (icon != null) {
+            Icon(icon, null, tint = if (active) Color.White else ObsidianColors.TextPrimary, modifier = Modifier.size(15.dp))
+        }
+        Text(
+            text = label,
+            color = if (active) Color.White else ObsidianColors.TextPrimary,
+            style = if (mono) {
+                MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+                    fontFeatureSettings = "tnum",
+                    fontSize = 11.sp,
+                )
+            } else {
+                MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp)
+            },
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Comprehensive Obsidian v2.0 options sheet launched from the fullscreen video player (`⋯`).
+ */
+@Composable
+private fun FullscreenVideoOptionsSheet(
+    song: Song,
+    videoId: String,
+    isYouTubeOnly: Boolean,
+    liveQuality: Int?,
+    defaultMaxHeight: Int,
+    playbackSpeed: Float,
+    fillScreen: Boolean,
+    btVideoSyncMs: Int,
+    activeCaptionLabel: String?,
+    inWatchLater: Boolean,
+    commentsSupported: Boolean,
+    canPip: Boolean,
+    onQuality: () -> Unit,
+    onCaptions: () -> Unit,
+    onSpeed: () -> Unit,
+    onToggleFill: () -> Unit,
+    onAudioSync: () -> Unit,
+    onToggleWatchLater: () -> Unit,
+    onDownload: () -> Unit,
+    onComments: () -> Unit,
+    onDescription: () -> Unit,
+    onPip: () -> Unit,
+    onOpenYouTube: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    com.prism.music.ui.components.ActionSheet(null, onDismiss) { close ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "FULLSCREEN OPTIONS",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+                    letterSpacing = 1.4.sp,
+                ),
+                color = Color.White.copy(alpha = 0.30f),
+            )
+            Text(
+                text = com.prism.music.trBi("전체화면 영상 옵션", "Fullscreen Video Options"),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = ObsidianColors.TextPrimary,
+            )
+
+            if (!song.isLive && !song.isLocal) {
+                FullscreenOptionRow(
+                    icon = PrismIcons.Video,
+                    title = com.prism.music.trBi("재생 화질", "Video quality"),
+                    value = liveQuality?.let { "${it}p" } ?: com.prism.music.trBi("자동 · %dp", "Auto · %dp", defaultMaxHeight),
+                    onClick = { close(onQuality) },
+                )
+            }
+            if (!song.isEpisode && !song.isLocal) {
+                FullscreenOptionRow(
+                    icon = PrismIcons.Lyrics,
+                    title = com.prism.music.trBi("자막 · 자동 번역", "Captions & auto-translate"),
+                    value = activeCaptionLabel ?: com.prism.music.trBi("제공 · 자동자막", "CC · Auto"),
+                    onClick = { close(onCaptions) },
+                )
+            }
+            FullscreenOptionRow(
+                icon = PrismIcons.Speed,
+                title = com.prism.music.trBi("재생 속도", "Playback speed"),
+                value = if (kotlin.math.abs(playbackSpeed - 1f) < 0.01f) "1.0x" else String.format(java.util.Locale.ROOT, "%.2gx", playbackSpeed),
+                onClick = { close(onSpeed) },
+            )
+            FullscreenOptionRow(
+                icon = if (fillScreen) VideoFitArrowsIcon else VideoFillArrowsIcon,
+                title = com.prism.music.trBi("화면 비율", "Aspect ratio"),
+                value = if (fillScreen) com.prism.music.trBi("화면 채우기", "Fill") else com.prism.music.trBi("원본 비율", "Fit"),
+                onClick = {
+                    onToggleFill()
+                    close {}
+                },
+            )
+            FullscreenOptionRow(
+                icon = PrismIcons.Headphones,
+                title = com.prism.music.trBi("블루투스 동영상 싱크", "Bluetooth video sync"),
+                value = if (btVideoSyncMs > 0) "+${btVideoSyncMs} ms" else "0 ms",
+                onClick = { close(onAudioSync) },
+            )
+            if (!song.isLocal && !song.isRss) {
+                FullscreenOptionRow(
+                    icon = if (inWatchLater) PrismIcons.BookmarkFilled else PrismIcons.Bookmark,
+                    title = if (inWatchLater) com.prism.music.trBi("나중에 보기에서 삭제", "Remove from Watch Later")
+                    else com.prism.music.trBi("나중에 보기에 추가", "Save to Watch Later"),
+                    value = if (inWatchLater) com.prism.music.trBi("저장됨", "Saved") else null,
+                    onClick = {
+                        onToggleWatchLater()
+                        close {}
+                    },
+                )
+            }
+            if (!song.isLocal && !song.isLive && !song.isRss) {
+                FullscreenOptionRow(
+                    icon = PrismIcons.Download,
+                    title = com.prism.music.trBi("오프라인 동영상 저장", "Download video (choose quality)"),
+                    value = com.prism.music.trBi("화질 선택", "Pick quality"),
+                    onClick = { close(onDownload) },
+                )
+            }
+            if (commentsSupported) {
+                FullscreenOptionRow(
+                    icon = com.prism.music.custom.CustomCommentIcons.Comment,
+                    title = com.prism.music.trBi("YouTube 댓글", "YouTube comments"),
+                    onClick = { close(onComments) },
+                )
+            }
+            if (!song.isLocal && !song.isRss) {
+                FullscreenOptionRow(
+                    icon = PrismIcons.Info,
+                    title = com.prism.music.trBi("영상 설명 · 챕터", "Description & chapters"),
+                    onClick = { close(onDescription) },
+                )
+            }
+            if (canPip) {
+                FullscreenOptionRow(
+                    icon = PrismIcons.PictureInPicture,
+                    title = tr(R.string.picture_in_picture),
+                    onClick = { close(onPip) },
+                )
+            }
+            if (!song.isLocal && !song.isRss && videoId.isNotBlank()) {
+                FullscreenOptionRow(
+                    icon = PrismIcons.OpenInNew,
+                    title = com.prism.music.trBi("YouTube 앱에서 열기", "Open in YouTube"),
+                    onClick = { close(onOpenYouTube) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullscreenOptionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    value: String? = null,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(ObsidianColors.SurfaceLevel2)
+            .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level2)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, null, tint = ObsidianColors.TextPrimary, modifier = Modifier.size(19.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = ObsidianColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (!value.isNullOrBlank()) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelMedium,
+                color = ObsidianColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            PrismIcons.ChevronRight,
+            null,
+            tint = Color.White.copy(alpha = 0.28f),
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 

@@ -389,14 +389,8 @@ private fun WideCover(
                 Box(
                     Modifier
                         .matchParentSize()
-                        .obsidianDropShadow(
-                            shape = shape,
-                            color = Color(0xFF000000).copy(alpha = 0.55f),
-                            blurRadius = 28.dp,
-                            offsetY = 12.dp,
-                        )
-                        .clip(shape)
-                        .background(ObsidianColors.SurfaceLevel1),
+                        .clip(androidx.compose.ui.graphics.RectangleShape)
+                        .background(Color.Black),
                 ) {
                     MusicVideoSurface(Modifier.fillMaxSize(), fill = false)
                 }

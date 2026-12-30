@@ -8,6 +8,7 @@ import com.prism.music.playback.YouTubeVideoMeta
 import com.prism.music.playback.YouTubeVideoRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -32,6 +33,31 @@ enum class YouTubeSortOrder(val labelKo: String, val labelEn: String) {
     POPULAR("인기순", "Popular"),
     OLDEST("날짜순", "Oldest"),
 }
+
+/** A YouTube channel item returned by general YouTube channel search or signed-in subscriptions. */
+@Serializable
+data class YouTubeChannelItem(
+    val channelId: String,
+    val title: String,
+    val handle: String? = null,
+    val subscribers: String? = null,
+    val videoCountText: String? = null,
+    val thumbnail: String? = null,
+    val verified: Boolean = false,
+    val verifiedArtist: Boolean = false,
+) {
+    fun subtitleLine(): String = listOfNotNull(
+        handle?.takeIf { it.isNotBlank() },
+        subscribers?.takeIf { it.isNotBlank() },
+        videoCountText?.takeIf { it.isNotBlank() && it != subscribers && it != handle },
+    ).joinToString(" · ")
+}
+
+/** A paginated list of YouTube channels (from search or FEchannels subscriptions). */
+data class YouTubeChannelListPage(
+    val channels: List<YouTubeChannelItem> = emptyList(),
+    val continuation: String? = null,
+)
 
 /** A video uploaded on a YouTube channel, playlist, Watch Later list, or related feed. */
 data class YouTubeVideoItem(
@@ -290,9 +316,57 @@ class YouTubeChannelApi(private val innerTube: InnerTube) {
         }
     }
 
+    /**
+     * Searches general YouTube channels (`www.youtube.com` WEB `search` with `type=channel`),
+     * surfacing non-music creators and OAC channels that YouTube Music's artist search omits.
+     */
+    suspend fun searchChannels(
+        query: String,
+        continuation: String? = null,
+    ): YouTubeChannelListPage = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.isBlank() && continuation.isNullOrBlank()) return@withContext YouTubeChannelListPage()
+        val body = if (!continuation.isNullOrBlank()) {
+            buildJsonObject { put("continuation", continuation) }
+        } else {
+            buildJsonObject {
+                put("query", trimmed)
+                put("params", CHANNEL_SEARCH_PARAMS)
+            }
+        }
+        val res = innerTube.webPost("search", body)
+        parseChannelSearchResponse(res)
+    }
+
+    /**
+     * Loads the signed-in user's subscribed YouTube channels from `www.youtube.com` (`FEchannels`),
+     * automatically falling back to signed-in `guide` subscriptions when `FEchannels` yields empty.
+     */
+    suspend fun loadSubscribedChannels(
+        continuation: String? = null,
+    ): YouTubeChannelListPage = withContext(Dispatchers.IO) {
+        if (!innerTube.signedIn) return@withContext YouTubeChannelListPage()
+        val body = if (!continuation.isNullOrBlank()) {
+            buildJsonObject { put("continuation", continuation) }
+        } else {
+            buildJsonObject { put("browseId", SUBSCRIBED_CHANNELS_BROWSE_ID) }
+        }
+        val res = innerTube.webPostSignedIn("browse", body)
+        val parsed = parseSubscribedChannelsResponse(res)
+        if (parsed.channels.isNotEmpty() || !continuation.isNullOrBlank()) {
+            return@withContext parsed
+        }
+        // Fallback: www.youtube.com/youtubei/v1/guide sidebar subscriptions (captures full expandable list).
+        val guideRes = runCatching { innerTube.webPostSignedIn("guide", buildJsonObject {}) }.getOrNull()
+        val guideChannels = parseGuideSubscriptionsResponse(guideRes)
+        YouTubeChannelListPage(channels = guideChannels, continuation = null)
+    }
+
     companion object {
         /** YouTube WEB search filter for Channels only (`type=channel`). */
         const val CHANNEL_SEARCH_PARAMS = "EgIQAg=="
+        /** YouTube WEB browseId for the signed-in user's All Subscriptions page (`/feed/channels`). */
+        const val SUBSCRIBED_CHANNELS_BROWSE_ID = "FEchannels"
 
         /**
          * Parses a www.youtube.com/youtubei/v1/browse response for a channel tab (or its
@@ -759,6 +833,123 @@ class YouTubeChannelApi(private val innerTube: InnerTube) {
                 3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
                 else -> 0
             }.coerceAtLeast(0)
+        }
+
+        /** Normalizes protocol-relative YouTube avatar URLs (`//yt3...` -> `https://yt3...`). */
+        internal fun normalizeThumbnailUrl(raw: String?): String? {
+            val trimmed = raw?.trim()?.takeIf { it.isNotBlank() } ?: return null
+            return when {
+                trimmed.startsWith("//") -> "https:$trimmed"
+                trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
+                else -> null
+            }
+        }
+
+        /** Parses a `www.youtube.com/youtubei/v1/search` (`params=EgIQAg==`) channel search response. */
+        internal fun parseChannelSearchResponse(res: JsonElement?): YouTubeChannelListPage {
+            if (res == null) return YouTubeChannelListPage()
+            val out = mutableListOf<YouTubeChannelItem>()
+            val seen = HashSet<String>()
+            (res.findAll("channelRenderer") + res.findAll("gridChannelRenderer")).forEach { r ->
+                val item = parseChannelRenderer(r) ?: return@forEach
+                if (seen.add(item.channelId)) out += item
+            }
+            val cont = extractFeedContinuation(res)
+            return YouTubeChannelListPage(channels = out, continuation = cont)
+        }
+
+        /** Parses a `www.youtube.com/youtubei/v1/browse` (`browseId=FEchannels`) subscriptions response. */
+        internal fun parseSubscribedChannelsResponse(res: JsonElement?): YouTubeChannelListPage {
+            if (res == null) return YouTubeChannelListPage()
+            val out = mutableListOf<YouTubeChannelItem>()
+            val seen = HashSet<String>()
+            val candidates = res.findAll("channelRenderer") +
+                res.findAll("gridChannelRenderer") +
+                res.findAll("channelListItemRenderer")
+            candidates.forEach { r ->
+                val item = parseChannelRenderer(r) ?: return@forEach
+                if (seen.add(item.channelId)) out += item
+            }
+            val cont = extractFeedContinuation(res)
+            return YouTubeChannelListPage(channels = out, continuation = cont)
+        }
+
+        /** Parses signed-in subscribed channels from `www.youtube.com/youtubei/v1/guide`. */
+        internal fun parseGuideSubscriptionsResponse(res: JsonElement?): List<YouTubeChannelItem> {
+            if (res == null) return emptyList()
+            val sections = res.findAll("guideSubscriptionsSectionRenderer")
+            if (sections.isEmpty()) return emptyList()
+            val out = mutableListOf<YouTubeChannelItem>()
+            val seen = HashSet<String>()
+            sections.forEach { section ->
+                section.findAll("guideEntryRenderer").forEach { entry ->
+                    val browseId = entry.str("navigationEndpoint", "browseEndpoint", "browseId")
+                        ?.takeIf { it.startsWith("UC") }
+                        ?: return@forEach
+                    val title = entry.obj("formattedTitle")?.text()?.trim()
+                        ?.takeIf { it.isNotBlank() }
+                        ?: return@forEach
+                    val canonical = entry.str("navigationEndpoint", "browseEndpoint", "canonicalBaseUrl")
+                    val handle = canonical?.removePrefix("/")?.takeIf { it.startsWith("@") }
+                    val thumb = normalizeThumbnailUrl(entry.obj("thumbnail")?.bestThumbnail())
+                    if (seen.add(browseId)) {
+                        out += YouTubeChannelItem(
+                            channelId = browseId,
+                            title = title,
+                            handle = handle,
+                            thumbnail = thumb,
+                        )
+                    }
+                }
+            }
+            return out
+        }
+
+        private fun parseChannelRenderer(r: JsonElement): YouTubeChannelItem? {
+            val id = (r.str("channelId")
+                ?: r.str("navigationEndpoint", "browseEndpoint", "browseId"))
+                ?.trim()
+                ?.takeIf { it.startsWith("UC") }
+                ?: return null
+            val title = (r.obj("title")?.text() ?: r.str("title"))?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: return null
+            val rawSub = r.obj("subscriberCountText")?.text()?.trim()?.takeIf { it.isNotBlank() }
+            val rawVid = r.obj("videoCountText")?.text()?.trim()?.takeIf { it.isNotBlank() }
+            val canonical = r.str("navigationEndpoint", "browseEndpoint", "canonicalBaseUrl")
+                ?.removePrefix("/")
+                ?.takeIf { it.startsWith("@") }
+
+            // Modern YouTube WEB often places "@handle" in subscriberCountText and subscriber count in videoCountText.
+            val handle: String?
+            val subscribers: String?
+            val videoCount: String?
+            if (rawSub != null && rawSub.startsWith("@")) {
+                handle = rawSub
+                subscribers = rawVid
+                videoCount = null
+            } else {
+                handle = canonical ?: rawVid?.takeIf { it.startsWith("@") }
+                subscribers = rawSub
+                videoCount = rawVid?.takeUnless { it.startsWith("@") }
+            }
+
+            val badges = (r.arr("ownerBadges").orEmpty() + r.arr("badges").orEmpty())
+                .mapNotNull { it.str("metadataBadgeRenderer", "style") }
+            val isVerifiedArtist = "BADGE_STYLE_TYPE_VERIFIED_ARTIST" in badges
+            val isVerified = isVerifiedArtist || "BADGE_STYLE_TYPE_VERIFIED" in badges
+            val thumb = normalizeThumbnailUrl(r.obj("thumbnail")?.bestThumbnail())
+
+            return YouTubeChannelItem(
+                channelId = id,
+                title = title,
+                handle = handle,
+                subscribers = subscribers,
+                videoCountText = videoCount,
+                thumbnail = thumb,
+                verified = isVerified,
+                verifiedArtist = isVerifiedArtist,
+            )
         }
 
         private fun extractFeedContinuation(root: JsonElement): String? {

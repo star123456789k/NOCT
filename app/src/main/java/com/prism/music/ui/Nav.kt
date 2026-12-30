@@ -96,6 +96,7 @@ object Routes {
         artist(ref.id ?: (com.prism.music.data.innertube.YouTubeMusic.ARTIST_BY_NAME + ref.name))
     fun liked(genre: String? = null) = if (genre == null) "liked" else "liked?genre=${Uri.encode(genre)}"
     const val WATCH_LATER = "watch_later"
+    const val YOUTUBE_SUBSCRIPTIONS = "youtube_subscriptions"
     fun artistYouTube(channelId: String, artistName: String, artistId: String? = null) =
         "artist-youtube/${Uri.encode(channelId)}?name=${Uri.encode(artistName)}" +
             (artistId?.takeIf { it.isNotBlank() }?.let { "&artistId=${Uri.encode(it)}" } ?: "")

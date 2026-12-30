@@ -20,7 +20,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -388,6 +390,314 @@ private fun QualityChoiceRow(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(PrismIcons.Check, null, tint = ObsidianColors.AnchorInk, modifier = Modifier.size(14.dp))
+            }
+        }
+    }
+}
+
+/**
+ * Obsidian v2.0 YouTube Caption & Auto-Translation Sheet.
+ * Supports:
+ * 1. Screen caption display mode (원문+번역 / 번역만 / 원문만 / 끄기)
+ * 2. Creator-provided manual captions (제공 자막)
+ * 3. YouTube ASR auto-generated captions (자동 생성 자막)
+ * 4. YouTube native `tlang` auto-translation (YouTube 자동 번역)
+ */
+@Composable
+fun VideoCaptionSheet(
+    videoId: String,
+    lyricsState: com.prism.music.ui.player.LyricsState,
+    onDismiss: () -> Unit,
+) {
+    val c = com.prism.music.ui.theme.LocalContainer.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val haptics = rememberNoctHaptics()
+    val captionVer by com.prism.music.data.lyrics.YouTubeCaptions.activeVersion.collectAsState()
+    val currentChoice = remember(videoId, captionVer) {
+        com.prism.music.data.lyrics.YouTubeCaptions.getChoice(videoId)
+    }
+    val activeInfo = remember(videoId, captionVer) {
+        com.prism.music.data.lyrics.YouTubeCaptions.activeInfo(videoId)
+    }
+    var catalog by remember(videoId) {
+        mutableStateOf(com.prism.music.data.lyrics.YouTubeCaptions.cachedCatalog(videoId))
+    }
+    var loadingCatalog by remember(videoId) { mutableStateOf(catalog == null) }
+    var showAutoTranslateList by remember(videoId) { mutableStateOf(false) }
+
+    val showVideoLyrics = com.prism.music.custom.CustomSettings.rememberFullscreenVideoLyricsEnabled()
+    val showVideoTranslation = com.prism.music.custom.CustomSettings.rememberFullscreenVideoTranslationEnabled()
+    val videoTranslationOnly = com.prism.music.custom.CustomSettings.rememberFullscreenVideoTranslationOnly()
+
+    androidx.compose.runtime.LaunchedEffect(videoId) {
+        loadingCatalog = true
+        catalog = runCatching { c.lyrics.loadYouTubeCaptionCatalog(videoId) }
+            .getOrDefault(com.prism.music.data.lyrics.YouTubeCaptions.CaptionCatalog())
+        loadingCatalog = false
+    }
+
+    ActionSheet(null, onDismiss) { close ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                text = "YOUTUBE CAPTIONS",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = ObsidianFonts.TechnicalMono,
+                    letterSpacing = 1.4.sp,
+                ),
+                color = Color.White.copy(alpha = 0.30f),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = trBi("자막 및 자동 번역", "Captions & Auto-Translate"),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = ObsidianColors.TextPrimary,
+            )
+            if (activeInfo != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = trBi("현재 사용 중 · %s", "Active · %s", activeInfo.label),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ObsidianColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+            // Display mode selector pills (controls fullscreen & video subtitle overlay)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val modes = listOf(
+                    Triple(trBi("원문+번역", "Dual"), showVideoLyrics && showVideoTranslation && !videoTranslationOnly) {
+                        com.prism.music.custom.CustomSettings.setFullscreenVideoLyricsEnabled(context, true)
+                        com.prism.music.custom.CustomSettings.setFullscreenVideoTranslationEnabled(context, true)
+                        com.prism.music.custom.CustomSettings.setFullscreenVideoTranslationOnly(context, false)
+                    },
+                    Triple(trBi("원문만", "Original"), showVideoLyrics && !showVideoTranslation && !videoTranslationOnly) {
+                        com.prism.music.custom.CustomSettings.setFullscreenVideoLyricsEnabled(context, true)
+                        com.prism.music.custom.CustomSettings.setFullscreenVideoTranslationEnabled(context, false)
+                        com.prism.music.custom.CustomSettings.setFullscreenVideoTranslationOnly(context, false)
+                    },
+                    Triple(trBi("번역만", "Trans"), showVideoLyrics && videoTranslationOnly) {
+                        com.prism.music.custom.CustomSettings.setFullscreenVideoLyricsEnabled(context, true)
+                        com.prism.music.custom.CustomSettings.setFullscreenVideoTranslationEnabled(context, true)
+                        com.prism.music.custom.CustomSettings.setFullscreenVideoTranslationOnly(context, true)
+                    },
+                    Triple(trBi("끄기", "Off"), !showVideoLyrics) {
+                        com.prism.music.custom.CustomSettings.setFullscreenVideoLyricsEnabled(context, false)
+                        com.prism.music.custom.CustomSettings.setFullscreenVideoTranslationOnly(context, false)
+                    },
+                )
+                modes.forEach { (label, active, action) ->
+                    val pillShape = RoundedCornerShape(10.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(pillShape)
+                            .background(if (active) ObsidianColors.AnchorFill else ObsidianColors.SurfaceLevel2)
+                            .obsidianSpecularStroke(pillShape, ObsidianStrokeTier.Level2)
+                            .clickable {
+                                haptics.lyricMicroTap()
+                                action()
+                            }
+                            .padding(vertical = 9.dp, horizontal = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (active) ObsidianColors.AnchorInk else ObsidianColors.TextPrimary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            if (loadingCatalog) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
+                    com.prism.music.ui.theme.obsidian.NoctLoadingRing(Modifier.size(24.dp), color = ObsidianColors.PureWhite)
+                }
+            } else {
+                val cat = catalog ?: com.prism.music.data.lyrics.YouTubeCaptions.CaptionCatalog()
+                if (cat.tracks.isEmpty()) {
+                    Text(
+                        text = trBi("이 동영상에서 사용할 수 있는 YouTube 자막이 없습니다.", "No YouTube captions are available for this video."),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ObsidianColors.TextSecondary,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Auto-select best caption (manual preferred, ASR fallback)
+                        QualityChoiceRow(
+                            title = trBi("자동 선택 (제공 자막 우선 · 자동자막 지원)", "Auto (Manual preferred · ASR supported)"),
+                            badge = "AUTO",
+                            selected = currentChoice is com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Auto,
+                            onClick = {
+                                haptics.lyricMicroTap()
+                                com.prism.music.custom.CustomSettings.setFullscreenVideoLyricsEnabled(context, true)
+                                lyricsState.applyYouTubeCaptionChoice(com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Auto)
+                                close {}
+                            },
+                        )
+
+                        // Creator-provided manual captions
+                        if (cat.manualTracks.isNotEmpty()) {
+                            Text(
+                                text = trBi("제공 자막", "Provided Captions"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ObsidianColors.TextSecondary,
+                                modifier = Modifier.padding(top = 6.dp, start = 4.dp),
+                            )
+                            cat.manualTracks.forEach { track ->
+                                val picked = currentChoice is com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Track &&
+                                    currentChoice.vssId == track.vssId
+                                QualityChoiceRow(
+                                    title = track.name,
+                                    badge = track.languageCode.uppercase(java.util.Locale.ROOT),
+                                    selected = picked,
+                                    onClick = {
+                                        haptics.lyricMicroTap()
+                                        com.prism.music.custom.CustomSettings.setFullscreenVideoLyricsEnabled(context, true)
+                                        lyricsState.applyYouTubeCaptionChoice(
+                                            com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Track(
+                                                vssId = track.vssId,
+                                                languageCode = track.languageCode,
+                                                isAsr = false,
+                                                label = track.name,
+                                            ),
+                                        )
+                                        close {}
+                                    },
+                                )
+                            }
+                        }
+
+                        // YouTube ASR auto-generated captions
+                        if (cat.asrTracks.isNotEmpty()) {
+                            Text(
+                                text = trBi("YouTube 자동 생성 자막", "YouTube Auto-Generated Captions"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ObsidianColors.TextSecondary,
+                                modifier = Modifier.padding(top = 6.dp, start = 4.dp),
+                            )
+                            cat.asrTracks.forEach { track ->
+                                val picked = currentChoice is com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Track &&
+                                    currentChoice.vssId == track.vssId
+                                QualityChoiceRow(
+                                    title = if (track.name.contains("자동") || track.name.contains("auto", true)) track.name
+                                    else "${track.name} · ${trBi("자동 생성", "Auto-generated")}",
+                                    badge = "ASR",
+                                    selected = picked,
+                                    onClick = {
+                                        haptics.lyricMicroTap()
+                                        com.prism.music.custom.CustomSettings.setFullscreenVideoLyricsEnabled(context, true)
+                                        lyricsState.applyYouTubeCaptionChoice(
+                                            com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Track(
+                                                vssId = track.vssId,
+                                                languageCode = track.languageCode,
+                                                isAsr = true,
+                                                label = track.name,
+                                            ),
+                                        )
+                                        close {}
+                                    },
+                                )
+                            }
+                        }
+
+                        // YouTube native auto-translation (tlang)
+                        val baseTrack = cat.translatableBaseTrack
+                        if (baseTrack != null) {
+                            val defaultTransLangs = remember(cat.translationLanguages) {
+                                val quickCodes = listOf("ko", "en", "ja", "zh-Hans", "zh-Hant", "es", "fr", "de", "vi", "th", "id")
+                                val byCode = cat.translationLanguages.associateBy { it.code.lowercase(java.util.Locale.ROOT) }
+                                val prioritized = quickCodes.mapNotNull { code ->
+                                    byCode[code.lowercase(java.util.Locale.ROOT)] ?: when (code) {
+                                        "ko" -> com.prism.music.data.lyrics.YouTubeCaptions.TranslationLanguage("ko", "한국어")
+                                        "en" -> com.prism.music.data.lyrics.YouTubeCaptions.TranslationLanguage("en", "English")
+                                        "ja" -> com.prism.music.data.lyrics.YouTubeCaptions.TranslationLanguage("ja", "日本語")
+                                        "zh-Hans" -> com.prism.music.data.lyrics.YouTubeCaptions.TranslationLanguage("zh-Hans", "中文(简体)")
+                                        else -> null
+                                    }
+                                }
+                                val rest = cat.translationLanguages.filter { l -> prioritized.none { it.code.equals(l.code, true) } }
+                                prioritized to (prioritized + rest)
+                            }
+                            val currentAutoTrans = currentChoice as? com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.AutoTranslate
+                            Text(
+                                text = trBi("YouTube 자동 번역", "YouTube Auto-Translate"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ObsidianColors.TextSecondary,
+                                modifier = Modifier.padding(top = 6.dp, start = 4.dp),
+                            )
+                            val shownLangs = if (showAutoTranslateList) defaultTransLangs.second else defaultTransLangs.first.take(5)
+                            shownLangs.forEach { lang ->
+                                val picked = currentAutoTrans?.targetLangCode.equals(lang.code, ignoreCase = true)
+                                QualityChoiceRow(
+                                    title = trBi("자동 번역 · %s", "Auto-translate · %s", lang.name),
+                                    badge = lang.code.uppercase(java.util.Locale.ROOT).take(5),
+                                    selected = picked,
+                                    onClick = {
+                                        haptics.lyricMicroTap()
+                                        com.prism.music.custom.CustomSettings.setFullscreenVideoLyricsEnabled(context, true)
+                                        // YouTube auto-translation delivers already-translated lines, so show directly without double-translating.
+                                        com.prism.music.custom.CustomSettings.setFullscreenVideoTranslationOnly(context, false)
+                                        lyricsState.applyYouTubeCaptionChoice(
+                                            com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.AutoTranslate(
+                                                sourceVssId = baseTrack.vssId,
+                                                targetLangCode = lang.code,
+                                                targetLangName = lang.name,
+                                            ),
+                                        )
+                                        close {}
+                                    },
+                                )
+                            }
+                            if (!showAutoTranslateList && defaultTransLangs.second.size > 5) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { showAutoTranslateList = true }
+                                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    Text(
+                                        text = trBi("번역 언어 더보기 (%d개)", "Show all %d languages", defaultTransLangs.second.size),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = ObsidianColors.TextSecondary,
+                                    )
+                                }
+                            }
+                        }
+
+                        // Explicit caption Off
+                        QualityChoiceRow(
+                            title = trBi("자막 사용 안 함", "Turn captions off"),
+                            badge = "OFF",
+                            selected = currentChoice is com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Off,
+                            onClick = {
+                                haptics.lyricMicroTap()
+                                com.prism.music.custom.CustomSettings.setFullscreenVideoLyricsEnabled(context, false)
+                                lyricsState.applyYouTubeCaptionChoice(com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Off)
+                                close {}
+                            },
+                        )
+                    }
+                }
             }
         }
     }

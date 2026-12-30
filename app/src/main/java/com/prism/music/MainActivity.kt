@@ -1149,6 +1149,11 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 com.prism.music.ui.screens.WatchLaterScreen(bottomPadding = bottomPadding)
                             }
                         }
+                        noctPage(Routes.YOUTUBE_SUBSCRIPTIONS) {
+                            Beside(withMood = true) {
+                                com.prism.music.ui.screens.YouTubeSubscriptionsScreen(bottomPadding = bottomPadding)
+                            }
+                        }
                         noctPage(
                             "browse/{id}?params={params}&title={title}",
                             listOf(

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -86,11 +87,13 @@ import com.prism.music.ui.components.RoundAction
 import com.prism.music.ui.components.SubPage
 import com.prism.music.ui.components.VideoQualityDownloadSheet
 import com.prism.music.ui.components.runAction
+import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.LocalUi
 import com.prism.music.ui.theme.PrismIcons
 import com.prism.music.ui.theme.obsidian.NoctLoadingRing
 import com.prism.music.ui.theme.obsidian.ObsidianColors
+import com.prism.music.ui.theme.obsidian.ObsidianDensity
 import com.prism.music.ui.theme.obsidian.ObsidianFonts
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
@@ -1426,5 +1429,337 @@ fun YouTubeVideoDescriptionSheet(
 internal fun openExternalYouTubeUrl(context: android.content.Context, url: String) {
     runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
+/**
+ * Obsidian v2.0 Instrument-Density (`58.dp`) row for a general YouTube channel item
+ * (used in Search "YouTube 채널" results and Library "YouTube 구독 채널").
+ */
+@Composable
+fun YouTubeChannelRow(
+    channel: com.prism.music.data.innertube.YouTubeChannelItem,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = ObsidianDensity.InstrumentRowHeight)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(ObsidianColors.SurfaceLevel2),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!channel.thumbnail.isNullOrBlank()) {
+                Artwork(
+                    url = channel.thumbnail,
+                    modifier = Modifier.fillMaxSize(),
+                    shape = CircleShape,
+                    size = 240,
+                    placeholderIcon = PrismIcons.Person,
+                )
+            } else {
+                Icon(
+                    imageVector = PrismIcons.Person,
+                    contentDescription = null,
+                    tint = Color(0xFF9E9EAA),
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = channel.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = ObsidianColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (channel.verified || channel.verifiedArtist) {
+                    Icon(
+                        imageVector = if (channel.verifiedArtist) PrismIcons.Song else PrismIcons.Check,
+                        contentDescription = null,
+                        tint = ObsidianColors.TextSecondary,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+            val sub = channel.subtitleLine().ifBlank { trBi("YouTube 채널", "YouTube channel") }
+            Text(
+                text = sub,
+                style = MaterialTheme.typography.bodySmall,
+                color = ObsidianColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            imageVector = PrismIcons.ChevronRight,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.28f),
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/**
+ * Compact circular channel card used inside Search's Top Results "YouTube 채널" carousel.
+ */
+@Composable
+fun YouTubeChannelCard(
+    channel: com.prism.music.data.innertube.YouTubeChannelItem,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(116.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(84.dp)
+                .clip(CircleShape)
+                .background(ObsidianColors.SurfaceLevel2)
+                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level1),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!channel.thumbnail.isNullOrBlank()) {
+                Artwork(
+                    url = channel.thumbnail,
+                    modifier = Modifier.fillMaxSize(),
+                    shape = CircleShape,
+                    size = 240,
+                    placeholderIcon = PrismIcons.Person,
+                )
+            } else {
+                Icon(
+                    imageVector = PrismIcons.Person,
+                    contentDescription = null,
+                    tint = Color(0xFF9E9EAA),
+                    modifier = Modifier.size(34.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = channel.title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = ObsidianColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val meta = channel.subscribers?.takeIf { it.isNotBlank() }
+            ?: channel.handle?.takeIf { it.isNotBlank() }
+            ?: trBi("YouTube 채널", "YouTube channel")
+        Text(
+            text = meta,
+            style = MaterialTheme.typography.labelSmall,
+            color = ObsidianColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Library destination displaying the signed-in user's subscribed YouTube channels (`FEchannels` + `guide` fallback)
+ * with instant local filtering, pull/tap sync, infinite scroll, and 1-tap jump into [ArtistYouTubeScreen].
+ */
+@Composable
+fun YouTubeSubscriptionsScreen(bottomPadding: Dp) {
+    val c = LocalContainer.current
+    val nav = LocalNavigator.current
+    val settings = LocalAppSettings.current
+    val scope = rememberCoroutineScope()
+    val channels by c.youtubeSubscriptions.channels.collectAsState()
+    val loading by c.youtubeSubscriptions.loading.collectAsState()
+    val error by c.youtubeSubscriptions.error.collectAsState()
+    val hasMore by c.youtubeSubscriptions.hasMore.collectAsState()
+    var query by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(settings.isLoggedIn) {
+        if (settings.isLoggedIn) c.youtubeSubscriptions.sync()
+    }
+
+    val filtered = remember(channels, query) {
+        val q = query.trim()
+        if (q.isBlank()) channels
+        else channels.filter { ch ->
+            ch.title.contains(q, ignoreCase = true) ||
+                ch.handle.orEmpty().contains(q, ignoreCase = true)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianColors.Canvas)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RoundAction(PrismIcons.ArrowBack, tr(R.string.back), bare = true) { nav.back() }
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(
+                    text = "YOUTUBE SUBSCRIPTIONS",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = ObsidianFonts.TechnicalMono,
+                        letterSpacing = 1.4.sp,
+                    ),
+                    color = Color.White.copy(alpha = 0.30f),
+                )
+                Text(
+                    text = trBi("YouTube 구독 채널", "YouTube Subscriptions"),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ObsidianColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (settings.isLoggedIn) {
+                if (loading && channels.isEmpty()) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        NoctLoadingRing(Modifier.size(20.dp), color = ObsidianColors.TextSecondary)
+                    }
+                } else {
+                    RoundAction(
+                        PrismIcons.Refresh,
+                        trBi("새로고침", "Refresh"),
+                        bare = true,
+                    ) { scope.launch { c.youtubeSubscriptions.sync(force = true) } }
+                }
+            }
+        }
+
+        if (!settings.isLoggedIn) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(horizontal = 32.dp),
+                ) {
+                    EmptyState(
+                        PrismIcons.Person,
+                        trBi("YouTube 구독 채널", "YouTube Subscriptions"),
+                        trBi(
+                            "YouTube 계정으로 로그인하면 구독 중인 채널과 최신 업로드를 NOCT에서 바로 볼 수 있어요.",
+                            "Sign in with your YouTube account to browse your subscribed channels and their uploads directly in NOCT.",
+                        ),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    com.prism.music.ui.components.PrismButton(onClick = { nav.go(Routes.LOGIN) }) {
+                        Text(tr(R.string.sign_in))
+                    }
+                }
+            }
+            return
+        }
+
+        if (channels.isNotEmpty() || query.isNotBlank()) {
+            com.prism.music.ui.components.SearchField(
+                query = query,
+                hint = trBi("구독 채널 이름 또는 @핸들 검색", "Filter subscribed channels or @handles"),
+                onChange = { query = it },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Text(
+                text = if (query.isBlank()) {
+                    trBi("구독 채널 %d개", "%d subscribed channels", channels.size)
+                } else {
+                    trBi("검색 결과 %d개", "%d matches", filtered.size)
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = ObsidianColors.TextSecondary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+            )
+        }
+
+        when {
+            loading && channels.isEmpty() -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    NoctLoadingRing(Modifier.size(28.dp), color = ObsidianColors.PureWhite)
+                }
+            }
+            !error.isNullOrBlank() && channels.isEmpty() -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        ErrorState(error ?: trBi("구독 채널을 불러오지 못했어요", "Could not load subscriptions"))
+                        Spacer(Modifier.height(10.dp))
+                        com.prism.music.ui.components.PrismTextButton(
+                            onClick = { scope.launch { c.youtubeSubscriptions.sync(force = true) } },
+                        ) {
+                            Text(trBi("다시 시도", "Retry"))
+                        }
+                    }
+                }
+            }
+            channels.isEmpty() -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    EmptyState(
+                        PrismIcons.Person,
+                        trBi("구독 중인 채널이 없어요", "No subscribed channels yet"),
+                        trBi(
+                            "YouTube에서 구독한 채널이 여기에 표시됩니다.",
+                            "Channels you subscribe to on YouTube will appear here.",
+                        ),
+                    )
+                }
+            }
+            filtered.isEmpty() -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    EmptyState(
+                        PrismIcons.Search,
+                        tr(R.string.no_matches),
+                        trBi("'%s'에 맞는 구독 채널이 없어요.", "No subscribed channels match '%s'.", query.trim()),
+                    )
+                }
+            }
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 24.dp),
+                ) {
+                    items(filtered, key = { it.channelId }) { ch ->
+                        YouTubeChannelRow(channel = ch) {
+                            nav.go(Routes.artistYouTube(ch.channelId, ch.title))
+                        }
+                    }
+                    if (hasMore && query.isBlank()) {
+                        item(key = "yt-subs-load-more") {
+                            LaunchedEffect(channels.size) { c.youtubeSubscriptions.loadMore() }
+                            Box(
+                                Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                NoctLoadingRing(Modifier.size(22.dp), color = ObsidianColors.TextSecondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -2,9 +2,12 @@ package com.prism.music.data.lyrics
 
 import com.prism.music.data.innertube.InnerTube
 import com.prism.music.data.model.Song
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
@@ -12,11 +15,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Extracts original (non-ASR) embedded captions from a YouTube player response and converts their
- * timestamps into word-timed TTML karaoke lyrics so they flow seamlessly through Prism's synced
- * karaoke view, AI lyric translation, floating lyrics, mood engine, and AI song analyzer.
+ * Extracts embedded captions (creator-provided manual tracks, YouTube ASR auto-generated captions,
+ * and YouTube `tlang` auto-translated captions) from a YouTube player response and converts their
+ * timestamps into word-timed TTML so they flow seamlessly through NOCT's synced video subtitles,
+ * lyrics view, AI translation, floating lyrics, and fullscreen cinema overlay.
  */
 object YouTubeCaptions {
 
@@ -27,7 +32,86 @@ object YouTubeCaptions {
         val vssId: String,
         val isAsr: Boolean,
         val isDefaultAudioTrack: Boolean,
+        val isTranslatable: Boolean = true,
     )
+
+    data class TranslationLanguage(
+        val code: String,
+        val name: String,
+    )
+
+    data class CaptionCatalog(
+        val tracks: List<CaptionTrack> = emptyList(),
+        val translationLanguages: List<TranslationLanguage> = emptyList(),
+    ) {
+        val manualTracks: List<CaptionTrack> get() = tracks.filter { !it.isAsr }
+        val asrTracks: List<CaptionTrack> get() = tracks.filter { it.isAsr }
+        val translatableBaseTrack: CaptionTrack?
+            get() = manualTracks.firstOrNull { it.isTranslatable }
+                ?: asrTracks.firstOrNull { it.isTranslatable }
+                ?: tracks.firstOrNull()
+    }
+
+    /** User's selected caption mode for a YouTube video. */
+    sealed interface CaptionChoice {
+        /** Smart default: prefers creator-provided captions, then YouTube auto-generated captions (ASR) on videos. */
+        data object Auto : CaptionChoice
+        /** Captions explicitly turned off for this video. */
+        data object Off : CaptionChoice
+        /** Specific creator-provided or YouTube auto-generated caption track. */
+        data class Track(
+            val vssId: String,
+            val languageCode: String,
+            val isAsr: Boolean,
+            val label: String,
+        ) : CaptionChoice
+        /** YouTube native auto-translation (`tlang=<targetLangCode>`) derived from a translatable source track. */
+        data class AutoTranslate(
+            val sourceVssId: String?,
+            val targetLangCode: String,
+            val targetLangName: String,
+        ) : CaptionChoice
+    }
+
+    /** Summary of the currently active caption track resolved for a video (for UI badges & sheets). */
+    data class ActiveCaptionInfo(
+        val videoId: String,
+        val label: String,
+        val languageCode: String,
+        val isAsr: Boolean,
+        val isAutoTranslated: Boolean,
+        val vssId: String? = null,
+    )
+
+    private val catalogCache = ConcurrentHashMap<String, CaptionCatalog>()
+    private val choiceByVideo = ConcurrentHashMap<String, CaptionChoice>()
+    private val activeByVideo = ConcurrentHashMap<String, ActiveCaptionInfo>()
+    private val _activeVersion = MutableStateFlow(0)
+    val activeVersion: StateFlow<Int> = _activeVersion
+
+    fun cachedCatalog(videoId: String): CaptionCatalog? = catalogCache[videoId]
+
+    fun putCatalog(videoId: String, catalog: CaptionCatalog) {
+        if (catalog.tracks.isNotEmpty()) catalogCache[videoId] = catalog
+    }
+
+    fun getChoice(videoId: String): CaptionChoice = choiceByVideo[videoId] ?: CaptionChoice.Auto
+
+    fun setChoice(videoId: String, choice: CaptionChoice) {
+        if (choice is CaptionChoice.Auto) choiceByVideo.remove(videoId) else choiceByVideo[videoId] = choice
+        if (choice is CaptionChoice.Off) activeByVideo.remove(videoId)
+        _activeVersion.value += 1
+    }
+
+    fun activeInfo(videoId: String): ActiveCaptionInfo? = activeByVideo[videoId]
+
+    fun setActiveInfo(videoId: String, info: ActiveCaptionInfo?) {
+        if (info == null) activeByVideo.remove(videoId) else activeByVideo[videoId] = info
+        _activeVersion.value += 1
+    }
+
+    /** True when the active caption lines for [videoId] are already YouTube native auto-translated (`tlang`). */
+    fun isNativeAutoTranslated(videoId: String): Boolean = activeByVideo[videoId]?.isAutoTranslated == true
 
     private data class TimedSegment(
         val startMs: Long,
@@ -52,18 +136,18 @@ object YouTubeCaptions {
     private val multiSpace = Regex("""[ \t]+""")
     private val xmlAttrRe = Regex("""\b([a-zA-Z0-9:_-]+)="([^"]*)"""")
 
-    /** Reads caption tracks from a YouTube `/youtubei/v1/player` JSON response. */
-    fun extractTracks(playerJson: JsonObject): List<CaptionTrack> {
+    /** Reads both caption tracks and supported YouTube auto-translation languages from `/youtubei/v1/player`. */
+    fun extractCatalog(playerJson: JsonObject): CaptionCatalog {
         val renderer = ((playerJson["captions"] as? JsonObject)
             ?.get("playerCaptionsTracklistRenderer") as? JsonObject)
-            ?: return emptyList()
-        val rawTracks = renderer["captionTracks"] as? JsonArray ?: return emptyList()
+            ?: return CaptionCatalog()
+        val rawTracks = renderer["captionTracks"] as? JsonArray ?: return CaptionCatalog()
         val defaultIndices = HashSet<Int>()
         (renderer["audioTracks"] as? JsonArray)?.forEach { audio ->
             val obj = audio as? JsonObject ?: return@forEach
             (obj["defaultCaptionTrackIndex"] as? JsonPrimitive)?.intOrNull?.let { defaultIndices += it }
         }
-        val out = ArrayList<CaptionTrack>(rawTracks.size)
+        val tracks = ArrayList<CaptionTrack>(rawTracks.size)
         rawTracks.forEachIndexed { idx, el ->
             val obj = el as? JsonObject ?: return@forEachIndexed
             val baseUrl = (obj["baseUrl"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.startsWith("http") }
@@ -78,30 +162,73 @@ object YouTubeCaptions {
                     ?.joinToString("")
                 ?: lang
             val isAsr = kind.equals("asr", ignoreCase = true) || vssId.startsWith("a.", ignoreCase = true)
-            out += CaptionTrack(
+            val isTranslatable = (obj["isTranslatable"] as? JsonPrimitive)?.booleanOrNull ?: true
+            tracks += CaptionTrack(
                 baseUrl = baseUrl,
                 languageCode = lang.lowercase(Locale.ROOT),
-                name = name.trim(),
-                vssId = vssId,
+                name = name.trim().ifBlank { lang.uppercase(Locale.ROOT) },
+                vssId = vssId.ifBlank { "${if (isAsr) "a." else "."}${lang.lowercase(Locale.ROOT)}:$idx" },
                 isAsr = isAsr,
                 isDefaultAudioTrack = idx in defaultIndices,
+                isTranslatable = isTranslatable,
             )
         }
-        return out
+        val rawLangs = renderer["translationLanguages"] as? JsonArray
+        val translationLanguages = ArrayList<TranslationLanguage>(rawLangs?.size ?: 0)
+        val seenLang = HashSet<String>()
+        rawLangs?.forEach { el ->
+            val obj = el as? JsonObject ?: return@forEach
+            val code = (obj["languageCode"] as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase(Locale.ROOT)
+                ?.takeIf { it.isNotBlank() } ?: return@forEach
+            if (!seenLang.add(code)) return@forEach
+            val nameObj = obj["languageName"] as? JsonObject
+            val name = (nameObj?.get("simpleText") as? JsonPrimitive)?.contentOrNull
+                ?: (nameObj?.get("runs") as? JsonArray)
+                    ?.mapNotNull { ((it as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull }
+                    ?.joinToString("")
+                ?: code
+            translationLanguages += TranslationLanguage(code = code, name = name.trim().ifBlank { code })
+        }
+        return CaptionCatalog(tracks = tracks, translationLanguages = translationLanguages)
     }
+
+    /** Reads caption tracks from a YouTube `/youtubei/v1/player` JSON response. */
+    fun extractTracks(playerJson: JsonObject): List<CaptionTrack> = extractCatalog(playerJson).tracks
 
     /**
      * Picks original (non-ASR) caption tracks in priority order so foreign songs get their original
      * language captions (allowing AI translation to translate them naturally like regular lyrics).
      */
-    fun selectTracks(tracks: List<CaptionTrack>, song: Song): List<CaptionTrack> {
-        val manual = tracks.filter { !it.isAsr }
-        if (manual.isEmpty()) return emptyList()
+    fun selectTracks(tracks: List<CaptionTrack>, song: Song): List<CaptionTrack> =
+        selectTracksForVideo(tracks = tracks, song = song, preferredLang = null, includeAsr = false)
+
+    /**
+     * Selects caption tracks for playback.
+     * - When [includeAsr] is `false` (music tracks): manual/provided captions only, favoring original script.
+     * - When [includeAsr] is `true` (general YouTube uploads): prefers provided captions (matching [preferredLang]
+     *   or original script) first, then cleanly falls back to YouTube auto-generated captions (ASR) so vlogs,
+     *   talks, and Shorts always get timed captions.
+     */
+    fun selectTracksForVideo(
+        tracks: List<CaptionTrack>,
+        song: Song,
+        preferredLang: String? = null,
+        includeAsr: Boolean = true,
+    ): List<CaptionTrack> {
+        val pool = if (includeAsr) tracks else tracks.filter { !it.isAsr }
+        if (pool.isEmpty()) return emptyList()
         val songLangHint = detectSongScriptLanguage("${song.title} ${song.primaryArtist}")
         val strongHint = songLangHint != null && songLangHint != "en"
-        return manual.withIndex().sortedByDescending { (idx, t) ->
+        val prefBase = preferredLang?.lowercase(Locale.ROOT)?.substringBefore('-')?.substringBefore('_')?.takeIf { it.isNotBlank() }
+
+        return pool.withIndex().sortedByDescending { (idx, t) ->
             var score = 0
             val baseLang = t.languageCode.substringBefore('-').substringBefore('_')
+            // Creator-provided (manual) captions always outrank ASR auto-captions.
+            if (!t.isAsr) score += 260 else score += 40
+            if (includeAsr && prefBase != null && baseLang == prefBase) {
+                score += if (!t.isAsr) 140 else 80
+            }
             if (songLangHint != null && baseLang == songLangHint) {
                 score += if (strongHint) 120 else 45
             }
@@ -110,7 +237,7 @@ object YouTubeCaptions {
             if (lowerName.contains("lyrics") || lowerName.contains("가사") || lowerName.contains("歌詞") || lowerName.contains("original") || lowerName.contains("원어")) {
                 score += 35
             }
-            if (lowerName.contains("auto") || lowerName.contains("자동") || lowerName.contains("translated") || lowerName.contains("번역")) {
+            if (!includeAsr && (lowerName.contains("auto") || lowerName.contains("자동") || lowerName.contains("translated") || lowerName.contains("번역"))) {
                 score -= 40
             }
             // Prefer tracks listed earlier by the uploader when scores tie.
@@ -151,10 +278,23 @@ object YouTubeCaptions {
     }
 
     /** Appends/replaces `fmt` query parameter on a YouTube timedtext URL. */
-    fun withFormat(baseUrl: String, fmt: String): String {
-        val cleaned = baseUrl.replace(Regex("([?&])fmt=[^&]*"), "$1").replace("&&", "&").replace("?&", "?").trimEnd('&', '?')
-        val sep = if (cleaned.contains('?')) '&' else '?'
-        return "$cleaned${sep}fmt=$fmt"
+    fun withFormat(baseUrl: String, fmt: String): String = withParams(baseUrl, fmt, tlang = null)
+
+    /** Appends/replaces `fmt` and optional YouTube native auto-translation `tlang` query parameters. */
+    fun withParams(baseUrl: String, fmt: String, tlang: String? = null): String {
+        var cleaned = baseUrl
+            .replace(Regex("([?&])fmt=[^&]*"), "$1")
+            .replace(Regex("([?&])tlang=[^&]*"), "$1")
+            .replace("&&", "&")
+            .replace("?&", "?")
+            .trimEnd('&', '?')
+        val sep1 = if (cleaned.contains('?')) '&' else '?'
+        cleaned = "$cleaned${sep1}fmt=$fmt"
+        val target = tlang?.trim()?.takeIf { it.isNotBlank() }
+        if (target != null) {
+            cleaned = "$cleaned&tlang=$target"
+        }
+        return cleaned
     }
 
     /**
@@ -162,7 +302,11 @@ object YouTubeCaptions {
      * Uses real segment offsets (`tOffsetMs`) when present; otherwise distributes each line's
      * duration smoothly across words/phonetic clusters like karaoke.
      */
-    fun parseJson3ToTtml(json3: String): String? {
+    fun parseJson3ToTtml(
+        json3: String,
+        minLines: Int = MIN_LYRIC_LINES,
+        keepNonLyricCues: Boolean = false,
+    ): String? {
         val root = runCatching { InnerTube.json.parseToJsonElement(json3).jsonObject }.getOrNull() ?: return null
         val events = root["events"] as? JsonArray ?: return null
         val rawCues = ArrayList<CaptionCue>(events.size)
@@ -188,7 +332,7 @@ object YouTubeCaptions {
 
             if (distinctOffsets >= 2 && !fullRaw.contains('\n')) {
                 val cleanedText = cleanLyricText(fullRaw)
-                if (cleanedText.isBlank() || nonLyricCue.matches(cleanedText)) continue
+                if (cleanedText.isBlank() || (!keepNonLyricCues && nonLyricCue.matches(cleanedText))) continue
                 val timedSegs = buildTimedSegmentsFromOffsets(parsedSegs, startMs, endMs)
                 if (timedSegs.isNotEmpty()) {
                     rawCues += CaptionCue(startMs, endMs, cleanedText, timedSegs)
@@ -197,7 +341,7 @@ object YouTubeCaptions {
             }
 
             // Handle single or multi-line captions cleanly (split multi-line blocks proportionally).
-            val subLines = fullRaw.split('\n').map(::cleanLyricText).filter { it.isNotBlank() && !nonLyricCue.matches(it) }
+            val subLines = fullRaw.split('\n').map(::cleanLyricText).filter { it.isNotBlank() && (keepNonLyricCues || !nonLyricCue.matches(it)) }
             if (subLines.isEmpty()) continue
             if (subLines.size == 1) {
                 rawCues += CaptionCue(startMs, endMs, subLines[0], emptyList())
@@ -214,11 +358,15 @@ object YouTubeCaptions {
             }
         }
 
-        return finalizeCuesToTtml(rawCues)
+        return finalizeCuesToTtml(rawCues, minLines = minLines)
     }
 
     /** Fallback parser for YouTube XML timedtext (`srv3` `<p t="..." d="...">` or legacy `<text start="..." dur="...">`). */
-    fun parseXmlToTtml(xml: String): String? {
+    fun parseXmlToTtml(
+        xml: String,
+        minLines: Int = MIN_LYRIC_LINES,
+        keepNonLyricCues: Boolean = false,
+    ): String? {
         if (!xml.contains("<p ") && !xml.contains("<text ")) return null
         val rawCues = ArrayList<CaptionCue>()
 
@@ -240,7 +388,7 @@ object YouTubeCaptions {
                         (startMs + off) to decodeXml(sm.groupValues[2])
                     }
                     val full = cleanLyricText(segPairs.joinToString("") { it.second })
-                    if (full.isNotBlank() && !nonLyricCue.matches(full)) {
+                    if (full.isNotBlank() && (keepNonLyricCues || !nonLyricCue.matches(full))) {
                         val segs = if (segPairs.map { it.first }.distinct().size >= 2) {
                             buildTimedSegmentsFromOffsets(segPairs, startMs, endMs)
                         } else emptyList()
@@ -248,7 +396,7 @@ object YouTubeCaptions {
                     }
                 } else {
                     val plain = decodeXml(inner.replace(Regex("<[^>]+>"), ""))
-                    val lines = plain.split('\n').map(::cleanLyricText).filter { it.isNotBlank() && !nonLyricCue.matches(it) }
+                    val lines = plain.split('\n').map(::cleanLyricText).filter { it.isNotBlank() && (keepNonLyricCues || !nonLyricCue.matches(it)) }
                     if (lines.size == 1) {
                         rawCues += CaptionCue(startMs, endMs, lines[0], emptyList())
                     } else if (lines.size > 1) {
@@ -272,7 +420,7 @@ object YouTubeCaptions {
                 val startMs = (startSec * 1000.0).toLong().coerceAtLeast(0L)
                 val endMs = startMs + (durSec * 1000.0).toLong().coerceAtLeast(300L)
                 val plain = decodeXml(m.groupValues[2].replace(Regex("<[^>]+>"), ""))
-                val lines = plain.split('\n').map(::cleanLyricText).filter { it.isNotBlank() && !nonLyricCue.matches(it) }
+                val lines = plain.split('\n').map(::cleanLyricText).filter { it.isNotBlank() && (keepNonLyricCues || !nonLyricCue.matches(it)) }
                 if (lines.size == 1) {
                     rawCues += CaptionCue(startMs, endMs, lines[0], emptyList())
                 } else if (lines.size > 1) {
@@ -288,12 +436,13 @@ object YouTubeCaptions {
             }
         }
 
-        return finalizeCuesToTtml(rawCues)
+        return finalizeCuesToTtml(rawCues, minLines = minLines)
     }
 
     /** Deduplicates, clamps overlapping cues, generates karaoke spans, and emits TTML. */
-    private fun finalizeCuesToTtml(rawCues: List<CaptionCue>): String? {
-        if (rawCues.size < MIN_LYRIC_LINES) return null
+    private fun finalizeCuesToTtml(rawCues: List<CaptionCue>, minLines: Int = MIN_LYRIC_LINES): String? {
+        val threshold = minLines.coerceAtLeast(1)
+        if (rawCues.size < threshold) return null
         val sorted = rawCues.sortedBy { it.startMs }
         val deduped = ArrayList<CaptionCue>(sorted.size)
         for (cue in sorted) {
@@ -304,7 +453,7 @@ object YouTubeCaptions {
             }
             deduped += cue
         }
-        if (deduped.size < MIN_LYRIC_LINES) return null
+        if (deduped.size < threshold) return null
 
         val sb = StringBuilder(deduped.size * 120)
         sb.append("""<tt xmlns="http://www.w3.org/ns/ttml" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" itunes:timing="Word"><body><div>""")
@@ -347,7 +496,7 @@ object YouTubeCaptions {
             written++
         }
 
-        if (written < MIN_LYRIC_LINES) return null
+        if (written < threshold) return null
         sb.append("</div></body></tt>")
         return sb.toString()
     }

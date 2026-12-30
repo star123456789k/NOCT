@@ -338,7 +338,7 @@ const val V2_0 = 2000
             ),
             listOf(
                 com.prism.music.trBi("강조 색상에 맞춰 반응하는 오디오 비주얼라이저 간편 전환", "Easily toggle the audio-reactive visualizer that adapts to your active accent colors"),
-                com.prism.music.trBi("곡 분위기와 가사에 반응하는 60종 광학 분위기 이펙트 자동 매칭", "Automatic 60 optical mood effects matched to song mood and lyrics"),
+                com.prism.music.trBi("곡 분위기에 맞춰 자동으로 바뀌는 분위기 이펙트", "Auto mood effects matched to each song's atmosphere"),
                 tr(R.string.pick_the_buttons_under_the_controls),
                 tr(R.string.put_the_lyric_line_progress_bar),
                 tr(R.string.choose_what_swipes_a_double_tap),
@@ -1058,23 +1058,23 @@ const val V2_0 = 2000
         ),
         TourStep(
             V2_0_CORE, PrismIcons.PlayCircle,
-            com.prism.music.trBi("5종 추상 광학 대기 & 60종 무드 자동 매칭", "5 Curated Optical Atmospheres & Mood Matching"),
+            com.prism.music.trBi("자동 분위기 이펙트 & 분위기별 모음", "Auto Mood Effects & Mood Collections"),
             com.prism.music.trBi(
-                "앨범 아트와 가사를 방해하지 않도록 기본 꺼짐으로 설계된 5종 추상 광학 대기 이펙트와 60종 무드 자동 매칭을 제공합니다.",
-                "Designed OFF by default so album art stays undisturbed—5 restrained abstract optical scenes paired with 60-mood auto-matching.",
+                "곡의 분위기에 어울리는 은은한 배경 이펙트를 자동으로 매칭하고, 보관함에서 분위기별 모음을 즐길 수 있어요.",
+                "Subtle ambient background effects matched automatically to each song's mood, paired with curated Library Mood Collections.",
             ),
             listOf(
                 com.prism.music.trBi(
-                    "빗결·설경 보케·별빛 성단·유리창 물방울·실크 오로라 5종만 선별해 피크 알파를 25% 이하로 엄격히 절제했습니다.",
-                    "Five refined scenes—Rain Streak, Soft Snow DOF, Stardust Veil, Glass Raindrop, and Silk Aurora—strictly capped at 25% peak opacity.",
+                    "빗결·설경 보케·별빛 성단·유리창 물방울·실크 오로라 5가지 이펙트가 앨범 아트와 가사를 방해하지 않도록 은은하게 어우러집니다.",
+                    "Five refined effects—Rain Streak, Soft Snow, Stardust, Raindrop, and Aurora—blend subtly without distracting from artwork or lyrics.",
                 ),
                 com.prism.music.trBi(
-                    "자동 매칭을 켜면 60종 AI 곡 분위기 분류 결과가 가장 어울리는 추상 광학 대기 1종으로 곡 전환 즉시 부드럽게 크로스 디졸브됩니다.",
-                    "Auto-Match maps all 60 AI song moods into the best-fitting optical atmosphere with instant 700ms cross-dissolve on track changes.",
+                    "자동 분위기 이펙트를 켜면 곡이 바뀔 때 분위기에 가장 어울리는 이펙트로 자연스럽게 전환됩니다.",
+                    "Turn on Auto Mood Effects to cross-dissolve seamlessly into the best-fitting ambience on every track change.",
                 ),
                 com.prism.music.trBi(
-                    "풍부한 60종 AI 무드 분류는 플레이어 장식이 아니라 보관함 › '분위기별 모음' 큐레이션 자산으로 온전히 보존됩니다.",
-                    "Full 60-mood AI curation remains preserved in Library › Mood Collections for discovering and grouping your music.",
+                    "보관함 › '분위기별 모음'에서 60가지 감성 테마로 자동 분류된 나만의 음악 컬렉션을 탐색해 보세요.",
+                    "Explore 60 mood-based collections automatically curated from your songs in Library › Mood Collections.",
                 ),
             ),
             listOf(PrismIcons.Palette, PrismIcons.PlayCircle),

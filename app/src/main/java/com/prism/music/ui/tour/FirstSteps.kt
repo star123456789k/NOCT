@@ -254,18 +254,18 @@ object FirstSteps {
                 allowNextImmediately = false,
             ),
 
-            // 6. Open Player Options (Optical Atmospheres, AI Song Insights, Visualizer, Haptics) (Interactive)
+            // 6. Open Player Options (Auto Mood Effects, AI Song Insights, Visualizer, Haptics) (Interactive)
             CoachStep(
                 anchor = TourAnchor.PLAYER_MORE,
-                category = com.prism.music.trBi("광학 대기 · AI 분석", "Atmospheres & AI"),
+                category = com.prism.music.trBi("분위기 · AI 분석", "Mood & AI"),
                 icon = PrismIcons.Spatial,
-                title = com.prism.music.trBi("광학 대기 이펙트 · AI 곡 해석 · 햅틱", "Optical Atmospheres, AI Insights & Haptics"),
+                title = com.prism.music.trBi("자동 분위기 이펙트 · AI 곡 해석 · 햅틱", "Auto Mood Effects, AI Insights & Haptics"),
                 caption = com.prism.music.trBi(
-                    "플레이어 옵션(⋯)에서 5종 추상 광학 대기(기본 꺼짐·자동 매칭), AI 곡 종합 해석, 비주얼라이저, 서브우퍼 햅틱을 한곳에서 제어할 수 있어요.",
-                    "Open the ⋯ menu to control 5 curated optical atmospheres (OFF by default with auto-match), AI song insights, visualizer, and subwoofer haptics.",
+                    "플레이어 옵션(⋯)에서 자동 분위기 이펙트, AI 곡 종합 해석, 비주얼라이저, 서브우퍼 햅틱을 한곳에서 조절할 수 있어요.",
+                    "Open the ⋯ menu to control auto mood effects, AI song insights, visualizer, and subwoofer haptics in one place.",
                 ),
                 tips = listOf(
-                    com.prism.music.trBi("보관함의 '분위기별 모음'에는 60종 AI 무드 큐레이션이 그대로 유지되며, 플레이어 이펙트는 25% 이하 절제된 알파로 가독성을 지킵니다.", "Library keeps full 60-mood AI curation, while player atmospheres stay capped at 25% peak opacity for pure readability."),
+                    com.prism.music.trBi("곡 분위기에 맞는 은은한 배경 이펙트를 켜거나 원하는 이펙트로 고정할 수 있고, 보관함 '분위기별 모음'도 함께 제공돼요.", "Enable automatic mood matching or pin your favorite ambient effect, while Library Mood Collections stay organized automatically."),
                 ),
                 missionHint = com.prism.music.trBi("곡 제목 옆 ⋯ 버튼을 눌러 플레이어 옵션 메뉴를 열어 보세요", "Tap the ⋯ button next to the title to open options"),
                 done = { it.playerOptionsOpen },
@@ -413,7 +413,7 @@ fun FirstStepsClosing(onGuide: () -> Unit, onDone: () -> Unit) {
                     .padding(horizontal = 14.dp, vertical = 11.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                ClosingTipRow(PrismIcons.Spatial, com.prism.music.trBi("5종 추상 광학 대기 이펙트 & 60종 보관함 무드 큐레이션", "5 Curated Optical Atmospheres & 60-Mood Library Curation"))
+                ClosingTipRow(PrismIcons.Spatial, com.prism.music.trBi("자동 분위기 이펙트 & 보관함 분위기별 모음", "Auto Mood Effects & Library Mood Collections"))
                 ClosingTipRow(PrismIcons.Translate, com.prism.music.trBi("AI 가사·곡명 번역 · AI 곡 종합 해석", "AI Lyrics & Title Translation · Song Insights"))
                 ClosingTipRow(PrismIcons.Lyrics, com.prism.music.trBi("NOCT 옵티컬 필 & 시네마 HUD 플로팅 가사", "NOCT Optical Pill & Cinema HUD Floating Lyrics"))
             }

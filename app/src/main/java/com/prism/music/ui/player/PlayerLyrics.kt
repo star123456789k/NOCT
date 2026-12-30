@@ -461,6 +461,38 @@ class LyricsState(
         }
     }
 
+    /**
+     * Switches the active YouTube caption choice (provided track, ASR auto-generated track, YouTube
+     * native auto-translation `tlang`, or Off) and immediately reloads [LyricsSource.YOUTUBE_CAPTIONS].
+     */
+    fun applyYouTubeCaptionChoice(choice: com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice) {
+        selectJob?.cancel()
+        com.prism.music.data.lyrics.YouTubeCaptions.setChoice(song.id, choice)
+        if (choice is com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Off) {
+            lyrics = null
+            loading = false
+            return
+        }
+        source = LyricsSource.YOUTUBE_CAPTIONS
+        repo.choose(song, LyricsSource.YOUTUBE_CAPTIONS)
+        found.remove(LyricsSource.YOUTUBE_CAPTIONS)
+        loading = true
+        providers[LyricsSource.YOUTUBE_CAPTIONS] = ProviderState.LOADING
+        selectJob = scope.launch {
+            val l = try {
+                repo.fetch(song, LyricsSource.YOUTUBE_CAPTIONS, force = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            found[LyricsSource.YOUTUBE_CAPTIONS] = l
+            lyrics = l
+            loading = false
+            providers[LyricsSource.YOUTUBE_CAPTIONS] = l.state()
+        }
+    }
+
     /** What the lyrics are looked up as, when the listener changed it (#63): (title, artist). */
     val searchAs: Pair<String, String>? get() = repo.searchAs(song)
 
