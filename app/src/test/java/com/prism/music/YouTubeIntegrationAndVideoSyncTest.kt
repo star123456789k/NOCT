@@ -948,6 +948,94 @@ class YouTubeIntegrationAndVideoSyncTest {
         assertTrue("NowPlaying must compute centeredTopPx using NOCT_STRIP_TOP_PAD", nowPlaying.contains("NOCT_STRIP_TOP_PAD"))
     }
 
+    @Test
+    fun finalObsidianPolishFiveRefinements_enforcesAllFiveDetails() {
+        val root = locateProjectRoot()
+
+        // 1. ArtistScreen dark backdrop melts to #09090B via ObsidianCollectionBackdrop with ownColor override
+        val artistScreen = File(root, "app/src/main/java/com/prism/music/ui/screens/ArtistScreen.kt").readText()
+        assertTrue(
+            "ArtistScreen must use ObsidianCollectionBackdrop in dark mode",
+            artistScreen.contains("if (dark) ObsidianCollectionBackdrop(palette, heroHeight, heroScroll, m, overrideColor = ownColor)"),
+        )
+
+        // 2. ArtistYouTubeScreen suppresses duplicate large title at scroll == 0
+        val artistYouTube = File(root, "app/src/main/java/com/prism/music/ui/screens/ArtistYouTubeScreen.kt").readText()
+        assertTrue("ArtistYouTubeScreen must pass showLargeTitle = false", artistYouTube.contains("showLargeTitle = false"))
+        val design = File(root, "app/src/main/java/com/prism/music/ui/components/Design.kt").readText()
+        assertTrue("SubPage must support showLargeTitle parameter", design.contains("showLargeTitle: Boolean = true"))
+
+        // 3. Inline MV chapter trigger in NowPlaying & borderless #24242C active row in VideoChaptersSheet
+        val nowPlaying = File(root, "app/src/main/java/com/prism/music/ui/player/NowPlaying.kt").readText()
+        assertTrue("NowPlaying must render inline chapter trigger", nowPlaying.contains("player_inline_chapter"))
+        val videoDetails = File(root, "app/src/main/java/com/prism/music/custom/CustomVideoDetails.kt").readText()
+        val chaptersSheetBody = videoDetails.substringAfter("fun VideoChaptersSheet(")
+        assertTrue("VideoChaptersSheet active row must use #24242C surface", chaptersSheetBody.contains("Color(0xFF24242C)"))
+        assertFalse("VideoChaptersSheet must not draw 4-sided .border on chapter rows", chaptersSheetBody.contains(".border("))
+
+        // 4. OPUS 774 dot + luminance & VideoCaptionSheet pure-white checkmark for Auto/Track states
+        assertEquals(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f), com.prism.music.ui.player.NOCT_QUALITY_CODEC_COLOR)
+        assertEquals(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.48f), com.prism.music.ui.player.NOCT_QUALITY_LOSSY_CODEC_COLOR)
+        val enTrack = com.prism.music.data.lyrics.YouTubeCaptions.CaptionTrack(
+            baseUrl = "https://example.com/en",
+            languageCode = "en",
+            name = "영어",
+            vssId = ".en",
+            isAsr = false,
+            isDefaultAudioTrack = false,
+            isTranslatable = true,
+        )
+        val jaAsrTrack = com.prism.music.data.lyrics.YouTubeCaptions.CaptionTrack(
+            baseUrl = "https://example.com/ja",
+            languageCode = "ja",
+            name = "일본어 (자동 생성됨)",
+            vssId = "a.ja",
+            isAsr = true,
+            isDefaultAudioTrack = true,
+            isTranslatable = true,
+        )
+        val autoInfo = com.prism.music.data.lyrics.YouTubeCaptions.ActiveCaptionInfo(
+            videoId = "vid123",
+            label = "일본어 (자동 생성됨)",
+            languageCode = "ja",
+            isAsr = true,
+            isAutoTranslated = false,
+            vssId = "a.ja",
+        )
+        assertTrue(
+            com.prism.music.ui.components.isCaptionTrackSelected(
+                isOff = false,
+                choice = com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Auto,
+                activeInfo = autoInfo,
+                track = jaAsrTrack,
+            ),
+        )
+        assertFalse(
+            com.prism.music.ui.components.isCaptionTrackSelected(
+                isOff = false,
+                choice = com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Auto,
+                activeInfo = autoInfo,
+                track = enTrack,
+            ),
+        )
+        assertFalse(
+            com.prism.music.ui.components.isCaptionTrackSelected(
+                isOff = true,
+                choice = com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Auto,
+                activeInfo = autoInfo,
+                track = jaAsrTrack,
+            ),
+        )
+        val captionSheet = File(root, "app/src/main/java/com/prism/music/ui/components/VideoDownloadSheet.kt").readText()
+        val captionRowBody = captionSheet.substringAfter("private fun CaptionSimpleRow(")
+            .substringBefore("internal fun isCaptionTrackSelected(")
+        assertTrue("CaptionSimpleRow must render pure white Check icon", captionRowBody.contains("tint = ObsidianColors.PureWhite"))
+
+        // 5. 3-tab floating dock stepped width narrower than MiniPlayer
+        val mainActivity = File(root, "app/src/main/java/com/prism/music/MainActivity.kt").readText()
+        assertTrue("MainActivity must apply steppedDockInset for 3-tab dock", mainActivity.contains("val steppedDockInset = if (tabs.size <= 3) 19.dp else 0.dp"))
+    }
+
     private fun locateProjectRoot(): File {
         var dir = File(System.getProperty("user.dir") ?: ".").canonicalFile
         repeat(4) {

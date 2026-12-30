@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -492,20 +493,14 @@ fun VideoChaptersSheet(
             ) {
                 itemsIndexed(chapters, key = { i, ch -> "${ch.startMs}_$i" }) { idx, ch ->
                     val isActive = idx == activeIdx
-                    val primary = MaterialTheme.colorScheme.primary
+                    val rowShape = RoundedCornerShape(14.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(rowShape)
                             .background(
-                                if (isActive) primary.copy(alpha = 0.16f)
-                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)
-                            )
-                            .border(
-                                width = if (isActive) 1.dp else 0.7.dp,
-                                color = if (isActive) primary.copy(alpha = 0.58f)
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                                shape = RoundedCornerShape(14.dp),
+                                if (isActive) Color(0xFF24242C)
+                                else com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1,
                             )
                             .clickable {
                                 onSelect(ch)
@@ -514,9 +509,19 @@ fun VideoChaptersSheet(
                                     onDismiss()
                                 }
                             }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (isActive) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(com.prism.music.ui.theme.obsidian.ObsidianColors.PureWhite),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        }
+
                         if (!ch.thumbnailUrl.isNullOrBlank()) {
                             AsyncImage(
                                 model = ch.thumbnailUrl,
@@ -525,7 +530,7 @@ fun VideoChaptersSheet(
                                 modifier = Modifier
                                     .size(width = 56.dp, height = 34.dp)
                                     .clip(RoundedCornerShape(7.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                    .background(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2),
                             )
                             Spacer(Modifier.width(10.dp))
                         }
@@ -534,8 +539,12 @@ fun VideoChaptersSheet(
                             Text(
                                 text = ch.title,
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isActive) primary else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isActive) {
+                                    com.prism.music.ui.theme.obsidian.ObsidianColors.PureWhite
+                                } else {
+                                    com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary
+                                },
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -547,8 +556,8 @@ fun VideoChaptersSheet(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(
-                                    if (isActive) primary.copy(alpha = 0.24f)
-                                    else MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+                                    if (isActive) Color.White.copy(alpha = 0.10f)
+                                    else Color.White.copy(alpha = 0.05f),
                                 )
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                         ) {
@@ -557,7 +566,11 @@ fun VideoChaptersSheet(
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                color = if (isActive) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (isActive) {
+                                    com.prism.music.ui.theme.obsidian.ObsidianColors.PureWhite
+                                } else {
+                                    com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary
+                                },
                             )
                         }
                     }

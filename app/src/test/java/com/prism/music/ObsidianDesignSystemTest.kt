@@ -623,9 +623,9 @@ class ObsidianDesignSystemTest {
         assertEquals(10.sp, com.prism.music.ui.player.NOCT_QUALITY_TEXT_SIZE)
         assertEquals(0.08.em, com.prism.music.ui.player.NOCT_QUALITY_LETTER_SPACING)
         assertEquals(" · ", com.prism.music.ui.player.NOCT_QUALITY_SEPARATOR)
-        assertEquals(Color.White.copy(alpha = 0.60f), com.prism.music.ui.player.NOCT_QUALITY_CODEC_COLOR)
-        assertEquals(Color.White.copy(alpha = 0.54f), com.prism.music.ui.player.NOCT_QUALITY_LOSSY_CODEC_COLOR)
-        assertEquals(Color.White.copy(alpha = 0.82f), com.prism.music.ui.player.NOCT_QUALITY_PREMIUM_ITAG_COLOR)
+        assertEquals(Color.White.copy(alpha = 0.78f), com.prism.music.ui.player.NOCT_QUALITY_CODEC_COLOR)
+        assertEquals(Color.White.copy(alpha = 0.48f), com.prism.music.ui.player.NOCT_QUALITY_LOSSY_CODEC_COLOR)
+        assertEquals(Color.White.copy(alpha = 0.78f), com.prism.music.ui.player.NOCT_QUALITY_PREMIUM_ITAG_COLOR)
         assertEquals(Color.White.copy(alpha = 0.28f), com.prism.music.ui.player.NOCT_QUALITY_SEPARATOR_COLOR)
         assertEquals(Color.White.copy(alpha = 0.48f), com.prism.music.ui.player.NOCT_QUALITY_DETAIL_COLOR)
         assertEquals(3.5.dp, com.prism.music.ui.player.NOCT_QUALITY_LOSSLESS_DOT_SIZE)
@@ -1921,9 +1921,9 @@ class ObsidianDesignSystemTest {
         assertFalse("NowPlaying must not expose full_bleed_video button", nowPlayingSrc.contains("R.string.full_bleed_video"))
         assertTrue("NowPlaying must force videoBehind = false", nowPlayingSrc.contains("val videoBehind = false"))
 
-        // 3. OPUS dot removed completely (champagne gold dot kept strictly for Lossless) & bitrate defaults OFF with Settings toggle
-        assertFalse(
-            "QualityLabel must not draw a dot before OPUS",
+        // 3. OPUS 774 displays 2.5dp cool silver dot (#DCE3EC) & champagne gold dot kept for Lossless; bitrate defaults OFF
+        assertTrue(
+            "QualityLabel must draw a cool silver dot before OPUS 774",
             controlsSrc.contains("noct_scrubber_premium_opus_dot"),
         )
         assertTrue(

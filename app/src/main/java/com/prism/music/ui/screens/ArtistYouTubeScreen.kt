@@ -241,6 +241,7 @@ fun ArtistYouTubeScreen(
         title = headerTitle,
         bottomPadding = bottomPadding,
         state = listState,
+        showLargeTitle = false,
         actions = {
             if (watchLaterIds.isNotEmpty()) {
                 RoundAction(PrismIcons.BookmarkFilled, trBi("나중에 보기", "Watch Later"), bare = true) {

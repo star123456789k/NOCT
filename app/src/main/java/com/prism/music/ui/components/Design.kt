@@ -240,6 +240,7 @@ fun SubPage(
     horizontalPadding: Dp = 0.dp,
     spacing: Dp = 0.dp,
     showBack: Boolean = true,
+    showLargeTitle: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
     /**
      * Shown pinned under the bar once the list item keyed [pinnedKey] has scrolled up behind it (Appearance → Color's
@@ -262,7 +263,12 @@ fun SubPage(
             }
         }
     }
-    val scrolled by remember(state) { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 60 } }
+    val scrolled by remember(state, showLargeTitle) {
+        derivedStateOf {
+            val thresholdPx = if (showLargeTitle) 60 else 180
+            state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > thresholdPx
+        }
+    }
     val bar by animateFloatAsState(if (scrolled) 1f else 0f, tween(220), label = "bar")
     // On a frosted page the content melts away under the bar into the page's own backdrop, as
     // on the artist and album pages; elsewhere the bar turns solid.
@@ -276,14 +282,16 @@ fun SubPage(
             contentPadding = PaddingValues(start = horizontalPadding + gutter, end = horizontalPadding + gutter, top = statusTop + 60.dp, bottom = bottomPadding + 28.dp),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
-            item(key = "subpage:title") {
-                Column(Modifier.padding(start = 20.dp - horizontalPadding.coerceAtMost(20.dp), end = 20.dp, bottom = 10.dp)) {
-                    if (!eyebrow.isNullOrBlank()) {
-                        ObsidianTabEyebrow(eyebrow)
-                        Spacer(Modifier.height(3.dp))
+            if (showLargeTitle) {
+                item(key = "subpage:title") {
+                    Column(Modifier.padding(start = 20.dp - horizontalPadding.coerceAtMost(20.dp), end = 20.dp, bottom = 10.dp)) {
+                        if (!eyebrow.isNullOrBlank()) {
+                            ObsidianTabEyebrow(eyebrow)
+                            Spacer(Modifier.height(3.dp))
+                        }
+                        Text(title, style = pageTitleStyle(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                     }
-                    Text(title, style = pageTitleStyle(), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                 }
             }
             content()

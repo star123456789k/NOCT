@@ -1709,14 +1709,15 @@ internal fun synthesizedHeroSpecForLegacyCover(
  * solid-color scroll bleed down the track list. Reads [heroScroll] strictly inside `onDrawBehind`.
  */
 @Composable
-private fun ObsidianCollectionBackdrop(
+internal fun ObsidianCollectionBackdrop(
     palette: com.prism.music.ui.components.ArtPalette?,
     heroHeight: Dp,
     heroScroll: () -> Float,
     modifier: Modifier = Modifier,
+    overrideColor: Color? = null,
 ) {
     val canvas = com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas
-    val rawTint = palette?.field(dark = true)?.firstOrNull() ?: Color(0xFF1A1C26)
+    val rawTint = overrideColor ?: palette?.field(dark = true)?.firstOrNull() ?: Color(0xFF1A1C26)
     val washColor = remember(rawTint) { rawTint.copy(alpha = 0.48f).compositeOver(canvas) }
     Box(
         modifier

@@ -1266,11 +1266,16 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                 // Absorbs taps in the bottom/side margins around and below the floating TabBar
                                 // without intercepting TabBar's own hit-testing or accessibility semantics.
                                 Box(Modifier.matchParentSize().then(touchSink))
+                                val steppedDockInset = if (tabs.size <= 3) 19.dp else 0.dp
                                 Box(
                                     Modifier
                                         .fillMaxWidth()
                                         .navigationBarsPadding()
-                                        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                                        .padding(
+                                            start = 12.dp + steppedDockInset,
+                                            end = 12.dp + steppedDockInset,
+                                            bottom = 8.dp,
+                                        ),
                                 ) {
                                     TabBar(tabs, activeTabRoute, barT, settings, null, selectTab, reducedMotion = screenMotionReduced)
                                 }

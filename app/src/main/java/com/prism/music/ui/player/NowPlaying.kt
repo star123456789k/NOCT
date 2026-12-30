@@ -1996,6 +1996,13 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         val coverExpanded by remember { androidx.compose.runtime.derivedStateOf { collapse.value < 0.01f } }
                         val scrolls = playerTitleScrolls(coverExpanded, covered, settings.player.titleScroll, isPlaying)
                         // "Cover and title blend too" (1.8.8): the song before's title and artist fade out over the new ones.
+                        val activeChapIdx by remember(chapters) {
+                            derivedStateOf {
+                                if (chapters.size < 2) -1
+                                else com.prism.music.custom.CustomVideoDetails.activeChapterIndex(chapters, position.value)
+                            }
+                        }
+                        val activeChap = if (!collapsePastHalf) chapters.getOrNull(activeChapIdx) else null
                         val titleFrom = blendingFrom(song.id)
                         TitleBlend(
                             titleFrom?.second, centred,
@@ -2048,7 +2055,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             val linked = com.prism.music.ui.components.openableArtists(song)
                             var pickArtist by remember(song.id) { mutableStateOf(false) }
                             val showTranslatedLine = inHeader(PlayerPart.TITLE) && !translatedTitle.isNullOrBlank()
-                            if (showTranslatedLine || inHeader(PlayerPart.ARTIST)) {
+                            val showArtistOrTrans = showTranslatedLine || inHeader(PlayerPart.ARTIST)
+                            if (showArtistOrTrans || activeChap != null) {
                                 val transSize = (14f * titleTransScale).sp
                                 val pairedArtistSize = minOf(artistStyle.fontSize.value, 15f).sp
                                 val artistRowClickable = inHeader(PlayerPart.ARTIST) && (linked.isNotEmpty() || menuHeld != null)
@@ -2058,73 +2066,129 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 }
                                 val showArtistText = inHeader(PlayerPart.ARTIST) && song.artistText.isNotBlank()
                                 val artistMaxWidth = if (collapsePastHalf) 108.dp else 152.dp
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .then(
-                                            if (inHeader(PlayerPart.ARTIST)) {
-                                                Modifier
-                                                    .testTag("playerArtist")
-                                                    .combinedClickable(
-                                                        enabled = artistRowClickable,
-                                                        onLongClick = menuHeld,
-                                                        onClick = onArtistRowClick,
-                                                    )
-                                            } else Modifier,
-                                        )
-                                        .padding(top = 2.dp, bottom = 2.dp),
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    val combinedLine = if (showArtistText && showTranslatedLine) {
-                                        val artistLine = artistLinkText(song.artistText, linked, settings.view.artistLinks) { a -> onCollapse(); nav.go(Routes.artist(a)) }
-                                        androidx.compose.ui.text.buildAnnotatedString {
-                                            pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_ARTIST_ALPHA)))
-                                            append(artistLine)
-                                            pop()
-                                            pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_SEPARATOR_ALPHA)))
-                                            append(" · ")
-                                            pop()
-                                            pushStyle(
-                                                androidx.compose.ui.text.SpanStyle(
-                                                    color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_TRANSLATED_TITLE_ALPHA),
-                                                    fontWeight = FontWeight.Medium,
-                                                ),
-                                            )
-                                            append(translatedTitle!!)
-                                            pop()
-                                        }
-                                    } else if (showArtistText) {
-                                        artistLinkText(song.artistText, linked, settings.view.artistLinks) { a -> onCollapse(); nav.go(Routes.artist(a)) }
-                                    } else {
-                                        com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(
-                                            translatedTitle = translatedTitle,
-                                            baseColor = Color.White,
-                                        )
-                                    }
-                                    PlayerMarquee(
-                                        combinedLine,
-                                        if (showTranslatedLine) {
-                                            MaterialTheme.typography.bodyMedium.copy(
-                                                fontSize = transSize,
-                                                lineHeight = transSize * 1.28f,
-                                                textAlign = TextAlign.Start,
-                                            )
-                                        } else {
-                                            artistStyle.copy(textAlign = TextAlign.Start)
-                                        },
-                                        Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_ARTIST_ALPHA),
-                                        scrolls,
-                                        Modifier.fillMaxWidth(),
-                                        delayMs = if (showTranslatedLine) 4500 else 5500,
-                                    )
-                                    if (inHeader(PlayerPart.ARTIST)) {
-                                        com.prism.music.ui.components.PrismDropdownMenu(pickArtist, { pickArtist = false }, onMedia = true) {
-                                            linked.forEach { a ->
-                                                DropdownMenuItem(
-                                                    { Text(a.name) }, { pickArtist = false; onCollapse(); nav.go(Routes.artist(a)) },
-                                                    leadingIcon = { Icon(PrismIcons.Person, null) },
+                                    if (showArtistOrTrans) {
+                                        Box(
+                                            Modifier
+                                                .then(if (activeChap != null) Modifier.weight(1f, fill = false) else Modifier.fillMaxWidth())
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .then(
+                                                    if (inHeader(PlayerPart.ARTIST)) {
+                                                        Modifier
+                                                            .testTag("playerArtist")
+                                                            .combinedClickable(
+                                                                enabled = artistRowClickable,
+                                                                onLongClick = menuHeld,
+                                                                onClick = onArtistRowClick,
+                                                            )
+                                                    } else Modifier,
+                                                )
+                                                .padding(top = 2.dp, bottom = 2.dp),
+                                        ) {
+                                            val combinedLine = if (showArtistText && showTranslatedLine) {
+                                                val artistLine = artistLinkText(song.artistText, linked, settings.view.artistLinks) { a -> onCollapse(); nav.go(Routes.artist(a)) }
+                                                androidx.compose.ui.text.buildAnnotatedString {
+                                                    pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_ARTIST_ALPHA)))
+                                                    append(artistLine)
+                                                    pop()
+                                                    pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_SEPARATOR_ALPHA)))
+                                                    append(" · ")
+                                                    pop()
+                                                    pushStyle(
+                                                        androidx.compose.ui.text.SpanStyle(
+                                                            color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_TRANSLATED_TITLE_ALPHA),
+                                                            fontWeight = FontWeight.Medium,
+                                                        ),
+                                                    )
+                                                    append(translatedTitle!!)
+                                                    pop()
+                                                }
+                                            } else if (showArtistText) {
+                                                artistLinkText(song.artistText, linked, settings.view.artistLinks) { a -> onCollapse(); nav.go(Routes.artist(a)) }
+                                            } else {
+                                                com.prism.music.ui.theme.obsidian.buildSongSubtitleAnnotatedString(
+                                                    translatedTitle = translatedTitle,
+                                                    baseColor = Color.White,
                                                 )
                                             }
+                                            PlayerMarquee(
+                                                combinedLine,
+                                                if (showTranslatedLine) {
+                                                    MaterialTheme.typography.bodyMedium.copy(
+                                                        fontSize = transSize,
+                                                        lineHeight = transSize * 1.28f,
+                                                        textAlign = TextAlign.Start,
+                                                    )
+                                                } else {
+                                                    artistStyle.copy(textAlign = TextAlign.Start)
+                                                },
+                                                Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_ARTIST_ALPHA),
+                                                scrolls,
+                                                if (activeChap != null) Modifier else Modifier.fillMaxWidth(),
+                                                delayMs = if (showTranslatedLine) 4500 else 5500,
+                                            )
+                                            if (inHeader(PlayerPart.ARTIST)) {
+                                                com.prism.music.ui.components.PrismDropdownMenu(pickArtist, { pickArtist = false }, onMedia = true) {
+                                                    linked.forEach { a ->
+                                                        DropdownMenuItem(
+                                                            { Text(a.name) }, { pickArtist = false; onCollapse(); nav.go(Routes.artist(a)) },
+                                                            leadingIcon = { Icon(PrismIcons.Person, null) },
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (activeChap != null) {
+                                        if (showArtistOrTrans) {
+                                            Text(
+                                                text = " · ",
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontSize = if (showTranslatedLine) transSize else pairedArtistSize,
+                                                ),
+                                                color = Color.White.copy(alpha = com.prism.music.ui.theme.obsidian.OBSIDIAN_SEPARATOR_ALPHA),
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 2.dp),
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .testTag("player_inline_chapter")
+                                                .widthIn(max = 156.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable(
+                                                    onClickLabel = com.prism.music.trBi("챕터 목록", "Chapters"),
+                                                ) { chaptersSheetOpen = true }
+                                                .padding(horizontal = 2.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        ) {
+                                            Text(
+                                                text = "${activeChapIdx + 1}/${chapters.size}",
+                                                style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.timeCompact,
+                                                color = Color.White.copy(alpha = 0.56f),
+                                                maxLines = 1,
+                                            )
+                                            Text(
+                                                text = activeChap.title,
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                ),
+                                                color = Color.White.copy(alpha = 0.84f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            Icon(
+                                                imageVector = PrismIcons.ChevronRight,
+                                                contentDescription = com.prism.music.trBi("챕터 목록", "Chapters"),
+                                                tint = Color.White.copy(alpha = 0.58f),
+                                                modifier = Modifier.size(13.dp),
+                                            )
                                         }
                                     }
                                 }
@@ -2176,16 +2240,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             }
                         }
                     }
-                    // ---- Fixed-gap utility pills between Artist name and Mini-Lyrics (never shifts mini-lyrics)
-                    // Left: Timeline chapter selector pill | Right: SponsorBlock skip prompt pill
+                    // ---- Transient SponsorBlock skip pill between Artist name and Mini-Lyrics (never shifts mini-lyrics)
                     if (!collapsePastHalf) {
-                        val activeChapIdx by remember(chapters) {
-                            derivedStateOf {
-                                if (chapters.size < 2) -1
-                                else com.prism.music.custom.CustomVideoDetails.activeChapterIndex(chapters, position.value)
-                            }
-                        }
-                        val activeChap = chapters.getOrNull(activeChapIdx)
                         val activeSkipSegment by remember(sbEnabled, sbActionMode, sbSegments, sbManuallySkippedUuids) {
                             derivedStateOf {
                                 if (!sbEnabled || sbActionMode != com.prism.music.custom.SponsorBlockActionMode.SHOW_BUTTON || sbSegments.isEmpty()) {
@@ -2199,7 +2255,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 }
                             }
                         }
-                        if (activeChap != null || activeSkipSegment != null) {
+                        activeSkipSegment?.let { seg ->
                             val miniLyricsVisible = settings.lyrics.onPlayer && !(isYouTubeOnly && lyricsState.lines.isEmpty())
                             Row(
                                 modifier = Modifier
@@ -2228,52 +2284,14 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                     }
                                     .inked(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.End,
                             ) {
-                                Box(
-                                    modifier = Modifier.weight(1f),
-                                    contentAlignment = Alignment.CenterStart,
-                                ) {
-                                    if (activeChap != null) {
-                                        Row(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(ObsidianColors.SurfaceLevel2)
-                                                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
-                                                .clickable { chaptersSheetOpen = true }
-                                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        ) {
-                                            Text(
-                                                text = "${activeChapIdx + 1}/${chapters.size}",
-                                                style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.timeCompact,
-                                                color = Color.White.copy(alpha = 0.65f),
-                                            )
-                                            Text(
-                                                text = activeChap.title,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = Color.White.copy(alpha = 0.92f),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false),
-                                            )
-                                            Icon(
-                                                imageVector = PrismIcons.ChevronRight,
-                                                contentDescription = com.prism.music.trBi("챕터 목록", "Chapters"),
-                                                tint = Color.White.copy(alpha = 0.68f),
-                                                modifier = Modifier.size(13.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                                activeSkipSegment?.let { seg ->
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(ObsidianColors.SurfaceLevel2)
-                                            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
-                                            .clickable {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(ObsidianColors.SurfaceLevel2)
+                                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                                        .clickable {
                                                 haptics.click()
                                                 sbManuallySkippedUuids = sbManuallySkippedUuids + seg.uuid
                                                 val totalMs = pc.shownDuration
@@ -2319,7 +2337,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 }
                             }
                         }
-                    }
                     // The thin progress line kept under the title while the controls are away.
                     if (canvasFades) Box(
                         Modifier.fillMaxWidth().height(2.dp).testTag("canvasProgress")

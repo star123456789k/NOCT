@@ -2498,9 +2498,9 @@ fun qualityText(stats: com.prism.music.playback.NerdStats): String {
 /** NOCT v2.1 scrubber audio/video DAC telemetry design tokens. */
 val NOCT_QUALITY_TEXT_SIZE = 10.sp
 val NOCT_QUALITY_LETTER_SPACING = 0.08.em
-val NOCT_QUALITY_CODEC_COLOR = Color.White.copy(alpha = 0.60f)
-val NOCT_QUALITY_LOSSY_CODEC_COLOR = Color.White.copy(alpha = 0.54f)
-val NOCT_QUALITY_PREMIUM_ITAG_COLOR = Color.White.copy(alpha = 0.82f)
+val NOCT_QUALITY_CODEC_COLOR = Color.White.copy(alpha = 0.78f)
+val NOCT_QUALITY_LOSSY_CODEC_COLOR = Color.White.copy(alpha = 0.48f)
+val NOCT_QUALITY_PREMIUM_ITAG_COLOR = Color.White.copy(alpha = 0.78f)
 val NOCT_QUALITY_SEPARATOR_COLOR = Color.White.copy(alpha = 0.28f)
 val NOCT_QUALITY_DETAIL_COLOR = Color.White.copy(alpha = 0.48f)
 const val NOCT_QUALITY_SEPARATOR = " · "
@@ -2509,6 +2509,7 @@ val NOCT_QUALITY_LOSSLESS_GLOW_RADIUS = 6.dp
 val NOCT_QUALITY_LOSSLESS_DOT_COLOR = ObsidianColors.LedLossless
 val NOCT_QUALITY_LOSSLESS_CODEC_COLOR = Color(0xFFEFE2CE).copy(alpha = 0.80f)
 val NOCT_QUALITY_PREMIUM_OPUS_DOT_SIZE = 2.5.dp
+val NOCT_QUALITY_PREMIUM_OPUS_GLOW_RADIUS = 5.dp
 val NOCT_QUALITY_PREMIUM_OPUS_DOT_COLOR = ObsidianColors.LedPremiumOpus
 
 private val LOSSLESS_CODECS = setOf("FLAC", "ALAC", "WAV", "AIFF", "PCM")
@@ -2758,7 +2759,7 @@ fun QualityLabel(
         }
     }
 
-    val hasLeading = info.isLosslessOrHiRes
+    val hasLeading = info.isLosslessOrHiRes || info.isPremiumOpus
     val leadingGapDp = 5.dp
 
     Box(
@@ -2799,17 +2800,23 @@ fun QualityLabel(
                     },
                 )
                 if (hasLeading) {
+                    val dotTag = if (info.isLosslessOrHiRes) "noct_scrubber_lossless_dot" else "noct_scrubber_premium_opus_dot"
+                    val dotSize = if (info.isLosslessOrHiRes) NOCT_QUALITY_LOSSLESS_DOT_SIZE else NOCT_QUALITY_PREMIUM_OPUS_DOT_SIZE
+                    val dotColor = if (info.isLosslessOrHiRes) NOCT_QUALITY_LOSSLESS_DOT_COLOR else NOCT_QUALITY_PREMIUM_OPUS_DOT_COLOR
+                    val glowRadius = if (info.isLosslessOrHiRes) NOCT_QUALITY_LOSSLESS_GLOW_RADIUS else NOCT_QUALITY_PREMIUM_OPUS_GLOW_RADIUS
+                    val glowPeak = if (info.isLosslessOrHiRes) 0.42f else 0.34f
+                    val glowMid = if (info.isLosslessOrHiRes) 0.16f else 0.12f
                     Box(
                         modifier = Modifier
-                            .testTag("noct_scrubber_lossless_dot")
-                            .size(NOCT_QUALITY_LOSSLESS_DOT_SIZE)
+                            .testTag(dotTag)
+                            .size(dotSize)
                             .drawBehind {
-                                val glowR = NOCT_QUALITY_LOSSLESS_GLOW_RADIUS.toPx()
+                                val glowR = glowRadius.toPx()
                                 drawCircle(
                                     brush = Brush.radialGradient(
                                         colorStops = arrayOf(
-                                            0.00f to NOCT_QUALITY_LOSSLESS_DOT_COLOR.copy(alpha = 0.42f),
-                                            0.45f to NOCT_QUALITY_LOSSLESS_DOT_COLOR.copy(alpha = 0.16f),
+                                            0.00f to dotColor.copy(alpha = glowPeak),
+                                            0.45f to dotColor.copy(alpha = glowMid),
                                             1.00f to Color.Transparent,
                                         ),
                                         center = center,
@@ -2819,7 +2826,7 @@ fun QualityLabel(
                                     center = center,
                                 )
                                 drawCircle(
-                                    color = NOCT_QUALITY_LOSSLESS_DOT_COLOR,
+                                    color = dotColor,
                                     radius = size.minDimension / 2f,
                                     center = center,
                                 )

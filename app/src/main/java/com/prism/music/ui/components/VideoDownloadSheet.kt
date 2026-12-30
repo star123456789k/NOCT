@@ -413,6 +413,9 @@ fun VideoCaptionSheet(
     val currentChoice = remember(videoId, captionVer) {
         com.prism.music.data.lyrics.YouTubeCaptions.getChoice(videoId)
     }
+    val activeCaptionInfo = remember(videoId, captionVer) {
+        com.prism.music.data.lyrics.YouTubeCaptions.activeInfo(videoId)
+    }
     var catalog by remember(videoId) {
         mutableStateOf(com.prism.music.data.lyrics.YouTubeCaptions.cachedCatalog(videoId))
     }
@@ -604,9 +607,7 @@ fun VideoCaptionSheet(
                         )
                     } else {
                         cat.manualTracks.forEach { track ->
-                            val picked = !isOff &&
-                                currentChoice is com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Track &&
-                                currentChoice.vssId == track.vssId
+                            val picked = isCaptionTrackSelected(isOff, currentChoice, activeCaptionInfo, track)
                             CaptionSimpleRow(
                                 title = track.name,
                                 selected = picked,
@@ -627,9 +628,7 @@ fun VideoCaptionSheet(
                         }
 
                         cat.asrTracks.forEach { track ->
-                            val picked = !isOff &&
-                                currentChoice is com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Track &&
-                                currentChoice.vssId == track.vssId
+                            val picked = isCaptionTrackSelected(isOff, currentChoice, activeCaptionInfo, track)
                             val hasAutoLabel = track.name.contains("자동") || track.name.contains("auto", ignoreCase = true)
                             CaptionSimpleRow(
                                 title = track.name,
@@ -726,15 +725,31 @@ private fun CaptionSimpleRow(
                 modifier = Modifier.size(16.dp),
             )
         } else if (selected) {
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(ObsidianColors.AnchorFill),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(PrismIcons.Check, null, tint = ObsidianColors.AnchorInk, modifier = Modifier.size(13.dp))
-            }
+            Icon(
+                imageVector = PrismIcons.Check,
+                contentDescription = trBi("선택됨", "Selected"),
+                tint = ObsidianColors.PureWhite,
+                modifier = Modifier.size(18.dp),
+            )
         }
+    }
+}
+
+internal fun isCaptionTrackSelected(
+    isOff: Boolean,
+    choice: com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice,
+    activeInfo: com.prism.music.data.lyrics.YouTubeCaptions.ActiveCaptionInfo?,
+    track: com.prism.music.data.lyrics.YouTubeCaptions.CaptionTrack,
+): Boolean {
+    if (isOff) return false
+    return when (choice) {
+        is com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Track ->
+            choice.vssId == track.vssId
+        is com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Auto -> {
+            if (activeInfo == null || activeInfo.isAutoTranslated) false
+            else if (!activeInfo.vssId.isNullOrBlank()) activeInfo.vssId == track.vssId
+            else activeInfo.languageCode.equals(track.languageCode, ignoreCase = true) && activeInfo.isAsr == track.isAsr
+        }
+        else -> false
     }
 }

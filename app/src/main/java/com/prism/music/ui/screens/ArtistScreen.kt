@@ -519,7 +519,10 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
         Box(Modifier.fillMaxSize().onSizeChanged { with(density) { pageHeight = it.height.toDp(); pageWidth = it.width.toDp() } }) {
             com.prism.music.ui.theme.DetailScreenBackdrop(
                 settings = com.prism.music.ui.theme.LocalAppSettings.current,
-                ambientFallback = { m -> FrostedBackdrop(frost, palette, heroHeight, heroScroll, m, bleed = true) },
+                ambientFallback = { m ->
+                    if (dark) ObsidianCollectionBackdrop(palette, heroHeight, heroScroll, m, overrideColor = ownColor)
+                    else FrostedBackdrop(frost, palette, heroHeight, heroScroll, m, bleed = true)
+                },
             ) { scrollEdgeBackdrop ->
             LazyColumn(state = list, contentPadding = PaddingValues(bottom = bottomPadding + 32.dp)) {
                 item("hero") {
