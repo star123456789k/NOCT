@@ -128,23 +128,31 @@ internal object ObsidianGrainTexture {
     }
 }
 
+/** NOCT v2.1 §5.1 Acoustic Backlight Resonance bounds (0px extra geometry). */
+const val OBSIDIAN_RESONANCE_RADIUS_BOOST: Float = 0.08f
+const val OBSIDIAN_RESONANCE_CENTER_ALPHA_BOOST: Float = 0.09f
+const val OBSIDIAN_RESONANCE_MID_ALPHA_BOOST: Float = 0.075f
+const val OBSIDIAN_RESONANCE_SECONDARY_ALPHA_BOOST: Float = 0.07f
+
 /**
  * 120fps single-pass cinematic obsidian 3D volumetric ambient backdrop.
  *
  * - **API 33+ (Android 13+):** Renders `[Base Canvas + 80% Album-Centered Volumetric Backlight +
- *   Top/Bottom #070709 Vignette + 2% hash film grain]` inside a single AGSL [RuntimeShader] pass
+ *   Top/Bottom #070709 Vignette + film grain]` inside a single AGSL [RuntimeShader] pass
  *   (1 overdraw, zero banding).
  * - **API < 33:** Uses [Modifier.drawWithCache] with cached album-centered volumetric [Brush.radialGradient] +
  *   cached top/bottom `#070709` [Brush.verticalGradient] vignette + tiled 128×128 `ALPHA_8` monochrome noise
- *   (`ImageShader(TileMode.Repeated)`) at `alpha = 0.022f` with `Paint.isDither = true`.
- * - **Phase Skipping:** [driftPhase], [intensity], and optional [paletteProvider] are read strictly inside
- *   the draw phase (`onDrawBehind`), causing 0 recompositions during continuous animation or pause dimming.
+ *   (`ImageShader(TileMode.Repeated)`) with `Paint.isDither = true`.
+ * - **Phase Skipping:** [driftPhase], [intensity], [resonance], and optional [paletteProvider] are read
+ *   strictly inside the draw phase (`onDrawBehind`), causing 0 recompositions during continuous animation,
+ *   Acoustic Backlight Resonance, or pause dimming.
  */
 @Composable
 fun ObsidianBackdrop(
     palette: ObsidianMoodPalette = ObsidianTheme.mood,
     driftPhase: () -> Float = { 0f },
     intensity: () -> Float = { 1f },
+    resonance: () -> Float = { 0f },
     paletteProvider: (() -> ObsidianMoodPalette)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -154,12 +162,14 @@ fun ObsidianBackdrop(
             paletteProvider = resolvedPaletteProvider,
             driftPhase = driftPhase,
             intensity = intensity,
+            resonance = resonance,
         )
     } else {
         modifier.obsidianBackdropLegacy(
             paletteProvider = resolvedPaletteProvider,
             driftPhase = driftPhase,
             intensity = intensity,
+            resonance = resonance,
         )
     }
     Box(modifier = drawModifier)
@@ -171,6 +181,7 @@ private fun Modifier.obsidianBackdropAgsl(
     paletteProvider: () -> ObsidianMoodPalette,
     driftPhase: () -> Float,
     intensity: () -> Float,
+    resonance: () -> Float,
 ): Modifier {
     val shader = remember { RuntimeShader(OBSIDIAN_BACKDROP_AGSL) }
     val brush = remember(shader) { ShaderBrush(shader) }
@@ -181,6 +192,12 @@ private fun Modifier.obsidianBackdropAgsl(
             val palette = paletteProvider()
             val phaseRad = driftPhase() * 2f * PI.toFloat()
             val dimmer = intensity().coerceIn(0f, 1.5f)
+            val res = resonance().coerceIn(0f, 1f)
+            val orb1Radius = palette.orb1RadiusFraction * (1f + res * OBSIDIAN_RESONANCE_RADIUS_BOOST)
+            val orb1CenterA = (palette.orb1AlphaCenter + res * OBSIDIAN_RESONANCE_CENTER_ALPHA_BOOST).coerceAtMost(0.84f)
+            val orb1MidA = (palette.orb1AlphaMid + res * OBSIDIAN_RESONANCE_MID_ALPHA_BOOST).coerceAtMost(0.58f)
+            val orb2Radius = palette.orb2RadiusFraction * (1f + res * (OBSIDIAN_RESONANCE_RADIUS_BOOST * 0.75f))
+            val orb2CenterA = (palette.orb2AlphaCenter + res * OBSIDIAN_RESONANCE_SECONDARY_ALPHA_BOOST).coerceAtMost(0.68f)
             shader.setFloatUniform("uResolution", w, h)
             shader.setFloatUniform(
                 "uBaseColor",
@@ -207,13 +224,13 @@ private fun Modifier.obsidianBackdropAgsl(
                 "uOrb1Geom",
                 palette.orb1CenterX,
                 palette.orb1CenterY,
-                palette.orb1RadiusFraction,
+                orb1Radius,
                 phaseRad,
             )
             shader.setFloatUniform(
                 "uOrb1Curve",
-                palette.orb1AlphaCenter,
-                palette.orb1AlphaMid,
+                orb1CenterA,
+                orb1MidA,
                 palette.orb1MidStop,
             )
             shader.setFloatUniform(
@@ -227,8 +244,8 @@ private fun Modifier.obsidianBackdropAgsl(
                 "uOrb2Geom",
                 palette.orb2CenterX,
                 palette.orb2CenterY,
-                palette.orb2RadiusFraction,
-                palette.orb2AlphaCenter,
+                orb2Radius,
+                orb2CenterA,
             )
             shader.setFloatUniform("uGrainStrength", OBSIDIAN_FILM_GRAIN_STRENGTH)
             shader.setFloatUniform("uIntensity", dimmer)
@@ -241,6 +258,7 @@ private fun Modifier.obsidianBackdropLegacy(
     paletteProvider: () -> ObsidianMoodPalette,
     driftPhase: () -> Float,
     intensity: () -> Float,
+    resonance: () -> Float,
 ): Modifier = drawWithCache {
     val w = size.width.coerceAtLeast(1f)
     val h = size.height.coerceAtLeast(1f)
@@ -273,7 +291,9 @@ private fun Modifier.obsidianBackdropLegacy(
     )
     var cachedPalette: ObsidianMoodPalette? = null
     var orb1Brush: Brush? = null
+    var orb1ResonanceBrush: Brush? = null
     var orb2Brush: Brush? = null
+    var cachedC1 = Offset(w * 0.5f, h * 0.33f)
 
     onDrawBehind {
         val palette = paletteProvider()
@@ -283,12 +303,22 @@ private fun Modifier.obsidianBackdropLegacy(
             val r2 = (palette.orb2RadiusFraction * w).coerceAtLeast(1f)
             val baseC1 = Offset(palette.orb1CenterX * w, palette.orb1CenterY * h)
             val baseC2 = Offset(palette.orb2CenterX * w, palette.orb2CenterY * h)
+            cachedC1 = baseC1
             val coreAlpha = (palette.orb1AlphaCenter * 1.32f).coerceAtMost(0.68f)
             orb1Brush = Brush.radialGradient(
                 colorStops = arrayOf(
                     0.00f to palette.orb1Color.copy(alpha = coreAlpha),
                     0.24f to palette.orb1Color.copy(alpha = palette.orb1AlphaCenter),
                     palette.orb1MidStop to palette.orb1Color.copy(alpha = palette.orb1AlphaMid),
+                    1.00f to Color.Transparent,
+                ),
+                center = baseC1,
+                radius = r1,
+            )
+            orb1ResonanceBrush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.00f to palette.orb1Color.copy(alpha = 0.85f),
+                    palette.orb1MidStop to palette.orb1Color.copy(alpha = 0.45f),
                     1.00f to Color.Transparent,
                 ),
                 center = baseC1,
@@ -304,12 +334,15 @@ private fun Modifier.obsidianBackdropLegacy(
             )
         }
         val activeOrb1 = orb1Brush ?: return@onDrawBehind
+        val activeOrb1Res = orb1ResonanceBrush
         val activeOrb2 = orb2Brush ?: return@onDrawBehind
         val phaseRad = driftPhase() * 2f * PI.toFloat()
         val rawDimmer = intensity().coerceIn(0f, 1f)
+        val res = resonance().coerceIn(0f, 1f)
         val glowIntensity = (rawDimmer * rawDimmer * rawDimmer * 0.85f + rawDimmer * 0.15f).coerceIn(0f, 1f)
         val dx = sin(phaseRad) * 0.022f * w
         val dy = cos(phaseRad * 0.7f) * 0.015f * h
+        val resScale = 1f + res * OBSIDIAN_RESONANCE_RADIUS_BOOST
 
         drawIntoCanvas { canvas ->
             // Base canvas fill with dithering enabled
@@ -325,16 +358,26 @@ private fun Modifier.obsidianBackdropLegacy(
             drawRect(brush = activeOrb2, topLeft = Offset(-dx2, -dy2), alpha = glowIntensity)
             canvas.restore()
 
-            // Primary 80% album-centered volumetric spotlight (translated + dimmed in Draw phase)
+            // Primary 80% album-centered volumetric spotlight (translated, scaled +8% on resonance, dimmed in Draw phase)
             canvas.save()
-            canvas.translate(dx, dy)
-            drawRect(brush = activeOrb1, topLeft = Offset(-dx, -dy), alpha = glowIntensity)
+            canvas.translate(cachedC1.x + dx, cachedC1.y + dy)
+            canvas.scale(resScale, resScale)
+            canvas.translate(-cachedC1.x, -cachedC1.y)
+            drawRect(brush = activeOrb1, topLeft = Offset(-w * 0.2f, -h * 0.2f), size = androidx.compose.ui.geometry.Size(w * 1.4f, h * 1.4f), alpha = glowIntensity)
+            if (res > 0.01f && activeOrb1Res != null) {
+                drawRect(
+                    brush = activeOrb1Res,
+                    topLeft = Offset(-w * 0.2f, -h * 0.2f),
+                    size = androidx.compose.ui.geometry.Size(w * 1.4f, h * 1.4f),
+                    alpha = (res * OBSIDIAN_RESONANCE_CENTER_ALPHA_BOOST * glowIntensity).coerceIn(0f, 0.14f),
+                )
+            }
             canvas.restore()
 
             // Deep #070709 top status-bar & bottom controller vignette
             drawRect(brush = vignetteBrush)
 
-            // 128x128 ALPHA_8 tiled monochrome film grain at 2.2% alpha
+            // 128x128 ALPHA_8 tiled monochrome film grain at 1.0% alpha
             canvas.drawRect(0f, 0f, w, h, grainPaint)
         }
     }

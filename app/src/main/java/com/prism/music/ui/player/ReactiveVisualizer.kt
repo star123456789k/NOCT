@@ -475,7 +475,13 @@ internal class ReactiveVisualizerState {
         val rms = frame.rmsEnergy * pEase
 
         // NOCT v2.1 §5.1: Acoustic Backlight Resonance (20~120Hz RMS, Attack 120ms / Release 450ms)
-        val lowBandTarget = maxOf(bass, sub * 0.92f).coerceIn(0f, 1f)
+        var lowBandSum = 0f
+        val lowBandCount = min(6, frame.bands.size)
+        for (i in 0 until lowBandCount) {
+            lowBandSum += frame.bands[i]
+        }
+        val lowBandRms = if (lowBandCount > 0) ((lowBandSum / lowBandCount) * pEase).coerceIn(0f, 1f).pow(1.15f) else 0f
+        val lowBandTarget = maxOf(bass, sub * 0.92f, lowBandRms * 0.90f).coerceIn(0f, 1f)
         val resTau = if (lowBandTarget >= acousticResonance) {
             ACOUSTIC_RESONANCE_ATTACK_SEC
         } else {
@@ -1009,19 +1015,20 @@ internal fun ObsidianArtworkBacklightGlow(
             val cx = size.width * 0.5f
             val cy = size.height * 0.5f
             val minSide = min(size.width, size.height).coerceAtLeast(1f)
-            val baseRadius = (minSide * 0.74f).coerceAtLeast(1f)
+            val baseRadius = (minSide * 0.92f).coerceAtLeast(1f)
             val secondaryOffset = Offset(size.width * 0.56f, size.height * 0.62f)
             val primaryBrush = Brush.radialGradient(
-                0.00f to primaryColor.copy(alpha = 0.88f),
-                0.42f to primaryColor.copy(alpha = 0.36f),
-                0.76f to primaryColor.copy(alpha = 0.09f),
+                0.00f to primaryColor.copy(alpha = 0.85f),
+                0.50f to primaryColor.copy(alpha = 0.62f),
+                0.78f to primaryColor.copy(alpha = 0.24f),
                 1.00f to Color.Transparent,
                 center = Offset(cx, cy),
                 radius = baseRadius,
             )
             val secondaryBrush = Brush.radialGradient(
                 0.00f to secondaryColor.copy(alpha = 0.68f),
-                0.55f to secondaryColor.copy(alpha = 0.18f),
+                0.54f to secondaryColor.copy(alpha = 0.34f),
+                0.82f to secondaryColor.copy(alpha = 0.12f),
                 1.00f to Color.Transparent,
                 center = secondaryOffset,
                 radius = baseRadius * 0.94f,
@@ -1034,9 +1041,9 @@ internal fun ObsidianArtworkBacklightGlow(
                 val breathWave = 0.5f + 0.5f * sin(breathProvider() * (2.0 * PI).toFloat())
 
                 // v2.1 §5.1: Backlight radius +4~8% and luminance +0.05~0.09f on low-band resonance
-                val scale = 1.02f + breathWave * 0.03f + resonance * 0.08f
-                val primaryAlpha = ((0.18f + breathWave * 0.03f + resonance * 0.09f) * vis).coerceIn(0f, 0.32f)
-                val secondaryAlpha = ((0.11f + (1f - breathWave) * 0.025f + resonance * 0.05f) * vis).coerceIn(0f, 0.22f)
+                val scale = 1.00f + breathWave * 0.025f + resonance * 0.08f
+                val primaryAlpha = ((0.16f + breathWave * 0.025f + resonance * 0.09f) * vis).coerceIn(0f, 0.34f)
+                val secondaryAlpha = ((0.10f + (1f - breathWave) * 0.02f + resonance * 0.06f) * vis).coerceIn(0f, 0.22f)
 
                 drawContext.canvas.save()
                 drawContext.canvas.translate(cx, cy)

@@ -43,6 +43,8 @@ fun PlayerPage(bottomPadding: Dp, find: String? = null, showBack: Boolean = true
     val prefs = LocalContainer.current.settings
     val context = LocalContext.current
     // Subscribe to custom settings displayed on this page so PageReset reacts immediately to changes.
+    com.prism.music.custom.CustomSettings.rememberShowAudioBitrateEnabled()
+    com.prism.music.custom.CustomSettings.rememberVisualizerMicroVuEnabled()
     com.prism.music.custom.CustomSettings.rememberBassHapticLevel()
     com.prism.music.custom.CustomSettings.rememberBassHapticSyncMs()
     com.prism.music.custom.CustomSettings.rememberBassHapticBtAutoDelayEnabled()
@@ -101,11 +103,22 @@ private fun chipInfo(vararg chips: Pair<String, String>): String = chips.joinToS
 internal fun PlayerProgressRows() {
     val s = LocalAppSettings.current
     val prefs = LocalContainer.current.settings
+    val context = LocalContext.current
     PickCardsRow(tr(R.string.times), PlayerTimes.entries, s.player.times, { it.label }, changed = ch("player_times"), onPick = { prefs.setPlayerTimes(it) }) { PlayerTimesSample(it) }
     ChoiceRow(
         tr(R.string.settings_player_right_hand_time), listOf(false, true), s.showTrackLength, { if (it) tr(R.string.song_length) else tr(R.string.time_left) },
         info = tr(R.string.settings_player_right_hand_time_info), changed = ch("show_track_length"),
     ) { prefs.setShowTrackLength(it) }
+    val showAudioBitrate = com.prism.music.custom.CustomSettings.rememberShowAudioBitrateEnabled()
+    SwitchRow(
+        trBi("오디오 비트레이트 표시", "Show audio bitrate"),
+        showAudioBitrate,
+        info = trBi(
+            "재생 바 아래 코덱 표기(예: OPUS 774) 옆에 스트림 비트레이트(예: · 256K)를 함께 표시합니다.",
+            "Show stream bitrate (e.g. · 256K) beside the codec label under the progress bar (e.g. OPUS 774).",
+        ),
+        changed = showAudioBitrate != com.prism.music.custom.CustomSettings.DEFAULT_SHOW_AUDIO_BITRATE,
+    ) { com.prism.music.custom.CustomSettings.setShowAudioBitrateEnabled(context, it) }
     if (s.mix.on) SwitchRow(
         tr(R.string.crossfade_on_the_progress_bar), s.view.crossfadeShape, info = tr(R.string.crossfade_shape_info), changed = ch("crossfade_shape"),
     ) { prefs.setCrossfadeShape(it) }
@@ -550,6 +563,7 @@ val playerIndex: List<SettingEntry> by lazy {
             // Progress bar and times
             SettingEntry(page, g.progress, tr(R.string.times), tr(R.string.times_under_the_progress_bar) + " " + tr(R.string.elapsed_remaining_time_left_none) + " " + tr(R.string.duration_time_left_remaining)),
             SettingEntry(page, g.progress, tr(R.string.settings_player_right_hand_time), tr(R.string.time_left) + " " + tr(R.string.song_length) + " " + tr(R.string.duration_time_left_remaining)),
+            SettingEntry(page, g.progress, trBi("오디오 비트레이트 표시", "Show audio bitrate"), "오디오 비트레이트 코덱 음질 스펙 OPUS 774 251 bitrate telemetry codec audio quality"),
             SettingEntry(page, g.progress, tr(R.string.crossfade_on_the_progress_bar), tr(R.string.crossfade_shape_keywords), needs = crossfade),
             SettingEntry(
                 page, g.progress, tr(R.string.settings_player_controls_over_videos),
@@ -605,10 +619,15 @@ val playerIndex: List<SettingEntry> by lazy {
             SettingEntry(page, g.onIt, trBi("플레이어 볼륨 바 표시", "Show volume slider on player"), "볼륨 바 슬라이더 표시 숨김 앱 볼륨 volume slider bar show hide"),
             SettingEntry(page, g.onIt, tr(R.string.the_volume_slider_changes), tr(R.string.volume_independent_app_volume_prism_s), needs = volumeShown),
             // Modes
-            SettingEntry(page, g.modes, tr(R.string.visualizer), "비주얼라이저 클래식 Auto 오디오 반응형 스펙트럼 강조 색상 visualizer spectrum"),
+            SettingEntry(page, g.modes, tr(R.string.visualizer), "비주얼라이저 어쿠스틱 백라이트 공명 오디오 반응형 스펙트럼 visualizer acoustic backlight resonance"),
+            SettingEntry(
+                page, g.modes, trBi("5-Bar 마이크로 VU 미터", "5-Bar Micro VU Meter"),
+                "마이크로 VU 미터 계기판 비주얼라이저 오디오 스펙 micro vu meter gauge visualizer",
+                needs = turnOn(tr(R.string.visualizer)) { it.visualizer != VisualizerStyle.OFF },
+            ),
             SettingEntry(page, g.modes, trBi("서브우퍼 저음 햅틱 (전역)", "Subwoofer bass haptics (global)"), "서브우퍼 저음 베이스 진동 햅틱 타격 킥 드럼 전역 싱크 블루투스 지연 bass subwoofer haptic vibration sync bluetooth delay"),
             SettingEntry(page, g.modes, trBi("보컬 성량 연동 가사 타이포", "Vocal-reactive lyrics typography"), "보컬 반응 가사 성량 광채 호흡 타이포 vocal reactive lyrics glow"),
-            SettingEntry(page, g.modes, trBi("자동 분위기 이펙트", "Auto mood effects"), "분위기 이펙트 자동 분위기 빗결 설경 보케 별빛 성단 유리창 물방울 실크 오로라 AI 가사 mood atmosphere"),
+            SettingEntry(page, g.modes, trBi("자동 분위기 이펙트", "Auto mood effects"), "분위기 이펙트 자동 분위기 유리창 빗방울 극세사 부유 촛불 온기 실크 광막 아날로그 필름 아나모픽 광택 AI 가사 Glass Rain Fine Dust Warm Candlelight Silk Veil Analog Film Optical Shimmer mood atmosphere"),
             SettingEntry(
                 page, g.modes, tr(R.string.settings_player_cover_animation),
                 tr(R.string.cover_flies_into_place) + " " + tr(R.string.cover_flies_back_too) + " " + tr(R.string.animation_transition_open_player_cover_mini),

@@ -638,6 +638,7 @@ internal fun FullscreenVideo(
                             .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
                             .clickable(remember { MutableInteractionSource() }, indication = null) {
                                 controlsTick++
+                                haptics.playPauseToggle()
                                 pc.togglePlay()
                             },
                         contentAlignment = Alignment.Center,

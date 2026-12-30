@@ -634,18 +634,32 @@ class ObsidianDesignSystemTest {
         val opus774 = com.prism.music.ui.player.resolveNoctAudioQuality(
             com.prism.music.playback.NerdStats(codec = "audio/opus", itag = 774, sampleRate = 48_000, streamBitrateKbps = 250),
         )!!
-        assertEquals("OPUS 774 · 250K", opus774.displayText)
-        assertEquals("OPUS 774 · 48K", opus774.compactDisplayText)
+        assertEquals("OPUS 774", opus774.displayText)
+        assertEquals("OPUS 774", opus774.compactDisplayText)
         assertTrue(opus774.isPremiumOpus)
         assertFalse(opus774.isLosslessOrHiRes)
+
+        val opus774WithBitrate = com.prism.music.ui.player.resolveNoctAudioQuality(
+            com.prism.music.playback.NerdStats(codec = "audio/opus", itag = 774, sampleRate = 48_000, streamBitrateKbps = 250),
+            showBitrate = true,
+        )!!
+        assertEquals("OPUS 774 · 250K", opus774WithBitrate.displayText)
+        assertEquals("OPUS 774", opus774WithBitrate.compactDisplayText)
 
         val opus251 = com.prism.music.ui.player.resolveNoctAudioQuality(
             com.prism.music.playback.NerdStats(codec = "opus", itag = 251, sampleRate = 48_000, streamBitrateKbps = 117),
         )!!
-        assertEquals("OPUS 251 · 117K", opus251.displayText)
-        assertEquals("OPUS 251 · 48K", opus251.compactDisplayText)
+        assertEquals("OPUS 251", opus251.displayText)
+        assertEquals("OPUS 251", opus251.compactDisplayText)
         assertFalse(opus251.isPremiumOpus)
         assertFalse(opus251.isLosslessOrHiRes)
+
+        val opus251WithBitrate = com.prism.music.ui.player.resolveNoctAudioQuality(
+            com.prism.music.playback.NerdStats(codec = "opus", itag = 251, sampleRate = 48_000, streamBitrateKbps = 117),
+            showBitrate = true,
+        )!!
+        assertEquals("OPUS 251 · 117K", opus251WithBitrate.displayText)
+        assertEquals("OPUS 251", opus251WithBitrate.compactDisplayText)
 
         val video1080 = com.prism.music.ui.player.resolveNoctAudioQuality(
             com.prism.music.playback.NerdStats(codec = "opus", itag = 251, sampleRate = 48_000, streamBitrateKbps = 128),
@@ -659,13 +673,27 @@ class ObsidianDesignSystemTest {
         val aac140 = com.prism.music.ui.player.resolveNoctAudioQuality(
             com.prism.music.playback.NerdStats(codec = "mp4a.40.2", itag = 140, sampleRate = 44_100, streamBitrateKbps = 129),
         )!!
-        assertEquals("AAC 140 · 129K", aac140.displayText)
+        assertEquals("AAC 140", aac140.displayText)
+        assertEquals(
+            "AAC 140 · 129K",
+            com.prism.music.ui.player.formatNoctAudioTelemetry(
+                com.prism.music.playback.NerdStats(codec = "mp4a.40.2", itag = 140, sampleRate = 44_100, streamBitrateKbps = 129),
+                showBitrate = true,
+            ),
+        )
         assertFalse(aac140.isLosslessOrHiRes)
 
         val mp3Local = com.prism.music.ui.player.resolveNoctAudioQuality(
             com.prism.music.playback.NerdStats(source = "On this phone · MP3", codec = "audio/mpeg", sampleRate = 44_100, streamBitrateKbps = 320),
         )!!
-        assertEquals("MP3 · 320K", mp3Local.displayText)
+        assertEquals("MP3", mp3Local.displayText)
+        assertEquals(
+            "MP3 · 320K",
+            com.prism.music.ui.player.formatNoctAudioTelemetry(
+                com.prism.music.playback.NerdStats(source = "On this phone · MP3", codec = "audio/mpeg", sampleRate = 44_100, streamBitrateKbps = 320),
+                showBitrate = true,
+            ),
+        )
         assertFalse(mp3Local.isLosslessOrHiRes)
 
         val flac16 = com.prism.music.ui.player.resolveNoctAudioQuality(
@@ -1851,5 +1879,78 @@ class ObsidianDesignSystemTest {
         assertTrue(specText.contains("Acoustic Backlight Resonance"))
         assertTrue(specText.contains("Hardware Audio Offload"))
         assertTrue(specText.contains("ObsidianTitleCleaner") || specText.contains("화이트리스트 기반 타이틀 클리너"))
+    }
+
+    @Test
+    fun visualizerBacklightVideoChipAndTelemetryFixes_areVerifiedEndToEnd() {
+        val srcRoot = java.io.File("src/main/java/com/prism/music").let {
+            if (it.exists()) it else java.io.File("app/src/main/java/com/prism/music")
+        }
+
+        // 1. Visualizer Acoustic Backlight Resonance wired into ObsidianBackdrop (AGSL + Legacy) and ThinSlider Luminous Tip
+        val backdropSrc = java.io.File(srcRoot, "ui/theme/obsidian/ObsidianBackdropRenderer.kt").readText()
+        assertTrue(backdropSrc.contains("resonance: () -> Float = { 0f }"))
+        assertTrue(backdropSrc.contains("OBSIDIAN_RESONANCE_RADIUS_BOOST"))
+        val nowPlayingSrc = java.io.File(srcRoot, "ui/player/NowPlaying.kt").readText()
+        assertTrue(
+            "NowPlaying must wire reactiveState.acousticResonance into ObsidianBackdrop",
+            nowPlayingSrc.contains("ObsidianBackdrop(") && nowPlayingSrc.contains("resonance = {"),
+        )
+        val controlsSrc = java.io.File(srcRoot, "ui/player/PlayerControls.kt").readText()
+        assertTrue(
+            "ThinSlider must scale canvas for Luminous Tip resonance halo expansion",
+            controlsSrc.contains("drawContext.canvas.scale(idleScale, idleScale)"),
+        )
+        assertFalse(
+            "ThinSlider must not clamp idleAlpha flat to 1f",
+            controlsSrc.contains("val idleAlpha = ((1f - dragT) * (1f + resonance * 0.30f)).coerceIn(0f, 1f)"),
+        )
+
+        // 2. Portrait video overlay removed top-full-bleed backdrop button (`VideoBackdropIcon` / `full_bleed_video`) & locks videoBehind = false
+        assertFalse("NowPlaying must not expose VideoBackdropIcon button", nowPlayingSrc.contains("VideoBackdropIcon"))
+        assertFalse("NowPlaying must not expose full_bleed_video button", nowPlayingSrc.contains("R.string.full_bleed_video"))
+        assertTrue("NowPlaying must force videoBehind = false", nowPlayingSrc.contains("val videoBehind = false"))
+
+        // 3. OPUS dot removed completely (champagne gold dot kept strictly for Lossless) & bitrate defaults OFF with Settings toggle
+        assertFalse(
+            "QualityLabel must not draw a dot before OPUS",
+            controlsSrc.contains("noct_scrubber_premium_opus_dot"),
+        )
+        assertTrue(
+            "QualityLabel must keep champagne-gold Lossless dot",
+            controlsSrc.contains("noct_scrubber_lossless_dot"),
+        )
+        assertTrue(
+            "QualityLabel must read CustomSettings.rememberShowAudioBitrateEnabled() by default",
+            controlsSrc.contains("rememberShowAudioBitrateEnabled()"),
+        )
+
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        com.prism.music.custom.CustomSettings.resetPlayerCustomSettings(ctx)
+        assertFalse(
+            "Show audio bitrate must default to OFF",
+            com.prism.music.custom.CustomSettings.DEFAULT_SHOW_AUDIO_BITRATE,
+        )
+        assertFalse(com.prism.music.custom.CustomSettings.isShowAudioBitrateEnabled(ctx))
+        com.prism.music.custom.CustomSettings.setShowAudioBitrateEnabled(ctx, true)
+        assertTrue(com.prism.music.custom.CustomSettings.isShowAudioBitrateEnabled(ctx))
+        com.prism.music.custom.CustomSettings.resetPlayerCustomSettings(ctx)
+        assertFalse(com.prism.music.custom.CustomSettings.isShowAudioBitrateEnabled(ctx))
+
+        val playerPageSrc = java.io.File(srcRoot, "ui/screens/settings/PlayerPage.kt").readText()
+        val playerPartsSrc = java.io.File(srcRoot, "ui/screens/settings/PlayerParts.kt").readText()
+        assertTrue(playerPageSrc.contains("오디오 비트레이트 표시"))
+        assertTrue(playerPageSrc.contains("5-Bar 마이크로 VU 미터"))
+        assertTrue(playerPartsSrc.contains("isShowAudioBitrateEnabled"))
+        assertTrue(playerPartsSrc.contains("isVisualizerMicroVuEnabled"))
+
+        // 4. ObsidianTitleCleaner also dims full-width CJK YouTube brackets while protecting artistic titles
+        val cjkRanges = com.prism.music.ui.theme.obsidian.ObsidianTitleCleaner.dimmedTagRanges("夜に駆ける 【Official MV】")
+        assertEquals(1, cjkRanges.size)
+        assertEquals("【Official MV】", "夜に駆ける 【Official MV】".substring(cjkRanges[0].first, cjkRanges[0].last + 1))
+        assertTrue(
+            "Artistic CJK full-width brackets without whitelist tags must stay bright",
+            com.prism.music.ui.theme.obsidian.ObsidianTitleCleaner.dimmedTagRanges("春泥棒 【第一楽章】").isEmpty(),
+        )
     }
 }

@@ -473,6 +473,21 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             c.settings.flow.map { if (it.volumeControl == com.prism.music.data.prefs.VolumeControl.PRISM) it.appVolume else 1f }.distinctUntilChanged()
                 .collect { NormalizerProcessor.appVolume = NormalizerProcessor.volumeFor(it) }
         }
+        // NOCT v2.1 §7.4: Live Hardware Audio Offload synchronization.
+        // Turning Visualizer / Bass Haptics / Vocal-Reactive Lyrics / DSP ON disables Hardware Audio Offload
+        // immediately so PCM reaches ReactiveAudioProcessor on the playing track; turning them OFF defers
+        // re-enabling offload until the next track boundary (0 mid-track pops/dropouts).
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                c.settings.flow.map {
+                    listOf(it.visualizer, it.normalize, it.lossless, it.mix.on, it.volumeControl, it.appVolume)
+                }.distinctUntilChanged(),
+                com.prism.music.custom.CustomSettings.observeBassHapticLevel(this@PlaybackService),
+                com.prism.music.custom.CustomSettings.observeVocalReactiveLyricsEnabled(this@PlaybackService),
+            ) { _, _, _ -> Unit }
+                .drop(1)
+                .collect { applyAudioOffloadPolicy(deferEnableWhilePlaying = true) }
+        }
         scope.launch { c.library.likedIds.collect { updateButtons() } }
         // Smart Shuffle: picks go in when it's turned on, and leave when it's turned off.
         scope.launch { c.queue.smartOn.collect { on -> if (on) smartAhead() else dropSmartPicks() } }
@@ -1166,6 +1181,7 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
 
     override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
         if (playbackParameters.speed == 1f) restoreMusicSpeed()
+        applyAudioOffloadPolicy(deferEnableWhilePlaying = true)
     }
 
     /**
@@ -2550,10 +2566,15 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
      * NOCT v2.1 §7.4 — Hardware Audio Offload Protection:
      * Keeps Android hardware audio offload 100% enabled when Visualizer (`OFF` default), Bass Haptics,
      * Vocal-Reactive Lyrics, custom speed/pitch, normalization, lossless float output, in-app volume
-     * scaling, and crossfade mixing are all inactive. Called only at service init or track boundaries
-     * ([onMediaItemTransition]) so mid-track playback never glitches or pops.
+     * scaling, and crossfade mixing are all inactive.
+     * - Turning DSP/Visualizer **ON** disables offload immediately so PCM reaches [reactiveAudio] on
+     *   the currently playing track (with a playhead timestamp hint for seamless flush alignment).
+     * - Turning DSP/Visualizer **OFF** while playing ([deferEnableWhilePlaying]) defers re-enabling
+     *   offload until the next track boundary ([onMediaItemTransition]) to guarantee 0 mid-track pops;
+     *   [reactiveAudio] drops immediately to zero-work pass-through in the meantime.
      */
-    private fun applyAudioOffloadPolicy() {
+    private fun applyAudioOffloadPolicy(deferEnableWhilePlaying: Boolean = false) {
+        if (!::player.isInitialized) return
         val s = c.settings.current
         val bassHapticLevel = com.prism.music.custom.CustomSettings.getBassHapticLevel(this)
         val vocalLyricsOn = com.prism.music.custom.CustomSettings.isVocalReactiveLyricsEnabled(this)
@@ -2569,8 +2590,19 @@ open class PlaybackService : MediaLibraryService(), Player.Listener {
             mixEnabled = s.mix.on,
             appVolume = appVol,
         )
-        if (lastAppliedAudioOffload == enableOffload) return
+        if (!AudioOffloadPolicy.shouldApplyTransitionNow(
+                currentlyOffloaded = lastAppliedAudioOffload,
+                desiredOffload = enableOffload,
+                deferEnableWhilePlaying = deferEnableWhilePlaying,
+                isPlaying = player.isPlaying,
+            )
+        ) {
+            return
+        }
         lastAppliedAudioOffload = enableOffload
+        if (!enableOffload) {
+            reactiveAudio.hintFlushPositionMs(player.currentPosition, player.currentMediaItem?.mediaId)
+        }
         val offloadPrefs = androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.Builder()
             .setAudioOffloadMode(
                 if (enableOffload) {
@@ -3886,6 +3918,24 @@ internal object AudioOffloadPolicy {
         if (losslessEnabled) return false
         if (mixEnabled) return false
         if (appVolume < 0.999f) return false
+        return true
+    }
+
+    /**
+     * Decides whether an offload mode change should be applied immediately:
+     * - Turning offload **OFF** (`desiredOffload == false`) always applies immediately so Visualizer /
+     *   Bass Haptics / DSP receive PCM on the currently playing track without waiting for the next song.
+     * - Turning offload **ON** (`desiredOffload == true`) defers until the next track boundary while
+     *   playing ([deferEnableWhilePlaying] && [isPlaying]) so playback never glitches or pops mid-track.
+     */
+    fun shouldApplyTransitionNow(
+        currentlyOffloaded: Boolean?,
+        desiredOffload: Boolean,
+        deferEnableWhilePlaying: Boolean,
+        isPlaying: Boolean,
+    ): Boolean {
+        if (currentlyOffloaded == desiredOffload) return false
+        if (desiredOffload && deferEnableWhilePlaying && isPlaying) return false
         return true
     }
 }

@@ -59,6 +59,7 @@ object CustomSettings {
     private const val KEY_BASS_HAPTIC_BT_DELAY_MS = "bass_haptic_bt_delay_ms"
     private const val KEY_VOCAL_REACTIVE_LYRICS = "vocal_reactive_lyrics"
     private const val KEY_VISUALIZER_MICRO_VU = "visualizer_micro_vu"
+    private const val KEY_SHOW_AUDIO_BITRATE = "show_audio_bitrate"
     private const val KEY_MOOD_EFFECT_ENABLED = "mood_effect_enabled"
     private const val KEY_MOOD_EFFECT_OVERRIDE = "mood_effect_override"
     private const val KEY_MOOD_EFFECT_V2_MIGRATED = "mood_effect_v2_migrated"
@@ -90,6 +91,7 @@ object CustomSettings {
 
     const val DEFAULT_VOCAL_REACTIVE_LYRICS = false
     const val DEFAULT_VISUALIZER_MICRO_VU = false
+    const val DEFAULT_SHOW_AUDIO_BITRATE = false
     const val DEFAULT_MOOD_EFFECT_ENABLED = false
     const val DEFAULT_MOOD_EFFECT_INTENSITY = 1 // Fixed balanced intensity
     const val DEFAULT_MOOD_EFFECT_OVERRIDE = ""
@@ -122,6 +124,7 @@ object CustomSettings {
     private var _bassHapticBtDelayMsFlow: MutableStateFlow<Int>? = null
     private var _vocalReactiveLyricsFlow: MutableStateFlow<Boolean>? = null
     private var _visualizerMicroVuFlow: MutableStateFlow<Boolean>? = null
+    private var _showAudioBitrateFlow: MutableStateFlow<Boolean>? = null
     private var _moodEffectEnabledFlow: MutableStateFlow<Boolean>? = null
     private var _moodEffectOverrideFlow: MutableStateFlow<String>? = null
     private var _lyricsTransBrightnessFlow: MutableStateFlow<Float>? = null
@@ -526,6 +529,9 @@ object CustomSettings {
         }
     }
 
+    fun observeVocalReactiveLyricsEnabled(context: Context): kotlinx.coroutines.flow.StateFlow<Boolean> =
+        getVocalReactiveLyricsFlow(context.applicationContext)
+
     fun isVocalReactiveLyricsEnabled(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getBoolean(KEY_VOCAL_REACTIVE_LYRICS, DEFAULT_VOCAL_REACTIVE_LYRICS)
@@ -652,6 +658,7 @@ object CustomSettings {
     /** Resets all custom settings displayed on Settings → Player back to NOCT defaults. */
     fun resetPlayerCustomSettings(context: Context) {
         setVisualizerMicroVuEnabled(context, DEFAULT_VISUALIZER_MICRO_VU)
+        setShowAudioBitrateEnabled(context, DEFAULT_SHOW_AUDIO_BITRATE)
         setBassHapticLevel(context, DEFAULT_BASS_HAPTIC_LEVEL)
         setBassHapticSyncMs(context, DEFAULT_BASS_HAPTIC_SYNC_MS)
         setBassHapticBtAutoDelayEnabled(context, DEFAULT_BASS_HAPTIC_BT_AUTO)
@@ -676,6 +683,7 @@ object CustomSettings {
         _titleTranslateEnglishFlow?.value = isTitleTranslateEnglishEnabled(context)
         _titleTranslationScaleFlow?.value = getTitleTranslationScale(context)
         _visualizerMicroVuFlow?.value = isVisualizerMicroVuEnabled(context)
+        _showAudioBitrateFlow?.value = isShowAudioBitrateEnabled(context)
         _bassHapticLevelFlow?.value = getBassHapticLevel(context)
         _bassHapticSyncMsFlow?.value = getBassHapticSyncMs(context)
         _bassHapticBtAutoFlow?.value = isBassHapticBtAutoDelayEnabled(context)
@@ -882,6 +890,36 @@ object CustomSettings {
     fun rememberVisualizerMicroVuEnabled(): Boolean {
         val context = LocalContext.current
         val flow = remember(context) { getVisualizerMicroVuFlow(context) }
+        val state by flow.collectAsState()
+        return state
+    }
+
+    private fun getShowAudioBitrateFlow(context: Context): MutableStateFlow<Boolean> {
+        return _showAudioBitrateFlow ?: synchronized(this) {
+            _showAudioBitrateFlow ?: MutableStateFlow(isShowAudioBitrateEnabled(context)).also {
+                _showAudioBitrateFlow = it
+            }
+        }
+    }
+
+    fun observeShowAudioBitrateEnabled(context: Context): kotlinx.coroutines.flow.StateFlow<Boolean> =
+        getShowAudioBitrateFlow(context.applicationContext)
+
+    fun isShowAudioBitrateEnabled(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_SHOW_AUDIO_BITRATE, DEFAULT_SHOW_AUDIO_BITRATE)
+    }
+
+    fun setShowAudioBitrateEnabled(context: Context, enabled: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_SHOW_AUDIO_BITRATE, enabled).apply()
+        getShowAudioBitrateFlow(context).value = enabled
+    }
+
+    @Composable
+    fun rememberShowAudioBitrateEnabled(): Boolean {
+        val context = LocalContext.current
+        val flow = remember(context) { getShowAudioBitrateFlow(context) }
         val state by flow.collectAsState()
         return state
     }

@@ -943,11 +943,25 @@ class ReactiveAudioProcessor(
     private var receivedFramesSinceFlush: Long = 0L
     private var flushOffsetFrames: Long = 0L
     private var mediaIdHash: Int = 0
+    @Volatile private var hintedFlushPosMs: Long = C.TIME_UNSET
+    @Volatile private var hintedFlushMediaIdHash: Int = 0
+    @Volatile private var hintedFlushAtUptimeMs: Long = 0L
     private val periodTmp = Timeline.Period()
     private val windowTmp = Timeline.Window()
 
     fun timelineChanged(newTimeline: Timeline) {
         pendingTimeline = newTimeline
+    }
+
+    /**
+     * Records a short-lived playhead hint immediately before disabling Hardware Audio Offload mid-track
+     * so `onFlush` retains exact media timestamps even if a Media3/ROM reconfiguration omits `positionOffsetUs`.
+     */
+    fun hintFlushPositionMs(positionMs: Long, mediaId: String?) {
+        if (positionMs < 0L) return
+        hintedFlushPosMs = positionMs
+        hintedFlushMediaIdHash = mediaId?.takeIf { it.isNotEmpty() }?.hashCode() ?: 0
+        hintedFlushAtUptimeMs = android.os.SystemClock.uptimeMillis()
     }
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
@@ -973,14 +987,22 @@ class ReactiveAudioProcessor(
         pendingTimeline = null
         timeline = streamMetadata.timeline.takeIf { !it.isEmpty }
         periodUid = streamMetadata.periodUid
-        flushOffsetFrames = if (streamMetadata.positionOffsetUs == C.TIME_UNSET) {
-            0L
-        } else {
+        val hintFresh = hintedFlushPosMs != C.TIME_UNSET &&
+            (android.os.SystemClock.uptimeMillis() - hintedFlushAtUptimeMs) in 0L..2_500L
+        flushOffsetFrames = if (streamMetadata.positionOffsetUs != C.TIME_UNSET) {
             streamMetadata.positionOffsetUs * rate / 1_000_000L
+        } else if (hintFresh) {
+            hintedFlushPosMs * rate / 1_000L
+        } else {
+            0L
         }
         receivedFramesSinceFlush = 0L
         periodStartStreamFrame = 0L
         identifyPeriod()
+        if (mediaIdHash == 0 && hintFresh && hintedFlushMediaIdHash != 0) {
+            mediaIdHash = hintedFlushMediaIdHash
+        }
+        hintedFlushPosMs = C.TIME_UNSET
         ReactiveAudioEngine.onStreamFlush()
     }
 
@@ -994,6 +1016,8 @@ class ReactiveAudioProcessor(
         receivedFramesSinceFlush = 0L
         flushOffsetFrames = 0L
         mediaIdHash = 0
+        hintedFlushPosMs = C.TIME_UNSET
+        hintedFlushMediaIdHash = 0
         ReactiveAudioEngine.onStreamFlush()
     }
 

@@ -27,7 +27,7 @@ object ObsidianTitleCleaner {
     )
 
     private val SEGMENT_REGEX = Regex(
-        pattern = "\\([^()]*\\)|\\[[^\\[\\]]*\\]|\\|[^|]*$",
+        pattern = "\\([^()]*\\)|\\[[^\\[\\]]*\\]|【[^【】]*】|（[^（）]*）|\\|[^|]*$",
     )
 
     /** Returns the character ranges within [title] that should be dimmed to `#868692`. */
@@ -38,7 +38,9 @@ object ObsidianTitleCleaner {
             val raw = match.value
             val inner = when {
                 (raw.startsWith('(') && raw.endsWith(')')) ||
-                    (raw.startsWith('[') && raw.endsWith(']')) -> raw.substring(1, raw.length - 1)
+                    (raw.startsWith('[') && raw.endsWith(']')) ||
+                    (raw.startsWith('【') && raw.endsWith('】')) ||
+                    (raw.startsWith('（') && raw.endsWith('）')) -> raw.substring(1, raw.length - 1)
                 raw.startsWith('|') -> raw.substring(1)
                 else -> raw
             }

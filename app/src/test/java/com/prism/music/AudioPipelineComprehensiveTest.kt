@@ -1270,5 +1270,65 @@ class AudioPipelineComprehensiveTest {
         )
         val processor = com.prism.music.playback.ReactiveAudioProcessor()
         assertEquals(!com.prism.music.playback.ReactiveAudioEngine.isListening, processor.isZeroWorkPassThrough)
+
+        // 5. Mid-track Hardware Audio Offload transition policy (Visualizer ON disables offload immediately;
+        //    Visualizer OFF while playing defers re-enable until track boundary to avoid pops/dropouts)
+        assertTrue(
+            "Turning Visualizer/DSP ON while currently offloaded and playing must disable offload IMMEDIATELY",
+            com.prism.music.playback.AudioOffloadPolicy.shouldApplyTransitionNow(
+                currentlyOffloaded = true,
+                desiredOffload = false,
+                deferEnableWhilePlaying = true,
+                isPlaying = true,
+            ),
+        )
+        assertFalse(
+            "Turning Visualizer/DSP OFF while playing mid-track must DEFER re-enabling offload until track boundary",
+            com.prism.music.playback.AudioOffloadPolicy.shouldApplyTransitionNow(
+                currentlyOffloaded = false,
+                desiredOffload = true,
+                deferEnableWhilePlaying = true,
+                isPlaying = true,
+            ),
+        )
+        assertTrue(
+            "Track boundary (deferEnableWhilePlaying = false) must re-enable offload cleanly",
+            com.prism.music.playback.AudioOffloadPolicy.shouldApplyTransitionNow(
+                currentlyOffloaded = false,
+                desiredOffload = true,
+                deferEnableWhilePlaying = false,
+                isPlaying = true,
+            ),
+        )
+        assertTrue(
+            "Turning Visualizer/DSP OFF while paused may re-enable offload immediately",
+            com.prism.music.playback.AudioOffloadPolicy.shouldApplyTransitionNow(
+                currentlyOffloaded = false,
+                desiredOffload = true,
+                deferEnableWhilePlaying = true,
+                isPlaying = false,
+            ),
+        )
+
+        // 6. Low-band FFT RMS (bands[0..5], 32-135Hz) drives smooth Acoustic Backlight Resonance even without transient kicks
+        val melodicState = com.prism.music.ui.player.ReactiveVisualizerState()
+        melodicState.frame.bassImpact = 0f
+        melodicState.frame.subBassEnergy = 0f
+        for (i in 0..5) melodicState.frame.bands[i] = 0.72f
+        repeat(18) { melodicState.stepPhysics(dt36, com.prism.music.data.prefs.VisualizerStyle.AUTO, playing = true) }
+        assertTrue(
+            "Expected low-band FFT RMS to smoothly resonate melodic tracks (>0.35), got ${melodicState.acousticResonance}",
+            melodicState.acousticResonance > 0.35f,
+        )
+
+        // 7. Verify PlaybackService observes live Visualizer / Bass Haptics / Vocal Lyrics changes and hints flush position
+        val srcRoot = java.io.File("src/main/java/com/prism/music").let {
+            if (it.exists()) it else java.io.File("app/src/main/java/com/prism/music")
+        }
+        val playbackServiceSrc = java.io.File(srcRoot, "playback/PlaybackService.kt").readText()
+        assertTrue(playbackServiceSrc.contains("observeBassHapticLevel(this@PlaybackService)"))
+        assertTrue(playbackServiceSrc.contains("observeVocalReactiveLyricsEnabled(this@PlaybackService)"))
+        assertTrue(playbackServiceSrc.contains("applyAudioOffloadPolicy(deferEnableWhilePlaying = true)"))
+        assertTrue(playbackServiceSrc.contains("reactiveAudio.hintFlushPositionMs("))
     }
 }

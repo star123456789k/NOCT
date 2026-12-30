@@ -970,9 +970,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     var deckHeightPx by remember { mutableStateOf(0) }
     val keptRoomPx = with(LocalDensity.current) { 30.dp.toPx() }
     val keptDrop: () -> Float = { (1f - ctl()) * (deckHeightPx - keptRoomPx).coerceAtLeast(0f) }
-    // Full-bleed video (#120): the video runs edge to edge from the top of the screen and fades into the background,
-    // in the full-bleed cover's place; the box it would sit in keeps only its buttons.
-    val videoBehind = settings.videoFullBleed && videoMode && !wide
+    // Portrait video stays strictly inside the Fixed Media Stage (top-full-bleed backdrop mode removed).
+    val videoBehind = false
     // #293: "More room for the picture": over a full-bleed picture the controls close up, the picture takes what they
     // give back, and it fades later.
     val bleedRoomy = settings.view.bleedRoomy && (heroMode || videoBehind)
@@ -1276,11 +1275,18 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 ),
         ) {
         // Single-pass Obsidian AGSL (API 33+) / tiled grain fallback backdrop using Muddy-Zone-safe mood palette + Titanium Moonlight achromatic fallback
-        // Reads paletteProvider (750ms dimmer), driftPhase, and Play/Pause intensity (1.0 -> 0.65) strictly in Draw phase (0 recompositions)
+        // Reads paletteProvider (750ms dimmer), driftPhase, resonance, and Play/Pause intensity (1.0 -> 0.65) strictly in Draw phase (0 recompositions)
         ObsidianBackdrop(
             palette = obsidianMood,
             driftPhase = { obsidianDriftPhase.floatValue },
             intensity = { backlightIntensityState.value },
+            resonance = {
+                val st = reactiveState
+                if (st != null && !videoMode) {
+                    @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
+                    (st.acousticResonance * st.smoothPresence()).coerceIn(0f, 1f)
+                } else 0f
+            },
             paletteProvider = obsidianMoodProvider,
             modifier = Modifier.fillMaxSize(),
         )
@@ -1705,11 +1711,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                         .testTag("videoChips"),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    if (!videoBehind) VideoChip(if (videoFill) VideoFitArrowsIcon else VideoFillArrowsIcon, if (videoFill) tr(R.string.fit_video) else tr(R.string.fill)) {
+                                    VideoChip(if (videoFill) VideoFitArrowsIcon else VideoFillArrowsIcon, if (videoFill) tr(R.string.fit_video) else tr(R.string.fill)) {
                                         if (chipsShown) { videoChipsTick++; videoFill = !videoFill }
-                                    }
-                                    if (!wide) VideoChip(if (videoBehind) VideoBoxFrameIcon else VideoBackdropIcon, if (videoBehind) tr(R.string.video_in_a_box) else tr(R.string.full_bleed_video)) {
-                                        if (chipsShown) { videoChipsTick++; c.settings.setVideoFullBleed(!settings.videoFullBleed) }
                                     }
                                     if (activity != null) VideoChip(PrismIcons.PictureInPicture, tr(R.string.picture_in_picture)) {
                                         if (chipsShown) {
