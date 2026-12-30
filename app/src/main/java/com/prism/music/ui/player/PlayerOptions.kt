@@ -154,7 +154,6 @@ fun PlayerOptionsSheet(
     var pickPlaylist by remember { mutableStateOf(false) }
     var pickVideoQuality by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf(false) }
     // 1.8.6 Canvas for this song: its row (a loop from the video, the listener's "Use:"), and the two sheets it opens.
     val clipChanges by c.canvasClips.changes.collectAsState()
     val clipRow by androidx.compose.runtime.produceState<com.prism.music.data.db.CanvasClipEntity?>(null, song.id, clipChanges) { value = c.canvasClips.row(song.id) }
@@ -193,8 +192,6 @@ fun PlayerOptionsSheet(
         return
     }
     if (sharing) { com.prism.music.ui.components.ShareSheet(song.shareTarget()) { sharing = false; onDismiss() }; return }
-    // Edit this menu, in its place; done, the menu comes back as it now is.
-    if (editing) { MenuEditorSheet { editing = false }; return }
     if (canvasParts) { CanvasPartsSheet(song) { canvasParts = false; onDismiss() }; return }
     if (canvasVideos) { CanvasVideosSheet(song, clipRow?.videoId) { canvasVideos = false; onDismiss() }; return }
     if (canvasUse) { CanvasUseSheet(song, canvasUseNow(c.settings.current, clipRow, spotifys = c.canvas.spotifyAsked() && song.id !in hiddenSpotify && c.canvas.cached(song, spotifyOk = true, prismOk = false) != null)) { canvasUse = false; onDismiss() }; return }
@@ -500,7 +497,6 @@ fun PlayerOptionsSheet(
                 ) {
                     com.prism.music.custom.CustomTitleTranslator.launchSongRetranslate(context, c.http, c.translator, song, titleTargetLang)
                 }
-                val editRow = ActionItem(PrismIcons.Edit, tr(R.string.edit_this_menu), keepOpen = true) { editing = true }
                 val unifiedRows = buildList {
                     videoQualityRow?.let(::add)
                     videoCaptionsRow?.let(::add)
@@ -516,7 +512,6 @@ fun PlayerOptionsSheet(
                     editTranslatedTitleRow?.let(::add)
                     retranslateTitleRow?.let(::add)
                     sortArtistRow?.let(::add)
-                    add(editRow)
                 }
                 if (unifiedRows.isNotEmpty()) {
                     ActionGroup(null, unifiedRows) { runAction(it, close) }

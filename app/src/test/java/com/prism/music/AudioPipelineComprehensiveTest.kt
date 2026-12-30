@@ -1021,4 +1021,196 @@ class AudioPipelineComprehensiveTest {
             )
         }
     }
+
+    // -------------------------------------------------------------------------
+    // 7. Upgraded ReactiveSpectralAnalyzer DSP, BassHapticPlanner & Visualizer Physics
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun reactiveSpectralAnalyzer_andBassHapticPlanner_fireConsistentlyOn4OnTheFloorAndRejectPureVocals() {
+        val sr = 48_000
+        val hop = ReactiveSpectralAnalyzer.HOP_SIZE
+        val fftSize = ReactiveSpectralAnalyzer.FFT_SIZE
+        val analyzer = ReactiveSpectralAnalyzer(bandCount = 40)
+        val planner = com.prism.music.ui.player.BassHapticPlanner()
+        val decision = com.prism.music.ui.player.BassHapticPlanner.Decision()
+        val frame = ReactiveAudioFrame(40)
+
+        // Scenario A: 8 consecutive 128 BPM kick beats (~468ms apart) over 4.0 seconds
+        val totalSamples = sr * 4
+        val kickTrack = FloatArray(totalSamples)
+        val beatIntervalSamples = (sr * 60.0 / 128.0).toInt()
+        for (beat in 0 until 8) {
+            val start = beat * beatIntervalSamples + 2048
+            val dur = (sr * 0.14).toInt()
+            for (k in 0 until dur) {
+                val idx = start + k
+                if (idx >= totalSamples) break
+                val t = k.toDouble() / sr
+                // Classic pitch-dropped 120Hz -> 52Hz kick drum with crisp attack
+                val freq = 52.0 + 70.0 * kotlin.math.exp(-t * 34.0)
+                val env = kotlin.math.exp(-t * 16.0)
+                kickTrack[idx] = (0.82 * env * sin(2.0 * PI * freq * t)).toFloat()
+            }
+        }
+
+        val ring = FloatArray(fftSize)
+        val ringMask = fftSize - 1
+        var write = 0
+        var kickTriggers = 0
+        var lateHalfTriggers = 0
+        for (pos in 0 until totalSamples) {
+            ring[write and ringMask] = kickTrack[pos]
+            write++
+            if (write >= fftSize && (write - fftSize) % hop == 0) {
+                val nowMs = (pos.toLong() * 1000L) / sr
+                analyzer.processCircularWindow(ring, ringMask, (write - fftSize) and ringMask, sr, hop, nowMs, frame)
+                planner.evaluate(
+                    nowMs = nowMs,
+                    bassImpact = frame.bassImpact,
+                    subBassEnergy = frame.subBassEnergy,
+                    level = 3,
+                    playing = true,
+                    hasAmplitude = true,
+                    supportsDryPrimitives = true,
+                    out = decision,
+                )
+                if (decision.action == com.prism.music.ui.player.BassHapticPlanner.Action.KICK_WAVE ||
+                    decision.action == com.prism.music.ui.player.BassHapticPlanner.Action.KICK_DRY
+                ) {
+                    kickTriggers++
+                    if (nowMs >= 1800L) lateHalfTriggers++
+                }
+            }
+        }
+        assertTrue("Expected at least 6 kick triggers across 8 128-BPM beats (got $kickTriggers)", kickTriggers >= 6)
+        assertTrue("Peak-protected baseline must keep firing in late beats (got $lateHalfTriggers)", lateHalfTriggers >= 3)
+
+        // Scenario B: Pure high-mid vocal/guitar signal (1.2 kHz + 3.2 kHz) must trigger ZERO kicks & ZERO sub-bass
+        analyzer.reset()
+        planner.reset()
+        ring.fill(0f)
+        write = 0
+        var falseTriggers = 0
+        var maxVocalSub = 0f
+        for (pos in 0 until sr * 2) {
+            val t = pos.toDouble() / sr
+            val vocal = (0.45 * sin(2.0 * PI * 1200.0 * t) + 0.30 * sin(2.0 * PI * 3200.0 * t)).toFloat()
+            ring[write and ringMask] = vocal
+            write++
+            if (write >= fftSize && (write - fftSize) % hop == 0) {
+                val nowMs = (pos.toLong() * 1000L) / sr
+                analyzer.processCircularWindow(ring, ringMask, (write - fftSize) and ringMask, sr, hop, nowMs, frame)
+                if (frame.subBassEnergy > maxVocalSub) maxVocalSub = frame.subBassEnergy
+                planner.evaluate(
+                    nowMs = nowMs,
+                    bassImpact = frame.bassImpact,
+                    subBassEnergy = frame.subBassEnergy,
+                    level = 4,
+                    playing = true,
+                    hasAmplitude = true,
+                    supportsDryPrimitives = true,
+                    out = decision,
+                )
+                if (decision.action != com.prism.music.ui.player.BassHapticPlanner.Action.NONE) {
+                    falseTriggers++
+                }
+            }
+        }
+        assertEquals("Pure vocal/mid-high audio must not falsely fire bass haptics", 0, falseTriggers)
+        assertTrue("Pure vocal/mid-high subBassEnergy must stay near zero (got $maxVocalSub)", maxVocalSub < 0.08f)
+    }
+
+    @Test
+    fun reactiveSpectralAnalyzer_88HzSubBassSustainAgcAndVisualizerPeakPhysics() {
+        val sr = 48_000
+        val hop = ReactiveSpectralAnalyzer.HOP_SIZE
+        val fftSize = ReactiveSpectralAnalyzer.FFT_SIZE
+        val analyzer = ReactiveSpectralAnalyzer(bandCount = 40)
+        val planner = com.prism.music.ui.player.BassHapticPlanner()
+        val decision = com.prism.music.ui.player.BassHapticPlanner.Decision()
+        val frame = ReactiveAudioFrame(40)
+        val ring = FloatArray(fftSize)
+        val ringMask = fftSize - 1
+
+        // 1. Sustained 55 Hz 808 sub-bass for 0.8s followed by 0.6s silence -> fast sustain engage & clean release
+        var write = 0
+        var sustainCount = 0
+        var releasedCleanly = false
+        var minSustainAmp = Int.MAX_VALUE
+        for (pos in 0 until (sr * 1.4).toInt()) {
+            val s = if (pos < (sr * 0.8).toInt()) (0.55 * sin(2.0 * PI * 55.0 * pos / sr)).toFloat() else 0f
+            ring[write and ringMask] = s
+            write++
+            if (write >= fftSize && (write - fftSize) % hop == 0) {
+                val nowMs = (pos.toLong() * 1000L) / sr
+                analyzer.processCircularWindow(ring, ringMask, (write - fftSize) and ringMask, sr, hop, nowMs, frame)
+                planner.evaluate(
+                    nowMs = nowMs,
+                    bassImpact = frame.bassImpact,
+                    subBassEnergy = frame.subBassEnergy,
+                    level = 2,
+                    playing = true,
+                    hasAmplitude = true,
+                    supportsDryPrimitives = true,
+                    out = decision,
+                )
+                if (decision.action == com.prism.music.ui.player.BassHapticPlanner.Action.SUSTAIN_WAVE) {
+                    sustainCount++
+                    if (decision.sustainAmp < minSustainAmp) minSustainAmp = decision.sustainAmp
+                } else if (decision.action == com.prism.music.ui.player.BassHapticPlanner.Action.RELEASE_TAIL ||
+                    decision.action == com.prism.music.ui.player.BassHapticPlanner.Action.RELEASE_CANCEL
+                ) {
+                    releasedCleanly = true
+                }
+            }
+        }
+        assertTrue("55 Hz 808 sub-bass must trigger continuous SUSTAIN_WAVE (got $sustainCount)", sustainCount >= 5)
+        assertTrue("Level 2 sub-bass amplitude must stay above LRA dead-zone >= 24 (got $minSustainAmp)", minSustainAmp >= 24)
+        assertTrue("Sub-bass must emit clean release when silence starts", releasedCleanly)
+
+        // Monotonic amplitude scaling across levels 1..4
+        val subAmps = (1..4).map { com.prism.music.ui.player.BassHapticPlanner.computeSubAmplitude(0.8f, it, 0.25f) }
+        val kickAmps = (1..4).map { com.prism.music.ui.player.BassHapticPlanner.computeKickAmplitude(0.8f, 0.6f, it) }
+        for (i in 0 until 3) {
+            assertTrue("Sub-bass amp must increase monotonically ($subAmps)", subAmps[i] < subAmps[i + 1])
+            assertTrue("Kick amp must increase monotonically ($kickAmps)", kickAmps[i] < kickAmps[i + 1])
+        }
+
+        // 2. Adaptive AGC boosts quiet -34 dBFS musical tone into expressive visualizer range
+        analyzer.reset()
+        ring.fill(0f)
+        write = 0
+        var maxQuietBand = 0f
+        for (pos in 0 until sr * 3) {
+            val s = (0.020 * sin(2.0 * PI * 440.0 * pos / sr)).toFloat() // ~-34 dBFS quiet acoustic tone
+            ring[write and ringMask] = s
+            write++
+            if (write >= fftSize && (write - fftSize) % hop == 0) {
+                analyzer.processCircularWindow(ring, ringMask, (write - fftSize) and ringMask, sr, hop, (pos * 1000L) / sr, frame)
+                for (b in frame.bands) if (b > maxQuietBand) maxQuietBand = b
+            }
+        }
+        assertTrue("Adaptive AGC should bring quiet -34 dBFS tone clearly alive >= 0.45f (got $maxQuietBand)", maxQuietBand >= 0.45f)
+
+        // 3. ReactiveVisualizerState 120fps peak-hold gravity & optical kick ring
+        val vizState = com.prism.music.ui.player.ReactiveVisualizerState()
+        // Warm up presence & hit a peak on band 4 + hard kick
+        vizState.frame.bassImpact = 0.85f
+        vizState.frame.subBassEnergy = 0.72f
+        vizState.frame.rmsEnergy = 0.65f
+        vizState.frame.bands[4] = 0.92f
+        repeat(40) { vizState.stepPhysics(1f / 120f, com.prism.music.data.prefs.VisualizerStyle.BASS, playing = true) }
+        val peakBeforeDrop = vizState.peakCaps[4]
+        assertTrue("Peak cap should capture high band energy (got $peakBeforeDrop)", peakBeforeDrop >= 0.60f)
+        assertTrue("Hard kick should launch optical resonance ring", vizState.kickRingProgress < 1f)
+
+        // Drop signal to 0 and advance past 0.16s peak-hold window -> peakCap glides downward under gravity
+        vizState.frame.clear()
+        repeat(60) { vizState.stepPhysics(1f / 120f, com.prism.music.data.prefs.VisualizerStyle.BASS, playing = true) }
+        assertTrue(
+            "Peak cap must glide down under gravity after hold expires (before=$peakBeforeDrop, after=${vizState.peakCaps[4]})",
+            vizState.peakCaps[4] < peakBeforeDrop,
+        )
+    }
 }

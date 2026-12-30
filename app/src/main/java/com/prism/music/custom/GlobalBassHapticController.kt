@@ -163,6 +163,7 @@ class GlobalBassHapticController(
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val engine = BassHapticEngine(context.applicationContext)
     private val audioFrame = ReactiveAudioFrame(ReactiveAudioEngine.BAND_COUNT)
+    private val scanFrame = ReactiveAudioFrame(ReactiveAudioEngine.BAND_COUNT)
     private val hapticDelayQueue = HapticDelayQueue()
     private val dueFrameScratch = MutableDelayedHapticFrame()
 
@@ -184,6 +185,7 @@ class GlobalBassHapticController(
     @Volatile private var bluetoothAudioConnected: Boolean = false
     private var screenInteractive: Boolean = true
     private var currentSongId: String? = null
+    private var lastSampledPosMs: Long = Long.MIN_VALUE
 
     private val audioDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
@@ -275,18 +277,21 @@ class GlobalBassHapticController(
     fun onSongChanged() {
         if (TvDevice.isTv(context)) return
         currentSongId = player.currentMediaItem?.toSong()?.id ?: player.currentMediaItem?.mediaId
+        lastSampledPosMs = Long.MIN_VALUE
         hapticDelayQueue.clear()
         engine.reset(cancelActive = true)
         syncLoop()
     }
 
     fun onSeek() {
+        lastSampledPosMs = Long.MIN_VALUE
         hapticDelayQueue.clear()
     }
 
     fun onPlaybackChanged() {
         if (TvDevice.isTv(context)) return
         if (!player.isPlaying) {
+            lastSampledPosMs = Long.MIN_VALUE
             hapticDelayQueue.clear()
         }
         refreshBluetoothRoute()
@@ -311,6 +316,35 @@ class GlobalBassHapticController(
         if (!audioCallbackRegistered) return
         audioCallbackRegistered = false
         runCatching { audioManager?.unregisterAudioDeviceCallback(audioDeviceCallback) }
+    }
+
+    /**
+     * 직전 샘플 시점과 현재 [targetPosMs] 사이의 짧은 구간(최대 48ms, 8ms 간격)을 스캔해
+     * 프레임 지터 사이에 숨은 순간 킥 피크를 누락 없이 포착합니다 (0 allocation).
+     */
+    private fun samplePeakPreserving(targetPosMs: Long, mediaIdHash: Int): Boolean {
+        val matched = ReactiveAudioEngine.sampleAt(targetPosMs, mediaIdHash, audioFrame)
+        val prev = lastSampledPosMs
+        lastSampledPosMs = targetPosMs
+        if (!matched) {
+            audioFrame.decay(TICK_INTERVAL_MS / 1000f)
+            return false
+        }
+        val gap = targetPosMs - prev
+        if (prev != Long.MIN_VALUE && gap in 11L..48L) {
+            var peakBass = audioFrame.bassImpact
+            var t = prev + 8L
+            var probes = 0
+            while (t < targetPosMs && probes < 4) {
+                if (ReactiveAudioEngine.sampleAt(t, mediaIdHash, scanFrame) && scanFrame.bassImpact > peakBass) {
+                    peakBass = scanFrame.bassImpact
+                }
+                t += 8L
+                probes++
+            }
+            audioFrame.bassImpact = peakBass
+        }
+        return true
     }
 
     private fun syncLoop() {
@@ -346,8 +380,7 @@ class GlobalBassHapticController(
                         // presetDelayMs(0..1200ms)만큼 지연 실행 (블루투스 중복 지연 방지)
                         val leadMs = ((MOTOR_LEAD_MS - syncOffsetMs.toLong()) * speed).toLong()
                         val samplePosMs = (player.currentPosition + leadMs).coerceAtLeast(0L)
-                        val matched = ReactiveAudioEngine.sampleAt(samplePosMs, songId.hashCode(), audioFrame)
-                        if (!matched) audioFrame.decay(0.016f)
+                        samplePeakPreserving(samplePosMs, songId.hashCode())
                         val nowMs = SystemClock.elapsedRealtime()
                         hapticDelayQueue.enqueue(
                             nowMs = nowMs,
@@ -366,7 +399,7 @@ class GlobalBassHapticController(
                         }
                     } else {
                         if (hapticDelayQueue.size > 0) hapticDelayQueue.clear()
-                        // 물리 진동 모터 기동 리드(+14ms) 적용 후, 사용자 싱크 오프셋 + 블루투스 자동 지연 보정 반영
+                        // 물리 진동 모터 기동 리드(+16ms) 적용 후, 사용자 싱크 오프셋 + 블루투스 자동 지연 보정 반영
                         val effectiveDelayMs = computeEffectiveHapticDelayMs(
                             baseSyncMs = syncOffsetMs,
                             isBluetoothConnected = bluetoothAudioConnected,
@@ -375,8 +408,7 @@ class GlobalBassHapticController(
                         )
                         val leadMs = ((MOTOR_LEAD_MS - effectiveDelayMs.toLong()) * speed).toLong()
                         val samplePosMs = (player.currentPosition + leadMs).coerceAtLeast(0L)
-                        val matched = ReactiveAudioEngine.sampleAt(samplePosMs, songId.hashCode(), audioFrame)
-                        if (!matched) audioFrame.decay(0.016f)
+                        samplePeakPreserving(samplePosMs, songId.hashCode())
                         engine.step(
                             bassImpact = audioFrame.bassImpact,
                             subBassEnergy = audioFrame.subBassEnergy,
@@ -384,7 +416,7 @@ class GlobalBassHapticController(
                             playing = true,
                         )
                     }
-                    delay(16L)
+                    delay(TICK_INTERVAL_MS)
                 }
             } finally {
                 if (tickJob == coroutineContext[Job]) {
@@ -403,12 +435,14 @@ class GlobalBassHapticController(
     }
 
     private fun releaseAudioAndResetEngine() {
+        lastSampledPosMs = Long.MIN_VALUE
         hapticDelayQueue.clear()
         if (audioAcquired) {
             audioAcquired = false
             ReactiveAudioEngine.release()
         }
         audioFrame.clear()
+        scanFrame.clear()
         engine.reset(cancelActive = true)
     }
 
@@ -434,7 +468,9 @@ class GlobalBassHapticController(
     }
 
     private companion object {
-        /** LRA 리니어 모터 IPC + 물리 기동 시간(~14ms) 선행 보정. */
-        const val MOTOR_LEAD_MS = 14L
+        /** LRA 리니어 모터 IPC + 물리 기동 시간(~16ms) 선행 보정. */
+        const val MOTOR_LEAD_MS = 16L
+        /** 100Hz 고속 햅틱 샘플링 주기 (지터 반감 + 순간 킥 포착 정밀도 향상). */
+        const val TICK_INTERVAL_MS = 10L
     }
 }

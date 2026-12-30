@@ -1416,6 +1416,21 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         }
         // Status-bar scrim (none on the White background, whose status bar has dark icons)
         if (!inkLight) Box(Modifier.fillMaxWidth().height(statusTop + DISMISS_STRIP).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.32f), Color.Transparent))))
+        // 120fps 하단 실크 하모닉 웨이브 (비주얼라이저 ON 시에만, 하단 컨트롤 가독성 스크림 아래에서 은은하게 반응)
+        if (!inkLight && !videoMode && !videoBehind && reactiveState != null) {
+            ObsidianAcousticHorizon(
+                state = reactiveState,
+                primaryColor = obsidianMood.orb1Color,
+                secondaryColor = obsidianMood.orb2Color,
+                visibilityProvider = {
+                    if (wide) 1f else (1f - fullBlurState.value).coerceIn(0f, 1f) * (1f - 2f * p()).coerceIn(0f, 1f)
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(88.dp),
+            )
+        }
         // 밝은 앨범 커버나 강한 비주얼라이저 블룸에서도 하단 제목·시크바·컨트롤 가독성 유지 (일시정지 시 함께 부드럽게 페이드아웃)
         ReactiveControlLegibilityScrim(
             state = reactiveState,
@@ -1644,8 +1659,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             val rawRatio = pc.videoAspectRatio.value
                             val dynRatio = com.prism.music.playback.clampPortraitVideoAspectRatio(rawRatio)
                             val videoSlotHeight = fullArt + ART_TITLE_GAP / 2
-                            val fullBleedWidth = (sleeveMaxWidth + PLAYER_GUTTER * 2).coerceAtLeast(160.dp)
-                            val videoDynHeight = (fullBleedWidth / dynRatio)
+                            val columnVideoWidth = sleeveMaxWidth.coerceAtLeast(160.dp)
+                            val videoDynHeight = (columnVideoWidth / dynRatio)
                                 .coerceAtMost(videoSlotHeight)
                             val centeredBottom = (videoSlotHeight + videoDynHeight) / 2f
                             statusTop + DISMISS_STRIP + ART_BOX_TOP_PAD + groupTop + centeredBottom + 6.dp
@@ -1662,7 +1677,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     fun titleTop(): Dp = lerp(groupTop + fullArt + ART_TITLE_GAP + titleDrop, 0.dp, p())
                     fun titleStart(): Dp = lerp(0.dp, THUMB_SIZE + 12.dp, p())
 
-                    // ---- Cinema Video Frame: 0.dp sharp corners + edge-to-edge full-bleed with upper/lower ambient cove lighting.
+                    // ---- Cinema Video Frame: 0.dp sharp corners, horizontally aligned flush with artist row & bottom PlayheadScrubber (PLAYER_GUTTER).
                     if (videoMode && !collapsePastHalf) {
                         val rawVideoRatio by pc.videoAspectRatio.collectAsState()
                         val portraitVideoRatio = com.prism.music.playback.clampPortraitVideoAspectRatio(rawVideoRatio)
@@ -1712,15 +1727,13 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             }
                         }
                         val videoSlotHeight = fullArt + ART_TITLE_GAP / 2
-                        val fullBleedVideoWidth = (sleeveMaxWidth + PLAYER_GUTTER * 2).coerceAtLeast(160.dp)
-                        val fittedVideoWidth = minOf(fullBleedVideoWidth, videoSlotHeight * portraitVideoRatio)
+                        val columnVideoWidth = sleeveMaxWidth.coerceAtLeast(160.dp)
+                        val fittedVideoWidth = minOf(columnVideoWidth, videoSlotHeight * portraitVideoRatio)
                         val fittedVideoHeight = (fittedVideoWidth / portraitVideoRatio).coerceAtMost(videoSlotHeight)
                         Box(
                             Modifier
-                                // requiredWidth wider than the column overflows equally on
-                                // both sides, so this already reaches both screen edges.
                                 .offset { IntOffset(0, artTop().roundToPx()) }
-                                .requiredWidth(fullBleedVideoWidth)
+                                .fillMaxWidth()
                                 .height(videoSlotHeight)
                                 .graphicsLayer {
                                     clip = false
@@ -1747,7 +1760,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         ) {
                             if (!videoBehind) {
                                 val videoBreathPhase = rememberObsidianVideoBreathPhase()
-                                // 0.dp sharp full-bleed cinema frame: spans edge-to-edge horizontally with zero corner clipping;
+                                // 0.dp sharp cinema frame aligned to PLAYER_GUTTER (artist row & bottom seekbar width);
                                 // upper/lower theater cove lighting spills behind the top and bottom edges.
                                 val frameModifier = if (videoFill) {
                                     Modifier.fillMaxSize()
@@ -1963,6 +1976,34 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                     val dimmer = backlightIntensityState.value.coerceIn(0f, 1f)
                                     coverReactiveVis() * (dimmer * dimmer * dimmer)
                                 },
+                                midHighProvider = {
+                                    val st = reactiveState
+                                    if (st != null) {
+                                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
+                                        st.melodyShimmer.coerceIn(0f, 1f)
+                                    } else 0f
+                                },
+                                subBassProvider = {
+                                    val st = reactiveState
+                                    if (st != null) {
+                                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
+                                        st.subGlowSmooth.coerceIn(0f, 1f)
+                                    } else 0f
+                                },
+                                kickRingProgressProvider = {
+                                    val st = reactiveState
+                                    if (st != null) {
+                                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
+                                        st.kickRingProgress
+                                    } else 1f
+                                },
+                                kickRingStrengthProvider = {
+                                    val st = reactiveState
+                                    if (st != null) {
+                                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
+                                        st.kickRingStrength
+                                    } else 0f
+                                },
                                 modifier = Modifier.matchParentSize(),
                             )
                         }
@@ -2043,12 +2084,30 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         }
                     }
 
-                    // ---- Credits: title, artist, like, menu
+                    // ---- NOCT Studio Hairline Spectrum Bar (centered in the artwork-to-title gap when Visualizer is ON)
                     val commentsTitleAlpha by animateFloatAsState(
                         if (showComments && !wide) 0f else 1f,
                         tween(180),
                         label = "commentsTitleAlpha",
                     )
+                    if (reactiveState != null && !collapsePastHalf && !heroMode && !videoMode && !lyricsOpen && !queueOpen && !statsOpen) {
+                        val spectrumGapHeight = (ART_TITLE_GAP + titleDrop - 6.dp).coerceIn(10.dp, 16.dp)
+                        val spectrumTop = groupTop + fullArt + ((ART_TITLE_GAP + titleDrop - spectrumGapHeight) / 2f)
+                        ObsidianReactiveSpectrumBar(
+                            state = reactiveState,
+                            primaryColor = obsidianMood.orb1Color,
+                            secondaryColor = obsidianMood.orb2Color,
+                            visibilityProvider = {
+                                if (CoverFlight.flying) 0f
+                                else (1f - 2f * p()).coerceIn(0f, 1f) * ctl() * commentsTitleAlpha
+                            },
+                            modifier = Modifier
+                                .offset { IntOffset(artStart().roundToPx(), spectrumTop.roundToPx()) }
+                                .size(width = artWidth, height = spectrumGapHeight),
+                        )
+                    }
+
+                    // ---- Credits: title, artist, like, menu
                     Row(
                         Modifier
                             .fillMaxWidth()

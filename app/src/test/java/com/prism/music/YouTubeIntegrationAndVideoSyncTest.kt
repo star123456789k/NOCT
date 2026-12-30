@@ -702,6 +702,53 @@ class YouTubeIntegrationAndVideoSyncTest {
         assertFalse("PlayerPage must not leak '(기본 OFF)' spec jargon", playerPage.contains("플레이어 추상 광학 대기 (기본 OFF)"))
     }
 
+    @Test
+    fun playerUiPolish_enforcesCompactCaptionSheetAlignedPortraitVideoMinimalFullscreenHudAndNoMenuEditRow() {
+        val root = locateProjectRoot()
+
+        // 1. VideoCaptionSheet simplified with collapsible auto-translate sub-view
+        val captionSheet = File(root, "app/src/main/java/com/prism/music/ui/components/VideoDownloadSheet.kt").readText()
+        assertTrue("VideoCaptionSheet must use pickingAutoTranslate sub-view state", captionSheet.contains("pickingAutoTranslate"))
+        assertTrue("VideoCaptionSheet must show collapsed auto-translate row with chevron", captionSheet.contains("showChevron = true"))
+        assertFalse("VideoCaptionSheet must not show verbose auto-select boilerplate row", captionSheet.contains("자동 선택 (제공 자막 우선"))
+        assertFalse("VideoCaptionSheet must not duplicate Off row with verbose copy", captionSheet.contains("자막 사용 안 함"))
+
+        // 2. Portrait video/MV aligns horizontally to sleeveMaxWidth (PLAYER_GUTTER) instead of overflowing screen edges
+        val nowPlaying = File(root, "app/src/main/java/com/prism/music/ui/player/NowPlaying.kt").readText()
+        assertTrue("Portrait video must compute width from sleeveMaxWidth", nowPlaying.contains("val columnVideoWidth = sleeveMaxWidth.coerceAtLeast(160.dp)"))
+        assertFalse("Portrait video must not overflow past PLAYER_GUTTER with fullBleedVideoWidth", nowPlaying.contains("fullBleedVideoWidth"))
+        assertTrue("NowPlaying must wire ObsidianReactiveSpectrumBar", nowPlaying.contains("ObsidianReactiveSpectrumBar("))
+        assertTrue("NowPlaying must wire ObsidianAcousticHorizon", nowPlaying.contains("ObsidianAcousticHorizon("))
+
+        // 3. FullscreenVideo HUD removes quality/BT pills and bottom 4-button row, using Settings icon for options sheet
+        val fullscreenVideo = File(root, "app/src/main/java/com/prism/music/ui/player/NowPlayingVideo.kt").readText()
+        val hudSection = fullscreenVideo.substringAfter("// ---- Top cinema HUD bar")
+            .substringBefore("if (!pip) {")
+        assertTrue("Fullscreen top HUD must use Settings icon", hudSection.contains("icon = PrismIcons.Settings"))
+        assertFalse("Fullscreen top HUD must not display standalone BT sync pill", hudSection.contains("BT +\${effectiveBtVideoSyncMs}ms"))
+        assertFalse("Fullscreen top HUD must not display standalone quality pill", hudSection.contains("showQualitySheet = true"))
+        assertFalse("Fullscreen bottom bar must not display standalone speed pill", hudSection.contains("showSpeedSheet = true"))
+        assertFalse("Fullscreen bottom bar must not display standalone comments pill", hudSection.contains("showCommentsSheet = true"))
+        assertFalse("Fullscreen bottom bar must not display standalone Watch Later pill", hudSection.contains("c.watchLater.toggle"))
+        assertFalse("Fullscreen bottom bar must not display standalone download pill", hudSection.contains("showDownloadSheet = true"))
+        assertTrue("Fullscreen bottom bar must keep PlayheadScrubber", hudSection.contains("PlayheadScrubber(position, pc.shownDuration)"))
+        val optionsSheetSection = fullscreenVideo.substringAfter("private fun FullscreenVideoOptionsSheet(")
+        assertTrue("Settings sheet must retain video quality", optionsSheetSection.contains("onQuality"))
+        assertTrue("Settings sheet must retain BT video sync", optionsSheetSection.contains("onAudioSync"))
+        assertTrue("Settings sheet must retain playback speed", optionsSheetSection.contains("onSpeed"))
+        assertTrue("Settings sheet must retain comments", optionsSheetSection.contains("onComments"))
+        assertTrue("Settings sheet must retain Watch Later", optionsSheetSection.contains("onToggleWatchLater"))
+        assertTrue("Settings sheet must retain video download", optionsSheetSection.contains("onDownload"))
+
+        // 4. PlayerOptionsSheet removes "이 메뉴 편집" while preserving MenuEditorSheet for Settings
+        val playerOptions = File(root, "app/src/main/java/com/prism/music/ui/player/PlayerOptions.kt").readText()
+        val playerOptionsSheetBody = playerOptions.substringAfter("fun PlayerOptionsSheet(")
+            .substringBefore("private fun PlayerOptionsTabBar(")
+        assertFalse("PlayerOptionsSheet must not include edit_this_menu row", playerOptionsSheetBody.contains("edit_this_menu"))
+        assertFalse("PlayerOptionsSheet must not open MenuEditorSheet", playerOptionsSheetBody.contains("MenuEditorSheet"))
+        assertTrue("MenuEditorSheet must stay available for Settings -> Player", playerOptions.contains("fun MenuEditorSheet("))
+    }
+
     private fun locateProjectRoot(): File {
         var dir = File(System.getProperty("user.dir") ?: ".").canonicalFile
         repeat(4) {

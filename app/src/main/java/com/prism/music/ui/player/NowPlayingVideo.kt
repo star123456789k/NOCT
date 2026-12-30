@@ -558,16 +558,6 @@ internal fun FullscreenVideo(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (!song.isLive && !song.isLocal) {
-                            FullscreenHudPill(
-                                label = liveVideoQuality?.let { "${it}p" } ?: "${settings.videoMaxHeight}p",
-                                active = liveVideoQuality != null,
-                                mono = true,
-                            ) {
-                                controlsTick++
-                                showQualitySheet = true
-                            }
-                        }
                         if (!song.isEpisode && !song.isLocal) {
                             val captionLabel = when {
                                 !showVideoLyrics -> com.prism.music.trBi("자막 끄기", "CC Off")
@@ -586,16 +576,6 @@ internal fun FullscreenVideo(
                                 showCaptionSheet = true
                             }
                         }
-                        if (effectiveBtVideoSyncMs > 0) {
-                            FullscreenHudPill(
-                                label = "BT +${effectiveBtVideoSyncMs}ms",
-                                active = true,
-                                mono = true,
-                            ) {
-                                controlsTick++
-                                showSyncSheet = true
-                            }
-                        }
                         // Fit / Fill toggle right in top HUD
                         FullscreenHudIconButton(
                             icon = if (fillScreen) VideoFitArrowsIcon else VideoFillArrowsIcon,
@@ -605,10 +585,10 @@ internal fun FullscreenVideo(
                             controlsTick++
                             fillScreen = !fillScreen
                         }
-                        // Fullscreen Options (⋯) button
+                        // Fullscreen Settings button (houses quality, BT sync, speed, comments, Watch Later, download, etc.)
                         FullscreenHudIconButton(
-                            icon = PrismIcons.More,
-                            description = com.prism.music.trBi("영상 옵션", "Video options"),
+                            icon = PrismIcons.Settings,
+                            description = com.prism.music.trBi("영상 설정", "Video settings"),
                         ) {
                             controlsTick++
                             showOptionsSheet = true
@@ -693,79 +673,15 @@ internal fun FullscreenVideo(
                     }
                 }
 
-                // ---- Bottom cinema bar: Scrubber + compact quick-action row
+                // ---- Bottom cinema bar: Scrubber only (all quick actions live in the Settings button)
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .displayCutoutPadding()
-                        .padding(horizontal = 28.dp, vertical = 10.dp),
+                        .padding(horizontal = 28.dp, vertical = 12.dp),
                 ) {
                     PlayheadScrubber(position, pc.shownDuration)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (isYouTubeOnly) {
-                            Text(
-                                text = "YOUTUBE",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
-                                    fontSize = 9.5.sp,
-                                    letterSpacing = 1.sp,
-                                ),
-                                color = Color.White.copy(alpha = 0.55f),
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        FullscreenHudPill(
-                            label = if (kotlin.math.abs(playbackSpeed - 1f) < 0.01f) "1.0x" else String.format(java.util.Locale.ROOT, "%.2gx", playbackSpeed),
-                            icon = PrismIcons.Speed,
-                            active = kotlin.math.abs(playbackSpeed - 1f) >= 0.01f,
-                            mono = true,
-                        ) {
-                            controlsTick++
-                            showSpeedSheet = true
-                        }
-                        if (commentsSupported) {
-                            FullscreenHudPill(
-                                label = com.prism.music.trBi("댓글", "Comments"),
-                                icon = com.prism.music.custom.CustomCommentIcons.Comment,
-                            ) {
-                                controlsTick++
-                                showCommentsSheet = true
-                            }
-                        }
-                        if (!song.isLocal && !song.isRss) {
-                            FullscreenHudPill(
-                                label = com.prism.music.trBi("나중에 보기", "Watch Later"),
-                                icon = if (inWatchLater) PrismIcons.BookmarkFilled else PrismIcons.Bookmark,
-                                active = inWatchLater,
-                            ) {
-                                controlsTick++
-                                val added = c.watchLater.toggle(song, youtubeOnly = isYouTubeOnly)
-                                if (added) haptics.playlistAddedConfirm() else haptics.lyricMicroTap()
-                                android.widget.Toast.makeText(
-                                    context,
-                                    if (added) com.prism.music.trBi("나중에 보기에 추가됨", "Added to Watch Later")
-                                    else com.prism.music.trBi("나중에 보기에서 삭제됨", "Removed from Watch Later"),
-                                    android.widget.Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                        }
-                        if (!song.isLocal && !song.isLive && !song.isRss) {
-                            FullscreenHudPill(
-                                label = com.prism.music.trBi("저장", "Download"),
-                                icon = PrismIcons.Download,
-                            ) {
-                                controlsTick++
-                                showDownloadSheet = true
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -966,7 +882,7 @@ private fun FullscreenHudPill(
 }
 
 /**
- * Comprehensive Obsidian v2.0 options sheet launched from the fullscreen video player (`⋯`).
+ * Comprehensive Obsidian v2.0 settings sheet launched from the fullscreen video Settings button.
  */
 @Composable
 private fun FullscreenVideoOptionsSheet(
@@ -1004,7 +920,7 @@ private fun FullscreenVideoOptionsSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "FULLSCREEN OPTIONS",
+                text = "VIDEO SETTINGS",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
                     letterSpacing = 1.4.sp,
@@ -1012,7 +928,7 @@ private fun FullscreenVideoOptionsSheet(
                 color = Color.White.copy(alpha = 0.30f),
             )
             Text(
-                text = com.prism.music.trBi("전체화면 영상 옵션", "Fullscreen Video Options"),
+                text = com.prism.music.trBi("영상 설정", "Video Settings"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = ObsidianColors.TextPrimary,

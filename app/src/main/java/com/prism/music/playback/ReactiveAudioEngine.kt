@@ -92,13 +92,26 @@ class ReactiveSpectralAnalyzer(
     private val mag = FloatArray(HALF_FFT + 1)
     private val prevMag = FloatArray(HALF_FFT + 1)
     private val smoothBands = FloatArray(bandCount)
+    private val rawBandDb = FloatArray(bandCount)
 
+    // 2-pole Butterworth time-domain LPFs for sub-bass (88 Hz) & kick punch (145 Hz):
+    // solves 1024-pt FFT low-frequency bin coarseness (~46.9 Hz/bin @ 48 kHz) with zero extra latency or GC.
+    private var subB0 = 0f; private var subB1 = 0f; private var subB2 = 0f
+    private var subA1 = 0f; private var subA2 = 0f
+    private var subZ1 = 0f; private var subZ2 = 0f
+
+    private var kickB0 = 0f; private var kickB1 = 0f; private var kickB2 = 0f
+    private var kickA1 = 0f; private var kickA2 = 0f
+    private var kickZ1 = 0f; private var kickZ2 = 0f
+
+    private var prevTdKickRms = 0f
     private var emaBass = 0f
     private var emaFlux = 0f
     private var bassEnv = 0f
     private var smoothSubBass = 0f
     private var smoothMidHigh = 0f
     private var smoothRms = 0f
+    private var bandAgcDb = -16f
     private var hasPrevMag = false
 
     private var cachedSampleRate = 0
@@ -108,12 +121,17 @@ class ReactiveSpectralAnalyzer(
     fun reset() {
         prevMag.fill(0f)
         smoothBands.fill(0f)
+        rawBandDb.fill(-96f)
+        subZ1 = 0f; subZ2 = 0f
+        kickZ1 = 0f; kickZ2 = 0f
+        prevTdKickRms = 0f
         emaBass = 0f
         emaFlux = 0f
         bassEnv = 0f
         smoothSubBass = 0f
         smoothMidHigh = 0f
         smoothRms = 0f
+        bandAgcDb = -16f
         hasPrevMag = false
     }
 
@@ -132,6 +150,33 @@ class ReactiveSpectralAnalyzer(
             bandHighBin[i] = (next / binHz).toFloat().coerceIn(bandLowBin[i], HALF_FFT.toFloat())
             f = next
         }
+        configureButterworthLpf(sr, 88.0) { b0, b1, b2, a1, a2 ->
+            subB0 = b0; subB1 = b1; subB2 = b2; subA1 = a1; subA2 = a2
+        }
+        configureButterworthLpf(sr, 145.0) { b0, b1, b2, a1, a2 ->
+            kickB0 = b0; kickB1 = b1; kickB2 = b2; kickA1 = a1; kickA2 = a2
+        }
+        subZ1 = 0f; subZ2 = 0f
+        kickZ1 = 0f; kickZ2 = 0f
+    }
+
+    private inline fun configureButterworthLpf(
+        sampleRate: Int,
+        cutoffHz: Double,
+        assign: (Float, Float, Float, Float, Float) -> Unit,
+    ) {
+        val fc = cutoffHz.coerceIn(20.0, sampleRate * 0.40)
+        val omega = 2.0 * PI * fc / sampleRate
+        val sn = sin(omega)
+        val cs = cos(omega)
+        val alpha = sn / (2.0 * 0.7071067811865476) // Butterworth Q = 1/sqrt(2)
+        val a0 = 1.0 + alpha
+        val b0 = ((1.0 - cs) * 0.5) / a0
+        val b1 = (1.0 - cs) / a0
+        val b2 = b0
+        val a1 = (-2.0 * cs) / a0
+        val a2 = (1.0 - alpha) / a0
+        assign(b0.toFloat(), b1.toFloat(), b2.toFloat(), a1.toFloat(), a2.toFloat())
     }
 
     /**
@@ -149,18 +194,49 @@ class ReactiveSpectralAnalyzer(
     ) {
         val sr = sampleRate.coerceAtLeast(8_000)
         ensureBandTable(sr)
-        val hopSec = hopSamples.toFloat() / sr
+        val safeHop = hopSamples.coerceIn(1, FFT_SIZE)
+        val hopSec = safeHop.toFloat() / sr
+        val tdStart = if (!hasPrevMag) 0 else (FFT_SIZE - safeHop)
 
-        // 1. 시간 영역 RMS + Hann 윈도우 적용 + 비트 리버스 배치
+        // 1. 시간 영역 RMS + 2-Pole Butterworth Sub/Kick LPF + Hann 윈도우 적용 + 비트 리버스 배치
         var sumSq = 0.0
+        var tdSubSq = 0.0
+        var tdKickSq = 0.0
+        var tdKickPeak = 0f
+        var tdCount = 0
+        var sZ1 = subZ1
+        var sZ2 = subZ2
+        var kZ1 = kickZ1
+        var kZ2 = kickZ2
         for (i in 0 until FFT_SIZE) {
             val raw = ring[(startIdx + i) and ringMask]
             val x = if (raw.isFinite()) raw else 0f
             sumSq += (x * x).toDouble()
+            if (i >= tdStart) {
+                val subY = subB0 * x + sZ1
+                sZ1 = subB1 * x - subA1 * subY + sZ2
+                sZ2 = subB2 * x - subA2 * subY
+                val kickY = kickB0 * x + kZ1
+                kZ1 = kickB1 * x - kickA1 * kickY + kZ2
+                kZ2 = kickB2 * x - kickA2 * kickY
+                tdSubSq += (subY * subY).toDouble()
+                tdKickSq += (kickY * kickY).toDouble()
+                val kAbs = kotlin.math.abs(kickY)
+                if (kAbs > tdKickPeak) tdKickPeak = kAbs
+                tdCount++
+            }
             val dst = BIT_REV[i]
             re[dst] = x * HANN[i]
             im[dst] = 0f
         }
+        // Flush denormals to 0 so silence costs zero CPU
+        subZ1 = if (kotlin.math.abs(sZ1) < 1e-18f) 0f else sZ1
+        subZ2 = if (kotlin.math.abs(sZ2) < 1e-18f) 0f else sZ2
+        kickZ1 = if (kotlin.math.abs(kZ1) < 1e-18f) 0f else kZ1
+        kickZ2 = if (kotlin.math.abs(kZ2) < 1e-18f) 0f else kZ2
+
+        val tdSubRms = if (tdCount > 0) sqrt((tdSubSq / tdCount).toFloat()) else 0f
+        val tdKickRms = if (tdCount > 0) sqrt((tdKickSq / tdCount).toFloat()) else 0f
 
         // 2. 제자리(in-place) Radix-2 Cooley-Tukey FFT
         var halfSize = 1
@@ -197,56 +273,15 @@ class ReactiveSpectralAnalyzer(
             mag[k] = sqrt(r * r + q * q) * normScale
         }
 
-        // 4. 전체 성량 에너지 (rmsEnergy): 느린 스무딩(τ = 0.55s)으로 사비/잔잔한 구간 구분
+        // 4. 전체 성량 에너지 (rmsEnergy): 느린 스무딩(τ = 0.52s)으로 사비/잔잔한 구간 구분
         val rms = sqrt((sumSq / FFT_SIZE).toFloat())
         val rmsDb = 20f * log10(rms + 1e-6f)
-        val rmsNorm = ((rmsDb + 42f) / 36f).coerceIn(0f, 1f)
-        val alphaRms = 1f - exp((-hopSec / 0.55f).toDouble()).toFloat()
+        val rmsNorm = ((rmsDb + 44f) / 38f).coerceIn(0f, 1f)
+        val alphaRms = 1f - exp((-hopSec / 0.52f).toDouble()).toFloat()
         smoothRms += (rmsNorm - smoothRms) * alphaRms
 
-        // 5. 저음 타격감 (bassImpact): 20~120Hz 구간 직전 0.40s 이동 평균 대비 급상승량(Spectral Flux) + Instant Attack / Exponential Decay
+        // 5. 중·고음 에너지 (midHighEnergy: 300Hz ~ 10kHz 보컬·기타·피아노·심벌) — 저음 도미넌스 가드에 먼저 사용
         val binHz = sr.toFloat() / FFT_SIZE
-        var bassSum = 0f
-        var fluxSum = 0f
-        var bassWeight = 0f
-        val maxBassBin = min(HALF_FFT, ((120f / binHz) + 1.5f).toInt())
-        for (k in 1..maxBassBin) {
-            val binLo = (k - 0.5f) * binHz
-            val binHi = (k + 0.5f) * binHz
-            val overlap = (min(binHi, 120f) - max(binLo, 20f)) / binHz
-            if (overlap > 0f) {
-                val m = mag[k]
-                bassSum += m * overlap
-                val diff = if (hasPrevMag) max(0f, m - prevMag[k]) else m
-                fluxSum += diff * overlap
-                bassWeight += overlap
-            }
-        }
-        val denom = max(bassWeight, 0.5f)
-        val bassE = bassSum / denom
-        val bassF = fluxSum / denom
-
-        // 직전 이동 평균(emaBass, emaFlux) 대비 순간 급상승 비율
-        val surgeE = ((bassE - emaBass * 1.12f) / (emaBass + 0.08f)).coerceAtLeast(0f)
-        val surgeF = ((bassF - emaFlux * 1.10f) / (emaFlux + 0.05f)).coerceAtLeast(0f)
-        // 극저음량 노이즈(무음 구간) 오발 방지 게이트
-        val noiseGate = ((bassE - 0.012f) / 0.055f).coerceIn(0f, 1f)
-        val rawImpact = ((surgeE * 0.28f + surgeF * 0.36f) * noiseGate).coerceIn(0f, 1f)
-
-        // Instant Attack / Exponential Decay (τ = 135ms)
-        if (rawImpact >= bassEnv) {
-            bassEnv = rawImpact
-        } else {
-            bassEnv *= exp((-hopSec / 0.135f).toDouble()).toFloat()
-            if (bassEnv < 0.001f) bassEnv = 0f
-        }
-
-        // 이동 평균(0.40s)은 현재 프레임 타격 판정 이후 갱신
-        val alphaEma = 1f - exp((-hopSec / 0.40f).toDouble()).toFloat()
-        emaBass += (bassE - emaBass) * alphaEma
-        emaFlux += (bassF - emaFlux) * alphaEma
-
-        // 6. 중·고음 에너지 (midHighEnergy: 300Hz ~ 10kHz 보컬·기타·피아노·심벌)
         val mhStart = max(1, (300f / binHz).toInt())
         val mhEnd = min(HALF_FFT, (10_000f / binHz).toInt())
         var mhSq = 0f
@@ -259,52 +294,95 @@ class ReactiveSpectralAnalyzer(
         val mhRms = if (mhCount > 0) sqrt(mhSq / mhCount) else 0f
         val mhDb = 20f * log10(mhRms + 1e-6f)
         val mhNorm = ((mhDb + 54f) / 36f).coerceIn(0f, 1f)
-        val mhTau = if (mhNorm > smoothMidHigh) 0.045f else 0.165f
+        val mhTau = if (mhNorm > smoothMidHigh) 0.042f else 0.155f
         val alphaMh = 1f - exp((-hopSec / mhTau).toDouble()).toFloat()
         smoothMidHigh += (mhNorm - smoothMidHigh) * alphaMh
 
-        // 6b. 강한 극저음 드랍 지속 에너지 (20~72Hz 진성 서브베이스 주력 + 72~95Hz 보조 롤오프)
-        // 일반 보컬·기타·평범한 베이스라인(95~155Hz)은 완전히 배제하고, 크고 묵직한 극저음 드랍 구간에서만 서서히 상승합니다.
-        var subSq = 0f
-        var subW = 0f
-        var lowSq = 0f
-        var lowW = 0f
-        val maxLowBin = min(HALF_FFT, ((100f / binHz) + 1.5f).toInt())
-        for (k in 1..maxLowBin) {
+        // 6. 하이브리드 저음 타격감 (bassImpact):
+        //    FFT 25~145Hz 스펙트럼 플럭스 + 시간 영역 145Hz LPF 트랜지언트 + 피크 보호 비대칭 베이스라인
+        //    (4-on-the-floor 연속 킥 드롭에서도 베이스라인이 킥을 삼키지 않도록 상한 클램핑)
+        var bassSum = 0f
+        var fluxSum = 0f
+        var bassWeight = 0f
+        val maxBassBin = min(HALF_FFT, ((145f / binHz) + 1.5f).toInt())
+        for (k in 1..maxBassBin) {
             val binLo = (k - 0.5f) * binHz
             val binHi = (k + 0.5f) * binHz
-            val m = mag[k]
-            val m2 = m * m
-            val subOv = (min(binHi, 72f) - max(binLo, 20f)) / binHz
-            if (subOv > 0f) {
-                subSq += m2 * subOv
-                subW += subOv
-            }
-            val lowOv = (min(binHi, 95f) - max(binLo, 72f)) / binHz
-            if (lowOv > 0f) {
-                lowSq += m2 * lowOv
-                lowW += lowOv
+            val overlap = (min(binHi, 145f) - max(binLo, 25f)) / binHz
+            if (overlap > 0f) {
+                val centerFreq = k * binHz
+                val punchWeight = if (centerFreq <= 115f) 1.0f else 0.72f
+                val w = overlap * punchWeight
+                val m = mag[k]
+                bassSum += m * w
+                val diff = if (hasPrevMag) max(0f, m - prevMag[k]) else m
+                fluxSum += diff * w
+                bassWeight += w
             }
         }
-        val subRms = if (subW > 0.01f) sqrt(subSq / subW) else 0f
-        val lowRms = if (lowW > 0.01f) sqrt(lowSq / lowW) else 0f
-        val subDb = 20f * log10(subRms + 1e-6f)
-        val lowDb = 20f * log10(lowRms + 1e-6f)
-        val subNorm = ((subDb + 23f) / 17f).coerceIn(0f, 1f)
-        val lowNorm = ((lowDb + 23f) / 17f).coerceIn(0f, 1f)
-        val lowLevel = subRms * 0.88f + lowRms * 0.12f
-        val subGate = ((lowLevel - 0.085f) / 0.145f).coerceIn(0f, 1f)
-        val subDominance = ((subRms / (mhRms * 1.15f + 0.035f)) - 0.65f).coerceIn(0f, 1f)
-        val loudnessGate = ((smoothRms - 0.24f) / 0.30f).coerceIn(0f, 1f)
-        val rawSub = ((subNorm * 0.88f + lowNorm * 0.12f) * subGate * (0.10f + 0.90f * subDominance) * (0.25f + 0.75f * loudnessGate)).coerceIn(0f, 1f)
-        val subTau = if (rawSub > smoothSubBass) 0.095f else 0.055f
+        val denom = max(bassWeight, 0.5f)
+        val fftBassE = bassSum / denom
+        val fftBassF = fluxSum / denom
+        val tdKickDelta = if (hasPrevMag) max(0f, tdKickRms - prevTdKickRms) else tdKickRms
+        val tdCrest = (tdKickPeak - tdKickRms).coerceAtLeast(0f)
+
+        val lowBlend = fftBassE * 0.52f + tdKickRms * 0.48f
+        val lowFlux = fftBassF * 0.56f + tdKickDelta * 0.92f + tdCrest * 0.14f
+
+        val surgeE = ((lowBlend - emaBass * 1.08f) / (emaBass + 0.065f)).coerceAtLeast(0f)
+        val surgeF = ((lowFlux - emaFlux * 1.06f) / (emaFlux + 0.042f)).coerceAtLeast(0f)
+        val noiseGate = ((lowBlend - 0.012f) / 0.045f).coerceIn(0f, 1f)
+        // 고음·보컬·심벌만 강할 때 저음 킥 오발 방지
+        val kickDominance = ((lowBlend / (mhRms * 0.78f + 0.022f)) - 0.30f).coerceIn(0f, 1f)
+        val domFactor = 0.18f + 0.82f * kickDominance
+        val rawImpact = ((surgeE * 0.32f + surgeF * 0.40f) * noiseGate * domFactor).coerceIn(0f, 1f)
+
+        // Instant Attack / Crisp Musical Decay (τ = 108ms: 빠른 160~180 BPM 더블킥까지 또렷하게 분리)
+        if (rawImpact >= bassEnv) {
+            bassEnv = rawImpact
+        } else {
+            bassEnv *= exp((-hopSec / 0.108f).toDouble()).toFloat()
+            if (bassEnv < 0.001f) bassEnv = 0f
+        }
+
+        // 피크 보호 비대칭 이동 평균: 강한 킥 피크가 베이스라인을 끌어올려 다음 박자 킥을 죽이지 못하게 보호
+        val protectedBass = if (lowBlend > emaBass) min(lowBlend, emaBass * 1.24f + 0.032f) else lowBlend
+        val protectedFlux = if (lowFlux > emaFlux) min(lowFlux, emaFlux * 1.22f + 0.022f) else lowFlux
+        val bassTau = if (protectedBass > emaBass) 0.70f else 0.24f
+        val fluxTau = if (protectedFlux > emaFlux) 0.65f else 0.22f
+        emaBass += (protectedBass - emaBass) * (1f - exp((-hopSec / bassTau).toDouble()).toFloat())
+        emaFlux += (protectedFlux - emaFlux) * (1f - exp((-hopSec / fluxTau).toDouble()).toFloat())
+        prevTdKickRms = tdKickRms
+
+        // 7. 하이브리드 진성 서브베이스 지속 에너지 (20~88Hz Butterworth LPF + FFT 20~90Hz 융합)
+        //    808 베이스·서브 드랍에 민첩하고 매끄럽게 반응하면서 순수 보컬/기타는 엄격히 배제합니다.
+        var subSq = 0f
+        var subW = 0f
+        val maxSubBin = min(HALF_FFT, ((92f / binHz) + 1.5f).toInt())
+        for (k in 1..maxSubBin) {
+            val binLo = (k - 0.5f) * binHz
+            val binHi = (k + 0.5f) * binHz
+            val subOv = (min(binHi, 90f) - max(binLo, 20f)) / binHz
+            if (subOv > 0f) {
+                val m = mag[k]
+                subSq += m * m * subOv
+                subW += subOv
+            }
+        }
+        val fftSubRms = if (subW > 0.01f) sqrt(subSq / subW) else 0f
+        val hybridSub = max(tdSubRms, fftSubRms * 0.86f)
+        val subDb = 20f * log10(hybridSub + 1e-6f)
+        val subNorm = ((subDb + 30f) / 22f).coerceIn(0f, 1f)
+        val subGate = ((hybridSub - 0.032f) / 0.090f).coerceIn(0f, 1f)
+        val subDominance = ((hybridSub / (mhRms * 1.05f + 0.025f)) - 0.42f).coerceIn(0f, 1f)
+        val rawSub = (subNorm * subGate * (0.14f + 0.86f * subDominance)).coerceIn(0f, 1f)
+        val subTau = if (rawSub > smoothSubBass) 0.048f else 0.068f
         val alphaSub = 1f - exp((-hopSec / subTau).toDouble()).toFloat()
         smoothSubBass += (rawSub - smoothSubBass) * alphaSub
         if (smoothSubBass < 0.002f) smoothSubBass = 0f
 
-        // 7. 스펙트럼용 40개 로그 주파수 밴드
-        val bandAttack = 1f - exp((-hopSec / 0.025f).toDouble()).toFloat()
-        val bandRelease = 1f - exp((-hopSec / 0.125f).toDouble()).toFloat()
+        // 8. 스펙트럼용 40개 로그 주파수 밴드 + 완만한 적응형 AGC (잔잔한 곡도 생동감 있게, 큰 곡도 뭉개지지 않게)
+        var framePeakDb = -96f
         for (i in 0 until bandCount) {
             val lo = bandLowBin[i]
             val hi = bandHighBin[i]
@@ -327,10 +405,26 @@ class ReactiveSpectralAnalyzer(
                 }
                 if (cnt > 0) peak * 0.65f + (avg / cnt) * 0.35f else 0f
             }
-            // 고역대 감쇠를 보정하는 완만한 스펙트럼 틸트
-            val tilt = 1f + 0.85f * (i.toFloat() / (bandCount - 1).coerceAtLeast(1))
+            // 고역대 감쇠를 보정하는 완만한 스펙트럼 틸트 (핑크 노이즈 평탄화)
+            val tilt = 1f + 0.92f * (i.toFloat() / (bandCount - 1).coerceAtLeast(1))
             val db = 20f * log10(rawMag * tilt + 1e-6f)
-            val target = ((db + 56f) / 42f).coerceIn(0f, 1f)
+            rawBandDb[i] = db
+            if (db > framePeakDb) framePeakDb = db
+        }
+
+        if (framePeakDb > -52f) {
+            val agcTarget = (framePeakDb + 3.5f).coerceIn(-32f, -10f)
+            val agcTau = if (agcTarget > bandAgcDb) 0.35f else 2.50f
+            val agcAlpha = 1f - exp((-hopSec / agcTau).toDouble()).toFloat()
+            bandAgcDb += (agcTarget - bandAgcDb) * agcAlpha
+        }
+        val silenceGate = ((framePeakDb + 62f) / 14f).coerceIn(0f, 1f)
+        val floorDb = bandAgcDb - 40f
+
+        val bandAttack = 1f - exp((-hopSec / 0.020f).toDouble()).toFloat()
+        val bandRelease = 1f - exp((-hopSec / 0.115f).toDouble()).toFloat()
+        for (i in 0 until bandCount) {
+            val target = (((rawBandDb[i] - floorDb) / 40f).coerceIn(0f, 1f) * silenceGate)
             val prev = smoothBands[i]
             val a = if (target > prev) bandAttack else bandRelease
             val next = prev + (target - prev) * a

@@ -243,7 +243,19 @@ internal fun WidePlayerContent(
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         WideCover(song, videoMode, isPlaying, covered, canvas, canvasSaved, artRequest, maxSide = minOf(maxWidth, maxHeight), reactiveState = reactiveState, reactiveStyle = reactiveStyle, reactiveAccent = reactiveAccent, reactiveAlbumTint = reactiveAlbumTint, backdropLuminance = backdropLuminance, driftPhase = driftPhase)
                     }
-                    Spacer(Modifier.height(16.dp))
+                    if (reactiveState != null && !videoMode) {
+                        Box(Modifier.fillMaxWidth().height(16.dp), contentAlignment = Alignment.Center) {
+                            ObsidianReactiveSpectrumBar(
+                                state = reactiveState,
+                                primaryColor = reactiveAlbumTint,
+                                secondaryColor = reactiveAccent,
+                                visibilityProvider = { if (covered) 0f else 1f },
+                                modifier = Modifier.fillMaxWidth().height(12.dp),
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.height(16.dp))
+                    }
                     PlayerCredits(song, onMore, onCollapse, onComments, onAddToPlaylist = { onButton(com.prism.music.data.prefs.PlayerButton.ADD_TO_PLAYLIST) })
                 }
                 Spacer(Modifier.height(if (short) 4.dp else 10.dp))
@@ -410,6 +422,34 @@ private fun WideCover(
                 visibilityProvider = {
                     val d = backlightIntensityState.value
                     wideVis() * (d * d * d).coerceIn(0f, 1f)
+                },
+                midHighProvider = {
+                    val st = reactiveState
+                    if (st != null) {
+                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
+                        st.melodyShimmer.coerceIn(0f, 1f)
+                    } else 0f
+                },
+                subBassProvider = {
+                    val st = reactiveState
+                    if (st != null) {
+                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
+                        st.subGlowSmooth.coerceIn(0f, 1f)
+                    } else 0f
+                },
+                kickRingProgressProvider = {
+                    val st = reactiveState
+                    if (st != null) {
+                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
+                        st.kickRingProgress
+                    } else 1f
+                },
+                kickRingStrengthProvider = {
+                    val st = reactiveState
+                    if (st != null) {
+                        @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
+                        st.kickRingStrength
+                    } else 0f
                 },
                 modifier = Modifier.matchParentSize(),
             )
