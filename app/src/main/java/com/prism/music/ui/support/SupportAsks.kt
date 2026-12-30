@@ -1,10 +1,45 @@
 package com.prism.music.ui.support
 
 import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import com.prism.music.BuildConfig
+import com.prism.music.R
+import com.prism.music.tr
+import com.prism.music.ui.components.PrismTextButton
+import com.prism.music.ui.components.pane
+import com.prism.music.ui.theme.LocalAppSettings
+import com.prism.music.ui.theme.LocalContainer
+import com.prism.music.ui.theme.PrismIcons
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /**
  * Support Prism (1.8.7.6, plan-1.8.7.6 §4): when one of the few asks to support Prism on Ko-fi may show.
@@ -121,5 +156,51 @@ class SupportMarks(context: Context) {
         /** Debug builds only (in-app tests): the clock and the install date. Read nowhere in a release build. */
         @Volatile var testNow: Long? = null
         @Volatile var testInstalledAt: Long? = null
+    }
+}
+
+// ============================================================================ SupportViews.kt
+
+/** Test tags of the asks. */
+object SupportTags {
+    const val HOME_CARD = "support:home"
+    const val STORY_LINE = "support:story"
+    const val WHATS_NEW_LINE = "support:whatsNew"
+}
+
+@Composable
+fun SupportHomeCard(otherOffer: Boolean) = Unit
+
+@Composable
+fun SupportStoryLine(rewind: Boolean, modifier: Modifier = Modifier) = Unit
+
+@Composable
+fun SupportWhatsNewLine(version: Int, current: Boolean, modifier: Modifier = Modifier) = Unit
+
+// ============================================================================ Supporters.kt
+
+/**
+ * The Supporters list (plan-1.8.7.6 §4.3), shipped inside the app as `assets/supporters.json`: names only, in the order
+ * people first supported. [members] (monthly "Prism Supporter" members) are listed first, under their own heading.
+ * Only public donations, and only names the owner approved for the release; nothing is ever fetched.
+ */
+@Serializable
+data class Supporters(val members: List<String> = emptyList(), val supporters: List<String> = emptyList()) {
+    val isEmpty: Boolean get() = members.isEmpty() && supporters.isEmpty()
+
+    companion object {
+        const val ASSET = "supporters.json"
+        private val json = Json { ignoreUnknownKeys = true }
+
+        /** The list in [text], or null when it isn't one. Blank names are left out. */
+        fun parse(text: String): Supporters? = runCatching {
+            json.decodeFromString(serializer(), text).let { s ->
+                Supporters(s.members.map { it.trim() }.filter { it.isNotEmpty() }, s.supporters.map { it.trim() }.filter { it.isNotEmpty() })
+            }
+        }.getOrNull()
+
+        /** The list shipped with this build (empty if it can't be read). */
+        fun read(context: Context): Supporters =
+            runCatching { context.assets.open(ASSET).use { it.readBytes().decodeToString() } }.getOrNull()?.let(::parse) ?: Supporters()
     }
 }
