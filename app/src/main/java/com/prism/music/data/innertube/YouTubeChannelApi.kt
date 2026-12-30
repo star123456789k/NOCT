@@ -266,21 +266,95 @@ class YouTubeChannelApi(private val innerTube: InnerTube) {
         parsed
     }
 
-    /** Loads a YouTube playlist (e.g. channel playlist `PL...` / `VLPL...`). */
+    /** Loads a YouTube playlist (e.g. channel playlist `PL...` / `OLAK5uy_...` / `VLPL...`). */
     suspend fun loadPlaylist(
         playlistId: String,
         continuation: String? = null,
         signedIn: Boolean = false,
     ): YouTubePlaylistPage = withContext(Dispatchers.IO) {
-        val browseId = if (playlistId.startsWith("VL")) playlistId else "VL$playlistId"
-        val body = if (!continuation.isNullOrBlank()) {
-            buildJsonObject { put("continuation", continuation) }
-        } else {
-            buildJsonObject { put("browseId", browseId) }
+        val rawId = playlistId.trim()
+        val cleanId = rawId.removePrefix("VL")
+        val browseId = when {
+            rawId.startsWith("VL") || rawId.startsWith("MPREb_") || rawId.startsWith("FE") -> rawId
+            else -> "VL$cleanId"
         }
-        val res = if (signedIn) innerTube.webPostSignedIn("browse", body) else innerTube.webPost("browse", body)
-        val page = parsePlaylistResponse(res, playlistId.removePrefix("VL"))
-        page.videos.forEach { v ->
+
+        if (!continuation.isNullOrBlank()) {
+            val contBody = buildJsonObject { put("continuation", continuation) }
+            val res = if (signedIn || innerTube.signedIn) {
+                runCatching { innerTube.webPostSignedIn("browse", contBody) }
+                    .getOrElse { innerTube.webPost("browse", contBody) }
+            } else {
+                innerTube.webPost("browse", contBody)
+            }
+            val page = parsePlaylistResponse(res, cleanId)
+            registerPlaylistVideos(page.videos)
+            return@withContext page
+        }
+
+        val browseBody = buildJsonObject { put("browseId", browseId) }
+        var page = YouTubePlaylistPage(cleanId, "")
+        var lastError: Throwable? = null
+
+        // 1. Primary: www.youtube.com/browse (try signed-in first when requested/available, then anonymous fallback)
+        if (signedIn || innerTube.signedIn) {
+            runCatching { innerTube.webPostSignedIn("browse", browseBody) }
+                .onSuccess { res -> page = parsePlaylistResponse(res, cleanId) }
+                .onFailure { lastError = it }
+        }
+        if (page.videos.isEmpty()) {
+            runCatching { innerTube.webPost("browse", browseBody) }
+                .onSuccess { res ->
+                    val parsed = parsePlaylistResponse(res, cleanId)
+                    if (parsed.videos.isNotEmpty() || page.title.isBlank()) page = parsed
+                }
+                .onFailure { lastError = it }
+        }
+
+        // 2. Fallback: www.youtube.com/next with playlistId (handles PL..., OLAK5uy_..., UU..., RD... playlists reliably)
+        if (page.videos.isEmpty() && !cleanId.startsWith("MPREb_")) {
+            val nextBody = buildJsonObject { put("playlistId", cleanId) }
+            val nextRes = if (signedIn || innerTube.signedIn) {
+                runCatching { innerTube.webPostSignedIn("next", nextBody) }
+                    .getOrElse { runCatching { innerTube.webPost("next", nextBody) }.getOrNull() }
+            } else {
+                runCatching { innerTube.webPost("next", nextBody) }.getOrNull()
+            }
+            if (nextRes != null) {
+                val parsed = parsePlaylistResponse(nextRes, cleanId)
+                if (parsed.videos.isNotEmpty()) {
+                    page = parsed.copy(
+                        title = parsed.title.ifBlank { page.title },
+                        subtitle = parsed.subtitle ?: page.subtitle,
+                    )
+                }
+            }
+        }
+
+        // 3. Fallback: YouTube Music WEB_REMIX browse (handles OAC release/album playlists like OLAK5uy_ / MPREb_)
+        if (page.videos.isEmpty()) {
+            runCatching { innerTube.post("browse", browseBody) }
+                .onSuccess { res ->
+                    val parsed = parsePlaylistResponse(res, cleanId)
+                    if (parsed.videos.isNotEmpty()) {
+                        page = parsed.copy(
+                            title = parsed.title.ifBlank { page.title },
+                            subtitle = parsed.subtitle ?: page.subtitle,
+                        )
+                    }
+                }
+                .onFailure { if (lastError == null) lastError = it }
+        }
+
+        if (page.videos.isEmpty() && page.title.isBlank() && lastError != null) {
+            throw lastError!!
+        }
+        registerPlaylistVideos(page.videos)
+        page
+    }
+
+    private fun registerPlaylistVideos(videos: List<YouTubeVideoItem>) {
+        videos.forEach { v ->
             YouTubeVideoRegistry.putMeta(
                 YouTubeVideoMeta(
                     videoId = v.videoId,
@@ -293,7 +367,6 @@ class YouTubeChannelApi(private val innerTube: InnerTube) {
                 ),
             )
         }
-        page
     }
 
     /** Loads YouTube "Up Next" related videos for a playing YouTube video (used for YouTube-only autoplay). */
@@ -668,26 +741,51 @@ class YouTubeChannelApi(private val innerTube: InnerTube) {
                 if (item != null && item.playlistId.isNotBlank() && seen.add(item.playlistId)) out += item
             }
 
-            // Modern lockupViewModel (LOCKUP_CONTENT_TYPE_PLAYLIST)
+            fun extractPlaylistId(r: JsonElement): String? {
+                val watchPlId = r.findFirst("watchEndpoint")?.str("playlistId")?.trim()?.takeIf { it.isNotBlank() }
+                if (watchPlId != null) return watchPlId.removePrefix("VL")
+                val browsePlId = r.findAll("browseEndpoint")
+                    .firstNotNullOfOrNull { ep ->
+                        ep.str("browseId")?.trim()?.takeIf { id ->
+                            id.startsWith("VL") || id.startsWith("PL") || id.startsWith("OLAK") ||
+                                id.startsWith("UU") || id.startsWith("RD") || id.startsWith("MPREb_")
+                        }
+                    }
+                if (browsePlId != null) return browsePlId.removePrefix("VL")
+                return r.str("contentId")?.trim()?.removePrefix("VL")?.takeIf { it.isNotBlank() }
+            }
+
+            // Modern lockupViewModel (LOCKUP_CONTENT_TYPE_PLAYLIST / ALBUM / PODCAST or collectionThumbnailViewModel)
             root.findAll("lockupViewModel").forEach { r ->
                 val type = r.str("contentType").orEmpty()
-                if (!type.contains("PLAYLIST", true)) return@forEach
-                val id = r.str("contentId")?.takeIf { it.isNotBlank() } ?: return@forEach
+                val hasCollectionThumb = r.obj("contentImage")?.findFirst("collectionThumbnailViewModel") != null
+                val isPlaylistLike = type.contains("PLAYLIST", true) ||
+                    type.contains("ALBUM", true) ||
+                    type.contains("PODCAST", true) ||
+                    (type.isBlank() && hasCollectionThumb)
+                if (!isPlaylistLike) return@forEach
+                val id = extractPlaylistId(r) ?: return@forEach
                 val meta = r.obj("metadata", "lockupMetadataViewModel")
                 val title = meta?.str("title", "content")?.trim()?.takeIf { it.isNotBlank() } ?: return@forEach
                 val countBadge = r.obj("contentImage")?.findAll("thumbnailBadgeViewModel")
                     ?.firstNotNullOfOrNull { it.str("text")?.trim()?.takeIf { s -> s.isNotBlank() } }
+                val firstVideoId = r.findFirst("watchEndpoint")?.str("videoId")?.trim()?.takeIf { it.isNotBlank() }
                 val thumb = r.obj("contentImage")?.bestThumbnail()
+                    ?: r.bestThumbnail()
+                    ?: firstVideoId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
                 addUnique(YouTubeChannelPlaylistItem(id, title, countBadge, thumb, ownerName.ifBlank { null }))
             }
 
-            // Legacy gridPlaylistRenderer / playlistRenderer
-            (root.findAll("gridPlaylistRenderer") + root.findAll("playlistRenderer")).forEach { r ->
-                val id = r.str("playlistId")?.takeIf { it.isNotBlank() } ?: return@forEach
+            // Legacy gridPlaylistRenderer / playlistRenderer / compactPlaylistRenderer
+            (root.findAll("gridPlaylistRenderer") + root.findAll("playlistRenderer") + root.findAll("compactPlaylistRenderer")).forEach { r ->
+                val id = (r.str("playlistId") ?: extractPlaylistId(r))?.takeIf { it.isNotBlank() } ?: return@forEach
                 val title = r.obj("title")?.text()?.trim()?.takeIf { it.isNotBlank() } ?: return@forEach
                 val count = (r.obj("videoCountShortText") ?: r.obj("videoCountText"))?.text()?.trim()
+                val firstVideoId = r.findFirst("watchEndpoint")?.str("videoId")?.trim()?.takeIf { it.isNotBlank() }
                 val thumb = r.obj("thumbnail")?.bestThumbnail()
                     ?: r.arr("thumbnails")?.firstOrNull()?.bestThumbnail()
+                    ?: r.bestThumbnail()
+                    ?: firstVideoId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
                 addUnique(YouTubeChannelPlaylistItem(id, title, count, thumb, ownerName.ifBlank { null }))
             }
 
@@ -695,24 +793,37 @@ class YouTubeChannelApi(private val innerTube: InnerTube) {
         }
 
         /**
-         * Parses a www.youtube.com/browse playlist response (`VLPL...` or Watch Later `VLWL`).
-         * Also extracts `setVideoId` for two-way Watch Later removals.
+         * Parses a www.youtube.com/browse, www.youtube.com/next, or YouTube Music browse playlist response
+         * (`VLPL...`, `VLOLAK5uy_...`, `VLWL`, etc.). Also extracts `setVideoId` for two-way Watch Later removals.
          */
         internal fun parsePlaylistResponse(res: JsonElement?, playlistId: String): YouTubePlaylistPage {
             if (res == null) return YouTubePlaylistPage(playlistId, "")
-            val header = res.findFirst("playlistHeaderRenderer") ?: res.findFirst("pageHeaderViewModel")
-            val title = header?.obj("title")?.text()
-                ?: header?.obj("title", "dynamicTextViewModel", "text")?.str("content")
-                ?: res.obj("metadata", "playlistMetadataRenderer")?.str("title")
+            val header = res.findFirst("playlistHeaderRenderer")
+                ?: res.findFirst("pageHeaderViewModel")
+                ?: res.findFirst("musicResponsiveHeaderRenderer")
+                ?: res.findFirst("musicDetailHeaderRenderer")
+            val panel = res.findFirst("playlist")
+            val title = header?.obj("title")?.text()?.takeIf { it.isNotBlank() }
+                ?: header?.obj("title", "dynamicTextViewModel", "text")?.str("content")?.takeIf { it.isNotBlank() }
+                ?: res.obj("metadata", "playlistMetadataRenderer")?.str("title")?.takeIf { it.isNotBlank() }
+                ?: panel?.str("title")?.takeIf { it.isNotBlank() }
+                ?: panel?.obj("titleText")?.text()?.takeIf { it.isNotBlank() }
                 ?: ""
-            val subtitle = header?.obj("numVideosText")?.text()
-                ?: header?.obj("ownerText")?.text()
+            val subtitle = header?.obj("numVideosText")?.text()?.takeIf { it.isNotBlank() }
+                ?: header?.obj("ownerText")?.text()?.takeIf { it.isNotBlank() }
+                ?: header?.obj("subtitle")?.text()?.takeIf { it.isNotBlank() }
+                ?: panel?.obj("ownerName")?.text()?.takeIf { it.isNotBlank() }
 
             val videos = mutableListOf<YouTubeVideoItem>()
             val seen = HashSet<String>()
+
+            fun addVideo(v: YouTubeVideoItem?) {
+                if (v != null && v.videoId.isNotBlank() && seen.add(v.videoId)) videos += v
+            }
+
+            // 1. Standard WEB playlistVideoRenderer
             res.findAll("playlistVideoRenderer").forEach { r ->
                 val id = r.str("videoId")?.takeIf { it.isNotBlank() } ?: return@forEach
-                if (!seen.add(id)) return@forEach
                 val itemTitle = r.obj("title")?.text()?.trim()?.takeIf { it.isNotBlank() } ?: return@forEach
                 val lengthText = r.obj("lengthText")?.text()?.trim()
                 val durationSec = r.str("lengthSeconds")?.toIntOrNull() ?: parseDurationSec(lengthText)
@@ -724,18 +835,100 @@ class YouTubeChannelApi(private val innerTube: InnerTube) {
                 val published = infoRuns.getOrNull(1)
                 val thumb = r.obj("thumbnail")?.bestThumbnail() ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg"
                 val setVideoId = r.str("setVideoId")
-                videos += YouTubeVideoItem(
-                    videoId = id,
-                    title = itemTitle,
-                    channelName = channelName,
-                    channelId = channelId,
-                    thumbnail = thumb,
-                    durationSec = durationSec,
-                    durationText = lengthText,
-                    viewCountText = views,
-                    publishedText = published,
-                    setVideoId = setVideoId,
+                addVideo(
+                    YouTubeVideoItem(
+                        videoId = id,
+                        title = itemTitle,
+                        channelName = channelName,
+                        channelId = channelId,
+                        thumbnail = thumb,
+                        durationSec = durationSec,
+                        durationText = lengthText,
+                        viewCountText = views,
+                        publishedText = published,
+                        setVideoId = setVideoId,
+                    ),
                 )
+            }
+
+            // 2. WEB /next playlistPanelVideoRenderer
+            res.findAll("playlistPanelVideoRenderer").forEach { r ->
+                val id = r.str("videoId")?.takeIf { it.isNotBlank() } ?: return@forEach
+                val itemTitle = r.obj("title")?.text()?.trim()?.takeIf { it.isNotBlank() } ?: return@forEach
+                val lengthText = r.obj("lengthText")?.text()?.trim()
+                val durationSec = parseDurationSec(lengthText)
+                val ownerRun = (r.obj("shortBylineText") ?: r.obj("longBylineText"))?.runs()?.firstOrNull()
+                val channelName = ownerRun?.str("text").orEmpty()
+                val channelId = ownerRun?.str("navigationEndpoint", "browseEndpoint", "browseId")
+                val thumb = r.obj("thumbnail")?.bestThumbnail() ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+                addVideo(
+                    YouTubeVideoItem(
+                        videoId = id,
+                        title = itemTitle,
+                        channelName = channelName,
+                        channelId = channelId,
+                        thumbnail = thumb,
+                        durationSec = durationSec,
+                        durationText = lengthText,
+                    ),
+                )
+            }
+
+            // 3. Modern lockupViewModel video rows inside playlists
+            if (videos.isEmpty()) {
+                res.findAll("lockupViewModel").forEach { r ->
+                    val type = r.str("contentType").orEmpty()
+                    if (type.isBlank() || type.contains("VIDEO", true)) {
+                        addVideo(parseLockupVideo(r, ownerName = subtitle.orEmpty(), channelId = null))
+                    }
+                }
+            }
+
+            // 4. Fallback videoRenderer / gridVideoRenderer
+            if (videos.isEmpty()) {
+                (res.findAll("videoRenderer") + res.findAll("gridVideoRenderer")).forEach { r ->
+                    addVideo(parseVideoRenderer(r, ownerName = subtitle.orEmpty(), channelId = null))
+                }
+            }
+
+            // 5. Fallback YouTube Music musicResponsiveListItemRenderer
+            if (videos.isEmpty()) {
+                res.findAll("musicResponsiveListItemRenderer").forEach { r ->
+                    val id = r.findFirst("watchEndpoint")?.str("videoId")?.takeIf { it.isNotBlank() }
+                        ?: r.str("playlistItemData", "videoId")?.takeIf { it.isNotBlank() }
+                        ?: return@forEach
+                    val flexCols = r.arr("flexColumns").orEmpty()
+                    val itemTitle = flexCols.getOrNull(0)
+                        ?.obj("musicResponsiveListItemFlexColumnRenderer", "text")?.text()?.trim()
+                        ?.takeIf { it.isNotBlank() }
+                        ?: return@forEach
+                    val subRuns = flexCols.getOrNull(1)
+                        ?.obj("musicResponsiveListItemFlexColumnRenderer", "text")?.runs().orEmpty()
+                    val artistRun = subRuns.firstOrNull { run ->
+                        val t = run.str("text")?.trim().orEmpty()
+                        t.isNotBlank() && t != "•" && t != "·" && parseDurationSec(t) == 0
+                    }
+                    val channelName = artistRun?.str("text")?.trim().orEmpty()
+                    val channelId = artistRun?.str("navigationEndpoint", "browseEndpoint", "browseId")
+                    val fixedCols = r.arr("fixedColumns").orEmpty()
+                    val lengthText = fixedCols.firstNotNullOfOrNull { col ->
+                        col.obj("musicResponsiveListItemFixedColumnRenderer", "text")?.text()?.trim()
+                            ?.takeIf { parseDurationSec(it) > 0 }
+                    } ?: subRuns.lastOrNull()?.str("text")?.trim()?.takeIf { parseDurationSec(it) > 0 }
+                    val durationSec = parseDurationSec(lengthText)
+                    val thumb = r.obj("thumbnail")?.bestThumbnail() ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+                    addVideo(
+                        YouTubeVideoItem(
+                            videoId = id,
+                            title = itemTitle,
+                            channelName = channelName,
+                            channelId = channelId,
+                            thumbnail = thumb,
+                            durationSec = durationSec,
+                            durationText = lengthText,
+                        ),
+                    )
+                }
             }
 
             val continuation = extractFeedContinuation(res)

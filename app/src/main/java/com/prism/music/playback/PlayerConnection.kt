@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
 data class QueueEntry(val index: Int, val song: Song, val uid: String)
 
 internal const val DEFAULT_VIDEO_ASPECT_RATIO = 16f / 9f
-internal const val PORTRAIT_VIDEO_MIN_ASPECT = 1f
+internal const val PORTRAIT_VIDEO_MIN_ASPECT = 9f / 16f
 internal const val PORTRAIT_VIDEO_MAX_ASPECT = 2.39f
 
 /** Computes display aspect ratio from ExoPlayer's VideoSize, falling back to 16:9 when unknown. */
@@ -50,7 +50,7 @@ internal fun computeVideoAspectRatio(
     return if (ratio.isFinite() && ratio > 0f) ratio else DEFAULT_VIDEO_ASPECT_RATIO
 }
 
-/** Clamps portrait MV container aspect ratio to [1.0, 2.39] so letterbox bricks are permanently eliminated. */
+/** Clamps portrait MV container aspect ratio to [9/16, 2.39] so both vertical Shorts and widescreen MVs keep their true proportions. */
 internal fun clampPortraitVideoAspectRatio(ratio: Float): Float {
     if (!ratio.isFinite() || ratio <= 0f) return DEFAULT_VIDEO_ASPECT_RATIO
     return ratio.coerceIn(PORTRAIT_VIDEO_MIN_ASPECT, PORTRAIT_VIDEO_MAX_ASPECT)

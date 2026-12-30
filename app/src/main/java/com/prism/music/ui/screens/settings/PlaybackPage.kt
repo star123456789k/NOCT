@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prism.music.R
+import com.prism.music.custom.SponsorBlockActionMode
 import com.prism.music.custom.SponsorBlockCategory
 import com.prism.music.custom.SponsorBlockManager
 import com.prism.music.data.AutoplayLength
@@ -123,12 +124,19 @@ fun PlaybackPage(bottomPadding: Dp, find: String? = null, showBack: Boolean = tr
     val pauseOnMuteChanged = reset.add(tr(R.string.pause_when_muted), s.behavior.pauseOnMute, d.behavior.pauseOnMute, onOff) { prefs.setPauseOnMute(it) }
     val ctx = LocalContext.current
     val sbEnabled = SponsorBlockManager.rememberEnabled()
+    val sbActionMode = SponsorBlockManager.rememberActionMode()
     val sbCategories = SponsorBlockManager.rememberEnabledCategories()
     val sbToast = SponsorBlockManager.rememberShowSkipToast()
     val sbScrubber = SponsorBlockManager.rememberShowOnScrubber()
     val sbEnabledChanged = reset.add("SponsorBlock", sbEnabled, false, onOff) {
         SponsorBlockManager.resetToDefaults(ctx)
     }
+    val sbActionModeChanged = reset.add(
+        com.prism.music.trBi("건너뛰기 방식", "Skip behavior"),
+        sbActionMode,
+        SponsorBlockActionMode.AUTO_SKIP,
+        { it.label },
+    ) { SponsorBlockManager.setActionMode(ctx, it) }
     val sbCategoriesChanged = reset.add(
         com.prism.music.trBi("건너뛸 구간 선택", "Segments to skip"),
         sbCategories,
@@ -178,14 +186,31 @@ fun PlaybackPage(bottomPadding: Dp, find: String? = null, showBack: Boolean = tr
             SwitchRow(
                 "SponsorBlock",
                 sbEnabled,
-                value = if (sbEnabled) com.prism.music.trBi("${sbCategories.size}개 구간 자동 건너뛰기 활성", "Auto-skipping ${sbCategories.size} segment types") else null,
+                value = if (sbEnabled) {
+                    if (sbActionMode == SponsorBlockActionMode.AUTO_SKIP) {
+                        com.prism.music.trBi("${sbCategories.size}개 구간 자동 건너뛰기 활성", "Auto-skipping ${sbCategories.size} segment types")
+                    } else {
+                        com.prism.music.trBi("${sbCategories.size}개 구간 건너뛰기 버튼 표시", "Showing skip button for ${sbCategories.size} segment types")
+                    }
+                } else null,
                 info = com.prism.music.trBi(
-                    "YouTube 영상과 뮤직비디오의 비음악 구간, 스폰서, 인트로·아웃트로 등을 SponsorBlock 커뮤니티 데이터베이스 기준으로 자동 건너뛰어요. 영상 ID 전체를 보내지 않고 SHA-256 앞 4자리만 전송해 개인정보를 보호해요.",
-                    "Automatically skips non-music sections, sponsors, intros, and outros in YouTube videos using the SponsorBlock community database. Only the first 4 SHA-256 hash characters of the video ID are sent to protect your privacy.",
+                    "YouTube 영상과 뮤직비디오의 비음악 구간, 스폰서, 인트로·아웃트로 등을 SponsorBlock 커뮤니티 데이터베이스 기준으로 자동 건너뛰거나 건너뛰기 버튼을 표시해요. 영상 ID 전체를 보내지 않고 SHA-256 앞 4자리만 전송해 개인정보를 보호해요.",
+                    "Automatically skips or prompts to skip non-music sections, sponsors, intros, and outros in YouTube videos using the SponsorBlock community database. Only the first 4 SHA-256 hash characters of the video ID are sent to protect your privacy.",
                 ),
                 changed = sbEnabledChanged,
             ) { SponsorBlockManager.setEnabled(ctx, it) }
             if (sbEnabled) {
+                ChoiceRow(
+                    com.prism.music.trBi("건너뛰기 방식", "Skip behavior"),
+                    SponsorBlockActionMode.entries,
+                    sbActionMode,
+                    { it.label },
+                    info = com.prism.music.trBi(
+                        "스폰서·비음악 구간에 진입했을 때 즉시 자동으로 건너뛸지, 플레이어에 건너뛰기 버튼을 띄워 직접 넘길지 선택해요.",
+                        "Choose whether to automatically skip sponsor and non-music segments or show a skip button on the player.",
+                    ),
+                    changed = sbActionModeChanged,
+                ) { SponsorBlockManager.setActionMode(ctx, it) }
                 var categoriesSheetOpen by rememberSaveable { mutableStateOf(false) }
                 val summary = if (sbCategories.isEmpty()) com.prism.music.trBi("선택된 구간 없음", "No segments selected")
                 else sbCategories.take(3).joinToString(", ") { it.label } +
@@ -440,6 +465,7 @@ val playbackIndex: List<SettingEntry> by lazy {
             SettingEntry(page, next, tr(R.string.keep_playing_videos), tr(R.string.music_video_2)),
             SettingEntry(page, next, tr(R.string.explicit_songs), tr(R.string.explicit_songs_keywords)),
             SettingEntry(page, "SponsorBlock", "SponsorBlock", "sponsorblock 스폰서블록 스폰서 광고 비음악 구간 건너뛰기 인트로 아웃트로 skip segments"),
+            SettingEntry(page, "SponsorBlock", com.prism.music.trBi("건너뛰기 방식", "Skip behavior"), "sponsorblock 자동 건너뛰기 수동 버튼 표시 알림 알약 auto skip button prompt"),
             SettingEntry(page, "SponsorBlock", com.prism.music.trBi("건너뛸 구간 선택", "Segments to skip"), "sponsorblock 비음악 스폰서 인트로 아웃트로 자체 홍보 구독 좋아요 예고 여담 카테고리 segments"),
             SettingEntry(page, "SponsorBlock", com.prism.music.trBi("건너뜀 알림 표시", "Show skip toast"), "sponsorblock 토스트 알림 건너뛰기 skip toast"),
             SettingEntry(page, "SponsorBlock", com.prism.music.trBi("재생바에 구간 표시", "Show segments on seek bar"), "sponsorblock 스크러버 탐색바 구간 색상 seek bar"),

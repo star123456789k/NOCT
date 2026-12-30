@@ -42,11 +42,21 @@ class SponsorBlockController(
             combine(
                 SponsorBlockManager.observeEnabled(context),
                 SponsorBlockManager.observeEnabledCategories(context),
-            ) { enabled, categories -> enabled to categories }.collect { (enabled, _) ->
+                SponsorBlockManager.observeActionMode(context),
+            ) { enabled, categories, mode -> Triple(enabled, categories, mode) }.collect { (enabled, _, mode) ->
                 if (!enabled) {
                     clearActive()
                 } else {
-                    refreshForCurrentMedia(resetSkipped = false)
+                    if (activeVideoId == null || activeVideoId != currentTargetVideoId()) {
+                        refreshForCurrentMedia(resetSkipped = false)
+                    } else if (activeSegments.isEmpty()) {
+                        refreshForCurrentMedia(resetSkipped = false)
+                    } else if (mode == SponsorBlockActionMode.AUTO_SKIP && player.isPlaying) {
+                        ensureWatching()
+                    } else {
+                        watchJob?.cancel()
+                        watchJob = null
+                    }
                 }
             }
         }
@@ -58,7 +68,9 @@ class SponsorBlockController(
     }
 
     fun onPlaybackChanged() {
-        if (!SponsorBlockManager.isEnabled(context)) {
+        if (!SponsorBlockManager.isEnabled(context) ||
+            SponsorBlockManager.getActionMode(context) != SponsorBlockActionMode.AUTO_SKIP
+        ) {
             watchJob?.cancel()
             watchJob = null
             return
@@ -119,7 +131,9 @@ class SponsorBlockController(
             val segments = SponsorBlockManager.fetchSegments(context, container.http, videoId)
             if (!isActive || activeVideoId != videoId || !SponsorBlockManager.isEnabled(context)) return@launch
             activeSegments = segments
-            if (segments.isNotEmpty() && player.isPlaying) {
+            if (segments.isNotEmpty() && player.isPlaying &&
+                SponsorBlockManager.getActionMode(context) == SponsorBlockActionMode.AUTO_SKIP
+            ) {
                 ensureWatching()
             }
         }
@@ -127,8 +141,12 @@ class SponsorBlockController(
 
     private fun ensureWatching() {
         if (watchJob?.isActive == true) return
+        if (SponsorBlockManager.getActionMode(context) != SponsorBlockActionMode.AUTO_SKIP) return
         watchJob = scope.launch {
-            while (isActive && player.isPlaying && activeSegments.isNotEmpty() && SponsorBlockManager.isEnabled(context)) {
+            while (isActive && player.isPlaying && activeSegments.isNotEmpty() &&
+                SponsorBlockManager.isEnabled(context) &&
+                SponsorBlockManager.getActionMode(context) == SponsorBlockActionMode.AUTO_SKIP
+            ) {
                 val videoId = activeVideoId
                 if (videoId == null || currentTargetVideoId() != videoId) break
                 val posMs = player.currentPosition

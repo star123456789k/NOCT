@@ -1035,6 +1035,7 @@ fun NoctWordmark(
     fontSize: TextUnit = OBSIDIAN_EDITORIAL_SERIF_MIN_SP.sp,
     color: Color = ObsidianColors.TextPrimary,
 ) {
+    val brand = com.prism.music.Strings.brand
     val useSerif = fontSize.value >= OBSIDIAN_EDITORIAL_SERIF_MIN_SP
     val style = if (useSerif) {
         ObsidianTheme.typography.editorialWordmark.copy(
@@ -1048,12 +1049,12 @@ fun NoctWordmark(
             fontWeight = FontWeight.Medium,
             fontSize = fontSize,
             lineHeight = fontSize * 1.12f,
-            letterSpacing = 0.14.em,
+            letterSpacing = if (brand == com.prism.music.custom.AppBrandName.NOCT) 0.14.em else 0.04.em,
             color = color,
         )
     }
     BasicText(
-        text = "NOCT",
+        text = brand.label,
         style = style,
         maxLines = 1,
         softWrap = false,
@@ -1067,22 +1068,23 @@ internal val NOCT_HOME_WORDMARK_LETTER_SPACING: TextUnit = 0.22.em
 internal const val NOCT_HOME_WORDMARK_ALPHA: Float = 0.85f
 
 /**
- * Single-line ultra-restrained `N O C T` wordmark placed at Home's top-left, horizontally center-aligned
- * with the top-right profile avatar circle (`Geist Mono`, `13.sp`, `+0.22em`, `white @ 0.85f`).
+ * Single-line ultra-restrained `N O C T` (or active brand) wordmark placed at Home's top-left,
+ * horizontally center-aligned with the top-right profile avatar circle.
  */
 @Composable
 fun NoctHomeHeaderWordmark(
     modifier: Modifier = Modifier,
     color: Color = Color.White.copy(alpha = NOCT_HOME_WORDMARK_ALPHA),
 ) {
+    val brand = com.prism.music.Strings.brand
     BasicText(
-        text = "NOCT",
+        text = brand.label,
         style = TextStyle(
             fontFamily = ObsidianFonts.TechnicalMono,
             fontWeight = FontWeight.Medium,
             fontSize = NOCT_HOME_WORDMARK_FONT_SIZE,
             lineHeight = NOCT_HOME_WORDMARK_FONT_SIZE,
-            letterSpacing = NOCT_HOME_WORDMARK_LETTER_SPACING,
+            letterSpacing = if (brand == com.prism.music.custom.AppBrandName.NOCT) NOCT_HOME_WORDMARK_LETTER_SPACING else 0.04.em,
             color = color,
             platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
         ),

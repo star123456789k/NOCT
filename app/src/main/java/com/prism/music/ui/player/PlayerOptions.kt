@@ -422,7 +422,8 @@ fun PlayerOptionsSheet(
                 val btVideoOn = com.prism.music.custom.AudioSyncPresetStore.rememberVideoSyncEnabled()
                 val btVideoExtra = com.prism.music.custom.AudioSyncPresetStore.rememberVideoExtraOffsetMs()
                 val btVideoEff = com.prism.music.custom.AudioSyncPresetStore.effectiveVideoSyncOffsetMs(btSyncOffset, btVideoOn, btVideoExtra)
-                val watchLaterRow = if (local || song.isRss) null else ActionItem(
+                val isVideoTrack = videoMode || isYouTubeOnly || song.isVideo
+                val watchLaterRow = if (local || song.isRss || !isVideoTrack) null else ActionItem(
                     if (inWatchLater) PrismIcons.BookmarkFilled else PrismIcons.Bookmark,
                     if (inWatchLater) com.prism.music.trBi("나중에 보기에서 삭제", "Remove from Watch Later")
                     else com.prism.music.trBi("나중에 보기에 추가", "Save to Watch Later"),

@@ -124,6 +124,40 @@ enum class SponsorBlockCategory(
 }
 
 /**
+ * SponsorBlock 동작 방식: 구간 진입 시 자동 건너뛰기 vs 플레이어 건너뛰기 버튼 표시.
+ */
+enum class SponsorBlockActionMode(
+    val key: String,
+    val labelKo: String,
+    val labelEn: String,
+    val descriptionKo: String,
+    val descriptionEn: String,
+) {
+    AUTO_SKIP(
+        key = "auto_skip",
+        labelKo = "자동 건너뛰기",
+        labelEn = "Auto-skip",
+        descriptionKo = "구간에 진입하면 즉시 자동으로 건너뜁니다",
+        descriptionEn = "Automatically skips segments as playback enters them",
+    ),
+    SHOW_BUTTON(
+        key = "show_button",
+        labelKo = "건너뛰기 버튼 표시",
+        labelEn = "Show skip button",
+        descriptionKo = "구간에 진입하면 플레이어에 건너뛰기 버튼을 띄워 직접 넘길 수 있습니다",
+        descriptionEn = "Shows a skip pill on the player so you can jump manually",
+    );
+
+    val label: String get() = com.prism.music.trBi(labelKo, labelEn)
+    val description: String get() = com.prism.music.trBi(descriptionKo, descriptionEn)
+
+    companion object {
+        fun fromKey(key: String?): SponsorBlockActionMode =
+            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: AUTO_SKIP
+    }
+}
+
+/**
  * SponsorBlock에서 조회된 단일 건너뛰기 구간.
  */
 data class SponsorSegment(
@@ -159,6 +193,7 @@ object SponsorBlockManager {
     private const val KEY_CATEGORIES = "sb_categories"
     private const val KEY_SHOW_TOAST = "sb_show_toast"
     private const val KEY_SHOW_ON_SCRUBBER = "sb_show_on_scrubber"
+    private const val KEY_ACTION_MODE = "sb_action_mode"
 
     private const val API_BASE = "https://sponsor.ajay.app/api/skipSegments"
     private const val CACHE_TTL_MS = 30L * 60L * 1000L
@@ -180,6 +215,7 @@ object SponsorBlockManager {
     @Volatile private var _categoriesFlow: MutableStateFlow<Set<SponsorBlockCategory>>? = null
     @Volatile private var _showToastFlow: MutableStateFlow<Boolean>? = null
     @Volatile private var _showOnScrubberFlow: MutableStateFlow<Boolean>? = null
+    @Volatile private var _actionModeFlow: MutableStateFlow<SponsorBlockActionMode>? = null
 
     private fun getEnabledFlow(context: Context): MutableStateFlow<Boolean> =
         _enabledFlow ?: synchronized(this) {
@@ -201,8 +237,14 @@ object SponsorBlockManager {
             _showOnScrubberFlow ?: MutableStateFlow(isShowOnScrubberEnabled(context)).also { _showOnScrubberFlow = it }
         }
 
+    private fun getActionModeFlow(context: Context): MutableStateFlow<SponsorBlockActionMode> =
+        _actionModeFlow ?: synchronized(this) {
+            _actionModeFlow ?: MutableStateFlow(getActionMode(context)).also { _actionModeFlow = it }
+        }
+
     fun observeEnabled(context: Context): StateFlow<Boolean> = getEnabledFlow(context.applicationContext)
     fun observeEnabledCategories(context: Context): StateFlow<Set<SponsorBlockCategory>> = getCategoriesFlow(context.applicationContext)
+    fun observeActionMode(context: Context): StateFlow<SponsorBlockActionMode> = getActionModeFlow(context.applicationContext)
 
     fun isEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
@@ -256,8 +298,20 @@ object SponsorBlockManager {
         getShowOnScrubberFlow(context.applicationContext).value = enabled
     }
 
+    fun getActionMode(context: Context): SponsorBlockActionMode {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_ACTION_MODE, null)
+        return SponsorBlockActionMode.fromKey(raw)
+    }
+
+    fun setActionMode(context: Context, mode: SponsorBlockActionMode) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(KEY_ACTION_MODE, mode.key).apply()
+        getActionModeFlow(context.applicationContext).value = mode
+    }
+
     fun resetToDefaults(context: Context) {
         setEnabled(context, false)
+        setActionMode(context, SponsorBlockActionMode.AUTO_SKIP)
         setEnabledCategories(context, SponsorBlockCategory.DEFAULT_SET)
         setShowSkipToastEnabled(context, true)
         setShowOnScrubberEnabled(context, true)
@@ -266,6 +320,7 @@ object SponsorBlockManager {
     fun reload(context: Context) {
         val app = context.applicationContext
         _enabledFlow?.value = isEnabled(app)
+        _actionModeFlow?.value = getActionMode(app)
         _categoriesFlow?.value = getEnabledCategories(app)
         _showToastFlow?.value = isShowSkipToastEnabled(app)
         _showOnScrubberFlow?.value = isShowOnScrubberEnabled(app)
@@ -303,6 +358,24 @@ object SponsorBlockManager {
         val flow = remember(ctx) { getShowOnScrubberFlow(ctx.applicationContext) }
         val state by flow.collectAsState()
         return state
+    }
+
+    @Composable
+    fun rememberActionMode(): SponsorBlockActionMode {
+        val ctx = LocalContext.current
+        val flow = remember(ctx) { getActionModeFlow(ctx.applicationContext) }
+        val state by flow.collectAsState()
+        return state
+    }
+
+    @Composable
+    fun rememberSegments(videoId: String?): List<SponsorSegment> {
+        val enabled = rememberEnabled()
+        val allSegments by segmentsByVideo.collectAsState()
+        return remember(enabled, videoId, allSegments) {
+            if (!enabled || videoId.isNullOrBlank()) emptyList()
+            else allSegments[videoId].orEmpty()
+        }
     }
 
     @Composable

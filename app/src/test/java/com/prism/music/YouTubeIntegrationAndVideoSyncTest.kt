@@ -294,6 +294,80 @@ class YouTubeIntegrationAndVideoSyncTest {
     }
 
     @Test
+    fun youtubeChannelApi_parsesLockupPlaylistSourcesThumbnailsAndNextPanelVideos() {
+        val playlistsJson = """
+            {
+              "contents": [
+                {
+                  "lockupViewModel": {
+                    "contentId": "PLiuTvPlaylist001",
+                    "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                    "contentImage": {
+                      "collectionThumbnailViewModel": {
+                        "primaryThumbnail": {
+                          "thumbnailViewModel": {
+                            "image": {
+                              "sources": [
+                                { "url": "//i.ytimg.com/vi/abc12345678/mqdefault.jpg", "width": 320, "height": 180 },
+                                { "url": "https://i.ytimg.com/vi/abc12345678/hqdefault.jpg", "width": 480, "height": 360 }
+                              ]
+                            },
+                            "overlays": [
+                              { "thumbnailOverlayBadgeViewModel": { "thumbnailBadges": [{ "thumbnailBadgeViewModel": { "text": "24 videos" } }] } }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "metadata": {
+                      "lockupMetadataViewModel": {
+                        "title": { "content": "[IU TV]" }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsedLists = YouTubeChannelApi.parsePlaylistsFromContainer(InnerTube.json.parseToJsonElement(playlistsJson), "IU Official")
+        assertEquals(1, parsedLists.size)
+        assertEquals("PLiuTvPlaylist001", parsedLists[0].playlistId)
+        assertEquals("[IU TV]", parsedLists[0].title)
+        assertEquals("24 videos", parsedLists[0].videoCountText)
+        assertEquals("https://i.ytimg.com/vi/abc12345678/hqdefault.jpg", parsedLists[0].thumbnail)
+
+        val nextPanelJson = """
+            {
+              "contents": {
+                "twoColumnWatchNextResults": {
+                  "playlist": {
+                    "playlist": {
+                      "title": "[IU TV]",
+                      "contents": [
+                        {
+                          "playlistPanelVideoRenderer": {
+                            "videoId": "iuVid999999",
+                            "title": { "simpleText": "IU TV Behind Ep.1" },
+                            "lengthText": { "simpleText": "12:34" },
+                            "shortBylineText": { "runs": [{ "text": "IU Official" }] },
+                            "thumbnail": { "thumbnails": [{ "url": "https://i.ytimg.com/vi/iuVid999999/hqdefault.jpg" }] }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+        val nextPage = YouTubeChannelApi.parsePlaylistResponse(InnerTube.json.parseToJsonElement(nextPanelJson), "PLiuTvPlaylist001")
+        assertEquals("[IU TV]", nextPage.title)
+        assertEquals(1, nextPage.videos.size)
+        assertEquals("iuVid999999", nextPage.videos[0].videoId)
+        assertEquals(754, nextPage.videos[0].durationSec)
+    }
+
+    @Test
     fun youtubeChannelApi_picksVerifiedArtistChannelOverFanChannels() {
         val searchJson = """
             {

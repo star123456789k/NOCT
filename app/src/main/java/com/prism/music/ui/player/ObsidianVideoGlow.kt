@@ -88,41 +88,53 @@ internal fun ObsidianVideoBreathingGlow(
             .drawWithCache {
                 val w = size.width.coerceAtLeast(1f)
                 val h = size.height.coerceAtLeast(1f)
-                val glowW = w * OBSIDIAN_VIDEO_GLOW_WIDTH_RATIO
-                val glowH = h * OBSIDIAN_VIDEO_GLOW_HEIGHT_RATIO
-                // Stretch vertical axis proportionally so unbounded radial circles cover 120% W x 140% H smoothly
-                // with zero hard clip boundary anywhere.
-                val aspectStretchY = (glowH / glowW).coerceIn(0.65f, 1.85f)
+                val isPortrait = h > w
+                val glowW = w * if (isPortrait) OBSIDIAN_VIDEO_GLOW_HEIGHT_RATIO else OBSIDIAN_VIDEO_GLOW_WIDTH_RATIO
+                val glowH = h * if (isPortrait) OBSIDIAN_VIDEO_GLOW_WIDTH_RATIO else OBSIDIAN_VIDEO_GLOW_HEIGHT_RATIO
+                val maxDim = maxOf(glowW, glowH).coerceAtLeast(1f)
+                val scaleX = (glowW / maxDim).coerceAtLeast(0.25f)
+                val scaleY = (glowH / maxDim).coerceAtLeast(0.25f)
                 val pivot = Offset(w * 0.5f, h * 0.5f)
 
-                val orb1Center = Offset(w * 0.34f, h * 0.40f)
-                val orb1Radius = (glowW * 0.52f).coerceAtLeast(1f)
-                val orb1Brush = Brush.radialGradient(
-                    0.00f to palette.orb1Color.copy(alpha = 0.92f),
-                    0.42f to palette.orb1Color.copy(alpha = 0.44f),
-                    0.74f to palette.orb1Color.copy(alpha = 0.14f),
+                val primaryRadius = (maxDim * 0.52f).coerceAtLeast(1f)
+                val primaryBrush = Brush.radialGradient(
+                    0.00f to palette.orb1Color.copy(alpha = 0.80f),
+                    0.44f to palette.orb1Color.copy(alpha = 0.38f),
+                    0.76f to palette.orb1Color.copy(alpha = 0.12f),
                     1.00f to Color.Transparent,
-                    center = orb1Center,
-                    radius = orb1Radius,
+                    center = pivot,
+                    radius = primaryRadius,
                 )
 
-                val orb2Center = Offset(w * 0.68f, h * 0.60f)
-                val orb2Radius = (glowW * 0.48f).coerceAtLeast(1f)
-                val orb2Brush = Brush.radialGradient(
-                    0.00f to palette.orb2Color.copy(alpha = 0.88f),
-                    0.45f to palette.orb2Color.copy(alpha = 0.40f),
-                    0.76f to palette.orb2Color.copy(alpha = 0.12f),
+                val lobeOffsetX = maxDim * 0.08f
+                val lobeOffsetY = maxDim * 0.05f
+                val lobeRadius = (maxDim * 0.44f).coerceAtLeast(1f)
+                val leftLobeCenter = Offset(pivot.x - lobeOffsetX, pivot.y - lobeOffsetY)
+                val rightLobeCenter = Offset(pivot.x + lobeOffsetX, pivot.y + lobeOffsetY)
+                val leftLobeBrush = Brush.radialGradient(
+                    0.00f to palette.orb2Color.copy(alpha = 0.46f),
+                    0.48f to palette.orb2Color.copy(alpha = 0.20f),
+                    0.78f to palette.orb2Color.copy(alpha = 0.06f),
                     1.00f to Color.Transparent,
-                    center = orb2Center,
-                    radius = orb2Radius,
+                    center = leftLobeCenter,
+                    radius = lobeRadius,
+                )
+                val rightLobeBrush = Brush.radialGradient(
+                    0.00f to palette.orb2Color.copy(alpha = 0.46f),
+                    0.48f to palette.orb2Color.copy(alpha = 0.20f),
+                    0.78f to palette.orb2Color.copy(alpha = 0.06f),
+                    1.00f to Color.Transparent,
+                    center = rightLobeCenter,
+                    radius = lobeRadius,
                 )
 
                 onDrawBehind {
                     withTransform({
-                        scale(scaleX = 1f, scaleY = aspectStretchY, pivot = pivot)
+                        scale(scaleX = scaleX, scaleY = scaleY, pivot = pivot)
                     }) {
-                        drawCircle(brush = orb1Brush, radius = orb1Radius, center = orb1Center)
-                        drawCircle(brush = orb2Brush, radius = orb2Radius, center = orb2Center)
+                        drawCircle(brush = primaryBrush, radius = primaryRadius, center = pivot)
+                        drawCircle(brush = leftLobeBrush, radius = lobeRadius, center = leftLobeCenter)
+                        drawCircle(brush = rightLobeBrush, radius = lobeRadius, center = rightLobeCenter)
                     }
                 }
             },

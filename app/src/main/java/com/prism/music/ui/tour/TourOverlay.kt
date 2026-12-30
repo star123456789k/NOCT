@@ -325,7 +325,7 @@ private fun Opening(plan: TourPlan) {
                 .padding(horizontal = 12.dp, vertical = 5.dp),
         ) {
             Text(
-                "NOCT v${BuildConfig.VERSION_NAME}",
+                "${com.prism.music.Strings.brand.label} v${BuildConfig.VERSION_NAME}",
                 color = ObsidianColors.TextSecondary,
                 fontFamily = ObsidianFonts.TechnicalMono,
                 style = MaterialTheme.typography.labelSmall.copy(

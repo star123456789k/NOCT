@@ -147,7 +147,7 @@ object CustomAppIconUi {
             SectionHeader(
                 title = trBi("앱 아이콘", "App icon"),
                 subtitle = trBi("홈 화면 런처 아이콘을 선택하세요 (탭하여 즉시 적용)", "Choose your home screen launcher icon (tap to apply)"),
-                badge = currentPreset.title,
+                badge = com.prism.music.Strings.applyBrand(currentPreset.title),
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -338,7 +338,7 @@ object CustomAppIconUi {
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = preset.title,
+                    text = com.prism.music.Strings.applyBrand(preset.title),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) Color.White else Color(0xFFE4E4EA),

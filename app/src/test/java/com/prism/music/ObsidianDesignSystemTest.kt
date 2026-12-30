@@ -293,9 +293,9 @@ class ObsidianDesignSystemTest {
         val ratioCinema = com.prism.music.playback.computeVideoAspectRatio(2390, 1000)
         assertEquals(2.39f, com.prism.music.playback.clampPortraitVideoAspectRatio(ratioCinema), 0.001f)
 
-        // Ultra-wide clamps to 2.39f; vertical clamps to 1.0f; invalid dimensions fall back to 16:9
+        // Ultra-wide clamps to 2.39f; vertical 9:16 Shorts preserve 9:16; invalid dimensions fall back to 16:9
         assertEquals(2.39f, com.prism.music.playback.clampPortraitVideoAspectRatio(3.2f), 0.001f)
-        assertEquals(1.0f, com.prism.music.playback.clampPortraitVideoAspectRatio(9f / 16f), 0.001f)
+        assertEquals(9f / 16f, com.prism.music.playback.clampPortraitVideoAspectRatio(9f / 16f), 0.001f)
         assertEquals(16f / 9f, com.prism.music.playback.computeVideoAspectRatio(0, 0), 0.001f)
     }
 
@@ -1132,7 +1132,9 @@ class ObsidianDesignSystemTest {
             assertEquals("오픈소스 Prism 기반", Strings.applyBrand("오픈소스 Prism 기반"))
 
             Strings.setBrand(com.prism.music.custom.AppBrandName.YT_MUSIC)
-            assertEquals("NOCT Obsidian", Strings.applyBrand("NOCT Obsidian"))
+            assertEquals("YT Music Obsidian", Strings.applyBrand("NOCT Obsidian"))
+            assertEquals("YT Music 옵시디언", Strings.applyBrand("NOCT 옵시디언"))
+            assertEquals("YT Music", Strings.applyBrand("Noct"))
             assertEquals("원본 Prism 출처", Strings.applyBrand("원본 Prism 출처"))
             assertEquals("오픈소스 Prism 기반", Strings.applyBrand("오픈소스 Prism 기반"))
         } finally {
@@ -2005,8 +2007,8 @@ class ObsidianDesignSystemTest {
         assertEquals(
             listOf(
                 com.prism.music.data.prefs.NavTab.HOME,
-                com.prism.music.data.prefs.NavTab.LIBRARY,
                 com.prism.music.data.prefs.NavTab.SEARCH,
+                com.prism.music.data.prefs.NavTab.LIBRARY,
             ),
             com.prism.music.data.prefs.AppSettings().navTabs,
         )

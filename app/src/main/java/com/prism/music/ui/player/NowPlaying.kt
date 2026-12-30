@@ -1029,7 +1029,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     // ---------------------------------------------------------------- Reactive Visualizer (NOCT Auto · Clean Classic) + 보컬 연동
     val vizStyle = settings.visualizer
     val reactiveAccent = onDark(MaterialTheme.colorScheme.primary)
-    val reactiveVisible = !covered && !videoMode && (wide || (!lyricsOpen && !queueOpen && !statsOpen))
+    val reactiveVisible = !covered && (wide || (!lyricsOpen && !queueOpen && !statsOpen))
     val vocalReactiveLyricsOn = com.prism.music.custom.CustomSettings.rememberVocalReactiveLyricsEnabled()
     val moodOnPanel = (lyricsOpen || queueOpen) && !statsOpen
     val moodEffectEnabled = com.prism.music.custom.CustomSettings.rememberMoodEffectEnabled()
@@ -1119,14 +1119,24 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     }
 
     val liveVideoQuality by com.prism.music.playback.YouTubeVideoRegistry.activeVideoMaxHeight.collectAsState()
-    val btSyncOffsetMs = com.prism.music.custom.AudioSyncPresetStore.rememberActiveOffsetMs()
-    val btVideoSyncEnabled = com.prism.music.custom.AudioSyncPresetStore.rememberVideoSyncEnabled()
-    val btVideoExtraMs = com.prism.music.custom.AudioSyncPresetStore.rememberVideoExtraOffsetMs()
-    val effectiveBtVideoSyncMs = com.prism.music.custom.AudioSyncPresetStore.effectiveVideoSyncOffsetMs(btSyncOffsetMs, btVideoSyncEnabled, btVideoExtraMs)
     var showVideoQuality by remember { mutableStateOf(false) }
     var showVideoDetails by remember { mutableStateOf(false) }
     var showVideoSyncSheet by remember { mutableStateOf(false) }
     var showVideoCaptions by remember { mutableStateOf(false) }
+
+    val activeVideoId = pc.player?.currentMediaItem?.videoModeId
+        ?: c.versions.streamedOf(song.id)
+        ?: song.id
+    val videoInfo = com.prism.music.custom.CustomVideoDetails.rememberVideoInfo(
+        videoId = activeVideoId,
+        enabled = !song.isLocal && !song.isLive,
+    )
+    val chapters = videoInfo?.chapters.orEmpty()
+    var chaptersSheetOpen by remember(activeVideoId) { mutableStateOf(false) }
+    val sbEnabled = com.prism.music.custom.SponsorBlockManager.rememberEnabled()
+    val sbActionMode = com.prism.music.custom.SponsorBlockManager.rememberActionMode()
+    val sbSegments = com.prism.music.custom.SponsorBlockManager.rememberSegments(activeVideoId)
+    var sbManuallySkippedUuids by remember(activeVideoId) { mutableStateOf<Set<String>>(emptySet()) }
 
     // The sheets that open over the player.
     val playerSheets = @Composable {
@@ -1210,6 +1220,15 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 videoId = vid,
                 lyricsState = lyricsState,
                 onDismiss = { showVideoCaptions = false },
+            )
+        }
+        if (chaptersSheetOpen && chapters.size >= 2) {
+            com.prism.music.custom.VideoChaptersSheet(
+                songTitle = song.title,
+                chapters = chapters,
+                positionMs = position.value,
+                onSelect = { ch -> pc.seekTo(ch.startMs) },
+                onDismiss = { chaptersSheetOpen = false },
             )
         }
     }
@@ -1730,13 +1749,11 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         val fullBleedVideoWidth = (sleeveMaxWidth + PLAYER_GUTTER * 2).coerceAtLeast(160.dp)
                         val fittedVideoWidth = minOf(fullBleedVideoWidth, videoSlotHeight * portraitVideoRatio)
                         val fittedVideoHeight = (fittedVideoWidth / portraitVideoRatio).coerceAtMost(videoSlotHeight)
-                        val isVerticalPillarboxed = !videoFill && fittedVideoWidth < fullBleedVideoWidth - 1.dp
                         Box(
                             Modifier
                                 .offset { IntOffset(0, artTop().roundToPx()) }
                                 .requiredWidth(fullBleedVideoWidth)
                                 .height(videoSlotHeight)
-                                .then(if (isVerticalPillarboxed && !videoBehind) Modifier.background(ObsidianColors.Canvas) else Modifier)
                                 .graphicsLayer {
                                     clip = false
                                     alpha = 1f - 2f * p()
@@ -1790,114 +1807,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                             bottomFade = 0f,
                                         )
                                     }
-                                    // Top-left auto-hiding micro-pills: YOUTUBE badge, live resolution switcher, CC captions, and active BT video sync readout.
-                                    if (chipsShown || chipsAlpha > 0.01f) {
-                                        Row(
-                                            modifier = Modifier
-                                                .align(Alignment.TopStart)
-                                                .padding(start = 12.dp, top = 12.dp)
-                                                .graphicsLayer { alpha = chipsAlpha },
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            if (isYouTubeOnly) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(CircleShape)
-                                                        .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.88f))
-                                                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
-                                                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                                                ) {
-                                                    Text(
-                                                        text = "YOUTUBE",
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
-                                                            fontSize = 9.5.sp,
-                                                            letterSpacing = 1.sp,
-                                                        ),
-                                                        color = ObsidianColors.PureWhite,
-                                                    )
-                                                }
-                                            }
-                                            if (!song.isLive) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(CircleShape)
-                                                        .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.88f))
-                                                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
-                                                        .clickable {
-                                                            if (chipsShown) {
-                                                                videoChipsTick++
-                                                                showVideoQuality = true
-                                                            }
-                                                        }
-                                                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                                                ) {
-                                                    Text(
-                                                        text = liveVideoQuality?.let { "${it}p" } ?: "${settings.videoMaxHeight}p",
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
-                                                            fontSize = 10.sp,
-                                                            fontFeatureSettings = "tnum",
-                                                        ),
-                                                        color = ObsidianColors.TextPrimary,
-                                                    )
-                                                }
-                                            }
-                                            if (!song.isLocal && !song.isEpisode) {
-                                                val ccActive = lyricsState.lyrics != null
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(CircleShape)
-                                                        .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.88f))
-                                                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
-                                                        .clickable {
-                                                            if (chipsShown) {
-                                                                videoChipsTick++
-                                                                showVideoCaptions = true
-                                                            }
-                                                        }
-                                                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                                                ) {
-                                                    Text(
-                                                        text = "CC",
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                        ),
-                                                        color = if (ccActive) ObsidianColors.PureWhite else ObsidianColors.TextSecondary,
-                                                    )
-                                                }
-                                            }
-                                            if (effectiveBtVideoSyncMs > 0) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(CircleShape)
-                                                        .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.88f))
-                                                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
-                                                        .clickable {
-                                                            if (chipsShown) {
-                                                                videoChipsTick++
-                                                                showVideoSyncSheet = true
-                                                            }
-                                                        }
-                                                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                                                ) {
-                                                    Text(
-                                                        text = "BT +${effectiveBtVideoSyncMs}ms",
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
-                                                            fontSize = 10.sp,
-                                                            fontFeatureSettings = "tnum",
-                                                        ),
-                                                        color = ObsidianColors.PureWhite,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    // 4 circular overlay buttons strictly anchored inside the sharp video frame's bottom-right safe padding (12.dp)
+                                    // Circular overlay buttons strictly anchored inside the sharp video frame's bottom-right safe padding (12.dp)
                                     renderOverlayChips(
                                         Modifier
                                             .align(Alignment.BottomEnd)
@@ -2263,6 +2173,134 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             }
                         }
                     }
+                    // ---- Fixed-gap utility pills between Artist name and Mini-Lyrics (never shifts mini-lyrics)
+                    // Left: Timeline chapter selector pill | Right: SponsorBlock skip prompt pill
+                    if (!collapsePastHalf) {
+                        val activeChapIdx by remember(chapters) {
+                            derivedStateOf {
+                                if (chapters.size < 2) -1
+                                else com.prism.music.custom.CustomVideoDetails.activeChapterIndex(chapters, position.value)
+                            }
+                        }
+                        val activeChap = chapters.getOrNull(activeChapIdx)
+                        val activeSkipSegment by remember(sbEnabled, sbActionMode, sbSegments, sbManuallySkippedUuids) {
+                            derivedStateOf {
+                                if (!sbEnabled || sbActionMode != com.prism.music.custom.SponsorBlockActionMode.SHOW_BUTTON || sbSegments.isEmpty()) {
+                                    null
+                                } else {
+                                    com.prism.music.custom.SponsorBlockManager.findActiveSkipSegment(
+                                        segments = sbSegments,
+                                        positionMs = position.value,
+                                        skippedUuids = sbManuallySkippedUuids,
+                                    )
+                                }
+                            }
+                        }
+                        if (activeChap != null || activeSkipSegment != null) {
+                            val pillTopDp = titleTop() + headerHeight + 2.dp
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .offset { IntOffset(0, pillTopDp.roundToPx()) }
+                                    .graphicsLayer {
+                                        val vis = (1f - 2f * p()).coerceIn(0f, 1f)
+                                        alpha = ctl() * commentsTitleAlpha * vis
+                                        translationY = keptDrop()
+                                    }
+                                    .inked(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (activeChap != null) {
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(ObsidianColors.SurfaceLevel2)
+                                                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                                                .clickable { chaptersSheetOpen = true }
+                                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            Text(
+                                                text = "${activeChapIdx + 1}/${chapters.size}",
+                                                style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.timeCompact,
+                                                color = Color.White.copy(alpha = 0.65f),
+                                            )
+                                            Text(
+                                                text = activeChap.title,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = Color.White.copy(alpha = 0.92f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            Icon(
+                                                imageVector = PrismIcons.ChevronRight,
+                                                contentDescription = com.prism.music.trBi("챕터 목록", "Chapters"),
+                                                tint = Color.White.copy(alpha = 0.68f),
+                                                modifier = Modifier.size(13.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                activeSkipSegment?.let { seg ->
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(ObsidianColors.SurfaceLevel2)
+                                            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                                            .clickable {
+                                                haptics.click()
+                                                sbManuallySkippedUuids = sbManuallySkippedUuids + seg.uuid
+                                                val totalMs = pc.shownDuration
+                                                val nearEnd = totalMs > 0L && seg.endMs >= totalMs - 600L
+                                                if (nearEnd && hasNext) {
+                                                    pc.next()
+                                                } else {
+                                                    val targetMs = if (totalMs > 0L) seg.endMs.coerceAtMost(totalMs - 100L).coerceAtLeast(0L) else seg.endMs
+                                                    pc.seekTo(targetMs)
+                                                }
+                                                if (com.prism.music.custom.SponsorBlockManager.isShowSkipToastEnabled(context)) {
+                                                    val msg = com.prism.music.trBi(
+                                                        "SponsorBlock · ${seg.category.label} 건너뜀 (${seg.durationSec}초)",
+                                                        "SponsorBlock · Skipped ${seg.category.label} (${seg.durationSec}s)",
+                                                    )
+                                                    android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(seg.category.colorArgb)),
+                                        )
+                                        Text(
+                                            text = com.prism.music.trBi("건너뛰기 · ${seg.category.label}", "Skip · ${seg.category.label}"),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White.copy(alpha = 0.92f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Icon(
+                                            imageVector = PrismIcons.ChevronRight,
+                                            contentDescription = com.prism.music.trBi("구간 건너뛰기", "Skip segment"),
+                                            tint = Color.White.copy(alpha = 0.68f),
+                                            modifier = Modifier.size(13.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     // The thin progress line kept under the title while the controls are away.
                     if (canvasFades) Box(
                         Modifier.fillMaxWidth().height(2.dp).testTag("canvasProgress")
@@ -2441,7 +2479,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                                 st.acousticResonance * st.smoothPresence()
                                             }
                                         },
-                                        acousticStringProvider = if (reactiveState != null && !videoMode) {
+                                        acousticStringProvider = if (reactiveState != null) {
                                             {
                                                 @Suppress("UNUSED_VARIABLE") val tick = reactiveState.frameTick.longValue
                                                 reactiveState.stringControlOffsets

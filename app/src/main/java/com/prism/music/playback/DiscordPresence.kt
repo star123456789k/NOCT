@@ -129,7 +129,7 @@ class DiscordPresence(
     private val art = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     private fun activity(song: Song, positionMs: Long, durationMs: Long): JsonObject = buildJsonObject {
-        put("name", "NOCT")
+        put("name", com.prism.music.Strings.brand.label)
         // 2: "Listening to", as music apps show.
         put("type", 2)
         // The cover: Discord only shows pictures for an application's activity, through its media proxy (an

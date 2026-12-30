@@ -1,6 +1,7 @@
 package com.prism.music.ui.player
 
 import com.prism.music.R
+import com.prism.music.playback.videoModeId
 import com.prism.music.ui.components.pane
 import com.prism.music.tr
 import com.prism.music.trp
@@ -892,7 +893,8 @@ private fun PlayerScrubberInternal(
     val style = ScrubberStyle.HAIRLINE
     val showLength = LocalAppSettings.current.showTrackLength
     val c = LocalContainer.current
-    val streamedId = current?.let { c.versions.streamedOf(it.id) ?: it.id }
+    val streamedId = pc.player?.currentMediaItem?.videoModeId
+        ?: current?.let { c.versions.streamedOf(it.id) ?: it.id }
 
     val videoInfo = com.prism.music.custom.CustomVideoDetails.rememberVideoInfo(
         videoId = streamedId,
@@ -909,16 +911,6 @@ private fun PlayerScrubberInternal(
         videoId = streamedId,
         durationMs = duration,
     )
-    var chaptersSheetOpen by remember(streamedId) { mutableStateOf(false) }
-    if (chaptersSheetOpen && chapters.size >= 2) {
-        com.prism.music.custom.VideoChaptersSheet(
-            songTitle = current?.title.orEmpty(),
-            chapters = chapters,
-            positionMs = (progressProvider() * duration).toLong(),
-            onSelect = { ch -> pc.seekTo(ch.startMs) },
-            onDismiss = { chaptersSheetOpen = false },
-        )
-    }
 
     val bestMark: Float? = null
     val blend by c.mixState.mark.collectAsState()
@@ -958,48 +950,6 @@ private fun PlayerScrubberInternal(
         if (now != null && next != null && now.id != next.id) transitionOpen = com.prism.music.ui.screens.TransitionPair(transitionList, now, next)
     }) else null
     Column(Modifier.fillMaxWidth()) {
-        if (chapters.size >= 2) {
-            val activeChapIdx by remember(chapters, positionState, duration) {
-                derivedStateOf {
-                    val posMs = scrubState.value?.let { (it * duration).toLong() } ?: positionState.value
-                    com.prism.music.custom.CustomVideoDetails.activeChapterIndex(chapters, posMs)
-                }
-            }
-            val activeChap = chapters.getOrNull(activeChapIdx)
-            if (activeChap != null) {
-                Row(
-                    modifier = Modifier
-                        .padding(bottom = 4.dp)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
-                        .background(ObsidianColors.SurfaceLevel2)
-                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
-                        .clickable { chaptersSheetOpen = true }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Text(
-                        text = "${activeChapIdx + 1}/${chapters.size}",
-                        style = ObsidianTheme.typography.timeCompact,
-                        color = Color.White.copy(alpha = 0.65f),
-                    )
-                    Text(
-                        text = activeChap.title,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.92f),
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Icon(
-                        imageVector = PrismIcons.ChevronRight,
-                        contentDescription = com.prism.music.trBi("챕터 목록", "Chapters"),
-                        tint = Color.White.copy(alpha = 0.68f),
-                        modifier = Modifier.size(13.dp),
-                    )
-                }
-            }
-        }
         ThinSlider(
             valueProvider = progressProvider,
             modifier = Modifier.testTag("progressBar").then(

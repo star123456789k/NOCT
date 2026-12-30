@@ -43,10 +43,15 @@ fun JsonElement?.text(): String? {
 fun JsonElement?.runs(): List<JsonObject> =
     (this.arr("runs"))?.mapNotNull { it as? JsonObject } ?: emptyList()
 
-/** Largest thumbnail URL in a `{ thumbnails: [...] }` list found anywhere under this node. */
+/** Largest thumbnail URL in a `{ thumbnails: [...] }` or modern ViewModel `{ sources: [...] }` list found anywhere under this node. */
 fun JsonElement?.bestThumbnail(): String? {
-    val list = findFirst("thumbnails") as? JsonArray ?: return null
-    return list.lastOrNull().str("url")
+    val list = (findFirst("thumbnails") as? JsonArray)?.takeIf { it.isNotEmpty() }
+        ?: (findFirst("sources") as? JsonArray)?.takeIf { it.isNotEmpty() }
+        ?: return null
+    val raw = list.lastOrNull().str("url")
+        ?: list.firstNotNullOfOrNull { it.str("url") }
+        ?: return null
+    return if (raw.startsWith("//")) "https:$raw" else raw
 }
 
 /** Depth-first search for the first value stored under [key]. */

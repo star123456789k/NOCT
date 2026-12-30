@@ -165,7 +165,7 @@ internal fun WidePlayerContent(
                             st.acousticResonance * st.smoothPresence()
                         }
                     },
-                    acousticStringProvider = if (reactiveState != null && !videoMode) {
+                    acousticStringProvider = if (reactiveState != null) {
                         {
                             @Suppress("UNUSED_VARIABLE") val tick = reactiveState.frameTick.longValue
                             reactiveState.stringControlOffsets
@@ -403,7 +403,10 @@ private fun WideCover(
             val rawVideoRatio by pc.videoAspectRatio.collectAsState()
             val wideVideoRatio = com.prism.music.playback.clampPortraitVideoAspectRatio(rawVideoRatio)
             val videoBreathPhase = rememberObsidianVideoBreathPhase()
-            Box(Modifier.fillMaxWidth().aspectRatio(wideVideoRatio)) {
+            Box(
+                if (wideVideoRatio < 1f) Modifier.fillMaxHeight().aspectRatio(wideVideoRatio, matchHeightConstraintsFirst = true)
+                else Modifier.fillMaxWidth().aspectRatio(wideVideoRatio),
+            ) {
                 ObsidianVideoBreathingGlow(
                     palette = wideVideoMood,
                     breathPhase = { videoBreathPhase.value },

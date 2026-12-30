@@ -72,30 +72,33 @@ object Strings {
                     .replace("\u0002E\u0002", "Plays via YT Music")
             }
             com.prism.music.custom.AppBrandName.YT_MUSIC -> {
-                if (!value.contains("Prism") && !value.contains("PRISM") && !value.contains("NOCT")) value
+                val hasNoctOrPrism = value.contains("Prism", ignoreCase = true) ||
+                    value.contains("Noct", ignoreCase = true)
+                if (!hasNoctOrPrism) value
                 else value
-                    .replace("NOCT Obsidian", "\u00025\u0002")
-                    .replace("NOCT 옵시디언", "\u00026\u0002")
+                    .replace("NOCT / YT Music", "\u00028\u0002")
                     .replace("Yigder/Prism", "\u00020\u0002")
                     .replace("원본 Prism", "\u00021\u0002")
                     .replace("original Prism", "\u00022\u0002")
                     .replace("Original Prism", "\u00023\u0002")
                     .replace("upstream Prism", "\u00024\u0002")
                     .replace("오픈소스 Prism", "\u00027\u0002")
-                    .replace("NOCT", "YT Music")
+                    .replace("NoctHaptics", "YT Music Haptics")
+                    .replace(NOCT_WORD_REGEX, "YT Music")
                     .replace("Prism", "YT Music")
                     .replace("PRISM", "YT MUSIC")
-                    .replace("\u00025\u0002", "NOCT Obsidian")
-                    .replace("\u00026\u0002", "NOCT 옵시디언")
                     .replace("\u00020\u0002", "Yigder/Prism")
                     .replace("\u00021\u0002", "원본 Prism")
                     .replace("\u00022\u0002", "original Prism")
                     .replace("\u00023\u0002", "Original Prism")
                     .replace("\u00024\u0002", "upstream Prism")
                     .replace("\u00027\u0002", "오픈소스 Prism")
+                    .replace("\u00028\u0002", "NOCT / YT Music")
             }
         }
     }
+
+    private val NOCT_WORD_REGEX = Regex("(?<![A-Za-z])(NOCT|Noct|noct)(?![A-Za-z])")
 
     internal fun get(id: Int): String {
         // Subscribe active Compose scopes to brand changes.

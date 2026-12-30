@@ -238,7 +238,16 @@ private fun ShareCard(target: ShareTarget, frost: FrostImage?, palette: ArtPalet
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
             )
             Spacer(Modifier.height(2.dp))
-            Text("NOCT", color = Color.White, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.42.em, fontWeight = FontWeight.Black, fontSize = 9.sp))
+            val shareBrand = com.prism.music.Strings.brand
+            Text(
+                shareBrand.label,
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = if (shareBrand == com.prism.music.custom.AppBrandName.NOCT) 0.42.em else 0.14.em,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 9.sp,
+                ),
+            )
         }
     }
 }

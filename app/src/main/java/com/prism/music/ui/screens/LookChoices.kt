@@ -12,9 +12,11 @@ import com.prism.music.trBi
  *   3D Depth Parallax Push/Pop, Cinematic Lift player modal, Optical Focus hero reveal).
  * - [REDUCE_MOTION]: Ultra-short clean fade with zero translation/scale.
  */
-enum class ScreenChange(val label: String) {
-    NOCT_MOTION(trBi("NOCT 모션 (기본)", "NOCT Motion (Default)")),
-    REDUCE_MOTION(trBi("움직임 줄이기", "Reduce motion")),
+enum class ScreenChange(private val labelKo: String, private val labelEn: String) {
+    NOCT_MOTION("NOCT 모션 (기본)", "NOCT Motion (Default)"),
+    REDUCE_MOTION("움직임 줄이기", "Reduce motion");
+
+    val label: String get() = trBi(labelKo, labelEn)
 }
 
 /**

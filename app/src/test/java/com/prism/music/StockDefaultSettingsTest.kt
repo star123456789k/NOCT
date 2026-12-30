@@ -68,7 +68,7 @@ class StockDefaultSettingsTest {
         assertEquals(FontChoice.SYSTEM, d.fontChoice)
         assertEquals(FontChoice.SYSTEM.name, d.lyrics.font)
         assertFalse(d.navHideOnScroll)
-        assertEquals(listOf(NavTab.HOME, NavTab.LIBRARY, NavTab.SEARCH), d.navTabs)
+        assertEquals(listOf(NavTab.HOME, NavTab.SEARCH, NavTab.LIBRARY), d.navTabs)
         assertEquals(TabTint.ACCENT, d.shapes.tabTint)
 
         // Player & mini player
