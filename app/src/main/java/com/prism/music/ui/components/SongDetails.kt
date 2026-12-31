@@ -76,8 +76,8 @@ fun SongDetailsSheet(song: Song, onDismiss: () -> Unit) {
             value = withContext(Dispatchers.IO) { runCatching { c.ytm.songFacts(id) } }
         }
         val ytmCatalogPlays by produceState<Long?>(
-            if (shown.isVideo) null else (CustomSongStats.peekYtmPlayCount(id) ?: CustomSongStats.peekYtmPlayCount(song.id)),
-            id, song.id, shown.isVideo,
+            if (shown.isVideo) null else CustomSongStats.peekYtmPlayCount(id),
+            id, shown.isVideo,
         ) {
             if (shown.isVideo) {
                 value = null

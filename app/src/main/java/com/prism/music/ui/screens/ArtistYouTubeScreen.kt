@@ -2,6 +2,7 @@ package com.prism.music.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -28,6 +29,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,11 +50,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -99,6 +109,7 @@ import com.prism.music.ui.theme.obsidian.ObsidianFonts
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import com.prism.music.ui.theme.obsidian.rememberNoctHaptics
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -140,9 +151,39 @@ fun ArtistYouTubeScreen(
     var commentsVideo by remember { mutableStateOf<YouTubeVideoItem?>(null) }
     var detailsVideo by remember { mutableStateOf<YouTubeVideoItem?>(null) }
 
+    // In-channel video search state
+    var searchOpen by rememberSaveable(channelId) { mutableStateOf(false) }
+    var searchQuery by rememberSaveable(channelId) { mutableStateOf("") }
+    var searchSubmitTick by remember(channelId) { mutableStateOf(0) }
+    var lastImmediateTick by remember(channelId) { mutableStateOf(0) }
+    var searchResults by remember(channelId) { mutableStateOf<List<YouTubeVideoItem>>(emptyList()) }
+    var searchContinuation by remember(channelId) { mutableStateOf<String?>(null) }
+    var searchLoading by remember(channelId) { mutableStateOf(false) }
+    var searchLoadingMore by remember(channelId) { mutableStateOf(false) }
+    var searchError by remember(channelId) { mutableStateOf<String?>(null) }
+    val searchFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
     val watchLaterIds by c.watchLater.ids.collectAsState()
     val videoDownloads by c.videoState.collectAsState()
     val listState = rememberLazyListState()
+
+    val isSearchActive = searchOpen && searchQuery.isNotBlank()
+
+    fun closeChannelSearch() {
+        keyboardController?.hide()
+        searchOpen = false
+        searchQuery = ""
+        searchResults = emptyList()
+        searchContinuation = null
+        searchLoading = false
+        searchLoadingMore = false
+        searchError = null
+    }
+
+    BackHandler(enabled = searchOpen) {
+        closeChannelSearch()
+    }
 
     LaunchedEffect(channelId, selectedTab, reloadKey) {
         loading = true
@@ -206,36 +247,101 @@ fun ArtistYouTubeScreen(
         }
     }
 
-    // Infinite scroll continuation
+    val headerTitle = summary?.title?.takeIf { it.isNotBlank() } ?: artistName.ifBlank { "YouTube" }
+
+    LaunchedEffect(searchOpen) {
+        if (searchOpen) {
+            runCatching { searchFocusRequester.requestFocus() }
+        }
+    }
+
+    // Debounced / IME-submitted in-channel search
+    LaunchedEffect(channelId, searchOpen, searchQuery, searchSubmitTick) {
+        if (!searchOpen) return@LaunchedEffect
+        val trimmed = searchQuery.trim()
+        if (trimmed.isEmpty()) {
+            searchResults = emptyList()
+            searchContinuation = null
+            searchLoading = false
+            searchError = null
+            return@LaunchedEffect
+        }
+        val immediate = searchSubmitTick != lastImmediateTick
+        lastImmediateTick = searchSubmitTick
+        searchLoading = true
+        searchError = null
+        if (!immediate) delay(350L)
+        val fallbackPool = rawLatestVideos.ifEmpty { videos }
+        runCatching {
+            c.youtubeChannels.searchChannelVideos(
+                channelId = channelId,
+                query = trimmed,
+                channelName = headerTitle,
+                localFallback = fallbackPool,
+            )
+        }.onSuccess { page ->
+            searchResults = page.videos
+            searchContinuation = page.continuation
+            searchLoading = false
+        }.onFailure { e ->
+            searchResults = emptyList()
+            searchContinuation = null
+            searchError = e.message ?: trBi("채널 동영상을 검색하지 못했습니다", "Couldn't search channel videos")
+            searchLoading = false
+        }
+    }
+
+    // Infinite scroll continuation (supports both in-channel search results and normal channel tabs)
     val shouldLoadMore by remember {
         derivedStateOf {
             val total = listState.layoutInfo.totalItemsCount
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            !loading && !loadingMore && !continuation.isNullOrBlank() && total > 0 && last >= total - 4
+            if (isSearchActive) {
+                !searchLoading && !searchLoadingMore && !searchContinuation.isNullOrBlank() && total > 0 && last >= total - 4
+            } else {
+                !loading && !loadingMore && !continuation.isNullOrBlank() && total > 0 && last >= total - 4
+            }
         }
     }
-    LaunchedEffect(shouldLoadMore, continuation) {
-        val token = continuation ?: return@LaunchedEffect
+    LaunchedEffect(shouldLoadMore, continuation, searchContinuation, isSearchActive) {
         if (!shouldLoadMore) return@LaunchedEffect
-        loadingMore = true
-        runCatching { c.youtubeChannels.loadChannelTab(channelId, selectedTab, continuation = token) }
-            .onSuccess { next ->
-                if (selectedTab == YouTubeChannelTabKind.PLAYLISTS) {
-                    playlists = (playlists + next.playlists).distinctBy { it.playlistId }
-                } else {
-                    val merged = (videos + next.videos).distinctBy { it.videoId }
-                    videos = merged
-                    if (selectedSort == YouTubeSortOrder.LATEST && !usingClientSort) {
-                        rawLatestVideos = merged
-                        rawLatestContinuation = next.continuation
-                    }
-                }
-                continuation = next.continuation
+        if (isSearchActive) {
+            val token = searchContinuation ?: return@LaunchedEffect
+            searchLoadingMore = true
+            runCatching {
+                c.youtubeChannels.searchChannelVideos(
+                    channelId = channelId,
+                    query = searchQuery.trim(),
+                    channelName = headerTitle,
+                    continuation = token,
+                )
+            }.onSuccess { next ->
+                searchResults = (searchResults + next.videos).distinctBy { it.videoId }
+                searchContinuation = next.continuation
             }
-        loadingMore = false
+            searchLoadingMore = false
+        } else {
+            val token = continuation ?: return@LaunchedEffect
+            loadingMore = true
+            runCatching { c.youtubeChannels.loadChannelTab(channelId, selectedTab, continuation = token) }
+                .onSuccess { next ->
+                    if (selectedTab == YouTubeChannelTabKind.PLAYLISTS) {
+                        playlists = (playlists + next.playlists).distinctBy { it.playlistId }
+                    } else {
+                        val merged = (videos + next.videos).distinctBy { it.videoId }
+                        videos = merged
+                        if (selectedSort == YouTubeSortOrder.LATEST && !usingClientSort) {
+                            rawLatestVideos = merged
+                            rawLatestContinuation = next.continuation
+                        }
+                    }
+                    continuation = next.continuation
+                }
+            loadingMore = false
+        }
     }
 
-    val headerTitle = summary?.title?.takeIf { it.isNotBlank() } ?: artistName.ifBlank { "YouTube" }
+    val activeVideos = if (isSearchActive) searchResults else videos
 
     SubPage(
         title = headerTitle,
@@ -243,6 +349,15 @@ fun ArtistYouTubeScreen(
         state = listState,
         showLargeTitle = false,
         actions = {
+            RoundAction(
+                icon = if (searchOpen) PrismIcons.Close else PrismIcons.Search,
+                description = if (searchOpen) trBi("검색 닫기", "Close search") else trBi("채널 내 검색", "Search in channel"),
+                modifier = Modifier.testTag("channel_search_toggle_button"),
+                bare = true,
+            ) {
+                haptics.lyricMicroTap()
+                if (searchOpen) closeChannelSearch() else searchOpen = true
+            }
             if (watchLaterIds.isNotEmpty()) {
                 RoundAction(PrismIcons.BookmarkFilled, trBi("나중에 보기", "Watch Later"), bare = true) {
                     nav.go(Routes.WATCH_LATER)
@@ -253,117 +368,48 @@ fun ArtistYouTubeScreen(
             }
         },
     ) {
-        // Channel header card
-        item("channel-header") {
-            ChannelSummaryHeader(
-                title = headerTitle,
-                summary = summary,
-                playableCount = videos.size,
-                onPlayAll = {
-                    if (videos.isNotEmpty()) {
-                        haptics.playPauseToggle()
-                        c.player.playYouTubeVideos(videos, 0, headerTitle, artistIdFallback = artistId)
-                    }
-                },
-            )
-        }
-
-        // NOCT v3.0 naked typographic primary tabs (동영상 · Shorts · 라이브 · 재생목록)
-        item("channel-tabs") {
-            val tabsToShow = remember(summary) {
-                val discovered = summary?.availableTabs?.keys.orEmpty()
-                if (discovered.isEmpty()) YouTubeChannelTabKind.entries
-                else YouTubeChannelTabKind.entries.filter { it == YouTubeChannelTabKind.VIDEOS || it in discovered }
-            }
-            com.prism.music.ui.components.ChipRow(
-                options = tabsToShow,
-                selected = { it == selectedTab },
-                label = { trBi(it.labelKo, it.labelEn) },
-                onSelect = { tab ->
-                    if (selectedTab != tab) {
-                        haptics.lyricMicroTap()
-                        selectedTab = tab
-                    }
-                },
-            )
-        }
-
-        // Secondary sort row (최신순 · 인기순 · 오래된순) with 3.dp pure-white dot indicator
-        if (selectedTab != YouTubeChannelTabKind.PLAYLISTS && (videos.isNotEmpty() || sortTokens.isNotEmpty())) {
-            item("channel-sorts") {
-                com.prism.music.ui.components.SecondarySortRow(
-                    options = YouTubeSortOrder.entries,
-                    selected = selectedSort,
-                    label = { trBi(it.labelKo, it.labelEn) },
-                    onSelect = { applySort(it) },
+        if (searchOpen) {
+            item("channel-search-bar") {
+                ChannelVideoSearchBar(
+                    query = searchQuery,
+                    channelTitle = headerTitle,
+                    resultCount = if (isSearchActive && !searchLoading && searchError == null) searchResults.size else null,
+                    focusRequester = searchFocusRequester,
+                    onQueryChange = { searchQuery = it },
+                    onSubmit = {
+                        keyboardController?.hide()
+                        searchSubmitTick++
+                    },
+                    onClear = {
+                        searchQuery = ""
+                        searchResults = emptyList()
+                        searchContinuation = null
+                        searchError = null
+                    },
+                    onClose = ::closeChannelSearch,
                 )
             }
         }
 
-        when {
-            loading -> item("loading") {
-                Box(Modifier.fillMaxWidth().padding(vertical = 56.dp), contentAlignment = Alignment.Center) {
-                    NoctLoadingRing(modifier = Modifier.size(28.dp))
-                }
-            }
-            errorMsg != null -> item("error") {
-                ErrorState(errorMsg!!) { reloadKey++ }
-            }
-            selectedTab == YouTubeChannelTabKind.PLAYLISTS -> {
-                if (playlists.isEmpty()) {
-                    item("empty-playlists") {
-                        EmptyState(PrismIcons.PlaylistPlay, trBi("재생목록 없음", "No playlists"), trBi("이 채널에 공개된 재생목록이 없습니다", "No public playlists found on this channel"))
-                    }
-                } else {
-                    items(playlists, key = { "pl:${it.playlistId}" }) { pl ->
-                        YouTubePlaylistCardRow(pl) {
-                            nav.go(Routes.youtubePlaylist(pl.playlistId, pl.title))
-                        }
+        if (isSearchActive) {
+            when {
+                searchLoading -> item("search-loading") {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 56.dp), contentAlignment = Alignment.Center) {
+                        NoctLoadingRing(modifier = Modifier.size(28.dp))
                     }
                 }
-            }
-            selectedTab == YouTubeChannelTabKind.SHORTS -> {
-                if (videos.isEmpty()) {
-                    item("empty-shorts") {
-                        EmptyState(PrismIcons.Video, trBi("Shorts 없음", "No Shorts"), trBi("업로드된 Shorts 동영상이 없습니다", "No Shorts uploaded on this channel"))
-                    }
-                } else {
-                    val pairs = videos.chunked(2)
-                    itemsIndexed(pairs, key = { rowIdx, pair -> "shorts:$rowIdx:${pair.first().videoId}" }) { rowIdx, pair ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            pair.forEachIndexed { colIdx, item ->
-                                val flatIndex = rowIdx * 2 + colIdx
-                                YouTubeShortGridCard(
-                                    item = item,
-                                    savedWatchLater = item.videoId in watchLaterIds,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        c.player.playYouTubeVideos(videos, flatIndex, "$headerTitle · Shorts", artistIdFallback = artistId)
-                                    },
-                                    onLongClick = { actionVideo = item },
-                                )
-                            }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
+                searchError != null -> item("search-error") {
+                    ErrorState(searchError!!) { searchSubmitTick++ }
                 }
-            }
-            else -> {
-                if (videos.isEmpty()) {
-                    item("empty-videos") {
-                        EmptyState(
-                            PrismIcons.Video,
-                            trBi("동영상 없음", "No videos"),
-                            trBi("이 탭에 표시할 동영상이 없습니다", "No videos available in this tab"),
-                        )
-                    }
-                } else {
-                    itemsIndexed(videos, key = { idx, v -> "v:$idx:${v.videoId}" }) { idx, video ->
+                searchResults.isEmpty() -> item("search-empty") {
+                    EmptyState(
+                        PrismIcons.Search,
+                        trBi("검색 결과 없음", "No videos found"),
+                        trBi("'%s'에 일치하는 채널 동영상이 없습니다", "No videos matching \"%s\" in this channel", searchQuery.trim()),
+                    )
+                }
+                else -> {
+                    itemsIndexed(searchResults, key = { idx, v -> "srch:$idx:${v.videoId}" }) { idx, video ->
                         val dl = videoDownloads[video.videoId]
                         YouTubeVideoRow(
                             video = video,
@@ -372,7 +418,12 @@ fun ArtistYouTubeScreen(
                             downloadPercent = dl?.percent ?: 0f,
                             showChannel = false,
                             onClick = {
-                                c.player.playYouTubeVideos(videos, idx, headerTitle, artistIdFallback = artistId)
+                                c.player.playYouTubeVideos(
+                                    searchResults,
+                                    idx,
+                                    "$headerTitle · ${searchQuery.trim()}",
+                                    artistIdFallback = artistId,
+                                )
                             },
                             onToggleWatchLater = {
                                 val added = c.watchLater.toggle(
@@ -391,12 +442,160 @@ fun ArtistYouTubeScreen(
                     }
                 }
             }
-        }
 
-        if (loadingMore) {
-            item("loading-more") {
-                Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
-                    NoctLoadingRing(modifier = Modifier.size(22.dp))
+            if (searchLoadingMore) {
+                item("search-loading-more") {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
+                        NoctLoadingRing(modifier = Modifier.size(22.dp))
+                    }
+                }
+            }
+        } else {
+            // Channel header card
+            item("channel-header") {
+                ChannelSummaryHeader(
+                    title = headerTitle,
+                    summary = summary,
+                    playableCount = videos.size,
+                    onPlayAll = {
+                        if (videos.isNotEmpty()) {
+                            haptics.playPauseToggle()
+                            c.player.playYouTubeVideos(videos, 0, headerTitle, artistIdFallback = artistId)
+                        }
+                    },
+                )
+            }
+
+            // NOCT v3.0 naked typographic primary tabs (동영상 · Shorts · 라이브 · 재생목록)
+            item("channel-tabs") {
+                val tabsToShow = remember(summary) {
+                    val discovered = summary?.availableTabs?.keys.orEmpty()
+                    if (discovered.isEmpty()) YouTubeChannelTabKind.entries
+                    else YouTubeChannelTabKind.entries.filter { it == YouTubeChannelTabKind.VIDEOS || it in discovered }
+                }
+                com.prism.music.ui.components.ChipRow(
+                    options = tabsToShow,
+                    selected = { it == selectedTab },
+                    label = { trBi(it.labelKo, it.labelEn) },
+                    onSelect = { tab ->
+                        if (selectedTab != tab) {
+                            haptics.lyricMicroTap()
+                            selectedTab = tab
+                        }
+                    },
+                )
+            }
+
+            // Secondary sort row (최신순 · 인기순 · 오래된순) with 3.dp pure-white dot indicator
+            if (selectedTab != YouTubeChannelTabKind.PLAYLISTS && (videos.isNotEmpty() || sortTokens.isNotEmpty())) {
+                item("channel-sorts") {
+                    com.prism.music.ui.components.SecondarySortRow(
+                        options = YouTubeSortOrder.entries,
+                        selected = selectedSort,
+                        label = { trBi(it.labelKo, it.labelEn) },
+                        onSelect = { applySort(it) },
+                    )
+                }
+            }
+
+            when {
+                loading -> item("loading") {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 56.dp), contentAlignment = Alignment.Center) {
+                        NoctLoadingRing(modifier = Modifier.size(28.dp))
+                    }
+                }
+                errorMsg != null -> item("error") {
+                    ErrorState(errorMsg!!) { reloadKey++ }
+                }
+                selectedTab == YouTubeChannelTabKind.PLAYLISTS -> {
+                    if (playlists.isEmpty()) {
+                        item("empty-playlists") {
+                            EmptyState(PrismIcons.PlaylistPlay, trBi("재생목록 없음", "No playlists"), trBi("이 채널에 공개된 재생목록이 없습니다", "No public playlists found on this channel"))
+                        }
+                    } else {
+                        items(playlists, key = { "pl:${it.playlistId}" }) { pl ->
+                            YouTubePlaylistCardRow(pl) {
+                                nav.go(Routes.youtubePlaylist(pl.playlistId, pl.title))
+                            }
+                        }
+                    }
+                }
+                selectedTab == YouTubeChannelTabKind.SHORTS -> {
+                    if (videos.isEmpty()) {
+                        item("empty-shorts") {
+                            EmptyState(PrismIcons.Video, trBi("Shorts 없음", "No Shorts"), trBi("업로드된 Shorts 동영상이 없습니다", "No Shorts uploaded on this channel"))
+                        }
+                    } else {
+                        val pairs = videos.chunked(2)
+                        itemsIndexed(pairs, key = { rowIdx, pair -> "shorts:$rowIdx:${pair.first().videoId}" }) { rowIdx, pair ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                pair.forEachIndexed { colIdx, item ->
+                                    val flatIndex = rowIdx * 2 + colIdx
+                                    YouTubeShortGridCard(
+                                        item = item,
+                                        savedWatchLater = item.videoId in watchLaterIds,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            c.player.playYouTubeVideos(videos, flatIndex, "$headerTitle · Shorts", artistIdFallback = artistId)
+                                        },
+                                        onLongClick = { actionVideo = item },
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    if (videos.isEmpty()) {
+                        item("empty-videos") {
+                            EmptyState(
+                                PrismIcons.Video,
+                                trBi("동영상 없음", "No videos"),
+                                trBi("이 탭에 표시할 동영상이 없습니다", "No videos available in this tab"),
+                            )
+                        }
+                    } else {
+                        itemsIndexed(videos, key = { idx, v -> "v:$idx:${v.videoId}" }) { idx, video ->
+                            val dl = videoDownloads[video.videoId]
+                            YouTubeVideoRow(
+                                video = video,
+                                savedWatchLater = video.videoId in watchLaterIds,
+                                downloadState = dl?.state,
+                                downloadPercent = dl?.percent ?: 0f,
+                                showChannel = false,
+                                onClick = {
+                                    c.player.playYouTubeVideos(videos, idx, headerTitle, artistIdFallback = artistId)
+                                },
+                                onToggleWatchLater = {
+                                    val added = c.watchLater.toggle(
+                                        song = video.toSong(artistIdFallback = artistId),
+                                        viewCountText = video.viewCountText,
+                                        publishedText = video.publishedText,
+                                    )
+                                    if (added) haptics.playlistAddedConfirm() else haptics.lyricMicroTap()
+                                    NoctToast.show(
+                                        context,
+                                        if (added) trBi("나중에 보기에 추가됨", "Added to Watch Later") else trBi("나중에 보기에서 삭제됨", "Removed from Watch Later"),
+                                    )
+                                },
+                                onMore = { actionVideo = video },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (loadingMore) {
+                item("loading-more") {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
+                        NoctLoadingRing(modifier = Modifier.size(22.dp))
+                    }
                 }
             }
         }
@@ -407,8 +606,8 @@ fun ArtistYouTubeScreen(
             video = target,
             artistIdFallback = artistId,
             onPlay = {
-                val idx = videos.indexOfFirst { it.videoId == target.videoId }.coerceAtLeast(0)
-                c.player.playYouTubeVideos(if (videos.isNotEmpty()) videos else listOf(target), idx, headerTitle, artistIdFallback = artistId)
+                val idx = activeVideos.indexOfFirst { it.videoId == target.videoId }.coerceAtLeast(0)
+                c.player.playYouTubeVideos(if (activeVideos.isNotEmpty()) activeVideos else listOf(target), idx, headerTitle, artistIdFallback = artistId)
             },
             onDownloadQuality = { downloadVideoTarget = target },
             onComments = { commentsVideo = target },
@@ -428,6 +627,111 @@ fun ArtistYouTubeScreen(
     }
     detailsVideo?.let { target ->
         YouTubeVideoDescriptionSheet(videoId = target.videoId, title = target.title) { detailsVideo = null }
+    }
+}
+
+@Composable
+private fun ChannelVideoSearchBar(
+    query: String,
+    channelTitle: String,
+    resultCount: Int?,
+    focusRequester: FocusRequester,
+    onQueryChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onClear: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val fieldShape = RoundedCornerShape(6.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(fieldShape)
+                .background(ObsidianColors.SurfaceLevel1)
+                .obsidianSpecularStroke(fieldShape, ObsidianStrokeTier.Level1)
+                .padding(start = 12.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = PrismIcons.Search,
+                contentDescription = null,
+                tint = ObsidianColors.TextSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = trBi("%s 채널 동영상 검색", "Search in %s", channelTitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ObsidianColors.TextTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = ObsidianColors.TextPrimary,
+                    ),
+                    cursorBrush = SolidColor(ObsidianColors.PureWhite),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .testTag("channel_search_input"),
+                )
+            }
+            if (query.isNotEmpty()) {
+                IconButton(
+                    onClick = onClear,
+                    modifier = Modifier.testTag("channel_search_clear_button"),
+                ) {
+                    Icon(
+                        imageVector = PrismIcons.Close,
+                        contentDescription = trBi("검색어 지우기", "Clear search"),
+                        tint = ObsidianColors.TextSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            } else {
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.testTag("channel_search_close_button"),
+                ) {
+                    Icon(
+                        imageVector = PrismIcons.Close,
+                        contentDescription = trBi("검색 닫기", "Close search"),
+                        tint = ObsidianColors.TextTertiary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+        if (resultCount != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = trBi("채널 내 검색 결과 %d개", "%d results in channel", resultCount),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = ObsidianFonts.TechnicalMono,
+                    letterSpacing = 0.6.sp,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = ObsidianColors.TechnicalMicroInk,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
     }
 }
 

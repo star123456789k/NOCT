@@ -654,6 +654,7 @@ private fun VisualizerModeQuickCard(
     onSelectMoodOverride: (String) -> Unit,
 ) {
     val haptics = com.prism.music.ui.theme.rememberHaptics()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val outerCardRadius = com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_SHEET_GROUP_RADIUS
     val cardPadding = 8.dp
     val cardShape = RoundedCornerShape(outerCardRadius)
@@ -699,7 +700,8 @@ private fun VisualizerModeQuickCard(
         }
     }
 
-    // 1. 비주얼라이저 그룹 (어쿠스틱 스트링 스크러버 + 3D 백라이트 공명)
+    // 1. 비주얼라이저 그룹 (Mastering Horizon RTA + 고스트 피크 홀드)
+    val ghostPeakHold = com.prism.music.custom.CustomSettings.rememberRtaGhostPeakHoldEnabled()
     OptionSectionCard(com.prism.music.trBi("비주얼라이저", "Visualizer")) {
         Row(
             modifier = Modifier
@@ -719,7 +721,7 @@ private fun VisualizerModeQuickCard(
         ) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(
-                    text = com.prism.music.trBi("어쿠스틱 스트링 스크러버", "Acoustic String Scrubber"),
+                    text = com.prism.music.trBi("마스터링 호라이즌 RTA", "Mastering Horizon RTA"),
                     style = MaterialTheme.typography.labelLarge,
                     fontSize = 13.5.sp,
                     color = ObsidianColors.TextPrimary,
@@ -727,7 +729,7 @@ private fun VisualizerModeQuickCard(
                 )
                 Text(
                     text = if (visualizerOn) {
-                        com.prism.music.trBi("진행바 현 진동 · 백라이트 공명 켜짐", "String-wave scrubber & backlight resonance on")
+                        com.prism.music.trBi("20Hz–20kHz 1/12옥타브 60fps 풀블리드 켜짐", "20Hz–20kHz 1/12-oct 60fps full-bleed on")
                     } else {
                         com.prism.music.trBi("꺼짐 · 오디오 하드웨어 오프로드 보호", "Off · Hardware audio offload preserved")
                     },
@@ -740,6 +742,45 @@ private fun VisualizerModeQuickCard(
                 checked = visualizerOn,
                 onCheckedChange = null,
             )
+        }
+        if (visualizerOn) {
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(innerButtonShape)
+                    .toggleable(
+                        value = ghostPeakHold,
+                        role = Role.Switch,
+                        onValueChange = { next ->
+                            haptics.click()
+                            com.prism.music.custom.CustomSettings.setRtaGhostPeakHoldEnabled(context, next)
+                        },
+                    )
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = com.prism.music.trBi("고스트 피크 홀드", "Ghost Peak Hold"),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontSize = 12.5.sp,
+                        color = ObsidianColors.TextPrimary,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = com.prism.music.trBi("메인 곡선 위 0.5dp 느린 낙하 보조선", "0.5dp slow-falling peak-hold trace"),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 11.sp,
+                        color = ObsidianColors.TextSecondary,
+                    )
+                }
+                com.prism.music.ui.components.PrismSwitch(
+                    checked = ghostPeakHold,
+                    onCheckedChange = null,
+                )
+            }
         }
         if (pausedNotice != null) {
             Spacer(Modifier.height(6.dp))

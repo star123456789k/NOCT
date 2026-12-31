@@ -5,6 +5,7 @@ import com.prism.music.tr
 import com.prism.music.data.model.AccountInfo
 import com.prism.music.data.model.ArtistItem
 import com.prism.music.data.model.ArtistPage
+import com.prism.music.data.model.ArtistRef
 import com.prism.music.data.model.BrowseItem
 import com.prism.music.data.model.CollectionKind
 import com.prism.music.data.model.CollectionPage
@@ -1346,19 +1347,27 @@ class YouTubeMusic(
     /**
      * Resolves YouTube Music's aggregated catalog play count (across topic audio, MVs, and UGC) from the album page
      * or song search when available, seeding [com.prism.music.custom.CustomSongStats] for sibling tracks as well.
+     *
+     * Strictly preserves version qualifiers (e.g. Live, Acoustic, Remix, Instrumental, THE FIRST TAKE, language Ver.)
+     * and exact multi-artist/collab sets so live editions, remixes, collabs, or different-artist tracks with the same
+     * title never inherit another recording's play count.
      */
     suspend fun catalogPlayCount(
         videoId: String,
         albumId: String? = null,
         title: String = "",
         artist: String = "",
+        artists: List<ArtistRef> = emptyList(),
+        durationSec: Int = 0,
     ): Long? {
-        val wantBare = if (title.isNotBlank()) com.prism.music.data.SongVersions.bare(title) else ""
+        val targetArtists = artists.ifEmpty {
+            artist.takeIf { it.isNotBlank() }?.let { listOf(ArtistRef(it)) } ?: emptyList()
+        }
         if (!albumId.isNullOrBlank()) {
             val albumMatched = try {
                 val res = browse(albumId)
                 var byId: Long? = null
-                var byTitle: Long? = null
+                var byStrictTitle: Long? = null
                 for (r in res.findAll("musicResponsiveListItemRenderer")) {
                     val rowVid = r.str("playlistItemData", "videoId")
                         ?: r.obj("overlay", "musicItemThumbnailOverlayRenderer", "content", "musicPlayButtonRenderer", "playNavigationEndpoint", "watchEndpoint").str("videoId")
@@ -1367,16 +1376,28 @@ class YouTubeMusic(
                         com.prism.music.custom.CustomSongStats.seedPlayCount(rowVid, p)
                         if (rowVid == videoId) byId = p
                     }
-                    if (byId == null && byTitle == null && wantBare.isNotEmpty()) {
-                        val rowTitle = r.arr("flexColumns")?.firstOrNull()
-                            ?.obj("musicResponsiveListItemFlexColumnRenderer", "text").runs()
-                            .joinToString("") { it.str("text") ?: "" }
-                        if (rowTitle.isNotBlank() && com.prism.music.data.SongVersions.bare(rowTitle) == wantBare) {
-                            byTitle = p
+                    if (byId == null && byStrictTitle == null && title.isNotBlank()) {
+                        val parsedRow = (Parser.responsive(r) as? SongItem)?.song
+                        val rowTitle = parsedRow?.title?.takeIf { it.isNotBlank() }
+                            ?: r.arr("flexColumns")?.firstOrNull()
+                                ?.obj("musicResponsiveListItemFlexColumnRenderer", "text").runs()
+                                .joinToString("") { it.str("text") ?: "" }
+                        val rowArtists = parsedRow?.artists.orEmpty()
+                        val rowDuration = parsedRow?.durationSec ?: 0
+                        if (rowTitle.isNotBlank() && CatalogMatcherHelper.matchesCatalogAlbumRow(
+                                targetTitle = title,
+                                targetArtists = targetArtists,
+                                targetDurationSec = durationSec,
+                                rowTitle = rowTitle,
+                                rowArtists = rowArtists,
+                                rowDurationSec = rowDuration,
+                            )
+                        ) {
+                            byStrictTitle = p
                         }
                     }
                 }
-                byId ?: byTitle
+                byId ?: byStrictTitle
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1386,22 +1407,233 @@ class YouTubeMusic(
             if (albumMatched != null && albumMatched > 0L) return albumMatched
         }
         if (title.isBlank()) return null
-        val query = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" ")
+        val queryArtists = targetArtists.map { it.name.trim() }.filter { it.isNotBlank() }.distinct().joinToString(" ")
+        val query = listOf(title, queryArtists.ifBlank { artist }).filter { it.isNotBlank() }.joinToString(" ")
         val res = search(query, SearchFilter.SONGS)
         val songItems = res.items.filterIsInstance<SongItem>()
         com.prism.music.custom.CustomSongStats.seedPlayCounts(songItems)
         songItems.firstOrNull { it.song.id == videoId && (it.plays ?: 0L) > 0L }?.plays?.let { return it }
-        if (wantBare.isEmpty()) return null
         return songItems.firstOrNull { item ->
             val p = item.plays ?: return@firstOrNull false
-            if (p <= 0L) return@firstOrNull false
-            if (com.prism.music.data.SongVersions.bare(item.song.title) != wantBare) return@firstOrNull false
-            val itemPrimary = item.song.primaryArtist
-            artist.isBlank() ||
-                itemPrimary.equals(artist, ignoreCase = true) ||
-                item.song.artistText.contains(artist, ignoreCase = true) ||
-                (itemPrimary.isNotBlank() && artist.contains(itemPrimary, ignoreCase = true))
+            if (p <= 0L || item.song.isLive) return@firstOrNull false
+            CatalogMatcherHelper.matchesCatalogSearchCandidate(
+                targetTitle = title,
+                targetArtists = targetArtists,
+                targetDurationSec = durationSec,
+                candidate = item.song,
+            )
         }?.plays
+    }
+
+    internal data class NormalizedArtistToken(
+        val normName: String,
+        val id: String? = null,
+    )
+
+    internal object CatalogMatcherHelper {
+        private val SEGMENT_BRACKET_REGEX = Regex("""[({\[]\s*([^)}\]]+?)\s*[)}\]]""")
+        private val TRAILING_DASH_REGEX = Regex("""\s+[-–—]\s+(.+)$""")
+        private val FEAT_PREFIX_REGEX = Regex("""^(?:feat\.?|ft\.?|featuring|with|w/)\s+(.+)$""", RegexOption.IGNORE_CASE)
+        private val ARTIST_SPLIT_REGEX = Regex("""\s*(?:,|&|×|✕|/|、|・|\s+(?:and|with|feat\.?|ft\.?|featuring|x)\s+)\s*""", RegexOption.IGNORE_CASE)
+        private val NON_ALNUM_REGEX = Regex("""[^\p{L}\p{N}]""")
+        private val BENIGN_UPLOAD_TAGS = setOf(
+            "officialaudio", "officialvideo", "officialmusicvideo", "officialmv",
+            "officiallyricvideo", "lyricvideo", "musicvideo", "lyrics", "audio",
+            "mv", "hd", "4k", "hq", "uhd", "explicit", "clean", "topic",
+            "공식음원", "공식뮤비", "가사",
+        )
+        private val QUALIFIER_SYNONYMS = mapOf(
+            "version" to "ver",
+            "라이브" to "live",
+            "ライブ" to "live",
+            "어쿠스틱" to "acoustic",
+            "アコースティック" to "acoustic",
+            "리믹스" to "remix",
+            "リミックス" to "remix",
+            "instrumental" to "inst",
+            "인스트" to "inst",
+            "반주" to "inst",
+            "インスト" to "inst",
+            "피아노" to "piano",
+            "ピアノ" to "piano",
+            "커버" to "cover",
+            "カバー" to "cover",
+            "콘서트" to "concert",
+            "コンサート" to "concert",
+            "영어" to "english",
+            "일본어" to "japanese",
+            "한국어" to "korean",
+            "버전" to "ver",
+            "バージョン" to "ver",
+        )
+
+        private data class ParsedTitleParts(
+            val base: String,
+            val qualifiers: Set<String>,
+            val featuredArtists: List<String>,
+        )
+
+        private fun normalizeQualifierSegment(raw: String): String {
+            var s = raw.trim().lowercase()
+            QUALIFIER_SYNONYMS.forEach { (k, v) -> s = s.replace(k, v) }
+            return s.replace(NON_ALNUM_REGEX, "")
+        }
+
+        private fun parseTitleParts(title: String): ParsedTitleParts {
+            val qualifiers = linkedSetOf<String>()
+            val featured = mutableListOf<String>()
+
+            fun classifySegment(segment: String) {
+                val trimmed = segment.trim()
+                if (trimmed.isEmpty()) return
+                val featMatch = FEAT_PREFIX_REGEX.matchEntire(trimmed)
+                if (featMatch != null) {
+                    featured += featMatch.groupValues[1].trim()
+                    return
+                }
+                val norm = normalizeQualifierSegment(trimmed)
+                if (norm.isNotEmpty() && norm !in BENIGN_UPLOAD_TAGS) {
+                    qualifiers += norm
+                }
+            }
+
+            for (m in SEGMENT_BRACKET_REGEX.findAll(title)) {
+                classifySegment(m.groupValues[1])
+            }
+            val withoutBrackets = title.replace(SEGMENT_BRACKET_REGEX, " ").trim()
+            val dashMatch = TRAILING_DASH_REGEX.find(withoutBrackets)
+            if (dashMatch != null) {
+                classifySegment(dashMatch.groupValues[1])
+            }
+            val base = com.prism.music.data.SongVersions.bare(title)
+            return ParsedTitleParts(base = base, qualifiers = qualifiers, featuredArtists = featured)
+        }
+
+        private fun normalizeArtistName(raw: String): String =
+            raw.trim()
+                .lowercase()
+                .replace(Regex("""\s*[-–—]\s*topic$"""), "")
+                .replace(Regex("""\s+(?:official|vevo|topic)$"""), "")
+                .replace(NON_ALNUM_REGEX, "")
+
+        internal fun extractNormalizedArtists(
+            artists: List<ArtistRef>,
+            title: String,
+        ): List<NormalizedArtistToken> {
+            val parsedTitle = parseTitleParts(title)
+            val byName = LinkedHashMap<String, NormalizedArtistToken>()
+
+            fun addToken(rawName: String, id: String?) {
+                val trimmed = rawName.trim()
+                if (trimmed.isEmpty()) return
+                val splitParts = ARTIST_SPLIT_REGEX.split(trimmed).map { it.trim() }.filter { it.isNotEmpty() }
+                if (splitParts.size > 1) {
+                    splitParts.forEach { part ->
+                        val norm = normalizeArtistName(part)
+                        if (norm.isNotEmpty() && norm !in byName) {
+                            byName[norm] = NormalizedArtistToken(norm, id = null)
+                        }
+                    }
+                } else {
+                    val norm = normalizeArtistName(trimmed)
+                    if (norm.isNotEmpty()) {
+                        val existing = byName[norm]
+                        val cleanId = id?.trim()?.takeIf { it.isNotEmpty() }
+                        if (existing == null || (existing.id == null && cleanId != null)) {
+                            byName[norm] = NormalizedArtistToken(norm, cleanId ?: existing?.id)
+                        }
+                    }
+                }
+            }
+
+            artists.forEach { ref -> addToken(ref.name, ref.id) }
+            parsedTitle.featuredArtists.forEach { feat -> addToken(feat, id = null) }
+            return byName.values.toList()
+        }
+
+        /**
+         * Returns true iff [targetTitle] and [candidateTitle] represent the exact same recording edition:
+         * identical base title AND identical non-benign version qualifiers (Live, Acoustic, Remix,
+         * Instrumental, THE FIRST TAKE, language Ver., tour/venue editions, etc.).
+         */
+        internal fun isStrictTitleMatch(targetTitle: String, candidateTitle: String): Boolean {
+            val t = parseTitleParts(targetTitle)
+            val c = parseTitleParts(candidateTitle)
+            if (t.base.isEmpty() || c.base.isEmpty()) return false
+            if (t.base != c.base) return false
+            return t.qualifiers == c.qualifiers
+        }
+
+        /**
+         * Returns true iff target and candidate have the exact same artist/collab roster (1-to-1 bijection).
+         * - Rejects empty artist lists (never guess play count by title alone).
+         * - Rejects solo vs. collab count mismatches (e.g. "Artist A" vs "Artist A & Artist B").
+         * - Matches each artist by identical non-blank `artistId` (handles localized names like 요아소비 / YOASOBI)
+         *   OR exact normalized name equality (never loose substring matching like "AI" in "Aimer").
+         */
+        internal fun isStrictArtistSetMatch(
+            targetArtists: List<ArtistRef>,
+            targetTitle: String,
+            candidateArtists: List<ArtistRef>,
+            candidateTitle: String,
+        ): Boolean {
+            val tList = extractNormalizedArtists(targetArtists, targetTitle)
+            val cList = extractNormalizedArtists(candidateArtists, candidateTitle)
+            if (tList.isEmpty() || cList.isEmpty()) return false
+            if (tList.size != cList.size) return false
+
+            fun pairs(a: NormalizedArtistToken, b: NormalizedArtistToken): Boolean =
+                (a.id != null && b.id != null && a.id == b.id) || a.normName == b.normName
+
+            val used = BooleanArray(cList.size)
+            fun backtrack(idx: Int): Boolean {
+                if (idx == tList.size) return true
+                val target = tList[idx]
+                for (j in cList.indices) {
+                    if (!used[j] && pairs(target, cList[j])) {
+                        used[j] = true
+                        if (backtrack(idx + 1)) return true
+                        used[j] = false
+                    }
+                }
+                return false
+            }
+            return backtrack(0)
+        }
+
+        internal fun matchesCatalogAlbumRow(
+            targetTitle: String,
+            targetArtists: List<ArtistRef>,
+            targetDurationSec: Int,
+            rowTitle: String,
+            rowArtists: List<ArtistRef>,
+            rowDurationSec: Int,
+        ): Boolean {
+            if (!isStrictTitleMatch(targetTitle, rowTitle)) return false
+            if (targetDurationSec > 0 && rowDurationSec > 0 && kotlin.math.abs(targetDurationSec - rowDurationSec) > 12) {
+                return false
+            }
+            if (targetArtists.isNotEmpty() && rowArtists.isNotEmpty()) {
+                if (!isStrictArtistSetMatch(targetArtists, targetTitle, rowArtists, rowTitle)) return false
+            }
+            return true
+        }
+
+        internal fun matchesCatalogSearchCandidate(
+            targetTitle: String,
+            targetArtists: List<ArtistRef>,
+            targetDurationSec: Int,
+            candidate: Song,
+        ): Boolean {
+            if (!isStrictTitleMatch(targetTitle, candidate.title)) return false
+            if (!isStrictArtistSetMatch(targetArtists, targetTitle, candidate.artists, candidate.title)) return false
+            if (targetDurationSec > 0 && candidate.durationSec > 0 &&
+                kotlin.math.abs(targetDurationSec - candidate.durationSec) > 12
+            ) {
+                return false
+            }
+            return true
+        }
     }
 
     /** Only the artists the account subscribes to (follows) on YouTube Music. */

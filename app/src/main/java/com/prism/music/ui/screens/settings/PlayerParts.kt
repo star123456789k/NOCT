@@ -279,6 +279,10 @@ internal fun playerCustomChanges(context: android.content.Context): List<String>
     if (showBitrate != cs.DEFAULT_SHOW_AUDIO_BITRATE) {
         add(resetLine(com.prism.music.trBi("오디오 비트레이트 표시", "Show audio bitrate"), onOff(showBitrate), onOff(cs.DEFAULT_SHOW_AUDIO_BITRATE)))
     }
+    val ghostPeak = cs.isRtaGhostPeakHoldEnabled(context)
+    if (ghostPeak != cs.DEFAULT_RTA_GHOST_PEAK_HOLD) {
+        add(resetLine(com.prism.music.trBi("고스트 피크 홀드", "Ghost Peak Hold"), onOff(ghostPeak), onOff(cs.DEFAULT_RTA_GHOST_PEAK_HOLD)))
+    }
     val hapticLvl = cs.getBassHapticLevel(context)
     if (hapticLvl != cs.DEFAULT_BASS_HAPTIC_LEVEL) {
         add(resetLine(com.prism.music.trBi("서브우퍼 저음 햅틱 (전역)", "Subwoofer bass haptics (global)"), cs.BASS_HAPTIC_LABELS[hapticLvl], cs.BASS_HAPTIC_LABELS[cs.DEFAULT_BASS_HAPTIC_LEVEL]))

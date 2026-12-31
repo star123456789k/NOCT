@@ -689,12 +689,14 @@ object ReactiveAudioEngine {
         var sampleStartIdx: Long = 0L
         var frameCount: Int = 0
         var startMediaTimeMs: Long = 0L
+        var startMediaTimeUs: Long = 0L
         var sampleRate: Int = 48_000
         var mediaIdHash: Int = 0
         var flushGen: Int = 0
     }
 
     private val listeners = AtomicInteger(0)
+    private val rtaListeners = AtomicInteger(0)
     private val flushGeneration = AtomicInteger(1)
 
     // SPSC PCM + 청크 메타데이터 링 버퍼 (생산자: 오디오 스레드, 소비자: FFT 워커)
@@ -708,15 +710,23 @@ object ReactiveAudioEngine {
     // 타임스탬프 동기화 FFT 결과 링 버퍼 (512슬롯 ≈ 5.4초 커버로 대용량 PCM 오디오 버퍼 선행 구간까지 누락 없이 동기화)
     private val fftRing = TimestampedFftRingBuffer(capacity = 512, bandCount = BAND_COUNT)
 
+    // NOCT v3.0 Mastering Horizon RTA 전용 4096-pt 1/12옥타브 마이크로초 타임스탬프 링 버퍼
+    private val rtaRing = TimestampedRtaRingBuffer(
+        capacity = RtaConfig.RING_BUFFER_CAPACITY,
+        vertexCount = RtaConfig.VERTEX_COUNT,
+    )
+
     @Volatile private var workerThread: Thread? = null
 
-    val isListening: Boolean get() = listeners.get() > 0
+    val isListening: Boolean get() = listeners.get() > 0 || rtaListeners.get() > 0
+    val isRtaListening: Boolean get() = rtaListeners.get() > 0
     val currentFlushGen: Int get() = flushGeneration.get()
 
     /** UI가 비주얼라이저 표시를 시작할 때 호출 (짝을 맞춰 반드시 [release] 호출). */
     fun acquire() {
-        val prev = listeners.getAndIncrement()
-        if (prev == 0) {
+        val wasIdle = !isListening
+        listeners.incrementAndGet()
+        if (wasIdle) {
             ensureWorkerStarted()
             LockSupport.unpark(workerThread)
         }
@@ -728,6 +738,27 @@ object ReactiveAudioEngine {
         if (now <= 0) {
             if (now < 0) listeners.set(0)
             fftRing.clear()
+        }
+    }
+
+    /** Mastering Horizon RTA(4096-pt 60Hz) 구독 시작 (짝을 맞춰 반드시 [releaseRta] 호출). */
+    fun acquireRta() {
+        val wasIdle = !isListening
+        rtaListeners.incrementAndGet()
+        if (wasIdle) {
+            ensureWorkerStarted()
+            LockSupport.unpark(workerThread)
+        } else {
+            LockSupport.unpark(workerThread)
+        }
+    }
+
+    /** Mastering Horizon RTA 구독 해제 (일시정지·패널·MV·백그라운드 시 즉시 4096-pt 연산 중단). */
+    fun releaseRta() {
+        val now = rtaListeners.decrementAndGet()
+        if (now <= 0) {
+            if (now < 0) rtaListeners.set(0)
+            rtaRing.clear()
         }
     }
 
@@ -747,6 +778,7 @@ object ReactiveAudioEngine {
         sampleRate: Int,
         mediaIdHash: Int,
         flushGen: Int,
+        startMediaTimeUs: Long = startMediaTimeMs * 1_000L,
     ) {
         if (!isListening || frames <= 0 || channels <= 0) return
 
@@ -786,6 +818,7 @@ object ReactiveAudioEngine {
         meta.sampleStartIdx = pw
         meta.frameCount = toWrite
         meta.startMediaTimeMs = startMediaTimeMs
+        meta.startMediaTimeUs = startMediaTimeUs
         meta.sampleRate = sampleRate
         meta.mediaIdHash = mediaIdHash
         meta.flushGen = flushGen
@@ -796,11 +829,20 @@ object ReactiveAudioEngine {
     }
 
     /**
-     * UI 120fps 렌더 루프에서 호출: 보간된 `ExoPlayer.currentPosition`([playheadMs])과 일치하는 FFT 프레임을 자동 동기화 조회.
+     * UI 렌더 루프에서 호출: 보간된 `ExoPlayer.currentPosition`([playheadMs])과 일치하는 FFT 프레임을 자동 동기화 조회.
      */
     fun sampleAt(playheadMs: Long, mediaIdHash: Int, out: ReactiveAudioFrame): Boolean {
-        if (!isListening) return false
+        if (listeners.get() <= 0) return false
         return fftRing.sampleAt(playheadMs, mediaIdHash, flushGeneration.get(), out)
+    }
+
+    /**
+     * Mastering Horizon RTA 60fps 렌더 루프에서 호출:
+     * 오디오 싱크 오프셋이 보정된 재생 시점([playheadUs], µs)과 일치하는 88정점 RTA 프레임을 동기화 조회.
+     */
+    fun sampleRtaAtUs(playheadUs: Long, mediaIdHash: Int, out: MasteringRtaFrame): Boolean {
+        if (!isRtaListening) return false
+        return rtaRing.sampleAtUs(playheadUs, mediaIdHash, flushGeneration.get(), out)
     }
 
     private fun ensureWorkerStarted() {
@@ -822,9 +864,18 @@ object ReactiveAudioEngine {
         val slideMask = ReactiveSpectralAnalyzer.FFT_SIZE - 1
         val scratchFrame = ReactiveAudioFrame(BAND_COUNT)
 
+        val rtaAnalyzer = MasteringHorizonRtaAnalyzer(RtaConfig.VERTEX_COUNT)
+        val rtaSlideRing = FloatArray(RtaConfig.FFT_SIZE)
+        val rtaSlideMask = RtaConfig.FFT_SIZE - 1
+        val rtaScratchFrame = MasteringRtaFrame(RtaConfig.VERTEX_COUNT)
+
         var slideWrite = 0
         var slideFilled = 0
         var hopAccum = 0
+        var rtaSlideWrite = 0
+        var rtaSlideFilled = 0
+        var rtaHopAccum = 0
+        var rtaWasActive = false
         var activeGen = -1
         var activeMediaIdHash = 0
 
@@ -840,8 +891,13 @@ object ReactiveAudioEngine {
                 slideWrite = 0
                 slideFilled = 0
                 hopAccum = 0
+                rtaSlideWrite = 0
+                rtaSlideFilled = 0
+                rtaHopAccum = 0
+                rtaWasActive = false
                 activeGen = -1
                 analyzer.reset()
+                rtaAnalyzer.reset()
                 LockSupport.park()
                 continue
             }
@@ -868,9 +924,13 @@ object ReactiveAudioEngine {
                 slideWrite = 0
                 slideFilled = 0
                 hopAccum = 0
+                rtaSlideWrite = 0
+                rtaSlideFilled = 0
+                rtaHopAccum = 0
                 analyzer.reset()
+                rtaAnalyzer.reset()
             } else if (meta.mediaIdHash != activeMediaIdHash) {
-                // 갭리스 다음 곡 전환: 기존 FFT 링 버퍼는 유지해 이전 곡 끝부분 재생이 끊기지 않게 함
+                // 갭리스 다음 곡 전환: 기존 링 버퍼는 유지해 이전 곡 끝부분 재생이 끊기지 않게 함
                 activeMediaIdHash = meta.mediaIdHash
             }
 
@@ -878,31 +938,80 @@ object ReactiveAudioEngine {
             val startIdx = meta.sampleStartIdx
             val count = meta.frameCount
             val chunkStartMs = meta.startMediaTimeMs
+            val chunkStartUs = meta.startMediaTimeUs
+            val runReactive = listeners.get() > 0
+            val runRta = rtaListeners.get() > 0
+            if (runRta && !rtaWasActive) {
+                rtaSlideWrite = 0
+                rtaSlideFilled = 0
+                rtaHopAccum = 0
+                rtaAnalyzer.reset()
+                rtaWasActive = true
+            } else if (!runRta && rtaWasActive) {
+                rtaSlideWrite = 0
+                rtaSlideFilled = 0
+                rtaHopAccum = 0
+                rtaAnalyzer.reset()
+                rtaWasActive = false
+            }
+
             val halfWinMs = (ReactiveSpectralAnalyzer.FFT_SIZE / 2) * 1000L / sr
+            val rtaHopSize = RtaConfig.hopSizeForSampleRate(sr)
+            val rtaHalfWinUs = RtaConfig.hannCenterOffsetUs(sr)
 
             for (i in 0 until count) {
-                slideRing[slideWrite and slideMask] = pcmRing[((startIdx + i) and PCM_RING_MASK.toLong()).toInt()]
-                slideWrite++
-                if (slideFilled < ReactiveSpectralAnalyzer.FFT_SIZE) slideFilled++
-                hopAccum++
+                val sample = pcmRing[((startIdx + i) and PCM_RING_MASK.toLong()).toInt()]
 
-                if (slideFilled >= ReactiveSpectralAnalyzer.FFT_SIZE && hopAccum >= ReactiveSpectralAnalyzer.HOP_SIZE) {
-                    hopAccum = 0
-                    // Hann 윈도우의 중심 시점을 프레임 타임스탬프로 사용하여 박자 정합도 극대화 (±5ms)
-                    val sampleEndMs = chunkStartMs + ((i + 1).toLong() * 1000L / sr)
-                    val centerMs = (sampleEndMs - halfWinMs).coerceAtLeast(0L)
-                    val winStart = (slideWrite - ReactiveSpectralAnalyzer.FFT_SIZE) and slideMask
-                    analyzer.processCircularWindow(
-                        ring = slideRing,
-                        ringMask = slideMask,
-                        startIdx = winStart,
-                        sampleRate = sr,
-                        hopSamples = ReactiveSpectralAnalyzer.HOP_SIZE,
-                        timestampMs = centerMs,
-                        out = scratchFrame,
-                    )
-                    if (activeGen == flushGeneration.get()) {
-                        fftRing.publish(scratchFrame, activeMediaIdHash, activeGen)
+                if (runReactive) {
+                    slideRing[slideWrite and slideMask] = sample
+                    slideWrite++
+                    if (slideFilled < ReactiveSpectralAnalyzer.FFT_SIZE) slideFilled++
+                    hopAccum++
+
+                    if (slideFilled >= ReactiveSpectralAnalyzer.FFT_SIZE && hopAccum >= ReactiveSpectralAnalyzer.HOP_SIZE) {
+                        hopAccum = 0
+                        val sampleEndMs = chunkStartMs + ((i + 1).toLong() * 1000L / sr)
+                        val centerMs = (sampleEndMs - halfWinMs).coerceAtLeast(0L)
+                        val winStart = (slideWrite - ReactiveSpectralAnalyzer.FFT_SIZE) and slideMask
+                        analyzer.processCircularWindow(
+                            ring = slideRing,
+                            ringMask = slideMask,
+                            startIdx = winStart,
+                            sampleRate = sr,
+                            hopSamples = ReactiveSpectralAnalyzer.HOP_SIZE,
+                            timestampMs = centerMs,
+                            out = scratchFrame,
+                        )
+                        if (activeGen == flushGeneration.get()) {
+                            fftRing.publish(scratchFrame, activeMediaIdHash, activeGen)
+                        }
+                    }
+                }
+
+                if (runRta) {
+                    rtaSlideRing[rtaSlideWrite and rtaSlideMask] = sample
+                    rtaSlideWrite++
+                    if (rtaSlideFilled < RtaConfig.FFT_SIZE) rtaSlideFilled++
+                    rtaHopAccum++
+
+                    if (rtaSlideFilled >= RtaConfig.FFT_SIZE && rtaHopAccum >= rtaHopSize) {
+                        rtaHopAccum = 0
+                        // Hann 윈도우 중심 오프셋(-42.67ms @ 48kHz)을 적용해 오디오-비주얼 정합도 극대화
+                        val sampleEndUs = chunkStartUs + ((i + 1).toLong() * 1_000_000L / sr)
+                        val centerUs = (sampleEndUs - rtaHalfWinUs).coerceAtLeast(0L)
+                        val winStart = (rtaSlideWrite - RtaConfig.FFT_SIZE) and rtaSlideMask
+                        rtaAnalyzer.processCircularWindow(
+                            ring = rtaSlideRing,
+                            ringMask = rtaSlideMask,
+                            startIdx = winStart,
+                            sampleRate = sr,
+                            hopSamples = rtaHopSize,
+                            centerTimestampUs = centerUs,
+                            out = rtaScratchFrame,
+                        )
+                        if (activeGen == flushGeneration.get()) {
+                            rtaRing.publish(rtaScratchFrame, activeMediaIdHash, activeGen)
+                        }
                     }
                 }
             }
@@ -1090,7 +1199,9 @@ class ReactiveAudioProcessor(
                 remainingFrames
             }
             val srcStartPos = src.position()
-            val mediaTimeMs = (posInPeriod.coerceAtLeast(0L) * 1000L) / rate
+            val posFrames = posInPeriod.coerceAtLeast(0L)
+            val mediaTimeUs = (posFrames * 1_000_000L) / rate
+            val mediaTimeMs = mediaTimeUs / 1_000L
             ReactiveAudioEngine.pushPcmBuffer(
                 src = src,
                 frames = chunkFrames,
@@ -1100,6 +1211,7 @@ class ReactiveAudioProcessor(
                 sampleRate = rate,
                 mediaIdHash = mediaIdHash,
                 flushGen = gen,
+                startMediaTimeUs = mediaTimeUs,
             )
             src.position((srcStartPos + chunkFrames * frameBytes).coerceAtMost(src.limit()))
             receivedFramesSinceFlush += chunkFrames

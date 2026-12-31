@@ -1049,6 +1049,20 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         melodyClassicBuild42 = true,
         emotionTracker = emotionTracker,
     )
+    val rtaGhostPeakHold = com.prism.music.custom.CustomSettings.rememberRtaGhostPeakHoldEnabled()
+    val rtaEnabled = vizStyle != com.prism.music.data.prefs.VisualizerStyle.OFF &&
+        !settings.reduceMotion &&
+        !settings.performancePauses(com.prism.music.data.prefs.PerformancePart.VISUALIZER)
+    val rtaVisible = !covered && !videoMode && !showComments && !inkLight && !canvasQuiet &&
+        (wide || (!lyricsOpen && !queueOpen && !statsOpen))
+    val rtaState = rememberMasteringHorizonRtaState(
+        enabled = rtaEnabled,
+        ghostPeakEnabled = rtaGhostPeakHold,
+        songId = song.id,
+        isPlaying = isPlaying,
+        visible = rtaVisible,
+        reduceMotion = settings.reduceMotion,
+    )
     // 비주얼라이저가 꺼져 있거나 가사·큐 화면이 열려 있을 때도 보컬 연동 가사 및 자동 분위기 이펙트를 끊김 없이 유지
     val mainHandlesAudio = reactiveState != null && reactiveVisible
     val auxVocalState = rememberReactiveVocalState(
@@ -1459,6 +1473,17 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         )
         }
 
+        // NOCT v3.0 Mastering Horizon RTA (20Hz–20kHz 1/12옥타브, 최하단 풀블리드 0.dp, 하단 4아이콘 뒤/아래 레이어)
+        MasteringHorizonRtaLayer(
+            state = rtaState,
+            visible = rtaVisible,
+            albumTint = obsidianMood.accent,
+            ghostPeakEnabled = rtaGhostPeakHold,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .zIndex(0.5f),
+        )
+
         val dismissGesture = Modifier.pointerInput(Unit) {
             val dismissThresholdPx = 88.dp.toPx()
             detectVerticalDragGestures(
@@ -1568,7 +1593,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         androidx.compose.runtime.CompositionLocalProvider(
             com.prism.music.custom.LocalExtendedHazeState provides (if (playerGlassOn) playerHaze else null),
         ) {
-        if (wide) WidePlayerContent(
+        if (wide) Box(Modifier.fillMaxSize().zIndex(1f)) { WidePlayerContent(
             song, isPlaying, buffering, position, hasNext, hasPrevious, videoMode, videoAvailable, lyricsState, covered,
             canvas, canvasSaved, artRequest, volume,
             pane = when { queueOpen -> PlayerPane.QUEUE; statsOpen -> PlayerPane.STATS; else -> PlayerPane.LYRICS },
@@ -1596,7 +1621,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             vocalEnergy = vocalEnergyReader,
             driftPhase = { obsidianDriftPhase.floatValue },
             isYouTubeOnly = isYouTubeOnly,
-        ) else
+        ) } else
         Column(
             Modifier
                 .fillMaxSize()
@@ -2516,12 +2541,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                                 st.acousticResonance * st.smoothPresence()
                                             }
                                         },
-                                        acousticStringProvider = if (reactiveState != null) {
-                                            {
-                                                @Suppress("UNUSED_VARIABLE") val tick = reactiveState.frameTick.longValue
-                                                reactiveState.stringControlOffsets
-                                            }
-                                        } else null,
                                     ) {
                                         QualityLabel(
                                             modifier = Modifier.align(Alignment.Center),

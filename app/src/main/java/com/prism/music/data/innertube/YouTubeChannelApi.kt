@@ -112,6 +112,7 @@ data class YouTubeChannelSummary(
     val avatar: String? = null,
     val banner: String? = null,
     val availableTabs: Map<YouTubeChannelTabKind, String> = emptyMap(),
+    val searchParams: String? = null,
 )
 
 /** A loaded page of a YouTube channel tab (initial load or continuation). */
@@ -264,6 +265,104 @@ class YouTubeChannelApi(private val innerTube: InnerTube) {
             )
         }
         parsed
+    }
+
+    /**
+     * Searches videos uploaded inside a specific YouTube channel (`www.youtube.com/youtubei/v1/browse`
+     * with channel search params `EgZzZWFyY2g=` or the channel's `expandableTabRenderer` params).
+     * Falls back cleanly to channel-filtered global search and then local filtering over already-loaded videos.
+     */
+    suspend fun searchChannelVideos(
+        channelId: String,
+        query: String,
+        channelName: String = "",
+        continuation: String? = null,
+        localFallback: List<YouTubeVideoItem> = emptyList(),
+    ): YouTubeChannelPage = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.isBlank() && continuation.isNullOrBlank()) {
+            return@withContext YouTubeChannelPage(tab = YouTubeChannelTabKind.VIDEOS)
+        }
+        val owner = channelName.trim().ifBlank { summaryCache[channelId]?.title.orEmpty() }
+
+        if (!continuation.isNullOrBlank()) {
+            val res = innerTube.webPost("browse", buildJsonObject { put("continuation", continuation) })
+            val parsed = parseChannelVideoSearchResponse(res, channelId, owner)
+            registerChannelVideos(parsed.videos, channelId, owner)
+            return@withContext parsed
+        }
+
+        val searchParams = summaryCache[channelId]?.searchParams?.takeIf { it.isNotBlank() }
+            ?: CHANNEL_IN_SEARCH_PARAMS
+        val primaryBody = buildJsonObject {
+            put("browseId", channelId)
+            put("params", searchParams)
+            put("query", trimmed)
+        }
+        var lastError: Throwable? = null
+        var result = runCatching {
+            val res = innerTube.webPost("browse", primaryBody)
+            parseChannelVideoSearchResponse(res, channelId, owner)
+        }.onFailure { lastError = it }.getOrNull()
+
+        // Fallback 1: global YouTube WEB search scoped to channelName + query, filtered strictly to this channel.
+        if ((result == null || result.videos.isEmpty()) && owner.isNotBlank()) {
+            val fallbackSearch = runCatching {
+                val res = innerTube.webPost(
+                    "search",
+                    buildJsonObject { put("query", "$owner $trimmed") },
+                )
+                val all = parseVideosFromContainer(res, ownerName = "", channelId = null, isShortsTab = false)
+                val scoped = all.filter { v ->
+                    when {
+                        !v.channelId.isNullOrBlank() -> v.channelId == channelId
+                        v.channelName.isNotBlank() -> matchesArtistName(v.channelName, owner)
+                        else -> false
+                    }
+                }.map { v ->
+                    if (v.channelId.isNullOrBlank()) v.copy(channelId = channelId, channelName = v.channelName.ifBlank { owner }) else v
+                }
+                YouTubeChannelPage(tab = YouTubeChannelTabKind.VIDEOS, videos = scoped, continuation = null)
+            }.onFailure { if (lastError == null) lastError = it }.getOrNull()
+            if (fallbackSearch != null && fallbackSearch.videos.isNotEmpty()) {
+                result = fallbackSearch
+            }
+        }
+
+        // Fallback 2: filter already-loaded channel videos locally so the user always sees instant matches when offline/rate-limited.
+        if (result == null || result.videos.isEmpty()) {
+            val localMatches = filterVideosLocally(localFallback, trimmed)
+            if (localMatches.isNotEmpty()) {
+                result = YouTubeChannelPage(tab = YouTubeChannelTabKind.VIDEOS, videos = localMatches, continuation = null)
+            } else if (result == null && lastError != null) {
+                throw lastError
+            }
+        }
+
+        val finalPage = result ?: YouTubeChannelPage(tab = YouTubeChannelTabKind.VIDEOS)
+        finalPage.summary?.let { summaryCache[channelId] = it }
+        registerChannelVideos(finalPage.videos, channelId, finalPage.summary?.title ?: owner)
+        finalPage
+    }
+
+    private fun registerChannelVideos(
+        videos: List<YouTubeVideoItem>,
+        channelId: String,
+        ownerName: String,
+    ) {
+        videos.forEach { v ->
+            YouTubeVideoRegistry.putMeta(
+                YouTubeVideoMeta(
+                    videoId = v.videoId,
+                    channelId = v.channelId ?: channelId,
+                    channelName = v.channelName.ifBlank { ownerName },
+                    viewCountText = v.viewCountText,
+                    publishedText = v.publishedText,
+                    isShort = v.isShort,
+                    isLive = v.isLive,
+                ),
+            )
+        }
     }
 
     /** Loads a YouTube playlist (e.g. channel playlist `PL...` / `OLAK5uy_...` / `VLPL...`). */
@@ -438,6 +537,8 @@ class YouTubeChannelApi(private val innerTube: InnerTube) {
     companion object {
         /** YouTube WEB search filter for Channels only (`type=channel`). */
         const val CHANNEL_SEARCH_PARAMS = "EgIQAg=="
+        /** YouTube WEB in-channel search tab browse params (`"search"`). */
+        const val CHANNEL_IN_SEARCH_PARAMS = "EgZzZWFyY2g="
         /** YouTube WEB browseId for the signed-in user's All Subscriptions page (`/feed/channels`). */
         const val SUBSCRIBED_CHANNELS_BROWSE_ID = "FEchannels"
 
@@ -541,6 +642,11 @@ class YouTubeChannelApi(private val innerTube: InnerTube) {
                 }
             }
 
+            val searchParams = res.findFirst("expandableTabRenderer")
+                ?.obj("endpoint", "browseEndpoint")
+                ?.str("params")
+                ?.takeIf { it.isNotBlank() }
+
             return YouTubeChannelSummary(
                 channelId = meta?.str("externalId") ?: channelId,
                 title = title,
@@ -550,7 +656,57 @@ class YouTubeChannelApi(private val innerTube: InnerTube) {
                 avatar = avatar,
                 banner = banner,
                 availableTabs = availableTabs,
+                searchParams = searchParams,
             )
+        }
+
+        /**
+         * Parses a `www.youtube.com/youtubei/v1/browse` in-channel search response (`expandableTabRenderer`
+         * or its continuation). Pure function for unit testing.
+         */
+        internal fun parseChannelVideoSearchResponse(
+            res: JsonElement?,
+            channelId: String,
+            fallbackChannelName: String? = null,
+        ): YouTubeChannelPage {
+            if (res == null) return YouTubeChannelPage(tab = YouTubeChannelTabKind.VIDEOS)
+            val summary = parseChannelSummary(res, channelId)
+            val ownerName = summary?.title?.takeIf { it.isNotBlank() } ?: fallbackChannelName.orEmpty()
+
+            val expandable = res.findAll("expandableTabRenderer")
+                .firstOrNull { it.str("selected") == "true" || it.obj("content") != null }
+            val activeTab = res.findAll("tabRenderer").firstOrNull { it.str("selected") == "true" }
+            val contentRoot: JsonElement = expandable?.obj("content")
+                ?: res.obj("onResponseReceivedActions")
+                ?: activeTab?.obj("content")
+                ?: res
+
+            val videos = parseVideosFromContainer(
+                root = contentRoot,
+                ownerName = ownerName,
+                channelId = channelId,
+                isShortsTab = false,
+            )
+            val continuation = extractFeedContinuation(contentRoot) ?: extractFeedContinuation(res)
+            return YouTubeChannelPage(
+                summary = summary,
+                tab = YouTubeChannelTabKind.VIDEOS,
+                videos = videos,
+                continuation = continuation,
+            )
+        }
+
+        /** Case-insensitive multi-token local filter over already-loaded channel videos. */
+        internal fun filterVideosLocally(
+            videos: List<YouTubeVideoItem>,
+            query: String,
+        ): List<YouTubeVideoItem> {
+            val tokens = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+            if (tokens.isEmpty()) return emptyList()
+            return videos.filter { v ->
+                val haystack = "${v.title} ${v.channelName}".lowercase()
+                tokens.all { token -> token in haystack }
+            }
         }
 
         internal fun parseSortTokens(root: JsonElement?): Map<YouTubeSortOrder, String> {

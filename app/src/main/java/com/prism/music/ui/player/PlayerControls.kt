@@ -160,140 +160,18 @@ fun formatTime(ms: Long): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s % 3600) / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
-/** NOCT Luminous Tip & Acoustic String Scrubber design tokens (idle -> 6dp elastic spring expansion on touch/drag). */
+/** NOCT Luminous Tip Scrubber design tokens (idle -> 6dp elastic spring expansion on touch/drag). */
 val NOCT_SCRUBBER_IDLE_HEIGHT: Dp = 3.dp
 val NOCT_SCRUBBER_ACTIVE_HEIGHT: Dp = 6.dp
-val NOCT_ACOUSTIC_STRING_UNPLAYED_HEIGHT: Dp = 2.dp
-const val NOCT_ACOUSTIC_STRING_UNPLAYED_ALPHA: Float = 0.16f
-val NOCT_ACOUSTIC_STRING_STROKE_WIDTH: Dp = 1.9.dp
-val NOCT_ACOUSTIC_STRING_MAX_AMPLITUDE: Dp = 8.dp
 val NOCT_LUMINOUS_TIP_GLOW_RADIUS_IDLE: Dp = 8.dp
 val NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE: Dp = 16.dp
 const val NOCT_LUMINOUS_TIP_GLOW_ALPHA: Float = 0.44f
 const val NOCT_LUMINOUS_TIP_GLOW_ALPHA_ACTIVE: Float = 0.72f
 
-/** One C1-smooth cubic Bézier segment of the Acoustic String Scrubber (`Path.cubicTo`). */
-internal data class AcousticStringCubicSegment(
-    val c1x: Float,
-    val c1y: Float,
-    val c2x: Float,
-    val c2y: Float,
-    val x2: Float,
-    val y2: Float,
-)
-
-/**
- * Pure-Kotlin Pin-End Catmull-Rom cubic Bézier solver for the Acoustic String Scrubber.
- * Guarantees exact `0` deflection at start (`x = 0`) and playhead (`x = filled`), and bounds
- * control points within `±maxAmpPx * 1.12f` to eliminate sawtooth spikes.
- */
-internal fun computeAcousticStringCubicSegments(
-    filled: Float,
-    centerY: Float,
-    controls: FloatArray?,
-    maxAmpPx: Float,
-): List<AcousticStringCubicSegment> {
-    if (filled <= 0f) return emptyList()
-    val count = controls?.size ?: 0
-    if (count == 0 || maxAmpPx <= 0.05f) {
-        return listOf(
-            AcousticStringCubicSegment(
-                c1x = filled / 3f,
-                c1y = centerY,
-                c2x = filled * 2f / 3f,
-                c2y = centerY,
-                x2 = filled,
-                y2 = centerY,
-            ),
-        )
-    }
-    val knotY = FloatArray(count + 2)
-    val last = count + 1
-    knotY[0] = centerY
-    for (i in 0 until count) {
-        knotY[i + 1] = centerY + controls!![i].coerceIn(-1f, 1f) * maxAmpPx
-    }
-    knotY[last] = centerY
-
-    val dx = filled / last.toFloat()
-    val clampLimit = maxAmpPx * 1.12f
-    val minY = centerY - clampLimit
-    val maxY = centerY + clampLimit
-    val out = ArrayList<AcousticStringCubicSegment>(last)
-    for (i in 0 until last) {
-        val x0 = i * dx
-        val x1 = (i + 1) * dx
-        val y0 = knotY[i]
-        val y1 = knotY[i + 1]
-        val m0 = if (i == 0) (knotY[1] - knotY[0]) * 0.75f else (knotY[i + 1] - knotY[i - 1]) * 0.5f
-        val m1 = if (i + 1 == last) (knotY[last] - knotY[last - 1]) * 0.75f else (knotY[i + 2] - knotY[i]) * 0.5f
-        out.add(
-            AcousticStringCubicSegment(
-                c1x = x0 + dx / 3f,
-                c1y = (y0 + m0 / 3f).coerceIn(minY, maxY),
-                c2x = x1 - dx / 3f,
-                c2y = (y1 - m1 / 3f).coerceIn(minY, maxY),
-                x2 = x1,
-                y2 = y1,
-            ),
-        )
-    }
-    return out
-}
-
-/**
- * Zero-allocation Draw-phase `Path.cubicTo` spline builder for the Acoustic String Scrubber.
- * Pins `(0f, centerY)` and `(filled, centerY)` strictly to zero amplitude and interpolates the
- * 5~7 smoothed control points cleanly without raw FFT jaggedness.
- */
-internal fun populateAcousticStringPath(
-    path: androidx.compose.ui.graphics.Path,
-    knotY: FloatArray,
-    filled: Float,
-    centerY: Float,
-    controls: FloatArray?,
-    maxAmpPx: Float,
-) {
-    path.reset()
-    if (filled <= 0f) return
-    val count = (controls?.size ?: 0).coerceIn(0, (knotY.size - 2).coerceAtLeast(0))
-    if (count == 0 || maxAmpPx <= 0.05f) {
-        path.moveTo(0f, centerY)
-        path.cubicTo(filled / 3f, centerY, filled * 2f / 3f, centerY, filled, centerY)
-        return
-    }
-    val last = count + 1
-    knotY[0] = centerY
-    for (i in 0 until count) {
-        knotY[i + 1] = centerY + controls!![i].coerceIn(-1f, 1f) * maxAmpPx
-    }
-    knotY[last] = centerY
-
-    val dx = filled / last.toFloat()
-    val clampLimit = maxAmpPx * 1.12f
-    val minY = centerY - clampLimit
-    val maxY = centerY + clampLimit
-
-    path.moveTo(0f, centerY)
-    for (i in 0 until last) {
-        val x0 = i * dx
-        val x1 = (i + 1) * dx
-        val y0 = knotY[i]
-        val y1 = knotY[i + 1]
-        val m0 = if (i == 0) (knotY[1] - knotY[0]) * 0.75f else (knotY[i + 1] - knotY[i - 1]) * 0.5f
-        val m1 = if (i + 1 == last) (knotY[last] - knotY[last - 1]) * 0.75f else (knotY[i + 2] - knotY[i]) * 0.5f
-        val c1x = x0 + dx / 3f
-        val c1y = (y0 + m0 / 3f).coerceIn(minY, maxY)
-        val c2x = x1 - dx / 3f
-        val c2y = (y1 - m1 / 3f).coerceIn(minY, maxY)
-        path.cubicTo(c1x, c1y, c2x, c2y, x1, y1)
-    }
-}
-
 /** How near the mark (each side) a tap opens it ([ThinSlider]'s markTap). */
 internal val MARK_TAP_HALF = 12.dp
 
-/** A slim Hi-Fi progress capsule with a Luminous Tip leading glow and optional Acoustic String Scrubber (`Path.cubicTo` spline) that expands elastically (`-> 6.dp`) under touch and reads [valueProvider] strictly in Draw phase (0 recompositions). */
+/** A slim Hi-Fi pure straight progress bar with a Luminous Tip leading glow that expands elastically (`-> 6.dp`) under touch and reads [valueProvider] strictly in Draw phase (0 recompositions). */
 @Composable
 fun ThinSlider(
     value: Float = 0f,
@@ -317,8 +195,6 @@ fun ThinSlider(
     thumbShape: com.prism.music.data.prefs.ScrubberThumb = com.prism.music.data.prefs.ScrubberThumb.DOT,
     /** Optional pulse (0–1, read in Draw phase). */
     pulse: (() -> Float)? = null,
-    /** Optional Acoustic String Scrubber 5~7 control-point offsets (-1f..+1f, read in Draw phase). */
-    acousticStringProvider: (() -> FloatArray?)? = null,
     /** Optional ribbon phase (seconds, read in Draw phase). */
     ribbons: (() -> Float)? = null,
     /** Crossfade bar contour. */
@@ -347,7 +223,6 @@ fun ThinSlider(
     val isPressed by interactionSource.collectIsPressedAsState()
     var dragging by remember { mutableStateOf(false) }
     val expanded = dragging || isPressed
-    val expandedState = rememberUpdatedState(expanded)
     val markTapNow by androidx.compose.runtime.rememberUpdatedState(markTap.takeIf { onMarkTap != null })
     val onMarkTapNow by androidx.compose.runtime.rememberUpdatedState(onMarkTap)
     val outline = remember(shape != null) { if (shape != null) BlendBarPath() else null }
@@ -377,10 +252,8 @@ fun ThinSlider(
     }
     val onChange by androidx.compose.runtime.rememberUpdatedState(onValueChange)
     val onFinished by androidx.compose.runtime.rememberUpdatedState(onValueChangeFinished)
-    val stringModeActive = acousticStringProvider != null && wave == null && shape == null
-    val effectiveIdleHeight = if (stringModeActive) NOCT_ACOUSTIC_STRING_UNPLAYED_HEIGHT else idleHeight
     val heightState = animateDpAsState(
-        targetValue = if (expanded) activeHeight else effectiveIdleHeight,
+        targetValue = if (expanded) activeHeight else idleHeight,
         animationSpec = spring(dampingRatio = 0.58f, stiffness = 420f),
         label = "sliderHeight",
     )
@@ -522,8 +395,8 @@ fun ThinSlider(
             }
         }
 
-        // Single-pass 120fps drawWithCache Luminous Tip & Acoustic String Scrubber:
-        // Pre-caches brushes, Path, knot buffer, and Stroke in drawWithCache (0 allocations/frame, 0 recompositions).
+        // Single-pass 120fps drawWithCache pure straight Luminous Tip Scrubber:
+        // Pre-caches brushes in drawWithCache (0 allocations/frame, 0 recompositions).
         Spacer(
             Modifier
                 .fillMaxSize()
@@ -533,15 +406,6 @@ fun ThinSlider(
                     val activeGlowRadius = NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE.toPx()
                     val coreExtraIdle = 0.85.dp.toPx()
                     val coreExtraActive = 2.40.dp.toPx()
-                    val acousticStringPath = androidx.compose.ui.graphics.Path()
-                    val acousticStringKnots = FloatArray(16)
-                    val acousticStringStroke = androidx.compose.ui.graphics.drawscope.Stroke(
-                        width = NOCT_ACOUSTIC_STRING_STROKE_WIDTH.toPx(),
-                        cap = StrokeCap.Round,
-                        join = androidx.compose.ui.graphics.StrokeJoin.Round,
-                    )
-                    val acousticStringMaxAmpPx = NOCT_ACOUSTIC_STRING_MAX_AMPLITUDE.toPx()
-                    val acousticStringLengthRampPx = 44.dp.toPx()
                     val idleGlowBrush = Brush.radialGradient(
                         0.00f to Color.White.copy(alpha = NOCT_LUMINOUS_TIP_GLOW_ALPHA),
                         0.42f to Color.White.copy(alpha = NOCT_LUMINOUS_TIP_GLOW_ALPHA * 0.36f),
@@ -559,7 +423,6 @@ fun ThinSlider(
                     onDrawBehind {
                         val fraction = (valueProvider?.invoke() ?: value).coerceIn(0f, 1f)
                         val dragT = dragGlowState.value.coerceIn(0f, 1f)
-                        val isExpandedNow = expandedState.value
                         val barH = heightState.value.toPx().coerceIn(1f, size.height)
                         val barTop = (size.height - barH) * 0.5f
                         val centerY = size.height * 0.5f
@@ -589,78 +452,6 @@ fun ThinSlider(
                                 if (filled > 0f) {
                                     clipRect(right = filled) {
                                         if (brush != null) drawPath(path, brush) else drawPath(path, Color.White)
-                                    }
-                                }
-                            }
-                        } else if (acousticStringProvider != null) {
-                            // Subscribe unconditionally to Compose Draw snapshot state (frameTick).
-                            val controls = acousticStringProvider()
-                            val isFlatDrag = isExpandedNow || dragT > 0.40f
-                            val stringGain = if (isExpandedNow) 0f else ((0.40f - dragT) / 0.40f).coerceIn(0f, 1f)
-                            val unplayedAlpha = NOCT_ACOUSTIC_STRING_UNPLAYED_ALPHA + (0.22f - NOCT_ACOUSTIC_STRING_UNPLAYED_ALPHA) * dragT
-
-                            if (isFlatDrag) {
-                                // Drag/seek mode: immediately flatten to taut straight bar expanding cleanly to 6.dp
-                                drawRoundRect(
-                                    color = Color.White.copy(alpha = unplayedAlpha),
-                                    topLeft = Offset(0f, barTop),
-                                    size = Size(size.width, barH),
-                                    cornerRadius = r,
-                                )
-                                if (secondary > 0f) {
-                                    drawRoundRect(
-                                        color = Color.White.copy(alpha = 0.12f),
-                                        topLeft = Offset(0f, barTop),
-                                        size = Size(size.width * secondary.coerceIn(0f, 1f), barH),
-                                        cornerRadius = r,
-                                    )
-                                }
-                                if (filled > 0f) {
-                                    val played = Size(filled.coerceAtLeast(barH).coerceAtMost(size.width), barH)
-                                    if (brush != null) {
-                                        drawRoundRect(brush, topLeft = Offset(0f, barTop), size = played, cornerRadius = r)
-                                    } else {
-                                        drawRoundRect(Color.White, topLeft = Offset(0f, barTop), size = played, cornerRadius = r)
-                                    }
-                                }
-                            } else {
-                                // Acoustic String mode:
-                                // 1. Unplayed segment (filled -> width): static straight line (2.dp, white @ 0.16f)
-                                val unplayedStart = filled.coerceIn(0f, size.width)
-                                val unplayedW = (size.width - unplayedStart).coerceAtLeast(0f)
-                                if (unplayedW > 0.5f) {
-                                    drawRoundRect(
-                                        color = Color.White.copy(alpha = NOCT_ACOUSTIC_STRING_UNPLAYED_ALPHA),
-                                        topLeft = Offset(unplayedStart, barTop),
-                                        size = Size(unplayedW, barH),
-                                        cornerRadius = r,
-                                    )
-                                    val bufferedEnd = size.width * secondary.coerceIn(0f, 1f)
-                                    if (bufferedEnd > unplayedStart + 1f) {
-                                        drawRoundRect(
-                                            color = Color.White.copy(alpha = 0.10f),
-                                            topLeft = Offset(unplayedStart, barTop),
-                                            size = Size((bufferedEnd - unplayedStart).coerceAtMost(unplayedW), barH),
-                                            cornerRadius = r,
-                                        )
-                                    }
-                                }
-                                // 2. Played segment (0 -> filled): single pure-white ray via Path.cubicTo Pin-End spline
-                                if (filled > 0f) {
-                                    val lengthFactor = (filled / acousticStringLengthRampPx).coerceIn(0f, 1f)
-                                    val ampPx = acousticStringMaxAmpPx * lengthFactor * stringGain
-                                    populateAcousticStringPath(
-                                        path = acousticStringPath,
-                                        knotY = acousticStringKnots,
-                                        filled = filled,
-                                        centerY = centerY,
-                                        controls = controls,
-                                        maxAmpPx = ampPx,
-                                    )
-                                    if (brush != null) {
-                                        drawPath(acousticStringPath, brush = brush, style = acousticStringStroke)
-                                    } else {
-                                        drawPath(acousticStringPath, color = Color.White, style = acousticStringStroke)
                                     }
                                 }
                             }
@@ -828,14 +619,12 @@ fun PlayheadScrubber(
     durationMs: Long,
     lyricMarks: List<Float> = emptyList(),
     resonanceProvider: (() -> Float)? = null,
-    acousticStringProvider: (() -> FloatArray?)? = null,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) = PlayerScrubberInternal(
     positionState = position,
     durationMs = durationMs,
     lyricMarks = lyricMarks,
     resonanceProvider = resonanceProvider,
-    acousticStringProvider = acousticStringProvider,
     centerLabel = centerLabel,
 )
 
@@ -846,7 +635,6 @@ fun PlayerScrubber(
     durationMs: Long,
     lyricMarks: List<Float> = emptyList(),
     resonanceProvider: (() -> Float)? = null,
-    acousticStringProvider: (() -> FloatArray?)? = null,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     val state = rememberUpdatedState(positionMs)
@@ -855,7 +643,6 @@ fun PlayerScrubber(
         durationMs = durationMs,
         lyricMarks = lyricMarks,
         resonanceProvider = resonanceProvider,
-        acousticStringProvider = acousticStringProvider,
         centerLabel = centerLabel,
     )
 }
@@ -866,7 +653,6 @@ private fun PlayerScrubberInternal(
     durationMs: Long,
     lyricMarks: List<Float> = emptyList(),
     resonanceProvider: (() -> Float)? = null,
-    acousticStringProvider: (() -> FloatArray?)? = null,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     val pc = LocalContainer.current.player
@@ -965,7 +751,6 @@ private fun PlayerScrubberInternal(
             fill = fill,
             wave = wave,
             pulse = resonanceProvider,
-            acousticStringProvider = acousticStringProvider,
             ribbons = if (style == ScrubberStyle.RIBBONS && !waved) ({ ribbonPhase.floatValue }) else null,
             shape = blendShape,
             quietMarks = if (blendShape?.fadesOut == true) remember(blendShape) { listOf(blendShape.outFrom) } else emptyList(),

@@ -345,16 +345,30 @@ internal fun PlayerVisualizerRows() {
     val prefs = LocalContainer.current.settings
     val context = LocalContext.current
     val visualizerOn = s.visualizer != VisualizerStyle.OFF
+    val ghostPeakHold = com.prism.music.custom.CustomSettings.rememberRtaGhostPeakHoldEnabled()
     SwitchRow(
-        tr(R.string.visualizer),
+        trBi("마스터링 호라이즌 RTA", "Mastering Horizon RTA"),
         visualizerOn,
         info = trBi(
-            "어쿠스틱 스트링 스크러버: 재생바 진행 구간 자체가 악기 현처럼 부드럽게 진동하며 앨범 뒤편 3D 백라이트와 함께 공명합니다(추가 도형 없음).",
-            "Acoustic String Scrubber: the scrubber progress ray vibrates like a taut instrument string alongside subtle 3D album backlight breathing (0px extra UI).",
+            "20Hz–20kHz 1/12옥타브 60fps 연속 곡선 스펙트럼을 플레이어 최하단 풀블리드에 표시합니다(기본 꺼짐으로 하드웨어 오디오 오프로드 보호).",
+            "Renders a 20Hz–20kHz 1/12-octave 60fps continuous spline RTA along the bottom edge of the player (off by default to preserve hardware audio offload).",
         ),
         changed = ch("visualizer"),
     ) { on ->
         prefs.setVisualizer(if (on) VisualizerStyle.AUTO else VisualizerStyle.OFF)
+    }
+    if (visualizerOn) {
+        SwitchRow(
+            trBi("고스트 피크 홀드", "Ghost Peak Hold"),
+            ghostPeakHold,
+            info = trBi(
+                "메인 RTA 곡선 위로 순간 피크를 잠시 붙잡았다가 천천히 내려오는 0.5dp 극세선 보조선을 표시합니다.",
+                "Displays a subtle 0.5dp slow-falling peak-hold trace above the main RTA curve.",
+            ),
+            changed = ghostPeakHold != com.prism.music.custom.CustomSettings.DEFAULT_RTA_GHOST_PEAK_HOLD,
+        ) { on ->
+            com.prism.music.custom.CustomSettings.setRtaGhostPeakHoldEnabled(context, on)
+        }
     }
     val hapticLevel = com.prism.music.custom.CustomSettings.rememberBassHapticLevel()
     val hapticSyncMs = com.prism.music.custom.CustomSettings.rememberBassHapticSyncMs()
@@ -601,7 +615,7 @@ val playerIndex: List<SettingEntry> by lazy {
             SettingEntry(page, g.onIt, trBi("플레이어 볼륨 바 표시", "Show volume slider on player"), "볼륨 바 슬라이더 표시 숨김 앱 볼륨 volume slider bar show hide"),
             SettingEntry(page, g.onIt, tr(R.string.the_volume_slider_changes), tr(R.string.volume_independent_app_volume_prism_s), needs = volumeShown),
             // Modes
-            SettingEntry(page, g.modes, tr(R.string.visualizer), "비주얼라이저 어쿠스틱 스트링 스크러버 백라이트 공명 오디오 반응형 재생바 현 진동 visualizer acoustic string scrubber backlight resonance"),
+            SettingEntry(page, g.modes, trBi("마스터링 호라이즌 RTA", "Mastering Horizon RTA"), "비주얼라이저 마스터링 호라이즌 RTA 스펙트럼 1/12 옥타브 고스트 피크 홀드 백라이트 공명 오디오 반응형 visualizer mastering horizon rta spectrum fft ghost peak hold backlight resonance"),
             SettingEntry(page, g.modes, trBi("서브우퍼 저음 햅틱 (전역)", "Subwoofer bass haptics (global)"), "서브우퍼 저음 베이스 진동 햅틱 타격 킥 드럼 전역 싱크 블루투스 지연 bass subwoofer haptic vibration sync bluetooth delay"),
             SettingEntry(page, g.modes, trBi("보컬 성량 연동 가사 타이포", "Vocal-reactive lyrics typography"), "보컬 반응 가사 성량 광채 호흡 타이포 vocal reactive lyrics glow"),
             SettingEntry(page, g.modes, trBi("자동 분위기 이펙트", "Auto mood effects"), "분위기 이펙트 자동 분위기 유리창 빗방울 극세사 부유 촛불 온기 실크 광막 아날로그 필름 아나모픽 광택 AI 가사 Glass Rain Fine Dust Warm Candlelight Silk Veil Analog Film Optical Shimmer mood atmosphere"),

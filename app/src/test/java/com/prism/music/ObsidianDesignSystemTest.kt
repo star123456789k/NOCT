@@ -608,13 +608,13 @@ class ObsidianDesignSystemTest {
         assertTrue(com.prism.music.ui.player.NOCT_LYRIC_BREATHING_TOP >= 14.dp)
         assertEquals(22.dp, com.prism.music.ui.player.NOCT_HEADER_ACTION_ICON_SIZE)
 
-        // 3. Hi-Fi Luminous Tip & Acoustic String Scrubber: 3dp default / 2dp string idle -> 6dp elastic active spring
+        // 3. Hi-Fi Luminous Tip & Pure Straight Seekbar (3dp idle -> 6dp active) + Mastering Horizon RTA (48dp max height, 1.1dp ridge)
         assertEquals(3.dp, com.prism.music.ui.player.NOCT_SCRUBBER_IDLE_HEIGHT)
         assertEquals(6.dp, com.prism.music.ui.player.NOCT_SCRUBBER_ACTIVE_HEIGHT)
-        assertEquals(2.dp, com.prism.music.ui.player.NOCT_ACOUSTIC_STRING_UNPLAYED_HEIGHT)
-        assertEquals(0.16f, com.prism.music.ui.player.NOCT_ACOUSTIC_STRING_UNPLAYED_ALPHA, 0.001f)
-        assertTrue(com.prism.music.ui.player.NOCT_ACOUSTIC_STRING_STROKE_WIDTH in 1.8.dp..2.0.dp)
-        assertTrue(com.prism.music.ui.player.NOCT_ACOUSTIC_STRING_MAX_AMPLITUDE in 6.dp..9.dp)
+        assertEquals(48f, com.prism.music.playback.RtaConfig.MAX_HEIGHT_DP, 0.001f)
+        assertEquals(1.1f, com.prism.music.playback.RtaConfig.STROKE_WIDTH_DP, 0.001f)
+        assertEquals(0.5f, com.prism.music.playback.RtaConfig.GHOST_PEAK_STROKE_DP, 0.001f)
+        assertEquals(0.14f, com.prism.music.playback.RtaConfig.GHOST_PEAK_ALPHA, 0.001f)
         assertEquals(com.prism.music.data.prefs.ScrubberStyle.HAIRLINE, com.prism.music.data.prefs.AppSettings().scrubberStyle)
         assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_ALPHA in 0.35f..0.55f)
         assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE > com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_IDLE)
@@ -1951,9 +1951,12 @@ class ObsidianDesignSystemTest {
         val playerPartsSrc = java.io.File(srcRoot, "ui/screens/settings/PlayerParts.kt").readText()
         val customSettingsSrc = java.io.File(srcRoot, "custom/CustomSettings.kt").readText()
         assertTrue(playerPageSrc.contains("오디오 비트레이트 표시"))
-        assertTrue(playerPageSrc.contains("어쿠스틱 스트링 스크러버"))
+        assertTrue(playerPageSrc.contains("마스터링 호라이즌 RTA"))
+        assertTrue(playerPageSrc.contains("고스트 피크 홀드"))
+        assertFalse("Retired Acoustic String copy must be removed from PlayerPage", playerPageSrc.contains("어쿠스틱 스트링 스크러버"))
         assertFalse("10.dp Micro VU toggle must be removed from PlayerPage", playerPageSrc.contains("5-Bar 마이크로 VU 미터"))
         assertTrue(playerPartsSrc.contains("isShowAudioBitrateEnabled"))
+        assertTrue(playerPartsSrc.contains("isRtaGhostPeakHoldEnabled"))
         assertFalse("Micro VU reset must be removed from PlayerParts", playerPartsSrc.contains("isVisualizerMicroVuEnabled"))
         assertFalse("Micro VU pref must be removed from CustomSettings", customSettingsSrc.contains("KEY_VISUALIZER_MICRO_VU"))
 
@@ -1973,21 +1976,17 @@ class ObsidianDesignSystemTest {
             if (it.exists()) it else java.io.File("app/src/main/java/com/prism/music")
         }
 
-        // 1. Acoustic String Scrubber replaces Micro VU & perimeter waves; subscribes to frameTick in Draw phase
+        // 1. Mastering Horizon RTA replaces Acoustic String Scrubber; Seekbar returns to pure straight line
         val controlsSrc = java.io.File(srcRoot, "ui/player/PlayerControls.kt").readText()
         val nowPlayingSrc = java.io.File(srcRoot, "ui/player/NowPlaying.kt").readText()
         val widePlayerSrc = java.io.File(srcRoot, "ui/player/WidePlayer.kt").readText()
+        val rtaUiSrc = java.io.File(srcRoot, "ui/player/MasteringHorizonRta.kt").readText()
         assertFalse("NoctMicroVuMeter must be completely removed", controlsSrc.contains("NoctMicroVuMeter"))
-        assertTrue("ThinSlider must render Acoustic String via populateAcousticStringPath", controlsSrc.contains("populateAcousticStringPath("))
-        assertTrue("Acoustic String must use Path.cubicTo splines", controlsSrc.contains("path.cubicTo("))
-        assertTrue(
-            "NowPlaying must wire acousticStringProvider from reactiveState.stringControlOffsets",
-            nowPlayingSrc.contains("reactiveState.stringControlOffsets"),
-        )
-        assertTrue(
-            "WidePlayer must wire acousticStringProvider from reactiveState.stringControlOffsets",
-            widePlayerSrc.contains("reactiveState.stringControlOffsets"),
-        )
+        assertFalse("Retired Acoustic String spline must be removed from ThinSlider", controlsSrc.contains("populateAcousticStringPath"))
+        assertFalse("NowPlaying must not pass retired acousticStringProvider", nowPlayingSrc.contains("acousticStringProvider"))
+        assertFalse("WidePlayer must not pass retired acousticStringProvider", widePlayerSrc.contains("acousticStringProvider"))
+        assertTrue("NowPlaying must mount full-bleed MasteringHorizonRtaLayer", nowPlayingSrc.contains("MasteringHorizonRtaLayer("))
+        assertTrue("MasteringHorizonRta must use midX cubicTo splines", rtaUiSrc.contains("strokePath.cubicTo("))
         // Video mode must never pass video resolution/height to QualityLabel below scrubber
         assertFalse("NowPlaying must not pass videoHeight to QualityLabel", nowPlayingSrc.contains("videoHeight ="))
         assertFalse("WidePlayer must not pass videoHeight to QualityLabel", widePlayerSrc.contains("videoHeight ="))

@@ -25,7 +25,13 @@ data class YouTubeComment(
     val replies: List<YouTubeComment> = emptyList(),
     val nextReplyToken: String? = null,
     val isLoadingReplies: Boolean = false,
-    val isRepliesExpanded: Boolean = false
+    val isRepliesExpanded: Boolean = false,
+    val likeCountNotLiked: String? = null,
+    val likeCountLiked: String? = null,
+    val isLiked: Boolean = false,
+    val likeAction: String? = null,
+    val unlikeAction: String? = null,
+    val isLiking: Boolean = false,
 )
 
 data class CommentsSortOption(
@@ -137,6 +143,43 @@ object CustomCommentIcons {
                 lineTo(5f, 9f)
                 lineTo(5f, 21f)
                 lineTo(1f, 21f)
+                close()
+            }
+        }.build()
+    }
+
+    val ThumbUpFilled: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "ThumbUpFilled",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                fill = SolidColor(Color.White)
+            ) {
+                moveTo(1f, 21f)
+                lineTo(5f, 21f)
+                lineTo(5f, 9f)
+                lineTo(1f, 9f)
+                close()
+                moveTo(23f, 10f)
+                curveTo(23f, 8.9f, 22.1f, 8f, 21f, 8f)
+                lineTo(14.69f, 8f)
+                lineTo(15.64f, 3.43f)
+                lineTo(15.67f, 3.11f)
+                curveTo(15.67f, 2.7f, 15.5f, 2.32f, 15.23f, 2.05f)
+                lineTo(14.17f, 1f)
+                lineTo(7.59f, 7.59f)
+                curveTo(7.22f, 7.95f, 7f, 8.45f, 7f, 9f)
+                lineTo(7f, 19f)
+                curveTo(7f, 20.1f, 7.9f, 21f, 9f, 21f)
+                lineTo(18f, 21f)
+                curveTo(18.83f, 21f, 19.54f, 20.5f, 19.84f, 19.78f)
+                lineTo(22.86f, 12.73f)
+                curveTo(22.95f, 12.5f, 23f, 12.26f, 23f, 12f)
+                lineTo(23f, 10f)
                 close()
             }
         }.build()

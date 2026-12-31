@@ -64,6 +64,7 @@ object CustomSettings {
     private const val KEY_MOOD_EFFECT_V2_MIGRATED = "mood_effect_v2_migrated"
     private const val KEY_LYRICS_TRANS_BRIGHTNESS = "lyrics_trans_brightness"
     private const val KEY_DISABLE_DRC = "disable_drc"
+    private const val KEY_RTA_GHOST_PEAK_HOLD = "rta_ghost_peak_hold"
 
     const val MIN_LYRICS_TRANS_BRIGHTNESS = 0.45f
     const val MAX_LYRICS_TRANS_BRIGHTNESS = 1.00f
@@ -90,6 +91,7 @@ object CustomSettings {
 
     const val DEFAULT_VOCAL_REACTIVE_LYRICS = false
     const val DEFAULT_SHOW_AUDIO_BITRATE = false
+    const val DEFAULT_RTA_GHOST_PEAK_HOLD = true
     const val DEFAULT_MOOD_EFFECT_ENABLED = false
     const val DEFAULT_MOOD_EFFECT_INTENSITY = 1 // Fixed balanced intensity
     const val DEFAULT_MOOD_EFFECT_OVERRIDE = ""
@@ -118,6 +120,7 @@ object CustomSettings {
     private var _titleTranslationScaleFlow: MutableStateFlow<Float>? = null
     private var _bassHapticLevelFlow: MutableStateFlow<Int>? = null
     private var _bassHapticSyncMsFlow: MutableStateFlow<Int>? = null
+    private var _rtaGhostPeakHoldFlow: MutableStateFlow<Boolean>? = null
     private var _bassHapticBtAutoFlow: MutableStateFlow<Boolean>? = null
     private var _bassHapticBtDelayMsFlow: MutableStateFlow<Int>? = null
     private var _vocalReactiveLyricsFlow: MutableStateFlow<Boolean>? = null
@@ -655,6 +658,7 @@ object CustomSettings {
     /** Resets all custom settings displayed on Settings → Player back to NOCT defaults. */
     fun resetPlayerCustomSettings(context: Context) {
         setShowAudioBitrateEnabled(context, DEFAULT_SHOW_AUDIO_BITRATE)
+        setRtaGhostPeakHoldEnabled(context, DEFAULT_RTA_GHOST_PEAK_HOLD)
         setBassHapticLevel(context, DEFAULT_BASS_HAPTIC_LEVEL)
         setBassHapticSyncMs(context, DEFAULT_BASS_HAPTIC_SYNC_MS)
         setBassHapticBtAutoDelayEnabled(context, DEFAULT_BASS_HAPTIC_BT_AUTO)
@@ -679,6 +683,7 @@ object CustomSettings {
         _titleTranslateEnglishFlow?.value = isTitleTranslateEnglishEnabled(context)
         _titleTranslationScaleFlow?.value = getTitleTranslationScale(context)
         _showAudioBitrateFlow?.value = isShowAudioBitrateEnabled(context)
+        _rtaGhostPeakHoldFlow?.value = isRtaGhostPeakHoldEnabled(context)
         _bassHapticLevelFlow?.value = getBassHapticLevel(context)
         _bassHapticSyncMsFlow?.value = getBassHapticSyncMs(context)
         _bassHapticBtAutoFlow?.value = isBassHapticBtAutoDelayEnabled(context)
@@ -893,6 +898,33 @@ object CustomSettings {
     fun rememberLyricsDisplayMode(): LyricsDisplayMode {
         val context = LocalContext.current
         val flow = remember(context) { getLyricsDisplayModeFlow(context) }
+        val state by flow.collectAsState()
+        return state
+    }
+
+    private fun getRtaGhostPeakHoldFlow(context: Context): MutableStateFlow<Boolean> {
+        return _rtaGhostPeakHoldFlow ?: synchronized(this) {
+            _rtaGhostPeakHoldFlow ?: MutableStateFlow(isRtaGhostPeakHoldEnabled(context)).also {
+                _rtaGhostPeakHoldFlow = it
+            }
+        }
+    }
+
+    fun isRtaGhostPeakHoldEnabled(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_RTA_GHOST_PEAK_HOLD, DEFAULT_RTA_GHOST_PEAK_HOLD)
+    }
+
+    fun setRtaGhostPeakHoldEnabled(context: Context, enabled: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_RTA_GHOST_PEAK_HOLD, enabled).apply()
+        getRtaGhostPeakHoldFlow(context).value = enabled
+    }
+
+    @Composable
+    fun rememberRtaGhostPeakHoldEnabled(): Boolean {
+        val context = LocalContext.current
+        val flow = remember(context) { getRtaGhostPeakHoldFlow(context) }
         val state by flow.collectAsState()
         return state
     }

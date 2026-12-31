@@ -384,16 +384,6 @@ internal class ReactiveVisualizerState {
     // NOCT v2.1 §5.1: Acoustic Backlight Resonance (20~120Hz RMS, Attack 120ms / Release 450ms)
     var acousticResonance: Float = 0f
 
-    // Acoustic String Scrubber: 7 compressed control points (5~7 spec), asymmetric LPF (Attack 90ms / Release 340ms),
-    // and damped spring convergence on pause (dampingRatio = 0.7f) — zero per-frame allocations.
-    val stringControlEnvelopes: FloatArray = FloatArray(ACOUSTIC_STRING_CONTROL_POINTS)
-    val stringControlOffsets: FloatArray = FloatArray(ACOUSTIC_STRING_CONTROL_POINTS)
-    private val stringControlVelocities: FloatArray = FloatArray(ACOUSTIC_STRING_CONTROL_POINTS)
-    private var stringMode1Phase: Float = 0.35f
-    private var stringMode2Phase: Float = 1.42f
-    private var stringMode3Phase: Float = 2.68f
-    private val stringLocalPhases: FloatArray = floatArrayOf(0.0f, 1.57f, 3.14f, 4.71f, 0.78f, 2.35f, 3.92f)
-
     // 서브베이스 백라이트 스무딩 상태
     var subGlowSmooth: Float = 0f
 
@@ -432,21 +422,8 @@ internal class ReactiveVisualizerState {
         return f * f * (3f - 2f * f)
     }
 
-    /** Returns true once all Acoustic String control points have converged to a flat line. */
-    fun isStringAtRest(): Boolean {
-        for (i in 0 until ACOUSTIC_STRING_CONTROL_POINTS) {
-            if (abs(stringControlOffsets[i]) > 0.002f || abs(stringControlVelocities[i]) > 0.01f) {
-                return false
-            }
-        }
-        return true
-    }
-
     fun resetToRest() {
         frame.clear()
-        stringControlEnvelopes.fill(0f)
-        stringControlOffsets.fill(0f)
-        stringControlVelocities.fill(0f)
         acousticResonance = 0f
         subGlowSmooth = 0f
         presence = 0f
@@ -515,11 +492,6 @@ internal class ReactiveVisualizerState {
         val vocalTarget = (midHigh * 0.72f + rms * 0.28f).coerceIn(0f, 1f)
         val vocalAlpha = 1f - exp((-dt / 0.105f).toDouble()).toFloat()
         vocalEnergySmooth += (vocalTarget - vocalEnergySmooth) * vocalAlpha
-
-        // Acoustic String Scrubber: 7-point asymmetric LPF (Attack 90ms / Release 340ms) + Pin-End damped spring (GC 0)
-        if (style != VisualizerStyle.OFF) {
-            stepAcousticStringPhysics(dt, pEase, playing)
-        }
 
         when (style) {
             VisualizerStyle.MELODY -> {
@@ -620,102 +592,6 @@ internal class ReactiveVisualizerState {
         frameTick.longValue++
     }
 
-    /**
-     * Acoustic String Scrubber DSP & spring physics (0 allocations):
-     * 1. Compresses 40 log-spaced FFT bands into 7 control points (spec: 5~7 points, never raw FFT).
-     * 2. Applies asymmetric low-pass smoothing (Attack 90ms / Release 340ms) per control point.
-     * 3. Drives in-place standing-wave Pin-End string vibration (no uniform scrolling Material You wave).
-     * 4. Integrates each point with damped spring physics (dampingRatio = 0.7f) so pause converges
-     *    cleanly to a flat straight line with a short organic tail.
-     */
-    private fun stepAcousticStringPhysics(dt: Float, pEase: Float, playing: Boolean) {
-        val raw = frame.bands
-        val bandN = raw.size
-        val attackAlpha = 1f - exp((-dt / ACOUSTIC_STRING_ATTACK_SEC).toDouble()).toFloat()
-        val releaseAlpha = 1f - exp((-dt / ACOUSTIC_STRING_RELEASE_SEC).toDouble()).toFloat()
-        var envSum = 0f
-        for (i in 0 until ACOUSTIC_STRING_CONTROL_POINTS) {
-            val targetEnv = if (playing && bandN > 0) {
-                val startIdx = STRING_BIN_STARTS[i].coerceAtMost(bandN - 1)
-                val endIdx = STRING_BIN_ENDS[i].coerceAtMost(bandN - 1)
-                var sum = 0f
-                var peak = 0f
-                var count = 0
-                for (b in startIdx..endIdx) {
-                    val v = raw[b].coerceIn(0f, 1f)
-                    sum += v
-                    if (v > peak) peak = v
-                    count++
-                }
-                val avg = if (count > 0) sum / count else 0f
-                val spectral = (avg * 0.45f + peak * 0.55f).coerceIn(0f, 1f)
-                val bassCoupling = when (i) {
-                    2, 3, 4 -> acousticResonance * 0.36f
-                    1, 5 -> acousticResonance * 0.24f
-                    else -> acousticResonance * 0.14f
-                }
-                (maxOf(spectral, bassCoupling).pow(0.84f) * pEase).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-            val prev = stringControlEnvelopes[i]
-            val alpha = if (targetEnv >= prev) attackAlpha else releaseAlpha
-            val next = prev + (targetEnv - prev) * alpha
-            val cleaned = if (next < 0.002f) 0f else next
-            stringControlEnvelopes[i] = cleaned
-            envSum += cleaned
-        }
-
-        val meanEnv = envSum / ACOUSTIC_STRING_CONTROL_POINTS
-        val energyDrive = maxOf(meanEnv, acousticResonance, frame.rmsEnergy * pEase).coerceIn(0f, 1f)
-        val twoPi = (2.0 * PI).toFloat()
-        if (playing) {
-            val driveRate = 0.72f + energyDrive * 0.85f + frame.bassImpact * 0.45f
-            // Incommensurate standing-wave modal ratios prevent periodic worm-wave repetition
-            stringMode1Phase = (stringMode1Phase + dt * 13.5f * driveRate) % twoPi
-            stringMode2Phase = (stringMode2Phase + dt * 21.8f * driveRate) % twoPi
-            stringMode3Phase = (stringMode3Phase + dt * 32.1f * driveRate) % twoPi
-            for (i in 0 until ACOUSTIC_STRING_CONTROL_POINTS) {
-                val freq = 11.2f + i * 2.9f
-                stringLocalPhases[i] = (stringLocalPhases[i] + dt * freq * (0.65f + stringControlEnvelopes[i] * 0.80f)) % twoPi
-            }
-        }
-
-        val omega = if (playing) ACOUSTIC_STRING_ACTIVE_OMEGA else ACOUSTIC_STRING_PAUSE_OMEGA
-        val zeta = ACOUSTIC_STRING_PAUSE_DAMPING_RATIO
-        val subDt = dt * 0.5f
-        for (i in 0 until ACOUSTIC_STRING_CONTROL_POINTS) {
-            val targetY = if (playing) {
-                val u = (i + 1f) / (ACOUSTIC_STRING_CONTROL_POINTS + 1f)
-                val pinWindow = sin(PI * u).toFloat().coerceAtLeast(0f).pow(0.85f)
-                val env = stringControlEnvelopes[i]
-                val standing =
-                    0.54f * sin(PI * u).toFloat() * cos(stringMode1Phase) +
-                    0.28f * sin(2.0 * PI * u).toFloat() * cos(stringMode2Phase) +
-                    0.18f * sin(3.0 * PI * u).toFloat() * cos(stringMode3Phase)
-                val localBand = 0.44f * env * cos(stringLocalPhases[i])
-                val ampScale = (0.35f * energyDrive + 0.65f * env).coerceIn(0f, 1f)
-                ((standing * ampScale + localBand) * pinWindow).coerceIn(-1f, 1f)
-            } else {
-                0f
-            }
-
-            var y = stringControlOffsets[i]
-            var v = stringControlVelocities[i]
-            repeat(2) {
-                val accel = omega * omega * (targetY - y) - 2f * zeta * omega * v
-                v += accel * subDt
-                y += v * subDt
-            }
-            if (!playing && abs(y) < 0.0015f && abs(v) < 0.008f) {
-                y = 0f
-                v = 0f
-            }
-            stringControlOffsets[i] = y.coerceIn(-1f, 1f)
-            stringControlVelocities[i] = v
-        }
-    }
-
     private fun clearBassMotion() {
         kickImpulse = 0f
         bassBounce = 0f
@@ -767,24 +643,9 @@ internal class ReactiveVisualizerState {
         const val ACOUSTIC_RESONANCE_ATTACK_SEC = 0.120f
         /** NOCT v2.1 §5.1: Acoustic Backlight Resonance analog release (450ms). */
         const val ACOUSTIC_RESONANCE_RELEASE_SEC = 0.450f
-        /** Acoustic String Scrubber: 7 interior spline control points (spec: 5~7). */
-        const val ACOUSTIC_STRING_CONTROL_POINTS = 7
-        /** Acoustic String Scrubber: asymmetric low-pass Attack (90ms, spec: 80~100ms). */
-        const val ACOUSTIC_STRING_ATTACK_SEC = 0.090f
-        /** Acoustic String Scrubber: asymmetric low-pass Release (340ms, spec: 300~380ms). */
-        const val ACOUSTIC_STRING_RELEASE_SEC = 0.340f
-        /** Acoustic String Scrubber: pause spring damping ratio (spec: dampingRatio = 0.7f). */
-        const val ACOUSTIC_STRING_PAUSE_DAMPING_RATIO = 0.7f
-        /** Active tracking natural frequency (rad/s) for taut string elasticity. */
-        const val ACOUSTIC_STRING_ACTIVE_OMEGA = 30f
-        /** Pause convergence natural frequency (rad/s) for short organic ring-out tail. */
-        const val ACOUSTIC_STRING_PAUSE_OMEGA = 22f
         /** NOCT v2.1 §7.3: LTPO idle ambient pacing (42fps within 30~45fps target). */
         const val IDLE_AMBIENT_FPS = 42f
         const val IDLE_AMBIENT_FRAME_INTERVAL_NS = 23_809_524L
-
-        private val STRING_BIN_STARTS = intArrayOf(0, 5, 11, 17, 23, 29, 34)
-        private val STRING_BIN_ENDS = intArrayOf(4, 10, 16, 22, 28, 33, 39)
     }
 }
 
@@ -853,7 +714,7 @@ internal fun rememberReactiveVisualizer(
             state.resetToRest()
             return@LaunchedEffect
         }
-        if (!isPlaying && state.presence <= 0.004f && state.frame.isNearZero() && state.isStringAtRest()) {
+        if (!isPlaying && state.presence <= 0.004f && state.frame.isNearZero()) {
             state.resetToRest()
             return@LaunchedEffect
         }
@@ -902,7 +763,7 @@ internal fun rememberReactiveVisualizer(
                 state.emotionTracker?.stepAtFrame(nowNanos, syncedPosMs, dtSec, fallbackEnergy)
                 state.stepPhysics(dtSec, style, playing = isPlaying)
 
-                if (!isPlaying && state.presence <= 0.004f && state.frame.isNearZero() && state.isStringAtRest()) {
+                if (!isPlaying && state.presence <= 0.004f && state.frame.isNearZero()) {
                     state.resetToRest()
                     keepRunning = false
                 }

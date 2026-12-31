@@ -240,6 +240,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
     val http = container.http
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val haptics = com.prism.music.ui.theme.obsidian.rememberNoctHaptics()
     val configKey = CustomTranslationManager.rememberConfigKey()
 
     var state by remember(videoId) { mutableStateOf<CommentsState>(CommentsState.Loading) }
@@ -771,6 +772,85 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                 }
             }
 
+            val toggleLikeComment: (YouTubeComment, String?) -> Unit = { target, parentCommentId ->
+                if (!innerTube.signedIn) {
+                    com.prism.music.ui.components.NoctToast.show(
+                        context,
+                        trBi("댓글에 좋아요를 누르려면 YouTube 계정에 로그인해 주세요", "Sign in to your YouTube account to like comments"),
+                    )
+                } else {
+                    fun updateItem(transform: (YouTubeComment) -> YouTubeComment): YouTubeComment? {
+                        return if (parentCommentId == null) {
+                            val i = comments.indexOfFirst { it.id == target.id }
+                            if (i == -1) null else {
+                                val prev = comments[i]
+                                comments[i] = transform(prev)
+                                prev
+                            }
+                        } else {
+                            val pIdx = comments.indexOfFirst { it.id == parentCommentId }
+                            if (pIdx == -1) null else {
+                                val parent = comments[pIdx]
+                                val rIdx = parent.replies.indexOfFirst { it.id == target.id }
+                                if (rIdx == -1) null else {
+                                    val prev = parent.replies[rIdx]
+                                    val updatedReplies = parent.replies.toMutableList().apply {
+                                        this[rIdx] = transform(prev)
+                                    }
+                                    comments[pIdx] = parent.copy(replies = updatedReplies)
+                                    prev
+                                }
+                            }
+                        }
+                    }
+
+                    val latest = if (parentCommentId == null) {
+                        comments.firstOrNull { it.id == target.id }
+                    } else {
+                        comments.firstOrNull { it.id == parentCommentId }?.replies?.firstOrNull { it.id == target.id }
+                    }
+                    if (latest != null && !latest.isLiking) {
+                        val nextLiked = !latest.isLiked
+                        val token = if (nextLiked) latest.likeAction else latest.unlikeAction
+                        if (token.isNullOrBlank()) {
+                            com.prism.music.ui.components.NoctToast.show(
+                                context,
+                                trBi("이 댓글은 좋아요를 누를 수 없습니다", "Can't like this comment right now"),
+                            )
+                        } else {
+                            haptics.lyricMicroTap()
+                            val nextCount = YouTubeCommentsRepository.resolveNextLikeCount(
+                                currentCount = latest.likeCount,
+                                likeCountNotLiked = latest.likeCountNotLiked,
+                                likeCountLiked = latest.likeCountLiked,
+                                targetLiked = nextLiked,
+                            )
+                            val ver = sessionVersion
+                            updateItem { it.copy(isLiked = nextLiked, likeCount = nextCount, isLiking = true) }
+                            scope.launch {
+                                val res = YouTubeCommentsRepository.performCommentLike(innerTube, latest, nextLiked)
+                                if (sessionVersion != ver) return@launch
+                                res.onSuccess {
+                                    updateItem { it.copy(isLiking = false) }
+                                }.onFailure { err ->
+                                    updateItem {
+                                        it.copy(
+                                            isLiked = latest.isLiked,
+                                            likeCount = latest.likeCount,
+                                            isLiking = false,
+                                        )
+                                    }
+                                    com.prism.music.ui.components.NoctToast.show(
+                                        context,
+                                        err.message ?: trBi("댓글 좋아요 처리에 실패했습니다", "Couldn't update comment like"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -797,6 +877,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                         batchTranslatedText = batchTranslatedMap[cacheId],
                         batchAutoShown = batchAutoShownIds[cacheId] == true,
                         onTimestampClick = onTimestampClick,
+                        onToggleLike = { toggleLikeComment(comment, null) },
+                        onToggleReplyLike = { reply -> toggleLikeComment(reply, comment.id) },
                         onToggleReplies = {
                             val idx = comments.indexOfFirst { it.id == comment.id }
                             if (idx == -1) return@CommentRow
@@ -1422,6 +1504,8 @@ private fun CommentRow(
     batchTranslatedText: String? = null,
     batchAutoShown: Boolean = false,
     onTimestampClick: (Long, String) -> Unit,
+    onToggleLike: () -> Unit,
+    onToggleReplyLike: (YouTubeComment) -> Unit,
     onToggleReplies: () -> Unit,
     onLoadMoreReplies: () -> Unit
 ) {
@@ -1584,29 +1668,45 @@ private fun CommentRow(
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(2.dp))
 
-            // 좋아요 & 하트
+            // 좋아요 (터치 가능, 48dp 접근성 터치 영역) & 크리에이터 하트
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (!comment.likeCount.isNullOrBlank()) {
+                val likedTint = if (comment.isLiked) ObsidianColors.TextPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable(
+                            enabled = !comment.isLiking,
+                            onClickLabel = if (comment.isLiked) trBi("좋아요 취소", "Unlike comment") else trBi("좋아요", "Like comment"),
+                            onClick = onToggleLike,
+                        )
+                        .testTag("comment_like_button_${comment.id}"),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                     Row(
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Icon(
-                            imageVector = CustomCommentIcons.ThumbUp,
-                            contentDescription = trBi("좋아요", "Likes"),
-                            modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            imageVector = if (comment.isLiked) CustomCommentIcons.ThumbUpFilled else CustomCommentIcons.ThumbUp,
+                            contentDescription = if (comment.isLiked) trBi("좋아요 취소", "Unlike") else trBi("좋아요", "Like"),
+                            modifier = Modifier.size(15.dp),
+                            tint = likedTint,
                         )
-                        Text(
-                            text = comment.likeCount,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (!comment.likeCount.isNullOrBlank()) {
+                            Text(
+                                text = comment.likeCount,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (comment.isLiked) FontWeight.SemiBold else FontWeight.Normal,
+                                color = likedTint,
+                            )
+                        }
                     }
                 }
 
@@ -1657,7 +1757,11 @@ private fun CommentRow(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         comment.replies.forEach { reply ->
-                            ReplyRow(reply = reply, onTimestampClick = onTimestampClick)
+                            ReplyRow(
+                                reply = reply,
+                                onTimestampClick = onTimestampClick,
+                                onToggleLike = { onToggleReplyLike(reply) },
+                            )
                         }
 
                         if (comment.nextReplyToken != null) {
@@ -1683,6 +1787,7 @@ private fun CommentRow(
 private fun ReplyRow(
     reply: YouTubeComment,
     onTimestampClick: (Long, String) -> Unit,
+    onToggleLike: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -1813,27 +1918,43 @@ private fun ReplyRow(
             }
 
             Row(
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (!reply.likeCount.isNullOrBlank()) {
+                val replyLikeTint = if (reply.isLiked) ObsidianColors.TextPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable(
+                            enabled = !reply.isLiking,
+                            onClickLabel = if (reply.isLiked) trBi("좋아요 취소", "Unlike reply") else trBi("좋아요", "Like reply"),
+                            onClick = onToggleLike,
+                        )
+                        .testTag("reply_like_button_${reply.id}"),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                     Row(
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
-                            imageVector = CustomCommentIcons.ThumbUp,
-                            contentDescription = trBi("좋아요", "Likes"),
-                            modifier = Modifier.size(12.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            imageVector = if (reply.isLiked) CustomCommentIcons.ThumbUpFilled else CustomCommentIcons.ThumbUp,
+                            contentDescription = if (reply.isLiked) trBi("좋아요 취소", "Unlike") else trBi("좋아요", "Like"),
+                            modifier = Modifier.size(13.dp),
+                            tint = replyLikeTint,
                         )
-                        Text(
-                            text = reply.likeCount,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 10.sp
-                        )
+                        if (!reply.likeCount.isNullOrBlank()) {
+                            Text(
+                                text = reply.likeCount,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (reply.isLiked) FontWeight.SemiBold else FontWeight.Normal,
+                                color = replyLikeTint,
+                                fontSize = 10.sp,
+                            )
+                        }
                     }
                 }
 

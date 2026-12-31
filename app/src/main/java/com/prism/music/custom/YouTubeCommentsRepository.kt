@@ -13,10 +13,39 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import java.text.NumberFormat
+import java.util.Locale
 
 object YouTubeCommentsRepository {
+
+    internal data class ToolbarStateInfo(
+        val isHearted: Boolean = false,
+        val isLiked: Boolean = false,
+    )
+
+    internal data class ToolbarActionTokens(
+        val likeAction: String? = null,
+        val unlikeAction: String? = null,
+    )
+
+    /**
+     * 로그인 상태에서는 `webPostSignedIn`으로 요청해 본인 좋아요 여부와 `performCommentActionEndpoint`
+     * 액션 토큰을 함께 수신하며, 실패 시 비로그인 `webPost`로 안전하게 폴백합니다.
+     */
+    private suspend fun postWebComments(innerTube: InnerTube, body: JsonObject): JsonObject {
+        if (!innerTube.signedIn) return innerTube.webPost("next", body)
+        return try {
+            innerTube.webPostSignedIn("next", body)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            innerTube.webPost("next", body)
+        }
+    }
 
     /**
      * 특정 videoId의 유튜브 댓글 첫 페이지 및 정렬 옵션을 불러옵니다.
@@ -27,7 +56,7 @@ object YouTubeCommentsRepository {
     ): CommentsState = withContext(Dispatchers.IO) {
         try {
             // 1단계: /next 엔드포인트에서 comment-item-section의 continuation 토큰 획득
-            val nextRes = innerTube.webPost("next", buildJsonObject { put("videoId", videoId) })
+            val nextRes = postWebComments(innerTube, buildJsonObject { put("videoId", videoId) })
             CustomVideoDetails.seedFromNext(videoId, nextRes)
 
             val itemSections = nextRes.findAll("itemSectionRenderer")
@@ -73,7 +102,7 @@ object YouTubeCommentsRepository {
         token: String
     ): CommentsState = withContext(Dispatchers.IO) {
         try {
-            val res = innerTube.webPost("next", buildJsonObject { put("continuation", token) })
+            val res = postWebComments(innerTube, buildJsonObject { put("continuation", token) })
             val parsed = parseCommentsPage(res)
 
             if (parsed.comments.isEmpty()) {
@@ -107,7 +136,7 @@ object YouTubeCommentsRepository {
         nextToken: String
     ): Result<Pair<List<YouTubeComment>, String?>> = withContext(Dispatchers.IO) {
         try {
-            val res = innerTube.webPost("next", buildJsonObject { put("continuation", nextToken) })
+            val res = postWebComments(innerTube, buildJsonObject { put("continuation", nextToken) })
             val parsed = parseCommentsPage(res)
             Result.success(parsed.comments to parsed.nextContinuationToken)
         } catch (e: CancellationException) {
@@ -125,13 +154,104 @@ object YouTubeCommentsRepository {
         replyToken: String
     ): Result<Pair<List<YouTubeComment>, String?>> = withContext(Dispatchers.IO) {
         try {
-            val res = innerTube.webPost("next", buildJsonObject { put("continuation", replyToken) })
+            val res = postWebComments(innerTube, buildJsonObject { put("continuation", replyToken) })
             Result.success(parseReplies(res))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    /**
+     * YouTube `comment/perform_comment_action` 엔드포인트로 댓글/답글 좋아요 또는 좋아요 취소를 실행합니다.
+     */
+    suspend fun performCommentLike(
+        innerTube: InnerTube,
+        comment: YouTubeComment,
+        targetLiked: Boolean,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!innerTube.signedIn) {
+            return@withContext Result.failure(
+                IllegalStateException(
+                    trBi("댓글에 좋아요를 누르려면 YouTube 계정에 로그인해 주세요", "Sign in to your YouTube account to like comments"),
+                ),
+            )
+        }
+        val actionToken = (if (targetLiked) comment.likeAction else comment.unlikeAction)?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return@withContext Result.failure(
+                IllegalStateException(
+                    trBi("이 댓글의 좋아요 토큰을 찾을 수 없습니다", "Like action is unavailable for this comment"),
+                ),
+            )
+        try {
+            val body = buildJsonObject {
+                putJsonArray("actions") {
+                    add(JsonPrimitive(actionToken))
+                }
+            }
+            val res = innerTube.webPostSignedIn("comment/perform_comment_action", body)
+            if (isCommentActionSucceeded(res)) {
+                Result.success(Unit)
+            } else {
+                val msg = res.obj("error")?.str("message")
+                    ?: trBi("댓글 좋아요 처리에 실패했습니다", "Couldn't update comment like")
+                Result.failure(IllegalStateException(msg))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("PrismComments", "Failed to perform comment like for ${comment.id}: $e")
+            Result.failure(e)
+        }
+    }
+
+    internal fun isCommentActionSucceeded(res: JsonObject): Boolean {
+        if (res.obj("error") != null) return false
+        val results = res.arr("actionResults")
+        if (results == null || results.isEmpty()) return true
+        return results.any { entry ->
+            val obj = entry as? JsonObject ?: return@any false
+            val status = obj.str("status").orEmpty()
+            status.isBlank() || status.equals("STATUS_SUCCEEDED", ignoreCase = true)
+        }
+    }
+
+    /**
+     * 좋아요 토글 후 표시할 카운트 문자열을 계산합니다.
+     * - YouTube가 내려준 `likeCountLiked` / `likeCountNotLiked` 쌍이 있으면 이를 최우선으로 사용합니다.
+     * - 없으면 순수 정수 카운트를 ±1 증감하며, 축약 표기("1.2만", "3.4K")는 그대로 유지합니다.
+     */
+    internal fun resolveNextLikeCount(
+        currentCount: String?,
+        likeCountNotLiked: String?,
+        likeCountLiked: String?,
+        targetLiked: Boolean,
+    ): String? {
+        val cleanNotLiked = normalizeLikeCountText(likeCountNotLiked)
+        val cleanLiked = normalizeLikeCountText(likeCountLiked)
+        if (targetLiked && cleanLiked != null) return cleanLiked
+        if (!targetLiked && likeCountNotLiked != null) return cleanNotLiked
+
+        val currentClean = normalizeLikeCountText(currentCount)
+        if (currentClean == null) {
+            return if (targetLiked) "1" else null
+        }
+        val plainDigits = currentClean.replace(",", "").replace(" ", "")
+        val numeric = plainDigits.toLongOrNull() ?: return currentClean
+        val next = (numeric + if (targetLiked) 1L else -1L).coerceAtLeast(0L)
+        if (next <= 0L) return null
+        return if (next >= 1000L) {
+            NumberFormat.getIntegerInstance(Locale.US).format(next)
+        } else {
+            next.toString()
+        }
+    }
+
+    private fun normalizeLikeCountText(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty() || trimmed == "0") return null
+        return trimmed
     }
 
     private fun extractContinuationToken(cir: JsonObject): String? {
@@ -161,17 +281,40 @@ object YouTubeCommentsRepository {
         return if (preferred.isNotEmpty()) preferred else fallback
     }
 
-    private fun extractToolbarHeartStates(res: JsonObject): Map<String, Boolean> {
-        val heartStates = mutableMapOf<String, Boolean>()
+    private fun extractToolbarStates(res: JsonObject): Map<String, ToolbarStateInfo> {
+        val states = mutableMapOf<String, ToolbarStateInfo>()
         res.obj("frameworkUpdates", "entityBatchUpdate")?.arr("mutations")?.forEach { mut ->
             val state = (mut as? JsonObject)?.obj("payload", "engagementToolbarStateEntityPayload") ?: return@forEach
             val key = state.str("key") ?: return@forEach
-            heartStates[key] = state.str("heartState") == "TOOLBAR_HEART_STATE_HEARTED"
+            states[key] = ToolbarStateInfo(
+                isHearted = state.str("heartState") == "TOOLBAR_HEART_STATE_HEARTED",
+                isLiked = state.str("likeState") == "TOOLBAR_LIKE_STATE_LIKED",
+            )
         }
-        return heartStates
+        return states
     }
 
-    private fun parseCommentsPage(res: JsonObject): CommentsPage {
+    private fun extractToolbarActionTokens(res: JsonObject): Map<String, ToolbarActionTokens> {
+        val actions = mutableMapOf<String, ToolbarActionTokens>()
+        res.obj("frameworkUpdates", "entityBatchUpdate")?.arr("mutations")?.forEach { mut ->
+            val surface = (mut as? JsonObject)?.obj("payload", "engagementToolbarSurfaceEntityPayload") ?: return@forEach
+            val key = surface.str("key") ?: return@forEach
+            val likeAction = surface.obj("likeCommand")
+                ?.findFirst("performCommentActionEndpoint")
+                ?.str("action")
+                ?.takeIf { it.isNotBlank() }
+            val unlikeAction = surface.obj("unlikeCommand")
+                ?.findFirst("performCommentActionEndpoint")
+                ?.str("action")
+                ?.takeIf { it.isNotBlank() }
+            if (likeAction != null || unlikeAction != null) {
+                actions[key] = ToolbarActionTokens(likeAction = likeAction, unlikeAction = unlikeAction)
+            }
+        }
+        return actions
+    }
+
+    internal fun parseCommentsPage(res: JsonObject): CommentsPage {
         // 1. 헤더(총 댓글 수, 정렬 메뉴) 추출
         var countText: String? = null
         val sortOptions = mutableListOf<CommentsSortOption>()
@@ -201,7 +344,8 @@ object YouTubeCommentsRepository {
             }
         }
 
-        val heartStates = extractToolbarHeartStates(res)
+        val toolbarStates = extractToolbarStates(res)
+        val toolbarActions = extractToolbarActionTokens(res)
 
         // 3. 최상위 continuationItems 에서 댓글 스레드와 다음 페이지 continuation 토큰 분리 추출
         //    (대댓글 내부의 continuationItemRenderer와 혼동하지 않도록 최상위 항목만 검사)
@@ -253,16 +397,34 @@ object YouTubeCommentsRepository {
                 ?: cr?.str("publishedTimeText", "simpleText")
                 ?: ""
 
-            val likes = entity?.str("toolbar", "likeCountNotliked")
-                ?: entity?.str("toolbar", "likeCountLiked")
-                ?: cr?.obj("voteCount")?.text()
-                ?: cr?.str("voteCount", "simpleText")
+            val toolbarStateKey = entity?.str("properties", "toolbarStateKey") ?: cvm?.str("toolbarStateKey")
+            val toolbarSurfaceKey = cvm?.str("toolbarSurfaceKey") ?: entity?.str("properties", "toolbarSurfaceKey")
+            val toolbarState = toolbarStateKey?.let { toolbarStates[it] }
+            val surfaceActionTokens = toolbarSurfaceKey?.let { toolbarActions[it] }
+
+            val legacyLikeToggle = cr?.obj("actionButtons", "commentActionButtonsRenderer", "likeButton", "toggleButtonRenderer")
+            val isLiked = toolbarState?.isLiked == true
+                || cr?.str("isLiked") == "true"
+                || legacyLikeToggle?.str("isToggled") == "true"
+
+            val likeCountNotLiked = entity?.str("toolbar", "likeCountNotliked")
+            val likeCountLiked = entity?.str("toolbar", "likeCountLiked")
+            val legacyVoteCount = cr?.obj("voteCount")?.text() ?: cr?.str("voteCount", "simpleText")
+            val likes = if (isLiked) {
+                normalizeLikeCountText(likeCountLiked) ?: normalizeLikeCountText(likeCountNotLiked) ?: normalizeLikeCountText(legacyVoteCount)
+            } else {
+                normalizeLikeCountText(likeCountNotLiked) ?: normalizeLikeCountText(legacyVoteCount)
+            }
+
+            val likeAction = surfaceActionTokens?.likeAction
+                ?: legacyLikeToggle?.obj("defaultServiceEndpoint")?.findFirst("performCommentActionEndpoint")?.str("action")
+            val unlikeAction = surfaceActionTokens?.unlikeAction
+                ?: legacyLikeToggle?.obj("toggledServiceEndpoint")?.findFirst("performCommentActionEndpoint")?.str("action")
 
             val isCreator = entity?.str("author", "isCreator") == "true"
                 || cr?.str("authorIsChannelOwner") == "true"
             val isArtist = entity?.str("author", "isArtist") == "true"
-            val toolbarStateKey = entity?.str("properties", "toolbarStateKey") ?: cvm?.str("toolbarStateKey")
-            val isHearted = (toolbarStateKey != null && heartStates[toolbarStateKey] == true)
+            val isHearted = (toolbarState?.isHearted == true)
                 || cr?.obj("actionButtons", "commentActionButtonsRenderer", "creatorHeart", "creatorHeartRenderer")?.str("isHearted") == "true"
             val isPinned = cvm?.get("pinnedText") != null
                 || entity?.obj("properties")?.get("pinnedText") != null
@@ -287,7 +449,12 @@ object YouTubeCommentsRepository {
                     isArtist = isArtist,
                     isHearted = isHearted,
                     isPinned = isPinned,
-                    replyToken = replyToken
+                    replyToken = replyToken,
+                    likeCountNotLiked = likeCountNotLiked,
+                    likeCountLiked = likeCountLiked,
+                    isLiked = isLiked,
+                    likeAction = likeAction,
+                    unlikeAction = unlikeAction,
                 )
             )
         }
@@ -300,7 +467,7 @@ object YouTubeCommentsRepository {
         )
     }
 
-    private fun parseReplies(res: JsonObject): Pair<List<YouTubeComment>, String?> {
+    internal fun parseReplies(res: JsonObject): Pair<List<YouTubeComment>, String?> {
         val entityMap = mutableMapOf<String, JsonObject>()
         res.obj("frameworkUpdates", "entityBatchUpdate")?.arr("mutations")?.forEach { mut ->
             (mut as? JsonObject)?.obj("payload", "commentEntityPayload")?.let { payload ->
@@ -311,23 +478,40 @@ object YouTubeCommentsRepository {
             }
         }
 
-        val heartStates = extractToolbarHeartStates(res)
+        val toolbarStates = extractToolbarStates(res)
+        val toolbarActions = extractToolbarActionTokens(res)
         val topItems = extractContinuationItems(res, preferredTargetPrefix = "comment-replies-item")
+        val viewModelsById = mutableMapOf<String, JsonObject>()
+        topItems.forEach { item ->
+            val vm = item.obj("commentViewModel") ?: return@forEach
+            val cid = vm.str("commentId")?.takeIf { it.isNotBlank() } ?: return@forEach
+            viewModelsById[cid] = vm
+        }
         val replies = mutableListOf<YouTubeComment>()
         val seenIds = HashSet<String>()
 
-        fun entityToComment(cid: String, entity: JsonObject): YouTubeComment {
+        fun entityToComment(cid: String, entity: JsonObject, cvm: JsonObject? = null): YouTubeComment {
             val author = entity.str("author", "displayName")
                 ?: entity.str("properties", "authorButtonA11y")
                 ?: trBi("익명", "Anonymous")
             val avatar = entity.str("author", "avatarThumbnailUrl")
             val text = entity.str("properties", "content", "content") ?: ""
             val publishedTime = entity.str("properties", "publishedTime") ?: ""
-            val likes = entity.str("toolbar", "likeCountNotliked") ?: entity.str("toolbar", "likeCountLiked")
+            val toolbarStateKey = entity.str("properties", "toolbarStateKey") ?: cvm?.str("toolbarStateKey")
+            val toolbarSurfaceKey = cvm?.str("toolbarSurfaceKey") ?: entity.str("properties", "toolbarSurfaceKey")
+            val toolbarState = toolbarStateKey?.let { toolbarStates[it] }
+            val surfaceActions = toolbarSurfaceKey?.let { toolbarActions[it] }
+            val isLiked = toolbarState?.isLiked == true
+            val likeCountNotLiked = entity.str("toolbar", "likeCountNotliked")
+            val likeCountLiked = entity.str("toolbar", "likeCountLiked")
+            val likes = if (isLiked) {
+                normalizeLikeCountText(likeCountLiked) ?: normalizeLikeCountText(likeCountNotLiked)
+            } else {
+                normalizeLikeCountText(likeCountNotLiked)
+            }
             val isCreator = entity.str("author", "isCreator") == "true"
             val isArtist = entity.str("author", "isArtist") == "true"
-            val toolbarStateKey = entity.str("properties", "toolbarStateKey")
-            val isHearted = toolbarStateKey != null && heartStates[toolbarStateKey] == true
+            val isHearted = toolbarState?.isHearted == true
             return YouTubeComment(
                 id = cid,
                 authorName = author,
@@ -338,7 +522,12 @@ object YouTubeCommentsRepository {
                 replyCountText = null,
                 isCreator = isCreator,
                 isArtist = isArtist,
-                isHearted = isHearted
+                isHearted = isHearted,
+                likeCountNotLiked = likeCountNotLiked,
+                likeCountLiked = likeCountLiked,
+                isLiked = isLiked,
+                likeAction = surfaceActions?.likeAction,
+                unlikeAction = surfaceActions?.unlikeAction,
             )
         }
 
@@ -350,13 +539,13 @@ object YouTubeCommentsRepository {
             for (cid in itemViewIds) {
                 val entity = entityMap[cid] ?: continue
                 if (seenIds.add(cid)) {
-                    replies.add(entityToComment(cid, entity))
+                    replies.add(entityToComment(cid, entity, viewModelsById[cid]))
                 }
             }
         } else if (entityMap.isNotEmpty()) {
             entityMap.forEach { (cid, entity) ->
                 if (seenIds.add(cid)) {
-                    replies.add(entityToComment(cid, entity))
+                    replies.add(entityToComment(cid, entity, viewModelsById[cid]))
                 }
             }
         } else {
@@ -369,8 +558,12 @@ object YouTubeCommentsRepository {
                 val avatar = cr.bestThumbnail()
                 val text = cr.obj("contentText")?.text().orEmpty()
                 val publishedTime = cr.obj("publishedTimeText")?.text() ?: ""
-                val likes = cr.obj("voteCount")?.text()
+                val legacyLikeToggle = cr.obj("actionButtons", "commentActionButtonsRenderer", "likeButton", "toggleButtonRenderer")
+                val isLiked = cr.str("isLiked") == "true" || legacyLikeToggle?.str("isToggled") == "true"
+                val likes = normalizeLikeCountText(cr.obj("voteCount")?.text())
                 val isCreator = cr.str("authorIsChannelOwner") == "true"
+                val likeAction = legacyLikeToggle?.obj("defaultServiceEndpoint")?.findFirst("performCommentActionEndpoint")?.str("action")
+                val unlikeAction = legacyLikeToggle?.obj("toggledServiceEndpoint")?.findFirst("performCommentActionEndpoint")?.str("action")
 
                 replies.add(
                     YouTubeComment(
@@ -381,7 +574,10 @@ object YouTubeCommentsRepository {
                         publishedTime = publishedTime,
                         likeCount = likes,
                         replyCountText = null,
-                        isCreator = isCreator
+                        isCreator = isCreator,
+                        isLiked = isLiked,
+                        likeAction = likeAction,
+                        unlikeAction = unlikeAction,
                     )
                 )
             }

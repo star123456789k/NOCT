@@ -165,12 +165,6 @@ internal fun WidePlayerContent(
                             st.acousticResonance * st.smoothPresence()
                         }
                     },
-                    acousticStringProvider = if (reactiveState != null) {
-                        {
-                            @Suppress("UNUSED_VARIABLE") val tick = reactiveState.frameTick.longValue
-                            reactiveState.stringControlOffsets
-                        }
-                    } else null,
                 ) {
                     QualityLabel(
                         modifier = Modifier.align(Alignment.Center),

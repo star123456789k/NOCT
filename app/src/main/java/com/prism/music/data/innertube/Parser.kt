@@ -108,8 +108,10 @@ object Parser {
     fun playCount(r: JsonObject): Long? {
         val cols = r.arr("flexColumns") ?: return null
         cols.drop(2).firstNotNullOfOrNull { col ->
-            val joined = col.obj("musicResponsiveListItemFlexColumnRenderer", "text").runs().joinToString("") { it.str("text") ?: "" }
-            parsePlays(joined) ?: joined.takeIf { it.any(Char::isDigit) && !durationRegex.matches(it.trim()) }?.let(SearchRank::count)?.takeIf { it > 0L }
+            val runs = col.obj("musicResponsiveListItemFlexColumnRenderer", "text").runs()
+            if (runs.any { it.obj("navigationEndpoint", "browseEndpoint") != null }) return@firstNotNullOfOrNull null
+            val joined = runs.joinToString("") { it.str("text") ?: "" }.trim()
+            parsePlays(joined)
         }?.let { return it }
         val second = cols.getOrNull(1)?.obj("musicResponsiveListItemFlexColumnRenderer", "text")?.runs()?.joinToString("") { it.str("text") ?: "" }.orEmpty()
         return second.split(" • ").firstNotNullOfOrNull { parsePlays(it) }

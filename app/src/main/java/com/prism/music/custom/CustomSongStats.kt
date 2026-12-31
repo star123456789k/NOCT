@@ -51,6 +51,7 @@ object CustomSongStats {
 
     const val CACHE_DIR_NAME = "ai_song_stats_cache"
     private const val CACHE_FILE = "stats.json"
+    private const val PLAY_CACHE_SCHEMA_VERSION = 2
     internal const val MAX_PERSISTED_ENTRIES = 10_000
     private const val PERSIST_DEBOUNCE_MS = 1_500L
 
@@ -161,20 +162,23 @@ object CustomSongStats {
                     if (id.isNotBlank()) likeCache[id] = LikeCountInfo(def, tog)
                 }
             }
-            root.optJSONObject("plays")?.let { playsObj ->
-                val keys = playsObj.keys()
-                while (keys.hasNext()) {
-                    val id = keys.next()
-                    val v = playsObj.optLong(id, NO_COUNT)
-                    if (id.isNotBlank() && v > 0L) playCountCache[id] = v
+            val schemaVersion = root.optInt("playSchemaVersion", 1)
+            if (schemaVersion >= PLAY_CACHE_SCHEMA_VERSION) {
+                root.optJSONObject("plays")?.let { playsObj ->
+                    val keys = playsObj.keys()
+                    while (keys.hasNext()) {
+                        val id = keys.next()
+                        val v = playsObj.optLong(id, NO_COUNT)
+                        if (id.isNotBlank() && v > 0L) playCountCache[id] = v
+                    }
                 }
-            }
-            root.optJSONObject("ytmPlays")?.let { ytmPlaysObj ->
-                val keys = ytmPlaysObj.keys()
-                while (keys.hasNext()) {
-                    val id = keys.next()
-                    val v = ytmPlaysObj.optLong(id, NO_COUNT)
-                    if (id.isNotBlank() && v > 0L) ytmPlayCountCache[id] = v
+                root.optJSONObject("ytmPlays")?.let { ytmPlaysObj ->
+                    val keys = ytmPlaysObj.keys()
+                    while (keys.hasNext()) {
+                        val id = keys.next()
+                        val v = ytmPlaysObj.optLong(id, NO_COUNT)
+                        if (id.isNotBlank() && v > 0L) ytmPlayCountCache[id] = v
+                    }
                 }
             }
             root.optJSONObject("releaseDates")?.let { datesObj ->
@@ -230,6 +234,7 @@ object CustomSongStats {
                 releaseDateCache.entries.filter { it.value != NO_DATE }.takeLast(MAX_PERSISTED_ENTRIES).forEach { (id, day) ->
                     datesObj.put(id, day)
                 }
+                root.put("playSchemaVersion", PLAY_CACHE_SCHEMA_VERSION)
                 root.put("likes", likesObj)
                 root.put("plays", playsObj)
                 root.put("ytmPlays", ytmPlaysObj)
@@ -309,7 +314,7 @@ object CustomSongStats {
         if (song.isVideo || song.isLocal || song.isRss || song.isEpisode || song.isUpload) return null
         return withContext(Dispatchers.IO) {
             ensureLoaded(context)
-            (ytmPlayCountCache[videoId] ?: ytmPlayCountCache[song.id])?.takeIf { it > 0L }?.let { return@withContext it }
+            ytmPlayCountCache[videoId]?.takeIf { it > 0L }?.let { return@withContext it }
             if (videoId in ytmPlayMissCache) return@withContext null
             var succeeded = false
             val fetched = try {
@@ -318,7 +323,9 @@ object CustomSongStats {
                         videoId = videoId,
                         albumId = song.album?.id,
                         title = song.title,
-                        artist = song.primaryArtist.ifBlank { song.artistText },
+                        artist = song.artistText.ifBlank { song.primaryArtist },
+                        artists = song.artists,
+                        durationSec = song.durationSec,
                     ).also { succeeded = true }
                 }
             } catch (e: CancellationException) {
@@ -329,7 +336,6 @@ object CustomSongStats {
             val valid = fetched?.takeIf { it > 0L }
             if (valid != null) {
                 ytmPlayCountCache[videoId] = valid
-                if (song.id != videoId) ytmPlayCountCache[song.id] = valid
                 playCountCache[videoId] = valid
                 ytmPlayMissCache.remove(videoId)
                 CustomDiskIo.trimConcurrentMap(ytmPlayCountCache, MAX_PERSISTED_ENTRIES)
