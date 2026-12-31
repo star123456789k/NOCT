@@ -426,14 +426,14 @@ class ObsidianDesignSystemTest {
     @Test
     fun settingsEditorialMonochrome_enforcesBareIconsIslandSpacingAndMax4ItemsPerCard() {
         val tokens = com.prism.music.ui.screens.settings.SettingsEditorialTokens
-        assertEquals(22.dp, tokens.BareIconSize)
+        assertEquals(20.dp, tokens.BareIconSize)
         assertEquals(Color(0xFFD4D4DC), tokens.BareIconTint)
         assertEquals(32.dp, tokens.SectionSpacing)
         assertEquals(56.dp, tokens.InsetDividerStart)
-        assertEquals(Color.White.copy(alpha = 0.05f), tokens.DividerColor)
-        assertEquals(12.sp, tokens.SectionHeaderSize)
-        assertEquals(0.05.em, tokens.SectionHeaderTracking)
-        assertEquals(Color(0xFF868692), tokens.SectionHeaderColor)
+        assertEquals(Color.White.copy(alpha = 0.055f), tokens.DividerColor)
+        assertEquals(11.5.sp, tokens.SectionHeaderSize)
+        assertEquals(0.06.em, tokens.SectionHeaderTracking)
+        assertEquals(Color(0xFF767682), tokens.SectionHeaderColor)
         assertEquals(15.sp, tokens.MenuTitleSize)
         assertEquals(Color(0xFFEFEFF4), tokens.MenuTitleColor)
         assertEquals(13.sp, tokens.SubtitleValueSize)

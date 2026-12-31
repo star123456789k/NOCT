@@ -1031,9 +1031,11 @@ class YouTubeIntegrationAndVideoSyncTest {
             .substringBefore("internal fun isCaptionTrackSelected(")
         assertTrue("CaptionSimpleRow must render pure white Check icon", captionRowBody.contains("tint = ObsidianColors.PureWhite"))
 
-        // 5. 3-tab floating dock stepped width narrower than MiniPlayer
+        // 5. v3.0 unified edge-to-edge docked console replaces legacy floating 3-tab steppedDockInset
         val mainActivity = File(root, "app/src/main/java/com/prism/music/MainActivity.kt").readText()
-        assertTrue("MainActivity must apply steppedDockInset for 3-tab dock", mainActivity.contains("val steppedDockInset = if (tabs.size <= 3) 19.dp else 0.dp"))
+        assertFalse("MainActivity must remove legacy floating steppedDockInset", mainActivity.contains("steppedDockInset"))
+        assertTrue("MainActivity must render docked 54.dp tab strip", mainActivity.contains("val tabStripHeight = lerp(54.dp, 0.dp, barT)"))
+        assertTrue("MainActivity must render edge-to-edge bare MiniPlayer inside docked deck", mainActivity.contains("bare = true"))
     }
 
     private fun locateProjectRoot(): File {
