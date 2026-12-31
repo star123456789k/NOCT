@@ -14,10 +14,11 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tanh
 
 /**
- * NOCT v3.0 — 20Hz–20kHz 1/12-Octave Mastering Horizon RTA 단일 기준 파라미터.
- * 모든 DSP·렌더·모션 상수를 단일 진실 원천으로 관리합니다.
+ * NOCT v3.0 — 20Hz–20kHz 1/14-Octave Mastering Horizon RTA v2 단일 기준 파라미터.
+ * 모든 DSP·오토게인·소프트 리미터·렌더·광학 보호 상수를 단일 진실 원천으로 관리합니다.
  */
 object RtaConfig {
     /** 4096-pt 제자리 Radix-2 FFT (48kHz 기준 ~11.72 Hz/bin). */
@@ -29,26 +30,36 @@ object RtaConfig {
     const val TARGET_FPS: Int = 60
     const val FRAME_INTERVAL_NS: Long = 16_666_667L
 
-    /** 1/12 옥타브 스무딩 (Points Per Octave = 12, 대역폭 ±1/24 oct). */
-    const val PPO: Int = 12
+    /** 1/14 옥타브 스무딩 (Points Per Octave = 14, 대역폭 ±1/28 oct — 보컬 배음 봉우리 분해능 강화). */
+    const val PPO: Int = 14
 
-    /** 출력 곡선 정점 수 (로그 스케일 20Hz–20kHz, 허용 범위 80..96). */
-    const val VERTEX_COUNT: Int = 88
+    /** 출력 곡선 정점 수 (로그 스케일 20Hz–20kHz, 허용 범위 140..160). */
+    const val VERTEX_COUNT: Int = 148
     const val MIN_FREQ_HZ: Float = 20f
     const val MAX_FREQ_HZ: Float = 20_000f
 
-    /** 선형 크기 도메인 dt 독립 비대칭 EMA 시정수 (초). */
-    const val EMA_ATTACK_SEC: Float = 0.045f
-    const val EMA_RELEASE_SEC: Float = 0.220f
+    /** 선형 크기 도메인 dt 독립 비대칭 EMA 시정수 (초: 20ms 기민한 어택 / 170ms 탄력 있는 릴리즈). */
+    const val EMA_ATTACK_SEC: Float = 0.020f
+    const val EMA_RELEASE_SEC: Float = 0.170f
 
-    /** 핑크 노이즈 평탄화 틸트 보정 (+3.5 dB/oct, 1kHz 피벗). */
-    const val TILT_DB_PER_OCT: Float = 3.5f
+    /** 핑크 노이즈 평탄화 틸트 보정 (+3.8 dB/oct, 1kHz 피벗 — 심벌·보컬 고배음 선명도 보강). */
+    const val TILT_DB_PER_OCT: Float = 3.8f
     const val TILT_PIVOT_HZ: Float = 1_000f
 
-    /** 최종 단일 dB 정규화 범위 (-68 dBFS ~ -6 dBFS -> 0f..1f). */
-    const val DB_FLOOR: Float = -68f
-    const val DB_CEIL: Float = -6f
+    /** 40 dB 압축 표시 창 (-48 dBFS ~ -8 dBFS) + 비선형 다이나믹 확장(1.40) + 85% tanh 소프트 리미터. */
+    const val DB_FLOOR: Float = -48f
+    const val DB_CEIL: Float = -8f
     const val DB_RANGE: Float = DB_CEIL - DB_FLOOR
+    const val DYNAMIC_GAMMA: Float = 1.40f
+    const val SOFT_LIMIT_KNEE: Float = 0.85f
+
+    /** 최근 ~2초 피크 추적 완만 오토게인 (잔잔한 재즈/어쿠스틱과 록 트랙 모두 70~90% 무대 활용, 무음 노이즈 펌핑 차단). */
+    const val AUTO_GAIN_ATTACK_SEC: Float = 0.35f
+    const val AUTO_GAIN_RELEASE_SEC: Float = 2.0f
+    const val AUTO_GAIN_HEADROOM_DB: Float = 2.0f
+    const val AUTO_GAIN_MIN_OFFSET_DB: Float = -6f
+    const val AUTO_GAIN_MAX_OFFSET_DB: Float = 18f
+    const val AUTO_GAIN_SILENCE_GATE_DB: Float = -64f
 
     /** 좌우 베젤 끝 4% 정점 코사인 페이드 비율 (20Hz/20kHz 자연 0 안착). */
     const val EDGE_TAPER_FRACTION: Float = 0.04f
@@ -65,16 +76,21 @@ object RtaConfig {
     /** 타임스탬프 링 버퍼 슬롯 수 (256 슬롯 ≈ 4.27초 @ 60Hz, 대용량 버퍼 + 최대 1200ms BT 싱크 커버). */
     const val RING_BUFFER_CAPACITY: Int = 256
 
-    /** 레이아웃 및 시각 토큰. */
-    const val MAX_HEIGHT_DP: Float = 48f
+    /** 레이아웃 · 강화 스모크 글래스 · 광학 컨트롤러 보호 토큰. */
+    const val MAX_HEIGHT_DP: Float = 155f
+    const val WIDE_MAX_HEIGHT_DP: Float = 112f
+    const val OPUS_CLEARANCE_DP: Float = 14f
     const val STROKE_WIDTH_DP: Float = 1.1f
-    const val STROKE_BASE_ALPHA: Float = 0.45f
-    const val STROKE_PEAK_ALPHA: Float = 0.55f
+    const val STROKE_BASE_ALPHA: Float = 0.34f
+    const val STROKE_PEAK_ALPHA: Float = 0.42f
     const val FILL_TOP_ALPHA: Float = 0.12f
+    const val FILL_BOTTOM_ALPHA: Float = 0.02f
+    const val CONTROL_HALO_ALPHA: Float = 0.45f
+    const val CONTROL_HALO_BLUR_DP: Float = 10f
 
-    /** 고스트 피크 홀드 보조선 토큰. */
+    /** 고스트 피크 홀드 보조선 토큰 (확장 155dp 무대 & 동일 tanh 소프트 리미터 공유). */
     const val GHOST_PEAK_STROKE_DP: Float = 0.5f
-    const val GHOST_PEAK_ALPHA: Float = 0.14f
+    const val GHOST_PEAK_ALPHA: Float = 0.12f
     const val GHOST_PEAK_HOLD_SEC: Float = 0.22f
     const val GHOST_PEAK_FALL_RATE_PER_SEC: Float = 0.55f
 
@@ -95,6 +111,30 @@ object RtaConfig {
         if (dtSec <= 0f) return 0f
         if (tauSec <= 0f) return 1f
         return (1.0 - exp((-dtSec / tauSec).toDouble())).toFloat().coerceIn(0f, 1f)
+    }
+
+    /**
+     * C¹ 연속 천장 `tanh` 소프트 리미터:
+     * [knee](기본 0.85f) 이하에서는 선형 그대로 통과하고, 초과 구간은 탄력 있게 1.0f에 점근 수렴하여
+     * 고출력 피크에서도 납작한 클리핑 없이 OPUS 774 아래 안전 영역을 지킵니다.
+     */
+    fun softLimit(x: Float, knee: Float = SOFT_LIMIT_KNEE): Float {
+        if (x <= 0f) return 0f
+        val k = knee.coerceIn(0.1f, 0.99f)
+        if (x <= k) return x
+        val headroom = 1f - k
+        return (k + headroom * tanh(((x - k) / headroom).toDouble()).toFloat()).coerceIn(0f, 1f)
+    }
+
+    /**
+     * 비선형 다이나믹 확장(`rawNorm^1.40`) 후 `85%` `tanh` 소프트 리미터를 적용해
+     * 골짜기는 깊게 파이고 보컬·스네어 피크만 날카롭게 솟는 산맥 실루엣을 생성합니다.
+     */
+    fun shapeDynamicHeight(rawNorm: Float): Float {
+        if (rawNorm <= 0f) return 0f
+        val safeNorm = rawNorm.coerceAtMost(2.5f)
+        val expanded = safeNorm.toDouble().pow(DYNAMIC_GAMMA.toDouble()).toFloat()
+        return softLimit(expanded, SOFT_LIMIT_KNEE)
     }
 
     /** 정점 인덱스 [index]의 로그 스케일 중심 주파수(Hz). */
@@ -120,12 +160,12 @@ object RtaConfig {
 }
 
 /**
- * 88정점 Mastering Horizon RTA 프레임 스냅샷 (사전 할당 후 재사용, GC 0).
+ * 148정점 Mastering Horizon RTA v2 프레임 스냅샷 (사전 할당 후 재사용, GC 0).
  */
 class MasteringRtaFrame(
     val vertexCount: Int = RtaConfig.VERTEX_COUNT,
 ) {
-    /** 각 로그 주파수 정점의 최종 정규화 높이 (0f..1f, 엣지 테이퍼링 적용 완료). */
+    /** 각 로그 주파수 정점의 최종 정규화 높이 (0f..1f, 다이나믹 확장·tanh 리미터·엣지 테이퍼 적용 완료). */
     val vertices: FloatArray = FloatArray(vertexCount)
 
     /** 능선 피크 미세 강조용 프레임 최대 에너지 (0f..1f). */
@@ -174,14 +214,15 @@ class MasteringRtaFrame(
 }
 
 /**
- * 순수 Kotlin 4096-pt 1/12-옥타브 Mastering Horizon RTA DSP 엔진.
+ * 순수 Kotlin 4096-pt 1/14-옥타브 Mastering Horizon RTA v2 DSP 엔진.
  *
  * 파이프라인 (프레임당 GC 할당 0):
  * 1. Hann 윈도우 + 비트 리버스 배치 + 제자리 Radix-2 Cooley-Tukey 4096-pt FFT
- * 2. 파워 스펙트럼(`re² + im²`) + `O(1)` Prefix Sum 1/12-옥타브(`±1/24 oct`) 구간 평균 스무딩
- * 3. 88개 로그 정점(20Hz–20kHz) 이원화 X축 매핑 (저역: 인접 빈 선형 보간 / 고역: Peak Max)
- * 4. 선형 크기(`sqrt(avgPower)`) 도메인 dt 독립 비대칭 EMA (Attack 45ms / Release 220ms)
- * 5. 최종 단 1회 dB 변환 + +3.5 dB/oct(1kHz 피벗) 틸트 보정 + [-68, -6] dBFS 클램핑 + 4% 코사인 엣지 테이퍼링
+ * 2. 파워 스펙트럼(`re² + im²`) + `O(1)` Prefix Sum 1/14-옥타브(`±1/28 oct`) 구간 평균 스무딩
+ * 3. 148개 로그 정점(20Hz–20kHz) 이원화 X축 매핑 (저역: 인접 빈 선형 보간 / 고역: Peak Max)
+ * 4. 선형 크기(`sqrt(avgPower)`) 도메인 dt 독립 비대칭 EMA (Attack 20ms / Release 170ms)
+ * 5. 최종 단 1회 dB 변환 + +3.8 dB/oct(1kHz 피벗) 틸트 + 2초 완만 오토게인 + 40dB 창[-48,-8]
+ *    + `pow(1.40)` 비선형 확장 + 85% `tanh` 소프트 리미터 + 4% 코사인 엣지 테이퍼링
  */
 class MasteringHorizonRtaAnalyzer(
     val vertexCount: Int = RtaConfig.VERTEX_COUNT,
@@ -192,13 +233,19 @@ class MasteringHorizonRtaAnalyzer(
     private val prefixSum = DoubleArray(RtaConfig.HALF_FFT + 2)
     private val smoothedPower = FloatArray(RtaConfig.HALF_FFT + 1)
     private val emaMagnitude = FloatArray(vertexCount)
+    private val vertexDb = FloatArray(vertexCount) { Float.NEGATIVE_INFINITY }
+
+    // 2초 완만 오토게인 상태 (프레임당 GC 할당 0, reset() 시 기준 헤드룸으로 초기화)
+    private var autoGainPeakDb: Float = RtaConfig.DB_CEIL - RtaConfig.AUTO_GAIN_HEADROOM_DB
+    internal var currentAutoGainOffsetDb: Float = 0f
+        private set
 
     // 샘플레이트 의존 사전 계산 테이블 (SR 변경 시에만 갱신)
     private var cachedSampleRate: Int = 0
     private val smoothLoBin = IntArray(RtaConfig.HALF_FFT + 1)
     private val smoothHiBin = IntArray(RtaConfig.HALF_FFT + 1)
 
-    // 88정점 X축 이원화 매핑 테이블
+    // 148정점 X축 이원화 매핑 테이블
     private val vertexUseLinearInterp = BooleanArray(vertexCount)
     private val vertexLowBin = IntArray(vertexCount)
     private val vertexHighBin = IntArray(vertexCount)
@@ -219,9 +266,12 @@ class MasteringHorizonRtaAnalyzer(
 
     fun reset() {
         emaMagnitude.fill(0f)
+        vertexDb.fill(Float.NEGATIVE_INFINITY)
         power.fill(0f)
         smoothedPower.fill(0f)
         prefixSum.fill(0.0)
+        autoGainPeakDb = RtaConfig.DB_CEIL - RtaConfig.AUTO_GAIN_HEADROOM_DB
+        currentAutoGainOffsetDb = 0f
     }
 
     internal fun ensureTables(sampleRate: Int) {
@@ -370,7 +420,7 @@ class MasteringHorizonRtaAnalyzer(
         power[RtaConfig.HALF_FFT] = pNyq
         prefixSum[RtaConfig.HALF_FFT + 1] = prefixSum[RtaConfig.HALF_FFT] + pNyq.toDouble()
 
-        // 4. 1/12 옥타브(±1/24 oct) O(1) Prefix Sum 파워 평균 스무딩
+        // 4. 1/14 옥타브(±1/28 oct) O(1) Prefix Sum 파워 평균 스무딩
         smoothedPower[0] = p0
         for (k in 1..RtaConfig.HALF_FFT) {
             val lo = smoothLoBin[k]
@@ -380,14 +430,14 @@ class MasteringHorizonRtaAnalyzer(
             smoothedPower[k] = if (sum > 0.0) (sum / count).toFloat() else 0f
         }
 
-        // 5. 88개 로그 정점 이원화 X축 매핑 + 선형 크기 dt 독립 비대칭 EMA + 최종 단 1회 dB/틸트/정규화/테이퍼
+        // 5. 148개 로그 정점 이원화 X축 매핑 + 선형 크기 dt 독립 비대칭 EMA (20ms/170ms) + 단일 dB/틸트 산출
         val safeHop = hopSamples.coerceIn(1, RtaConfig.FFT_SIZE)
         val dtSec = safeHop.toFloat() / sr.toFloat()
         val attackAlpha = RtaConfig.emaAlpha(dtSec, RtaConfig.EMA_ATTACK_SEC)
         val releaseAlpha = RtaConfig.emaAlpha(dtSec, RtaConfig.EMA_RELEASE_SEC)
 
-        var framePeak = 0f
         val outCount = min(vertexCount, out.vertexCount)
+        var frameMaxDb = Float.NEGATIVE_INFINITY
         for (v in 0 until outCount) {
             val mappedPower: Float = if (vertexUseLinearInterp[v]) {
                 val k0 = vertexLowBin[v]
@@ -415,16 +465,47 @@ class MasteringHorizonRtaAnalyzer(
             val emaClean = if (next < RtaConfig.LINEAR_SILENCE_FLOOR) 0f else next
             emaMagnitude[v] = emaClean
 
-            // 최종 단 1회 dB 변환 + +3.5 dB/oct 틸트 + [-68, -6] 클램핑 + 4% 엣지 테이퍼
-            val finalHeight = if (emaClean <= 0f) {
-                0f
+            if (emaClean <= 0f) {
+                vertexDb[v] = Float.NEGATIVE_INFINITY
             } else {
                 val db = 20f * log10(max(emaClean, RtaConfig.EPSILON)) + vertexTiltDb[v]
-                val norm = ((db - RtaConfig.DB_FLOOR) / RtaConfig.DB_RANGE).coerceIn(0f, 1f)
-                val tapered = norm * vertexEdgeTaper[v]
+                vertexDb[v] = db
+                if (vertexEdgeTaper[v] >= 0.5f && db > frameMaxDb) {
+                    frameMaxDb = db
+                }
+            }
+        }
+
+        // 6. 최근 ~2초 완만 피크 추적 오토게인 (무음 게이트 -64 dBFS 미만 시 홀드하여 노이즈 펌핑 차단)
+        if (frameMaxDb > RtaConfig.AUTO_GAIN_SILENCE_GATE_DB) {
+            val agTau = if (frameMaxDb >= autoGainPeakDb) {
+                RtaConfig.AUTO_GAIN_ATTACK_SEC
+            } else {
+                RtaConfig.AUTO_GAIN_RELEASE_SEC
+            }
+            val agAlpha = RtaConfig.emaAlpha(dtSec, agTau)
+            autoGainPeakDb += (frameMaxDb - autoGainPeakDb) * agAlpha
+            val targetPeakDb = RtaConfig.DB_CEIL - RtaConfig.AUTO_GAIN_HEADROOM_DB
+            currentAutoGainOffsetDb = (targetPeakDb - autoGainPeakDb).coerceIn(
+                RtaConfig.AUTO_GAIN_MIN_OFFSET_DB,
+                RtaConfig.AUTO_GAIN_MAX_OFFSET_DB,
+            )
+        }
+
+        // 7. 40dB 표시 창[-48, -8] + pow(1.40) 비선형 다이나믹 확장 + 85% tanh 소프트 리미터 + 4% 엣지 테이퍼
+        val agOffsetDb = currentAutoGainOffsetDb
+        var framePeak = 0f
+        for (v in 0 until outCount) {
+            val db = vertexDb[v]
+            val finalHeight = if (emaMagnitude[v] <= 0f || !db.isFinite()) {
+                0f
+            } else {
+                val adjDb = db + agOffsetDb
+                val rawNorm = ((adjDb - RtaConfig.DB_FLOOR) / RtaConfig.DB_RANGE).coerceAtLeast(0f)
+                val shaped = RtaConfig.shapeDynamicHeight(rawNorm)
+                val tapered = shaped * vertexEdgeTaper[v]
                 if (tapered < RtaConfig.PAUSE_ZERO_EPSILON) 0f else tapered
             }
-
             out.vertices[v] = finalHeight
             if (finalHeight > framePeak) framePeak = finalHeight
         }

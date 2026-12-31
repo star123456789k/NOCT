@@ -35,6 +35,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import com.prism.music.ui.theme.obsidian.obsidianMarqueeEdgeFade
 import com.prism.music.ui.theme.obsidian.rememberMarqueeLeadingFadeAlpha
@@ -619,12 +621,14 @@ fun PlayheadScrubber(
     durationMs: Long,
     lyricMarks: List<Float> = emptyList(),
     resonanceProvider: (() -> Float)? = null,
+    onTimeRowBottomPositioned: ((Float) -> Unit)? = null,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) = PlayerScrubberInternal(
     positionState = position,
     durationMs = durationMs,
     lyricMarks = lyricMarks,
     resonanceProvider = resonanceProvider,
+    onTimeRowBottomPositioned = onTimeRowBottomPositioned,
     centerLabel = centerLabel,
 )
 
@@ -635,6 +639,7 @@ fun PlayerScrubber(
     durationMs: Long,
     lyricMarks: List<Float> = emptyList(),
     resonanceProvider: (() -> Float)? = null,
+    onTimeRowBottomPositioned: ((Float) -> Unit)? = null,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     val state = rememberUpdatedState(positionMs)
@@ -643,6 +648,7 @@ fun PlayerScrubber(
         durationMs = durationMs,
         lyricMarks = lyricMarks,
         resonanceProvider = resonanceProvider,
+        onTimeRowBottomPositioned = onTimeRowBottomPositioned,
         centerLabel = centerLabel,
     )
 }
@@ -653,6 +659,7 @@ private fun PlayerScrubberInternal(
     durationMs: Long,
     lyricMarks: List<Float> = emptyList(),
     resonanceProvider: (() -> Float)? = null,
+    onTimeRowBottomPositioned: ((Float) -> Unit)? = null,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     val pc = LocalContainer.current.player
@@ -660,7 +667,21 @@ private fun PlayerScrubberInternal(
     if (current?.isLive == true) {
         Column(Modifier.fillMaxWidth()) {
             ThinSlider(value = 1f, onValueChange = {}, idleHeight = 4.dp, activeHeight = 4.dp)
-            Box(Modifier.fillMaxWidth().offset(y = (-8).dp).heightIn(min = 16.dp).graphicsLayer { clip = false }, contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .offset(y = (-8).dp)
+                    .heightIn(min = 16.dp)
+                    .then(
+                        if (onTimeRowBottomPositioned != null) {
+                            Modifier.onGloballyPositioned { coords ->
+                                onTimeRowBottomPositioned(coords.boundsInRoot().bottom)
+                            }
+                        } else Modifier,
+                    )
+                    .graphicsLayer { clip = false },
+                contentAlignment = Alignment.Center,
+            ) {
                 Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).background(Color(0xFFFF4D4D), androidx.compose.foundation.shape.CircleShape))
                     Spacer(Modifier.width(6.dp))
@@ -771,6 +792,7 @@ private fun PlayerScrubberInternal(
             timesMode = settings.player.times,
             showLength = showLength,
             onToggleShowLength = { c.settings.setShowTrackLength(!showLength) },
+            onBottomPositioned = onTimeRowBottomPositioned,
             centerLabel = centerLabel,
         )
     }
@@ -785,6 +807,7 @@ private fun ScrubberTimeRow(
     timesMode: com.prism.music.data.prefs.PlayerTimes,
     showLength: Boolean,
     onToggleShowLength: () -> Unit,
+    onBottomPositioned: ((Float) -> Unit)? = null,
     centerLabel: @Composable BoxScope.() -> Unit,
 ) {
     val times = ObsidianTheme.typography.tabularTime.copy(
@@ -799,7 +822,21 @@ private fun ScrubberTimeRow(
             (ms.coerceIn(0L, duration) / 1000L)
         }
     }
-    Box(Modifier.fillMaxWidth().offset(y = (-8).dp).heightIn(min = 16.dp).graphicsLayer { clip = false }, contentAlignment = Alignment.Center) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .offset(y = (-8).dp)
+            .heightIn(min = 16.dp)
+            .then(
+                if (onBottomPositioned != null) {
+                    Modifier.onGloballyPositioned { coords ->
+                        onBottomPositioned(coords.boundsInRoot().bottom)
+                    }
+                } else Modifier,
+            )
+            .graphicsLayer { clip = false },
+        contentAlignment = Alignment.Center,
+    ) {
         val elapsed = timesMode == com.prism.music.data.prefs.PlayerTimes.BOTH || timesMode == com.prism.music.data.prefs.PlayerTimes.ELAPSED
         val left = timesMode == com.prism.music.data.prefs.PlayerTimes.BOTH || timesMode == com.prism.music.data.prefs.PlayerTimes.LEFT
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -941,8 +978,10 @@ private fun ModeGlyph(icon: ImageVector, description: String, active: Boolean, b
     val interaction = remember { MutableInteractionSource() }
     val glassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
     val glassScale = com.prism.music.custom.CustomLiquidGlass.intensityScale()
+    val opticalHalo = LocalRtaOpticalHaloEnabled.current
     Box(
         modifier.size(44.dp)
+            .noctOpticalControlHalo(enabled = opticalHalo)
             .liquidGlassPress(interaction, scaleDown = 0.92f)
             .then(if (state != null) Modifier.semantics { stateDescription = state; selected = active } else Modifier)
             .clickable(interaction, indication = null, onClickLabel = description) { haptics.tick(); onClick() },
@@ -1153,9 +1192,12 @@ private fun TransportGlyph(
 @Composable
 private fun SkipGlyph(seconds: Int, ahead: Boolean, touch: Dp, onClick: () -> Unit) {
     val haptics = rememberHaptics()
+    val opticalHalo = LocalRtaOpticalHaloEnabled.current
     val label = if (ahead) trp(R.plurals.ahead_n_seconds, seconds.toInt()) else trp(R.plurals.back_n_seconds, seconds.toInt())
     Box(
-        Modifier.size(touch).clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = label) { haptics.click(); onClick() }
+        Modifier.size(touch)
+            .noctOpticalControlHalo(enabled = opticalHalo)
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = label) { haptics.click(); onClick() }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
@@ -1607,6 +1649,7 @@ private fun PillSegment(
         animationSpec = spring(dampingRatio = 0.64f, stiffness = 520f),
         label = "pillSegPress",
     )
+    val opticalHalo = LocalRtaOpticalHaloEnabled.current
 
     Box(
         Modifier.width(width).height(BOTTOM_ACTION_SIZE)
@@ -1615,6 +1658,7 @@ private fun PillSegment(
                 scaleX = s
                 scaleY = s
             }
+            .noctOpticalControlHalo(enabled = opticalHalo)
             .clip(CircleShape)
             .drawBehind {
                 if (pressProgress > 0.01f) {
@@ -1655,6 +1699,7 @@ private fun BottomGlyph(icon: ImageVector, description: String, highlighted: Boo
         animationSpec = spring(dampingRatio = 0.64f, stiffness = 520f),
         label = "glyphPress",
     )
+    val opticalHalo = LocalRtaOpticalHaloEnabled.current
 
     Box(
         modifier.size(width = width, height = BOTTOM_ACTION_SIZE)
@@ -1663,6 +1708,7 @@ private fun BottomGlyph(icon: ImageVector, description: String, highlighted: Boo
                 scaleX = s
                 scaleY = s
             }
+            .noctOpticalControlHalo(enabled = opticalHalo)
             .clip(CircleShape)
             .drawBehind {
                 if (pressProgress > 0.01f) {

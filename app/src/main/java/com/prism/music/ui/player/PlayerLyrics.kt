@@ -1189,32 +1189,37 @@ private fun ProgressScrollingLyricRow(
 
     val fadeModifier = if (overflowPx > 1f) {
         Modifier
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .graphicsLayer {
+                compositingStrategy = CompositingStrategy.Offscreen
+                clip = true
+            }
             .drawWithCache {
                 val fadePx = com.prism.music.ui.theme.obsidian.OBSIDIAN_MARQUEE_EDGE_FADE_WIDTH.toPx()
                     .coerceAtMost(size.width * 0.35f)
                 val rampPx = minOf(fadePx * 0.25f, 4.dp.toPx()).coerceAtLeast(1f)
                 val rightStart = (size.width - fadePx).coerceAtLeast(0f)
-                val fullLeftBrush = if (fadePx > 1f) {
+                // Eased gamma-aware DstOut erase curve (100% -> 80% -> 34% -> 0% erase) so OLED white text
+                // dissolves smoothly to 0% opacity at the left/right 16.dp edges without abrupt mid-glyph cuts.
+                val leftEraseBrush = if (fadePx > 1f) {
                     Brush.horizontalGradient(
-                        0f to Color.Transparent,
-                        1f to Color.Black,
+                        0.00f to Color.Black,
+                        0.30f to Color.Black.copy(alpha = 0.80f),
+                        0.65f to Color.Black.copy(alpha = 0.34f),
+                        1.00f to Color.Transparent,
                         startX = 0f,
                         endX = fadePx,
                     )
                 } else null
-                val fullRightBrush = if (fadePx > 1f) {
+                val rightEraseBrush = if (fadePx > 1f) {
                     Brush.horizontalGradient(
-                        0f to Color.Black,
-                        1f to Color.Transparent,
+                        0.00f to Color.Transparent,
+                        0.35f to Color.Black.copy(alpha = 0.34f),
+                        0.70f to Color.Black.copy(alpha = 0.80f),
+                        1.00f to Color.Black,
                         startX = rightStart,
                         endX = size.width,
                     )
                 } else null
-                var lastLeftQ = -1
-                var cachedLeftBrush: Brush? = null
-                var lastRightQ = -1
-                var cachedRightBrush: Brush? = null
 
                 onDrawWithContent {
                     drawContent()
@@ -1228,63 +1233,31 @@ private fun ProgressScrollingLyricRow(
                         rampPx = rampPx,
                         rtl = rtl,
                     )
-                    if (leftFade > 0.005f) {
-                        val q = (leftFade * 255f).roundToInt().coerceIn(0, 255)
-                        val brush = if (q >= 254) {
-                            fullLeftBrush
-                        } else {
-                            if (q != lastLeftQ || cachedLeftBrush == null) {
-                                lastLeftQ = q
-                                cachedLeftBrush = Brush.horizontalGradient(
-                                    0f to Color.Black.copy(alpha = 1f - q / 255f),
-                                    1f to Color.Black,
-                                    startX = 0f,
-                                    endX = fadePx,
-                                )
-                            }
-                            cachedLeftBrush
-                        }
-                        if (brush != null) {
-                            drawRect(
-                                brush = brush,
-                                topLeft = Offset.Zero,
-                                size = Size(fadePx, size.height),
-                                blendMode = BlendMode.DstIn,
-                            )
-                        }
+                    if (leftFade > 0.005f && leftEraseBrush != null) {
+                        drawRect(
+                            brush = leftEraseBrush,
+                            topLeft = Offset.Zero,
+                            size = Size(fadePx, size.height),
+                            alpha = leftFade.coerceIn(0f, 1f),
+                            blendMode = BlendMode.DstOut,
+                        )
                     }
-                    if (rightFade > 0.005f) {
-                        val q = (rightFade * 255f).roundToInt().coerceIn(0, 255)
-                        val brush = if (q >= 254) {
-                            fullRightBrush
-                        } else {
-                            if (q != lastRightQ || cachedRightBrush == null) {
-                                lastRightQ = q
-                                cachedRightBrush = Brush.horizontalGradient(
-                                    0f to Color.Black,
-                                    1f to Color.Black.copy(alpha = 1f - q / 255f),
-                                    startX = rightStart,
-                                    endX = size.width,
-                                )
-                            }
-                            cachedRightBrush
-                        }
-                        if (brush != null) {
-                            drawRect(
-                                brush = brush,
-                                topLeft = Offset(rightStart, 0f),
-                                size = Size(fadePx, size.height),
-                                blendMode = BlendMode.DstIn,
-                            )
-                        }
+                    if (rightFade > 0.005f && rightEraseBrush != null) {
+                        drawRect(
+                            brush = rightEraseBrush,
+                            topLeft = Offset(rightStart, 0f),
+                            size = Size(fadePx, size.height),
+                            alpha = rightFade.coerceIn(0f, 1f),
+                            blendMode = BlendMode.DstOut,
+                        )
                     }
                 }
             }
     } else {
-        Modifier
+        Modifier.clipToBounds()
     }
 
-    Box(modifier.fillMaxWidth().clipToBounds().then(fadeModifier)) {
+    Box(modifier.fillMaxWidth().then(fadeModifier)) {
         Box(
             modifier = Modifier
                 .layout { measurable, constraints ->

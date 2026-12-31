@@ -36,6 +36,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
 import androidx.compose.animation.expandVertically
@@ -1063,6 +1065,15 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         visible = rtaVisible,
         reduceMotion = settings.reduceMotion,
     )
+    var playerRootBottomPx by remember { mutableFloatStateOf(0f) }
+    var scrubberRowBottomPx by remember { mutableFloatStateOf(0f) }
+    val rtaDensity = LocalDensity.current.density
+    val rtaMaxHeightDp = computeRtaStageHeightDp(
+        rootBottomPx = playerRootBottomPx,
+        scrubberBottomPx = scrubberRowBottomPx,
+        density = rtaDensity,
+        wide = wide,
+    )
     // 비주얼라이저가 꺼져 있거나 가사·큐 화면이 열려 있을 때도 보컬 연동 가사 및 자동 분위기 이펙트를 끊김 없이 유지
     val mainHandlesAudio = reactiveState != null && reactiveVisible
     val auxVocalState = rememberReactiveVocalState(
@@ -1255,6 +1266,12 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                if (dismiss.value < 0.5f) {
+                    val b = coords.boundsInRoot().bottom
+                    if (b > 0f && kotlin.math.abs(b - playerRootBottomPx) > 0.5f) playerRootBottomPx = b
+                }
+            }
             .offset { IntOffset(0, dismiss.value.roundToInt()) }
             .graphicsLayer {
                 val f = (dismiss.value / screenPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -1473,12 +1490,13 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         )
         }
 
-        // NOCT v3.0 Mastering Horizon RTA (20Hz–20kHz 1/12옥타브, 최하단 풀블리드 0.dp, 하단 4아이콘 뒤/아래 레이어)
+        // NOCT v3.0 Mastering Horizon RTA v2 (20Hz–20kHz 1/14옥타브, 최하단 풀블리드 0.dp ~ OPUS 774 아래 14.dp, 컨트롤러 뒤 zIndex 0.5f)
         MasteringHorizonRtaLayer(
             state = rtaState,
             visible = rtaVisible,
             albumTint = obsidianMood.accent,
             ghostPeakEnabled = rtaGhostPeakHold,
+            maxHeightDp = rtaMaxHeightDp,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .zIndex(0.5f),
@@ -1592,6 +1610,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
 
         androidx.compose.runtime.CompositionLocalProvider(
             com.prism.music.custom.LocalExtendedHazeState provides (if (playerGlassOn) playerHaze else null),
+            LocalRtaOpticalHaloEnabled provides (!inkLight),
         ) {
         if (wide) Box(Modifier.fillMaxSize().zIndex(1f)) { WidePlayerContent(
             song, isPlaying, buffering, position, hasNext, hasPrevious, videoMode, videoAvailable, lyricsState, covered,
@@ -2539,6 +2558,11 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                             {
                                                 @Suppress("UNUSED_VARIABLE") val tick = st.frameTick.longValue
                                                 st.acousticResonance * st.smoothPresence()
+                                            }
+                                        },
+                                        onTimeRowBottomPositioned = { b ->
+                                            if (dismiss.value < 0.5f && b > 0f && kotlin.math.abs(b - scrubberRowBottomPx) > 0.5f) {
+                                                scrubberRowBottomPx = b
                                             }
                                         },
                                     ) {

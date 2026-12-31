@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -28,6 +30,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -38,6 +41,7 @@ import com.prism.music.playback.MasteringRtaFrame
 import com.prism.music.playback.ReactiveAudioEngine
 import com.prism.music.playback.RtaConfig
 import com.prism.music.ui.theme.LocalContainer
+import com.prism.music.ui.theme.obsidian.ObsidianColors
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
@@ -324,10 +328,70 @@ internal fun rememberMasteringHorizonRtaState(
 }
 
 /**
- * NOCT v3.0 Mastering Horizon RTA GPU 가속 풀블리드 레이어.
- * - 좌우 패딩 `0.dp`, 최대 높이 `48.dp`, 하단 4아이콘 뒤/아래 레이어 배치.
+ * 플레이어 루트 하단과 `OPUS 774` 타임스탬프 행 하단 사이 실측 간격에서 [RtaConfig.OPUS_CLEARANCE_DP](`14.dp`)
+ * 여유를 확보한 RTA 최대 무대 높이를 계산합니다 (세로 최대 `155.dp`, 가로 `WidePlayer` 최대 `112.dp`).
+ */
+internal fun computeRtaStageHeightDp(
+    rootBottomPx: Float,
+    scrubberBottomPx: Float,
+    density: Float,
+    wide: Boolean,
+): Dp {
+    val ceilingCap = if (wide) RtaConfig.WIDE_MAX_HEIGHT_DP else RtaConfig.MAX_HEIGHT_DP
+    if (wide || density <= 0f || rootBottomPx <= 0f || scrubberBottomPx <= 0f || rootBottomPx <= scrubberBottomPx) {
+        return ceilingCap.dp
+    }
+    val availableDp = (rootBottomPx - scrubberBottomPx) / density - RtaConfig.OPUS_CLEARANCE_DP
+    return min(ceilingCap, availableDp).coerceAtLeast(32f).dp
+}
+
+/**
+ * 다크 플레이어 환경에서 확장 RTA(`~155.dp`) 위로 올라오는 트랜스포트·하단 4아이콘의 광학 가독성을 보호하기 위해
+ * 미세 다크 헤일로(`#09090B @ 45%`, 블러 반경 `10.dp`) 활성화 여부를 하위 컨트롤러에 전달합니다.
+ */
+internal val LocalRtaOpticalHaloEnabled = compositionLocalOf { false }
+
+/**
+ * 컨트롤러 광학 가독성 보호용 초박형 다크 헤일로 (`#09090B @ 45%`, 외곽 `+10.dp` 소프트 페더).
+ * - `#09090B` 순흑 배경에서는 배경과 완벽히 동화되어 보이지 않으면서, 뒤를 스쳐 지나가는
+ *   RTA 능선만 부드럽게 45% 감쇠시켜 아이콘 실루엣과 터치 인지를 100% 선명하게 유지합니다.
+ * - 반드시 `.clip(...)` 이전에 적용하여 외곽 `+10.dp` 소프트 페더가 잘리지 않도록 유지합니다.
+ * - `drawWithCache`로 RadialGradient Brush를 사전 캐싱하여 프레임당 GC 할당 0을 유지합니다.
+ */
+internal fun Modifier.noctOpticalControlHalo(
+    enabled: Boolean = true,
+    blurPadding: Dp = RtaConfig.CONTROL_HALO_BLUR_DP.dp,
+    haloAlpha: Float = RtaConfig.CONTROL_HALO_ALPHA,
+): Modifier {
+    if (!enabled || haloAlpha <= 0.002f) return this
+    return this.drawWithCache {
+        val padPx = blurPadding.toPx()
+        val radius = max(size.width, size.height) * 0.5f + padPx
+        val center = Offset(size.width * 0.5f, size.height * 0.5f)
+        val base = ObsidianColors.Canvas
+        val haloBrush = Brush.radialGradient(
+            0.00f to base.copy(alpha = haloAlpha),
+            0.48f to base.copy(alpha = haloAlpha * 0.68f),
+            0.78f to base.copy(alpha = haloAlpha * 0.24f),
+            1.00f to Color.Transparent,
+            center = center,
+            radius = radius.coerceAtLeast(1f),
+        )
+        onDrawBehind {
+            drawCircle(
+                brush = haloBrush,
+                radius = radius,
+                center = center,
+            )
+        }
+    }
+}
+
+/**
+ * NOCT v3.0 Mastering Horizon RTA v2 GPU 가속 풀블리드 레이어.
+ * - 좌우 패딩 `0.dp`, 최대 높이 `~155.dp` (`OPUS 774` 타임스탬프 하단 `14.dp` 아래까지 동적 클램핑), `zIndex(0.5f)` 하단 레이어.
  * - `drawWithCache`로 Path 3개·Stroke 2개·세로 그라데이션 Brush를 사전 캐싱하여 프레임당 GC 할당 0 유지.
- * - 능선: `1.1.dp`, `#FFFFFF @ 0.45~0.55f` / 면 Fill: 앨범 테마색 `12% → 0%` / 고스트 피크: `0.5.dp`, `#FFFFFF @ 0.14f`.
+ * - 능선: `1.1.dp`, `#FFFFFF @ 0.34~0.42f` / 면 Fill: 앨범 테마색 스모크 `12% → 2%` / 고스트 피크: `0.5.dp`, `#FFFFFF @ 0.12f`.
  */
 @Composable
 internal fun MasteringHorizonRtaLayer(
@@ -336,6 +400,7 @@ internal fun MasteringHorizonRtaLayer(
     albumTint: Color,
     ghostPeakEnabled: Boolean,
     modifier: Modifier = Modifier,
+    maxHeightDp: Dp = RtaConfig.MAX_HEIGHT_DP.dp,
 ) {
     val visAlphaState = animateFloatAsState(
         targetValue = if (state != null && visible) 1f else 0f,
@@ -349,11 +414,12 @@ internal fun MasteringHorizonRtaLayer(
     )
     if (state == null && visAlphaState.value <= 0.002f) return
     val rtaState = state ?: return
+    val safeHeight = maxHeightDp.coerceIn(32.dp, RtaConfig.MAX_HEIGHT_DP.dp)
 
     Spacer(
         modifier = modifier
             .fillMaxWidth()
-            .height(RtaConfig.MAX_HEIGHT_DP.dp)
+            .height(safeHeight)
             .testTag("mastering_horizon_rta")
             .drawWithCache {
                 val strokePath = Path()
@@ -372,7 +438,7 @@ internal fun MasteringHorizonRtaLayer(
                 )
                 val fillBrush = Brush.verticalGradient(
                     0.0f to smoothTint.copy(alpha = RtaConfig.FILL_TOP_ALPHA),
-                    1.0f to smoothTint.copy(alpha = 0f),
+                    1.0f to smoothTint.copy(alpha = RtaConfig.FILL_BOTTOM_ALPHA),
                     startY = topInsetPx,
                     endY = size.height,
                 )

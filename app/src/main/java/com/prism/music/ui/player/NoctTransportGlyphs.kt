@@ -264,6 +264,7 @@ fun NoctPlayPausePad(
     )
     val label = if (isPlaying) tr(R.string.widget_pause) else tr(R.string.widget_play)
     val glyphSize = if (compact) NOCT_PLAY_GLYPH_SIZE_COMPACT else NOCT_PLAY_GLYPH_SIZE
+    val opticalHalo = LocalRtaOpticalHaloEnabled.current
 
     Box(
         modifier = modifier
@@ -274,6 +275,7 @@ fun NoctPlayPausePad(
                 scaleX = s
                 scaleY = s
             }
+            .noctOpticalControlHalo(enabled = opticalHalo)
             .clip(CircleShape)
             .background(fill, CircleShape)
             .semantics {
@@ -358,6 +360,7 @@ fun NoctSkipButton(
     val label = if (forward) tr(R.string.widget_next) else tr(R.string.widget_previous)
     val touchSize = if (compact) 48.dp else 56.dp
     val glyphSize = if (compact) 23.dp else 27.dp
+    val opticalHalo = LocalRtaOpticalHaloEnabled.current
 
     Box(
         modifier = modifier
@@ -368,6 +371,7 @@ fun NoctSkipButton(
                 scaleX = s
                 scaleY = s
             }
+            .noctOpticalControlHalo(enabled = opticalHalo)
             .semantics {
                 contentDescription = label
                 role = Role.Button

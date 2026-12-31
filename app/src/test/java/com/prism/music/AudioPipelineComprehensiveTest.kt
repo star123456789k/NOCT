@@ -1198,9 +1198,9 @@ class AudioPipelineComprehensiveTest {
         assertEquals(0.120f, com.prism.music.ui.player.ReactiveVisualizerState.ACOUSTIC_RESONANCE_ATTACK_SEC, 0.001f)
         assertEquals(0.450f, com.prism.music.ui.player.ReactiveVisualizerState.ACOUSTIC_RESONANCE_RELEASE_SEC, 0.001f)
         assertEquals(4096, com.prism.music.playback.RtaConfig.FFT_SIZE)
-        assertEquals(88, com.prism.music.playback.RtaConfig.VERTEX_COUNT)
-        assertEquals(0.045f, com.prism.music.playback.RtaConfig.EMA_ATTACK_SEC, 0.001f)
-        assertEquals(0.220f, com.prism.music.playback.RtaConfig.EMA_RELEASE_SEC, 0.001f)
+        assertEquals(148, com.prism.music.playback.RtaConfig.VERTEX_COUNT)
+        assertEquals(0.020f, com.prism.music.playback.RtaConfig.EMA_ATTACK_SEC, 0.001f)
+        assertEquals(0.170f, com.prism.music.playback.RtaConfig.EMA_RELEASE_SEC, 0.001f)
         assertTrue(
             "LTPO idle ambient pacing must lie within 30..45fps",
             com.prism.music.ui.player.ReactiveVisualizerState.IDLE_AMBIENT_FPS in 30f..45f,
