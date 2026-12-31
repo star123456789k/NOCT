@@ -137,15 +137,15 @@ fun holidayActions(c: AppContainer, context: android.content.Context, mix: Holid
 /** [mix]'s songs, as they are now, into a new Prism playlist of its name. */
 private fun copyHolidayMix(c: AppContainer, context: android.content.Context, mix: HolidayMix) {
     val name = tr(mix.name)
-    Toast.makeText(context, tr(R.string.copying, name), Toast.LENGTH_SHORT).show()
+    com.prism.music.ui.components.NoctToast.show(context, tr(R.string.copying, name))
     c.scope.launch(Dispatchers.Main) {
         val songs = withContext(Dispatchers.IO) { runCatching { c.seasonal.mix(mix.id)?.songs }.getOrNull() }
         if (songs.isNullOrEmpty()) {
-            Toast.makeText(context, tr(R.string.couldn_t_load, name), Toast.LENGTH_SHORT).show()
+            com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_load, name))
             return@launch
         }
         c.prismLibrary.create(name, songs)
-        Toast.makeText(context, tr(R.string.saved_as_a_prism_playlist, name, com.prism.music.data.model.songCount(songs.size)), Toast.LENGTH_SHORT).show()
+        com.prism.music.ui.components.NoctToast.show(context, tr(R.string.saved_as_a_prism_playlist, name, com.prism.music.data.model.songCount(songs.size)))
     }
 }
 
@@ -156,12 +156,12 @@ private fun copyHolidayMix(c: AppContainer, context: android.content.Context, mi
 fun HolidayModeDialog(season: com.prism.music.data.looks.Season, onAnswer: (Boolean) -> Unit) {
     val s = com.prism.music.ui.theme.LocalAppSettings.current
     val style = com.prism.music.ui.theme.Backdrop.entries.first { it.name == season.backdrop }
-    AlertDialog(
+    com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = { onAnswer(false) },
         title = { Text(tr(R.string.holiday_mode)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(16.dp))) {
+                Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(6.dp))) {
                     com.prism.music.ui.theme.BackdropLayer(style, null, 0f, s.backdropMotion && !s.reduceMotion, Modifier.fillMaxSize())
                 }
                 Text(

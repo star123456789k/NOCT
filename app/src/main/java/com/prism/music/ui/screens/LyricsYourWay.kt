@@ -172,7 +172,7 @@ fun LyricsSample(
     val bg = ground ?: look.card?.let { SolidColor(it) } ?: Brush.verticalGradient(listOf(Color(0xFF2A2140), SampleDark))
     // A picture of the style, not text to read: its line changes every frame, and as text it kept accessibility busy
     // for as long as the page was open (Android 9's screen reader never settled there; the card's own title says it).
-    Box(modifier.clearAndSetSemantics { }.clip(RoundedCornerShape(12.dp)).background(bg).padding(horizontal = 12.dp, vertical = 10.dp)) {
+    Box(modifier.clearAndSetSemantics { }.clip(RoundedCornerShape(4.dp)).background(bg).padding(horizontal = 12.dp, vertical = 10.dp)) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy((5 * look.spacing).dp)) {
             if (lines >= 3) RestingLine(look.shown(SAMPLE_BEFORE), style, look, 0.8f * look.othersAlpha, Modifier.fillMaxWidth(), maxLines = 1)
             Column(Modifier.fillMaxWidth()) {
@@ -212,7 +212,7 @@ private fun SampleProgress(clock: State<Long>, centred: Boolean) {
         val x = if (centred) (size.width - w) / 2 else 0f
         drawRoundRect(
             com.prism.music.ui.theme.PrismTokens.spectrum(true, x, x + full), Offset(x, 0f), androidx.compose.ui.geometry.Size(w, size.height),
-            androidx.compose.ui.geometry.CornerRadius(size.height / 2),
+            androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()),
         )
     }
 }
@@ -223,7 +223,7 @@ private fun SampleProgress(clock: State<Long>, centred: Boolean) {
 @Composable
 internal fun PositionSample(fraction: Float, ahead: Int) {
     val light = Brush.horizontalGradient(*com.prism.music.ui.theme.PrismTokens.spectrumColors(true).toTypedArray())
-    Box(Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF2A2140), SampleDark)))) {
+    Box(Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Color(0xFF2A2140), SampleDark)))) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp)) {
             val row = 9.dp.toPx()
             val h = 3.5.dp.toPx()
@@ -234,8 +234,8 @@ internal fun PositionSample(fraction: Float, ahead: Int) {
                 if (y < 0 || y > size.height - h) continue
                 if (k > 0 && k > ahead) continue
                 val w = size.width * (if (k % 2 == 0) 0.82f else 0.64f)
-                if (k == 0) drawRoundRect(light, androidx.compose.ui.geometry.Offset(0f, y - 1.dp.toPx()), androidx.compose.ui.geometry.Size(w, h + 2.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(h))
-                else drawRoundRect(Color.White.copy(alpha = if (k < 0) 0.2f else 0.32f), androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(h))
+                if (k == 0) drawRoundRect(light, androidx.compose.ui.geometry.Offset(0f, y - 1.dp.toPx()), androidx.compose.ui.geometry.Size(w, h + 2.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()))
+                else drawRoundRect(Color.White.copy(alpha = if (k < 0) 0.2f else 0.32f), androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()))
             }
         }
     }
@@ -289,7 +289,7 @@ internal fun GapSample(note: Boolean, centered: Boolean) {
 @Composable
 internal fun StripSample(centered: Boolean, rows: Int) {
     val light = Brush.horizontalGradient(*com.prism.music.ui.theme.PrismTokens.spectrumColors(true).toTypedArray())
-    Box(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF2A2140), SampleDark)))) {
+    Box(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Color(0xFF2A2140), SampleDark)))) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 10.dp)) {
             val h = 4.dp.toPx()
             val gap = 5.dp.toPx()
@@ -303,7 +303,7 @@ internal fun StripSample(centered: Boolean, rows: Int) {
                 val w = size.width * f
                 val y = bar - 8.dp.toPx() - (widths.size - i) * (h + gap)
                 val x = if (centered) (size.width - w) / 2 else 0f
-                drawRoundRect(Color.White.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(h))
+                drawRoundRect(Color.White.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()))
             }
         }
     }

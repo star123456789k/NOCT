@@ -178,7 +178,7 @@ fun InlineQueue(onRevealPlayer: () -> Unit, onHidePlayer: () -> Unit, modifier: 
         if (!settings.isLoggedIn || (pick.ids.isEmpty() && pick.phoneFilesLeftOut > 0)) {
             val list = queueSongs.filter { !it.isLive && !it.isEpisode }.distinctBy { it.id }
             c.prismLibrary.create(name, list)
-            android.widget.Toast.makeText(context, tr(R.string.saved_to, com.prism.music.data.model.songCount(list.size), name), android.widget.Toast.LENGTH_SHORT).show()
+            com.prism.music.ui.components.NoctToast.show(context, tr(R.string.saved_to, com.prism.music.data.model.songCount(list.size), name))
             return@NewPlaylistDialog
         }
         val songs = pick.ids
@@ -187,7 +187,7 @@ fun InlineQueue(onRevealPlayer: () -> Unit, onHidePlayer: () -> Unit, modifier: 
             val left = pick.phoneFilesLeftOut
             val text = if (id == null) tr(R.string.couldn_t_save_the_queue)
             else tr(R.string.saved_to, com.prism.music.data.model.songCount(songs.size), name) + (if (left > 0) "\n" + trp(R.plurals.n_phone_songs_left_out, left) else "")
-            android.widget.Toast.makeText(context, text, if (id != null && left > 0) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT).show()
+            com.prism.music.ui.components.NoctToast.show(context, text, longDuration = id != null && left > 0)
             if (id != null) c.library.created(id, name, songs.size)
         }
     }
@@ -289,7 +289,7 @@ fun InlineQueue(onRevealPlayer: () -> Unit, onHidePlayer: () -> Unit, modifier: 
             }
         }
         undo?.let { (title, putBack) ->
-            val undoShape = RoundedCornerShape(14.dp)
+            val undoShape = RoundedCornerShape(6.dp)
             Box(
                 modifier = Modifier
                     .padding(top = 10.dp)
@@ -529,13 +529,14 @@ internal fun QueueHeader(
             val lockInteraction = remember { MutableInteractionSource() }
             val lockPressed by lockInteraction.collectIsPressedAsState()
             val lockHaptics = com.prism.music.ui.theme.rememberHaptics()
+            val lockShape = RoundedCornerShape(4.dp)
             Box(Modifier.padding(start = 8.dp)) {
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .size(36.dp)
                         .liquidGlassPress(lockInteraction, scaleDown = 0.92f)
-                        .clip(CircleShape)
+                        .clip(lockShape)
                         .background(
                             when {
                                 locked -> ObsidianColors.SurfaceLevel3
@@ -544,7 +545,7 @@ internal fun QueueHeader(
                             },
                         )
                         .obsidianSpecularStroke(
-                            CircleShape,
+                            lockShape,
                             if (locked) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
                         )
                         .clickable(
@@ -612,6 +613,7 @@ private fun QueueWhy(text: String) {
     var open by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val whyShape = RoundedCornerShape(4.dp)
     Box {
         Box(
             modifier = Modifier
@@ -619,13 +621,13 @@ private fun QueueWhy(text: String) {
                 .minimumInteractiveComponentSize()
                 .size(32.dp)
                 .liquidGlassPress(interaction, scaleDown = 0.92f)
-                .clip(CircleShape)
+                .clip(whyShape)
                 .background(
                     if (open || pressed) ObsidianColors.SurfaceLevel3
                     else ObsidianColors.SurfaceLevel2,
                 )
                 .obsidianSpecularStroke(
-                    CircleShape,
+                    whyShape,
                     if (open) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
                 )
                 .clickable(interaction, indication = null) { open = !open },
@@ -650,12 +652,13 @@ private fun QueueChip(label: String, selected: Boolean = false, onClick: () -> U
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val haptics = com.prism.music.ui.theme.rememberHaptics()
+    val chipShape = RoundedCornerShape(4.dp)
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .height(34.dp)
             .liquidGlassPress(interaction, scaleDown = 0.94f)
-            .clip(CircleShape)
+            .clip(chipShape)
             .background(
                 when {
                     selected -> ObsidianColors.SurfaceLevel3
@@ -664,7 +667,7 @@ private fun QueueChip(label: String, selected: Boolean = false, onClick: () -> U
                 },
             )
             .obsidianSpecularStroke(
-                CircleShape,
+                chipShape,
                 if (selected) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
             )
             .clickable(interaction, indication = null) {
@@ -701,13 +704,14 @@ private fun QueueModeToggleChip(
     val pressed by interaction.collectIsPressedAsState()
     val haptics = com.prism.music.ui.theme.rememberHaptics()
     val tint = if (active) Color.White else Color.White.copy(alpha = 0.82f)
+    val toggleShape = RoundedCornerShape(4.dp)
     Box(
         modifier = Modifier
             .testTag(tag)
             .minimumInteractiveComponentSize()
             .height(34.dp)
             .liquidGlassPress(interaction, scaleDown = 0.94f)
-            .clip(CircleShape)
+            .clip(toggleShape)
             .background(
                 when {
                     active -> ObsidianColors.SurfaceLevel3
@@ -716,7 +720,7 @@ private fun QueueModeToggleChip(
                 },
             )
             .obsidianSpecularStroke(
-                CircleShape,
+                toggleShape,
                 if (active) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
             )
             .clickable(interaction, indication = null) {
@@ -831,7 +835,7 @@ internal fun QueueRow(
             scope.launch { slide.snapTo(after) }
         }
     }
-    val rowShape = RoundedCornerShape(10.dp)
+    val rowShape = RoundedCornerShape(4.dp)
     val rowInteraction = remember { MutableInteractionSource() }
     val rowIndication = androidx.compose.foundation.LocalIndication.current
     Row(
@@ -870,7 +874,7 @@ internal fun QueueRow(
             }
             Spacer(Modifier.width(2.dp))
         }
-        val thumbShape = RoundedCornerShape(10.dp)
+        val thumbShape = RoundedCornerShape(4.dp)
         Box(Modifier.size(com.prism.music.ui.theme.obsidian.ObsidianDensity.InstrumentRowArtworkSize)) {
             AsyncImage(
                 hiRes(com.prism.music.data.PlaylistCovers.artOf(song), 226),
@@ -921,7 +925,7 @@ internal fun QueueRow(
         if (badge != null) {
             Text(
                 badge, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f), maxLines = 1,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 9.dp, vertical = 3.dp),
+                modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp),
             )
             Spacer(Modifier.width(8.dp))
         }

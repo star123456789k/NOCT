@@ -140,7 +140,7 @@ fun FinishLyricCard(modifier: Modifier = Modifier, from: Long = 0L, to: Long = -
 internal fun FinishLyricCardContent(enabled: Boolean, pool: FinishLyricPool?, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     if (!enabled || pool == null || !pool.playable) return
     val title = tr(R.string.finish_lyric_title)
-    val cardShape = RoundedCornerShape(20.dp)
+    val cardShape = RoundedCornerShape(6.dp)
     Row(
         modifier
             .fillMaxWidth()

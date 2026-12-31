@@ -243,8 +243,8 @@ internal fun WidePlayerContent(
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().height(if (short) 18.dp else 28.dp).then(dismissGesture)) {
                     if (com.prism.music.ui.theme.LocalAppSettings.current.player.handle) Box(
-                        Modifier.align(Alignment.Center).size(38.dp, 5.dp).clip(RoundedCornerShape(3.dp))
-                            .background(Color.White.copy(alpha = 0.6f)),
+                        Modifier.align(Alignment.Center).size(36.dp, 3.dp).clip(RoundedCornerShape(1.5.dp))
+                            .background(Color.White.copy(alpha = 0.25f)),
                     )
                 }
                 if (short) {
@@ -468,18 +468,19 @@ private fun WideCover(
 @Composable
 private fun PaneTabs(pane: PlayerPane, onPane: (PlayerPane) -> Unit, modifier: Modifier) {
     val haptics = rememberHaptics()
-    val pillShape = RoundedCornerShape(50)
+    val outerShape = RoundedCornerShape(6.dp)
+    val tabShape = RoundedCornerShape(4.dp)
     Box(
         modifier = modifier
-            .clip(pillShape)
-            .background(ObsidianColors.SurfaceLevel2, pillShape)
-            .obsidianSpecularStroke(pillShape, ObsidianStrokeTier.Level2),
+            .clip(outerShape)
+            .background(ObsidianColors.SurfaceLevel2, outerShape)
+            .obsidianSpecularStroke(outerShape, ObsidianStrokeTier.Level2),
     ) {
-        Row(Modifier.padding(3.dp)) {
+        Row(Modifier.padding(2.dp)) {
             PlayerPane.entries.forEach { p ->
                 val on = p == pane
                 Box(
-                    Modifier.clip(pillShape)
+                    Modifier.clip(tabShape)
                         .background(if (on) Color.White else Color.Transparent)
                         .clickable(onClickLabel = p.label) { haptics.tick(); onPane(p) }
                         .padding(horizontal = 16.dp, vertical = 7.dp),
@@ -567,7 +568,7 @@ internal fun PlayerCredits(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .then(
                             if (settings.shows(PlayerPart.ARTIST)) {
                                 Modifier.combinedClickable(enabled = artistRowClickable, onLongClick = menuHeld) {

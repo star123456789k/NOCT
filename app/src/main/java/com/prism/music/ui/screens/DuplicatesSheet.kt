@@ -61,7 +61,7 @@ internal fun DuplicatesSheet(groups: List<Duplicates.Group>, youTube: Boolean, o
             }
         }
     }
-    if (asking) AlertDialog(
+    if (asking) com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = { asking = false },
         text = { Text(trp(if (youTube) R.plurals.this_takes_n_songs_out_on_youtube else R.plurals.this_takes_n_songs_out, extras.size)) },
         confirmButton = { PrismTextButton(onClick = { asking = false; onRemove(extras) }, modifier = Modifier.testTag("confirmRemoveDuplicates")) { Text(tr(R.string.remove)) } },

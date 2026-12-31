@@ -184,7 +184,7 @@ fun AiReplayReportCard(
         }
     }
 
-    val outerShape = RoundedCornerShape(22.dp)
+    val outerShape = RoundedCornerShape(8.dp)
 
     Box(
         modifier = modifier
@@ -231,12 +231,13 @@ fun AiReplayReportCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
+                    val headerIconShape = RoundedCornerShape(4.dp)
+                    Box(
                     modifier = Modifier
                         .size(34.dp)
-                        .clip(CircleShape)
+                        .clip(headerIconShape)
                         .background(ObsidianColors.SurfaceLevel2)
-                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2),
+                        .obsidianSpecularStroke(headerIconShape, ObsidianStrokeTier.Level2),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -261,7 +262,7 @@ fun AiReplayReportCard(
                         )
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
+                                .clip(RoundedCornerShape(3.dp))
                                 .background(scheme.onSurface.copy(alpha = if (dark) 0.09f else 0.06f))
                                 .padding(horizontal = 8.dp, vertical = 2.dp),
                         ) {
@@ -354,13 +355,14 @@ fun AiReplayReportCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            val personaBadgeShape = RoundedCornerShape(3.dp)
                             Box(
                                 modifier = Modifier
-                                    .clip(CircleShape)
+                                    .clip(personaBadgeShape)
                                     .background(accentPrimary.copy(alpha = if (dark) 0.14f else 0.12f))
                                     .then(
                                         with(CustomLiquidGlass) {
-                                            Modifier.specularGlassBorder(CircleShape, dark = dark, width = 0.8.dp, accentTint = accentPrimary)
+                                            Modifier.specularGlassBorder(personaBadgeShape, dark = dark, width = 0.8.dp, accentTint = accentPrimary)
                                         }
                                     )
                                     .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -463,7 +465,7 @@ fun AiReplayReportCard(
 
                             // 하이라이트 순간
                             if (currentReport.highlightMoments.isNotEmpty()) {
-                                val hlShape = RoundedCornerShape(16.dp)
+                                val hlShape = RoundedCornerShape(4.dp)
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -542,7 +544,7 @@ fun AiReplayReportCard(
                     val playProgress = (currentDigest.plays.toFloat() / AiReplayReportEngine.MIN_PLAYS).coerceIn(0f, 1f)
                     val minProgress = (currentDigest.totalMs.toFloat() / AiReplayReportEngine.MIN_TOTAL_MS).coerceIn(0f, 1f)
                     val overallProgress = minOf(playProgress, minProgress)
-                    val emptyShape = RoundedCornerShape(16.dp)
+                    val emptyShape = RoundedCornerShape(4.dp)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -614,7 +616,7 @@ fun AiReplayReportCard(
 
                 // 최초 생성 중
                 generating -> {
-                    val genShape = RoundedCornerShape(16.dp)
+                    val genShape = RoundedCornerShape(4.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -735,7 +737,7 @@ private fun RecessedInsightCard(
     dark: Boolean,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val innerShape = RoundedCornerShape(16.dp)
+    val innerShape = RoundedCornerShape(4.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -787,11 +789,12 @@ private fun GlassTagChip(
     dark: Boolean,
     accent: Color,
 ) {
+    val chipShape = RoundedCornerShape(3.dp)
     Box(
         modifier = Modifier
-            .clip(CircleShape)
+            .clip(chipShape)
             .background(ObsidianColors.SurfaceLevel2)
-            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+            .obsidianSpecularStroke(chipShape, ObsidianStrokeTier.Level2)
             .padding(horizontal = 10.dp, vertical = 5.dp),
     ) {
         Text(
@@ -815,13 +818,14 @@ private fun GlassPrimaryActionBar(
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val actionShape = RoundedCornerShape(4.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .clip(CircleShape)
+            .clip(actionShape)
             .background(ObsidianColors.SurfaceLevel2)
-            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+            .obsidianSpecularStroke(actionShape, ObsidianStrokeTier.Level2)
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(),
@@ -884,11 +888,12 @@ private fun GlassActionPill(
             .testTag(testTag),
         contentAlignment = Alignment.Center,
     ) {
+        val pillShape = RoundedCornerShape(4.dp)
         Row(
             modifier = Modifier
-                .clip(CircleShape)
+                .clip(pillShape)
                 .background(ObsidianColors.SurfaceLevel2)
-                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                .obsidianSpecularStroke(pillShape, ObsidianStrokeTier.Level2)
                 .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -935,7 +940,7 @@ private fun ErrorInlineNotice(
     onOpenSettings: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val errShape = RoundedCornerShape(16.dp)
+    val errShape = RoundedCornerShape(4.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()

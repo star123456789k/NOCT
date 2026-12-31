@@ -52,7 +52,7 @@ object CustomNotificationIconUi {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                    .padding(horizontal = 20.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -78,7 +78,7 @@ object CustomNotificationIconUi {
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = ObsidianColors.TextSecondary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
             )
 
             Spacer(Modifier.height(10.dp))
@@ -86,7 +86,7 @@ object CustomNotificationIconUi {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 NotificationIconStyle.entries.forEach { style ->
@@ -97,11 +97,10 @@ object CustomNotificationIconUi {
                     ) {
                         currentStyle = style
                         CustomNotificationIconHelper.setStyle(context, style)
-                        Toast.makeText(
+                        com.prism.music.ui.components.NoctToast.show(
                             context,
                             com.prism.music.trBi("${style.title} 스타일로 변경되었습니다.", "Notification icon changed to ${style.title}."),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        )
                     }
                 }
             }
@@ -115,8 +114,8 @@ object CustomNotificationIconUi {
         modifier: Modifier = Modifier,
         onClick: () -> Unit,
     ) {
-        val shape = RoundedCornerShape(14.dp)
-        val bgColor = if (isSelected) ObsidianColors.SurfaceLevel3 else ObsidianColors.SurfaceLevel2
+        val shape = RoundedCornerShape(6.dp)
+        val bgColor = if (isSelected) Color(0xFF18181E) else ObsidianColors.SurfaceLevel1
 
         Column(
             modifier = modifier
@@ -124,9 +123,9 @@ object CustomNotificationIconUi {
                 .background(bgColor)
                 .then(
                     if (isSelected) {
-                        Modifier.border(1.dp, Color.White.copy(alpha = 0.72f), shape)
+                        Modifier.border(1.25.dp, Color.White.copy(alpha = 0.85f), shape)
                     } else {
-                        Modifier.obsidianSpecularStroke(shape, ObsidianStrokeTier.Level2)
+                        Modifier.obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
                     },
                 )
                 .clickable(onClick = onClick)
@@ -136,8 +135,8 @@ object CustomNotificationIconUi {
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(CircleShape)
-                    .background(if (isSelected) ObsidianColors.Canvas else ObsidianColors.SurfaceLevel1),
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (isSelected) ObsidianColors.Canvas else ObsidianColors.SurfaceLevel2),
                 contentAlignment = Alignment.Center,
             ) {
                 if (style == NotificationIconStyle.HIDDEN) {

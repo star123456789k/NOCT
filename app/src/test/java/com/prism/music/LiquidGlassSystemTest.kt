@@ -20,7 +20,7 @@ class LiquidGlassSystemTest {
     fun concentricRadiusSubtractsPaddingAndClampsMinimum() {
         assertEquals(16.dp, CustomLiquidGlass.concentricRadius(24.dp, 8.dp))
         assertEquals(10.dp, CustomLiquidGlass.concentricRadius(20.dp, 10.dp))
-        assertEquals(6.dp, CustomLiquidGlass.concentricRadius(12.dp, 14.dp))
+        assertEquals(1.dp, CustomLiquidGlass.concentricRadius(12.dp, 14.dp))
         assertEquals(10.dp, CustomLiquidGlass.concentricRadius(20.dp, 14.dp, min = 10.dp))
     }
 

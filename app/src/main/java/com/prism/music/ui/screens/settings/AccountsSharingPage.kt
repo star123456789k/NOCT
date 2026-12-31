@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
+import com.prism.music.ui.components.NoctAlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -399,7 +399,7 @@ private fun SpotifyFeatureRows(session: Boolean) {
         }
     }
     if (!session) dryRun?.let { text ->
-        AlertDialog(
+        NoctAlertDialog(
             onDismissRequest = { dryRun = null },
             title = { Text(tr(R.string.spot_likes)) },
             text = { Text(text.ifEmpty { tr(R.string.spot_not_answering) }) },
@@ -422,7 +422,7 @@ private fun SpotifyDisconnectRow(name: String?, session: Boolean) {
     var clientIdToo by remember { mutableStateOf(false) }
     var keepPlaylists by remember { mutableStateOf(false) }
     LinkRow(tr(R.string.cn_disconnect_spotify), value = name?.let { tr(R.string.spot_connected_as, it) }, info = tr(R.string.spot_disconnect_sub), action = true) { asking = true }
-    if (asking) AlertDialog(
+    if (asking) NoctAlertDialog(
         onDismissRequest = { asking = false },
         title = { Text(tr(R.string.spot_disconnect_title)) },
         text = {

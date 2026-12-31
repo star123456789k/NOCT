@@ -142,8 +142,8 @@ private fun Scroller(list: ScrolledList, modifier: Modifier, minItems: Int, desc
                     },
             ) {
                 Box(
-                    Modifier.align(Alignment.TopEnd).padding(end = 3.dp).size(width = if (dragging) 5.dp else 3.dp, height = thumbHeight)
-                        .background(thumbColor, RoundedCornerShape(50)),
+                    Modifier.align(Alignment.TopEnd).padding(end = 3.dp).size(width = if (dragging) 3.dp else 2.dp, height = thumbHeight)
+                        .background(thumbColor, RoundedCornerShape(1.dp)),
                 )
             } else Box(
                 Modifier.align(Alignment.TopEnd).fillMaxHeight().width(36.dp)
@@ -163,17 +163,28 @@ private fun Scroller(list: ScrolledList, modifier: Modifier, minItems: Int, desc
             ) {
                 Box(
                     Modifier.align(Alignment.TopEnd).offset { IntOffset(0, y) }.padding(end = 3.dp)
-                        .size(width = if (dragging) 5.dp else 3.dp, height = thumbHeight)
-                        .background(thumbColor, RoundedCornerShape(50)),
+                        .size(width = if (dragging) 3.dp else 2.dp, height = thumbHeight)
+                        .background(thumbColor, RoundedCornerShape(1.dp)),
                 )
             }
             if (dragging) {
                 label(dragFraction)?.let { text ->
                     Box(
                         Modifier.align(Alignment.TopEnd).offset { IntOffset(with(density) { (if (thumbOnly) -56 else -44).dp.roundToPx() }, y) }
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(4.dp))
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) { Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false) }
+                    ) {
+                        Text(
+                            text,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
         }

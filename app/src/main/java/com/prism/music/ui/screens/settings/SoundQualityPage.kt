@@ -72,14 +72,14 @@ fun SoundQualityPage(bottomPadding: Dp, find: String? = null, showBack: Boolean 
     fun notifyLosslessRestartIfNeeded(newValue: Boolean) {
         val active = com.prism.music.playback.PlaybackServices.startedWithLossless.value
         if (active != null && active != newValue) {
-            android.widget.Toast.makeText(
+            com.prism.music.ui.components.NoctToast.show(
                 ctx,
                 com.prism.music.trBi(
                     "무손실 오디오 출력 변경은 앱을 재시작하면 적용돼요.",
                     "Restart the app to apply the lossless audio output change.",
                 ),
-                android.widget.Toast.LENGTH_LONG,
-            ).show()
+                longDuration = true,
+            )
         }
     }
     val askFiles = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -298,10 +298,11 @@ private fun LoudnessSample(level: Int) {
     val ink = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
     Column {
-        Canvas(Modifier.fillMaxWidth().height(10.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(8.dp)) {
             val f = if (level == Loudness.OFF) 0f else ((level + 30f) / 19f).coerceIn(0.05f, 1f)
-            drawRoundRect(track, cornerRadius = CornerRadius(size.height / 2))
-            if (f > 0f) drawRoundRect(ink, size = size.copy(width = size.width * f), cornerRadius = CornerRadius(size.height / 2))
+            val cr = CornerRadius(1.5.dp.toPx())
+            drawRoundRect(track, cornerRadius = cr)
+            if (f > 0f) drawRoundRect(ink, size = size.copy(width = size.width * f), cornerRadius = cr)
         }
         Spacer(Modifier.height(6.dp))
         Text(Loudness.detail(level), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

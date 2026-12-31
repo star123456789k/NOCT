@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -176,11 +176,12 @@ fun ActionHeader(
 @Composable
 fun SheetIconButton(icon: ImageVector, description: String, active: Boolean = false, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val btnShape = RoundedCornerShape(4.dp)
     Box(
-        Modifier.padding(start = 4.dp).size(48.dp).clip(CircleShape)
+        Modifier.padding(start = 4.dp).size(48.dp).clip(btnShape)
             .background(if (active) ObsidianColors.SurfaceLevel3 else ObsidianColors.SurfaceLevel2)
             .obsidianSpecularStroke(
-                CircleShape,
+                btnShape,
                 if (active) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
             )
             .clickable(onClickLabel = description, onClick = onClick),
@@ -228,15 +229,16 @@ fun QuickActions(items: List<ActionItem>, unifiedTone: Boolean = false, onPick: 
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
+                val tileShape = RoundedCornerShape(4.dp)
                 Box(
-                    Modifier.size(46.dp).clip(CircleShape)
+                    Modifier.size(46.dp).clip(tileShape)
                         .background(circleBg)
                         .obsidianSpecularStroke(
-                            CircleShape,
+                            tileShape,
                             if (a.active || (unifiedTone && i == 0)) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
                         ),
                     contentAlignment = Alignment.Center,
-                ) { Icon(a.icon, null, Modifier.size(23.dp), tint = iconTint) }
+                ) { Icon(a.icon, null, Modifier.size(22.dp), tint = iconTint) }
                 Spacer(Modifier.height(7.dp))
                 Text(
                     a.value ?: a.label,
@@ -250,30 +252,19 @@ fun QuickActions(items: List<ActionItem>, unifiedTone: Boolean = false, onPick: 
 }
 
 /**
- * A titled group card inside a sheet: Level 1 (`#141417`) + `0.75.dp` Top-Only Specular,
- * keeping an identical rounded-rectangle corner radius (`16.dp`) for both single-item
- * (e.g. "전문가용 통계", "더보기") and multi-item groups so vertical silhouettes never warp into pills.
+ * A flat architectural group inside an [ActionSheet]: no rounded card wrapper;
+ * renders flat rows directly on the sheet surface separated by `0.5.dp` inset hairlines.
  */
 @Composable
 fun ActionGroup(title: String?, items: List<ActionItem>, onPick: (ActionItem) -> Unit) {
     if (items.isEmpty()) return
-    val scheme = MaterialTheme.colorScheme
-    val cardShape = androidx.compose.foundation.shape.RoundedCornerShape(
-        com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_SHEET_GROUP_RADIUS,
-    )
-    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
-        if (title != null) Eyebrow(title, Modifier.padding(start = 8.dp, bottom = 8.dp))
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(cardShape)
-                .background(ObsidianColors.SurfaceLevel1)
-                .obsidianSpecularStroke(cardShape, ObsidianStrokeTier.Level1),
-        ) {
+    Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+        if (title != null) Eyebrow(title, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp))
+        Column(Modifier.fillMaxWidth()) {
             items.forEachIndexed { i, a ->
                 if (i > 0) {
                     HorizontalDivider(
-                        Modifier.padding(start = 54.dp, end = 16.dp),
+                        Modifier.padding(start = 56.dp, end = 20.dp),
                         thickness = 0.5.dp,
                         color = Color.White.copy(alpha = 0.06f),
                     )
@@ -291,7 +282,7 @@ private fun ActionRow(a: ActionItem, onClick: () -> Unit) {
     val rowClick = if (a.toggle != null) Modifier.actionTap(a, onClick) else Modifier.clickable(onClick = onClick)
     Row(
         Modifier.fillMaxWidth().then(rowClick)
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(

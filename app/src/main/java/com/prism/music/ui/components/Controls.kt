@@ -76,10 +76,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 
 private val ButtonPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp)
 
-/** Legacy Prism 1.6 classic controls are retired; always render unified Obsidian controls. */
-@Composable
-private fun classic(): Boolean = false
-
 /** The page's glass: a see-through fill and a light top edge (frosted on any background). */
 @Composable
 internal fun glassFill(strength: Float = 1f): Color = frostFill(strength)
@@ -98,7 +94,7 @@ internal fun glassEdge(): Brush {
     )
 }
 
-/** The primary action: High-Contrast Anchor (#FFFFFF fill + #000000 ink). */
+/** The primary action: High-Contrast Anchor (#FFFFFF fill + #09090B ink) in a 4.dp precision monolith. */
 @Composable
 fun PrismButton(
     onClick: () -> Unit,
@@ -108,7 +104,6 @@ fun PrismButton(
     contentPadding: PaddingValues = ButtonPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
-    if (classic()) { Button(onClick, modifier, enabled, contentPadding = contentPadding, content = content); return }
     val s = MaterialTheme.colorScheme
     val glassOn = CustomLiquidGlass.isEnabled()
     val interactionSource = remember { MutableInteractionSource() }
@@ -123,8 +118,8 @@ fun PrismButton(
         enabled,
         shape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = s.onSurface,
-            contentColor = s.surface,
+            containerColor = if (LocalIsDark.current) ObsidianColors.AnchorFill else s.onSurface,
+            contentColor = if (LocalIsDark.current) ObsidianColors.Canvas else s.surface,
             disabledContainerColor = s.onSurface.copy(alpha = 0.12f), disabledContentColor = s.onSurface.copy(alpha = 0.38f),
         ),
         border = null,
@@ -135,7 +130,7 @@ fun PrismButton(
     )
 }
 
-/** A secondary action: a smoked obsidian pill. */
+/** A secondary action: precision 4.dp smoked obsidian monolith with 0.75.dp top catchlight. */
 @Composable
 fun PrismOutlinedButton(
     onClick: () -> Unit,
@@ -145,7 +140,6 @@ fun PrismOutlinedButton(
     contentPadding: PaddingValues = ButtonPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
-    if (classic()) { OutlinedButton(onClick, modifier, enabled, contentPadding = contentPadding, content = content); return }
     val s = MaterialTheme.colorScheme
     val glassOn = CustomLiquidGlass.isEnabled()
     val interactionSource = remember { MutableInteractionSource() }
@@ -162,8 +156,8 @@ fun PrismOutlinedButton(
         enabled,
         shape,
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (dark) ObsidianColors.SurfaceLevel2 else glassFill(1.3f),
-            contentColor = s.onSurface,
+            containerColor = if (dark) Color(0xFF1C1C22) else glassFill(1.3f),
+            contentColor = if (dark) ObsidianColors.TextPrimary else s.onSurface,
             disabledContentColor = s.onSurface.copy(alpha = 0.38f),
         ),
         border = BorderStroke(
@@ -176,7 +170,7 @@ fun PrismOutlinedButton(
     )
 }
 
-/** A quieter filled action: a smoked obsidian Level 2 pill. */
+/** A quieter filled action: precision 4.dp smoked obsidian block. */
 @Composable
 fun PrismFilledTonalButton(
     onClick: () -> Unit,
@@ -186,7 +180,6 @@ fun PrismFilledTonalButton(
     contentPadding: PaddingValues = ButtonPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
-    if (classic()) { FilledTonalButton(onClick, modifier, enabled, contentPadding = contentPadding, content = content); return }
     val s = MaterialTheme.colorScheme
     val glassOn = CustomLiquidGlass.isEnabled()
     val interactionSource = remember { MutableInteractionSource() }
@@ -203,8 +196,8 @@ fun PrismFilledTonalButton(
         enabled,
         shape,
         colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = if (dark) ObsidianColors.SurfaceLevel2 else glassFill(2f),
-            contentColor = s.onSurface,
+            containerColor = if (dark) Color(0xFF1C1C22) else glassFill(2f),
+            contentColor = if (dark) ObsidianColors.TextPrimary else s.onSurface,
             disabledContainerColor = ObsidianColors.SurfaceLevel1,
             disabledContentColor = s.onSurface.copy(alpha = 0.38f),
         ),
@@ -229,7 +222,6 @@ fun PrismTextButton(
     contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
-    if (classic()) { TextButton(onClick, modifier, enabled, contentPadding = contentPadding, content = content); return }
     val s = MaterialTheme.colorScheme
     TextButton(
         onClick, modifier, enabled, shape,
@@ -239,8 +231,8 @@ fun PrismTextButton(
 }
 
 /**
- * Custom text field built directly on [BasicTextField] (zero Material 3 `OutlinedTextField` leakage).
- * Uses OLED-safe Level 2/3 surfaces with cached `0.75.dp` Top-Only Specular stroke.
+ * NOCT v3.0 recessed obsidian text slot (6.dp) built directly on [BasicTextField].
+ * Idle: `#16161B` with subtle `white @ 6%` bottom hairline. Focused: `#FFFFFF` `1.5.dp` bottom accent line.
  */
 @Composable
 fun PrismTextField(
@@ -261,7 +253,7 @@ fun PrismTextField(
     singleLine: Boolean = false,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
-    shape: Shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+    shape: Shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
 ) {
     val scheme = MaterialTheme.colorScheme
     val ink = ObsidianColors.TextPrimary
@@ -269,20 +261,18 @@ fun PrismTextField(
     val focused by interactionSource.collectIsFocusedAsState()
     val containerColor = when {
         !enabled -> ObsidianColors.SurfaceLevel1
-        focused -> ObsidianColors.SurfaceLevel3
-        else -> ObsidianColors.SurfaceLevel2
+        focused -> Color(0xFF1A1A21)
+        else -> Color(0xFF16161B)
     }
     val resolvedTextStyle = textStyle.copy(
         color = if (enabled) ink else ObsidianColors.TextTertiary,
     )
-    val strokeModifier = if (isError) {
-        Modifier.border(0.75.dp, scheme.error.copy(alpha = 0.78f), shape)
-    } else {
-        Modifier.obsidianSpecularStroke(
-            shape = shape,
-            tier = if (focused) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
-        )
+    val bottomLineColor = when {
+        isError -> scheme.error
+        focused -> Color.White
+        else -> Color.White.copy(alpha = 0.06f)
     }
+    val bottomLineWidth = if (focused || isError) 1.5.dp else 0.75.dp
 
     BasicTextField(
         value = value,
@@ -308,17 +298,26 @@ fun PrismTextField(
                     }
                     CompositionLocalProvider(LocalContentColor provides labelColor) {
                         ProvideTextStyle(MaterialTheme.typography.labelMedium) {
-                            Box(Modifier.padding(start = 4.dp)) { label() }
+                            Box(Modifier.padding(start = 2.dp)) { label() }
                         }
                     }
                 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 50.dp)
+                        .heightIn(min = 48.dp)
                         .clip(shape)
                         .background(containerColor)
-                        .then(strokeModifier)
+                        .drawWithContent {
+                            drawContent()
+                            val strokePx = bottomLineWidth.toPx()
+                            drawLine(
+                                color = bottomLineColor,
+                                start = Offset(0f, size.height - strokePx / 2f),
+                                end = Offset(size.width, size.height - strokePx / 2f),
+                                strokeWidth = strokePx,
+                            )
+                        }
                         .padding(
                             start = if (leadingIcon != null) 8.dp else 14.dp,
                             end = if (trailingIcon != null) 4.dp else 14.dp,
@@ -359,7 +358,7 @@ fun PrismTextField(
                         LocalContentColor provides if (isError) scheme.error else ObsidianColors.TextSecondary,
                     ) {
                         ProvideTextStyle(MaterialTheme.typography.labelSmall) {
-                            Box(Modifier.padding(start = 4.dp)) { supportingText() }
+                            Box(Modifier.padding(start = 2.dp)) { supportingText() }
                         }
                     }
                 }
@@ -369,8 +368,10 @@ fun PrismTextField(
 }
 
 /**
- * An on/off switch: on, its track fills with the split light and the knob is white; off, a glass track with a quiet
- * knob. [onCheckedChange] null: it only shows the state (its row does the toggling), as Material's does.
+ * NOCT v3.0 precision rectangular slide switch (Braun / Teenage Engineering geometry):
+ * - Track: 38.dp × 20.dp, 4.dp corner radius (`#FFFFFF` ON / `#1E1E24` OFF).
+ * - Thumb: 16.dp × 16.dp, 2.dp square corner radius (`#09090B` ON / `#7E7E8A` OFF).
+ * - Touch target: guaranteed 48.dp via [minimumInteractiveComponentSize].
  */
 @Composable
 fun PrismSwitch(
@@ -379,42 +380,39 @@ fun PrismSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    if (classic()) { androidx.compose.material3.Switch(checked, onCheckedChange, modifier, enabled = enabled); return }
     val s = MaterialTheme.colorScheme
     val dim = if (enabled) 1f else 0.4f
-    val glassOn = CustomLiquidGlass.isEnabled()
-    val glassScale = CustomLiquidGlass.intensityScale()
     val dark = LocalIsDark.current
     val switchInteraction = remember { MutableInteractionSource() }
-    val switchPressed by switchInteraction.collectIsPressedAsState()
     val reduceMotion = com.prism.music.ui.theme.LocalAppSettings.current.reduceMotion
-    val stretchActive = glassOn && switchPressed && enabled && !reduceMotion
-    val lit by animateFloatAsState(if (checked) 1f else 0f, tween(PrismTokens.Motion.STANDARD), label = "lit")
-    val white = PrismTokens.white
-    val accent = PrismTokens.whiteAccent != null
-    val track = if (dark && white && !accent) ObsidianColors.AnchorFill else if (accent) s.primary else s.onSurface
-    val knob by animateColorAsState(
-        if (checked) {
-            if (dark && white && !accent) ObsidianColors.Canvas
-            else if (white) (if (accent) s.onPrimary else s.surface)
-            else Color.White
-        } else {
-            if (dark) ObsidianColors.TextSecondary else s.onSurface.copy(alpha = 0.6f)
-        },
-        tween(PrismTokens.Motion.QUICK), label = "knob",
+    val trackShape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
+    val thumbShape = androidx.compose.foundation.shape.RoundedCornerShape(2.dp)
+    val trackColor by animateColorAsState(
+        targetValue = when {
+            checked && dark -> ObsidianColors.AnchorFill
+            checked -> s.onSurface
+            dark -> ObsidianColors.SurfaceLevel2
+            else -> s.onSurface.copy(alpha = 0.14f)
+        }.copy(alpha = dim),
+        animationSpec = if (reduceMotion) snap() else tween(PrismTokens.Motion.QUICK),
+        label = "switchTrack",
     )
-    val knobWidth by animateDpAsState(
-        if (stretchActive) 25.dp else 20.dp,
-        if (reduceMotion) snap() else spring(dampingRatio = 0.68f, stiffness = 460f),
-        label = "knobW",
+    val thumbColor by animateColorAsState(
+        targetValue = when {
+            checked && dark -> ObsidianColors.Canvas
+            checked -> s.surface
+            dark -> ObsidianColors.TextSecondary
+            else -> s.onSurface.copy(alpha = 0.62f)
+        }.copy(alpha = dim),
+        animationSpec = if (reduceMotion) snap() else tween(PrismTokens.Motion.QUICK),
+        label = "switchThumb",
     )
-    val x by animateDpAsState(
-        if (checked) (if (stretchActive) 16.dp else 19.dp) else 3.dp,
-        if (glassOn && !reduceMotion) spring(dampingRatio = 0.72f, stiffness = 440f) else tween(PrismTokens.Motion.STANDARD),
-        label = "x",
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 20.dp else 2.dp,
+        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.84f, stiffness = 460f),
+        label = "switchX",
     )
-    val off = if (dark) ObsidianColors.SurfaceLevel2 else glassFill(2.2f)
-    val offInk = switchOffInk(dark, LocalFrosted.current, s.onSurface)
+    val borderColor = if (checked) Color.Transparent else Color.White.copy(alpha = if (dark) 0.10f else 0.18f)
     Box(
         modifier.then(
             if (onCheckedChange != null) Modifier.minimumInteractiveComponentSize()
@@ -424,25 +422,19 @@ fun PrismSwitch(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(width = 44.dp, height = 26.dp)
-                .clip(CircleShape)
-                .background(off, CircleShape)
-                .then(if (offInk != null) Modifier.background(offInk.first, CircleShape) else Modifier)
-                .then(if (white) Modifier.background(track.copy(alpha = lit * dim), CircleShape) else Modifier.background(PrismTokens.spectrum, CircleShape, alpha = lit * dim))
-                .then(if (glassOn) Modifier.background(CustomLiquidGlass.topMeniscusBrush(dark = dark, active = checked, pressed = switchPressed, intensity = glassScale * 0.75f), CircleShape) else Modifier)
-                .border(
-                    0.75.dp,
-                    CustomLiquidGlass.specularRimBrush(dark = dark, active = checked),
-                    CircleShape,
-                ),
+            Modifier
+                .size(width = 38.dp, height = 20.dp)
+                .clip(trackShape)
+                .background(trackColor, trackShape)
+                .border(0.75.dp, borderColor, trackShape),
             contentAlignment = Alignment.CenterStart,
         ) {
             Box(
-                Modifier.offset(x = x)
-                    .size(width = knobWidth, height = 20.dp)
-                    .shadow(if (checked || stretchActive) 3.dp else 0.dp, CircleShape)
-                    .background(knob.copy(alpha = knob.alpha * dim), CircleShape)
-                    .border(0.75.dp, Color.White.copy(alpha = if (dark) 0.32f else 0.72f), CircleShape),
+                Modifier
+                    .offset(x = thumbOffset)
+                    .size(width = 16.dp, height = 16.dp)
+                    .clip(thumbShape)
+                    .background(thumbColor, thumbShape),
             )
         }
     }
@@ -451,7 +443,7 @@ fun PrismSwitch(
 internal fun switchOffInk(dark: Boolean, frosted: Boolean, ink: Color): Pair<Color, Color>? =
     if (dark || !frosted) null else ink.copy(alpha = 0.10f) to ink.copy(alpha = 0.40f)
 
-/** A slider: a soft 4 dp track lit with the active accent up to a white knob; steps show as dots. */
+/** NOCT v3.0 linear precision slider: 2.5.dp crisp horizontal track + 2.dp rectangular machined handle. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrismSlider(
@@ -463,39 +455,31 @@ fun PrismSlider(
     steps: Int = 0,
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
-    if (classic()) {
-        Slider(value, onValueChange, modifier, enabled, valueRange = valueRange, steps = steps, onValueChangeFinished = onValueChangeFinished)
-        return
-    }
     val s = MaterialTheme.colorScheme
     val dark = LocalIsDark.current
-    val glassOn = CustomLiquidGlass.isEnabled()
-    val glassScale = CustomLiquidGlass.intensityScale()
     val reduceMotion = com.prism.music.ui.theme.LocalAppSettings.current.reduceMotion
     val sliderInteraction = remember { MutableInteractionSource() }
     val dragged by sliderInteraction.collectIsDraggedAsState()
     val pressed by sliderInteraction.collectIsPressedAsState()
-    val thumbActive = glassOn && enabled && (dragged || pressed)
-    val thumbW by animateDpAsState(if (thumbActive) 28.dp else 20.dp, if (reduceMotion) snap() else spring(dampingRatio = 0.65f, stiffness = 460f), label = "thumbW")
-    val thumbH by animateDpAsState(if (thumbActive) 22.dp else 20.dp, if (reduceMotion) snap() else spring(dampingRatio = 0.65f, stiffness = 460f), label = "thumbH")
-    val track = s.onSurface.copy(alpha = 0.14f)
+    val thumbActive = enabled && (dragged || pressed)
+    val thumbW by animateDpAsState(if (thumbActive) 12.dp else 10.dp, if (reduceMotion) snap() else spring(dampingRatio = 0.84f, stiffness = 460f), label = "thumbW")
+    val thumbH by animateDpAsState(if (thumbActive) 20.dp else 18.dp, if (reduceMotion) snap() else spring(dampingRatio = 0.84f, stiffness = 460f), label = "thumbH")
+    val track = if (dark) Color.White.copy(alpha = 0.14f) else s.onSurface.copy(alpha = 0.14f)
+    val activeInk = if (dark) Color.White else s.onSurface
     val alpha = if (enabled) 1f else 0.4f
+    val thumbShape = androidx.compose.foundation.shape.RoundedCornerShape(2.dp)
     Slider(
         value = value, onValueChange = onValueChange, modifier = modifier, enabled = enabled,
         valueRange = valueRange, steps = steps, onValueChangeFinished = onValueChangeFinished,
         interactionSource = sliderInteraction,
         thumb = {
-            val thumbFill = Color.White.copy(alpha = if (thumbActive) 0.85f else alpha)
             Box(
-                Modifier.size(width = thumbW, height = thumbH)
-                    .shadow(if (thumbActive) 5.dp else 3.dp, CircleShape)
-                    .clip(CircleShape)
-                    .background(thumbFill)
-                    .border(
-                        0.75.dp,
-                        CustomLiquidGlass.specularRimBrush(dark = false, active = thumbActive),
-                        CircleShape,
-                    ),
+                Modifier
+                    .size(width = thumbW, height = thumbH)
+                    .shadow(if (thumbActive) 4.dp else 2.dp, thumbShape)
+                    .clip(thumbShape)
+                    .background(activeInk.copy(alpha = alpha))
+                    .border(0.75.dp, Color.White.copy(alpha = if (thumbActive) 0.45f else 0.20f), thumbShape),
             )
         },
         track = { state ->
@@ -503,27 +487,22 @@ fun PrismSlider(
             val f = if (span <= 0f) 0f else ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f)
             Canvas(Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 2.dp)) {
                 val y = size.height / 2
-                val w = 4.dp.toPx()
-                drawLine(track, Offset(0f, y), Offset(size.width, y), w, StrokeCap.Round)
+                val w = 2.5.dp.toPx()
+                drawLine(track, Offset(0f, y), Offset(size.width, y), w, StrokeCap.Butt)
                 if (f > 0f) {
-                    val activeBrush = PrismTokens.spectrum(dark, 0f, size.width)
-                    if (glassOn) {
-                        drawLine(activeBrush, Offset(0f, y), Offset(size.width * f, y), w + 3.dp.toPx(), StrokeCap.Round, alpha = alpha * 0.20f * glassScale)
-                    }
-                    drawLine(activeBrush, Offset(0f, y), Offset(size.width * f, y), w, StrokeCap.Round, alpha = alpha)
-                    if (glassOn) {
-                        drawLine(
-                            Color.White.copy(alpha = (0.34f * glassScale * alpha).coerceIn(0f, 0.60f)),
-                            Offset(0f, y - w * 0.25f),
-                            Offset(size.width * f, y - w * 0.25f),
-                            0.75.dp.toPx(),
-                            StrokeCap.Round,
-                        )
-                    }
+                    drawLine(activeInk, Offset(0f, y), Offset(size.width * f, y), w, StrokeCap.Butt, alpha = alpha)
                 }
                 if (state.steps > 0) for (i in 0..state.steps + 1) {
                     val tx = size.width * i / (state.steps + 1)
-                    if (tx > size.width * f) drawCircle(s.onSurface.copy(alpha = 0.3f), 1.5.dp.toPx(), Offset(tx, y))
+                    if (tx > size.width * f) {
+                        val tickH = 5.dp.toPx()
+                        drawLine(
+                            color = s.onSurface.copy(alpha = 0.28f),
+                            start = Offset(tx, y - tickH / 2f),
+                            end = Offset(tx, y + tickH / 2f),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                    }
                 }
             }
         },

@@ -168,7 +168,7 @@ internal fun copier(): (String) -> Unit {
     val clipboard = LocalClipboardManager.current
     return { text ->
         clipboard.setText(AnnotatedString(text))
-        android.widget.Toast.makeText(context, tr(R.string.copied), android.widget.Toast.LENGTH_SHORT).show()
+        com.prism.music.ui.components.NoctToast.show(context, tr(R.string.copied))
     }
 }
 

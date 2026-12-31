@@ -74,7 +74,8 @@ class StockDefaultSettingsTest {
         // Player & mini player
         assertEquals(PlayerBackground.APPEARANCE, d.player.background)
         assertEquals(1f, d.player.backdropShow, 1e-5f)
-        assertEquals(16, d.player.artCorners)
+        assertEquals(com.prism.music.data.prefs.NavBarStyle.DOCKED, d.navStyle)
+        assertEquals(4, d.player.artCorners)
         assertEquals(PlayerTitleSize.SMALL, d.player.titleSize)
         assertEquals(1.2690579f, d.player.blur, 1e-5f)
         assertFalse(d.player.shuffleRepeat)

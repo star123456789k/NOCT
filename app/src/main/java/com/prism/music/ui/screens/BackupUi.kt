@@ -90,7 +90,7 @@ fun rememberBackupFlow(onDone: (Boolean) -> Unit = {}): () -> Unit {
         scope.launch {
             val r = runCatching { c.backup.export(uri, parts, includeAiApiKeys = includeAiApiKeys, aiKeysPassphrase = passphraseToUse) }
             busy = false
-            Toast.makeText(context, r.exceptionOrNull()?.let { tr(R.string.backup_failed, it.message) } ?: tr(R.string.backed_up), Toast.LENGTH_SHORT).show()
+            com.prism.music.ui.components.NoctToast.show(context, r.exceptionOrNull()?.let { tr(R.string.backup_failed, it.message) } ?: tr(R.string.backed_up))
             onDone(r.isSuccess)
         }
     }
@@ -99,7 +99,7 @@ fun rememberBackupFlow(onDone: (Boolean) -> Unit = {}): () -> Unit {
         LaunchedEffect(parts, includeAiApiKeys) {
             size = c.backup.estimate(parts, includeAiApiKeys = includeAiApiKeys)
         }
-        AlertDialog(
+        com.prism.music.ui.components.NoctAlertDialog(
             onDismissRequest = { asking = false; aiKeysPassphrase = ""; showBackupPassphrase = false },
             title = { Text(tr(R.string.back_up_prism)) },
             text = {
@@ -131,7 +131,7 @@ fun rememberBackupFlow(onDone: (Boolean) -> Unit = {}): () -> Unit {
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(4.dp))
                             .clickable(role = Role.Checkbox) { includeAiApiKeys = !includeAiApiKeys }
                             .padding(vertical = 4.dp)
                             .testTag("backup_include_ai_keys_checkbox"),
@@ -184,7 +184,7 @@ fun rememberBackupFlow(onDone: (Boolean) -> Unit = {}): () -> Unit {
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(4.dp))
                                         .clickable { showBackupPassphrase = !showBackupPassphrase }
                                         .padding(horizontal = 6.dp, vertical = 4.dp),
                                 )
@@ -241,7 +241,7 @@ fun rememberRestoreFlow(): () -> Unit {
         val hasPortableSecrets by androidx.compose.runtime.produceState(false, uri) { value = c.backup.hasPortableAiSecrets(uri) }
         var restorePassphrase by remember(uri) { mutableStateOf("") }
         var showRestorePassphrase by remember(uri) { mutableStateOf(false) }
-        AlertDialog(
+        com.prism.music.ui.components.NoctAlertDialog(
             onDismissRequest = { picked = null; restorePassphrase = "" },
             title = { Text(tr(R.string.restore_this_backup)) },
             text = {
@@ -278,7 +278,7 @@ fun rememberRestoreFlow(): () -> Unit {
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(4.dp))
                                         .clickable { showRestorePassphrase = !showRestorePassphrase }
                                         .padding(horizontal = 6.dp, vertical = 4.dp),
                                 )
@@ -297,7 +297,7 @@ fun rememberRestoreFlow(): () -> Unit {
                         // Only comes back if it failed; on success Prism restarts.
                         runCatching { c.backup.restore(uri, aiKeysPassphrase = passphraseToUse) }.onFailure {
                             busy = false
-                            Toast.makeText(context, tr(R.string.couldn_t_restore, it.message), Toast.LENGTH_LONG).show()
+                            com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_restore, it.message), longDuration = true)
                         }
                     }
                 }) { Text(tr(R.string.restore)) }
@@ -311,7 +311,7 @@ fun rememberRestoreFlow(): () -> Unit {
 
 @Composable
 private fun WorkingDialog(text: String) {
-    AlertDialog(
+    com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = {},
         confirmButton = {},
         text = {

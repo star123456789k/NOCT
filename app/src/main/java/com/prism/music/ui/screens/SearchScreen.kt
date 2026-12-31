@@ -835,10 +835,11 @@ private fun TopCard(item: BrowseItem, onClick: () -> Unit, onPlay: () -> Unit) {
                 (item is SongItem && source.kind == QueueKind.SINGLE && source.seedId == item.id && index == 0)
             )
         val playing = mine && isPlaying
-        // The play disc, edged in split light like the player's (one ring, no gap).
+        // Architectural 4.dp play block, edged in split light.
+        val playShape = RoundedCornerShape(4.dp)
         Box(
-            Modifier.size(50.dp).clip(CircleShape).background(scheme.onSurface)
-                .border(1.5.dp, com.prism.music.ui.theme.PrismTokens.spectrumRing(), CircleShape).clickable { if (mine) c.player.togglePlay() else onPlay() },
+            Modifier.size(50.dp).clip(playShape).background(scheme.onSurface)
+                .border(1.5.dp, com.prism.music.ui.theme.PrismTokens.spectrumRing(), playShape).clickable { if (mine) c.player.togglePlay() else onPlay() },
             contentAlignment = Alignment.Center,
         ) {
             Icon(if (playing) PrismIcons.Pause else PrismIcons.Play, if (playing) tr(R.string.widget_pause) else tr(R.string.widget_play), Modifier.size(22.dp), tint = scheme.surface)

@@ -216,9 +216,7 @@ internal fun SheetRows(title: String, info: String?, content: @Composable Column
 private fun SettingsSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(close: (then: () -> Unit) -> Unit) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     PrismSheet(onDismiss, containerColor = scheme.surfaceContainerLow, contentColor = scheme.onSurface, dragHandle = null) { close ->
-        Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(scheme.onSurface.copy(alpha = 0.3f)))
-        }
+        com.prism.music.custom.CustomLiquidGlass.GlassDragHandle()
         content(close)
     }
 }
@@ -283,9 +281,10 @@ internal fun <T> PickCards(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { o ->
                         val on = o == selected
+                        val tileShape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
                         Column(
-                            Modifier.weight(1f).clip(ui.tile).background(frostFill(if (on) 2.6f else 1f))
-                                .then(if (on) Modifier.border(2.dp, PrismTokens.spectrumRing(), ui.tile) else Modifier.border(1.dp, scheme.hairline, ui.tile))
+                            Modifier.weight(1f).clip(tileShape).background(if (on) Color(0xFF18181E) else frostFill(1f))
+                                .then(if (on) Modifier.border(1.25.dp, Color.White.copy(alpha = 0.85f), tileShape) else Modifier.border(0.75.dp, scheme.hairline, tileShape))
                                 .testTag(SettingsTags.SHEET_OPTION).semantics { role = Role.RadioButton; this.selected = on }
                                 .clickable { pick(o) }.padding(10.dp),
                         ) {
@@ -298,7 +297,7 @@ internal fun <T> PickCards(
                             Spacer(Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(label(o), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                if (on) Icon(PrismIcons.CheckCircle, tr(R.string.picked), Modifier.size(18.dp), tint = scheme.onSurface)
+                                if (on) Icon(PrismIcons.Check, tr(R.string.picked), Modifier.size(16.dp), tint = scheme.onSurface)
                             }
                         }
                     }

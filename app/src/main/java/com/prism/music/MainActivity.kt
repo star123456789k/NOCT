@@ -1,5 +1,6 @@
 package com.prism.music
 
+import com.prism.music.ui.components.NoctToastOverlay
 import com.prism.music.ui.components.quietGraphicsLayers
 import com.prism.music.ui.components.tabTint
 import com.prism.music.ui.tour.TourAnchor
@@ -404,11 +405,7 @@ internal class PageSlides(on: Boolean, rtl: Boolean) {
     val popExit: ExitTransition? = if (!on) null else com.prism.music.ui.theme.obsidian.NoctMotion.popExitTransition(reducedMotion = false, rtl = rtl)
 }
 
-private fun miniHeight(style: MiniPlayerStyle): Dp = when (style) {
-    MiniPlayerStyle.CARD -> 64.dp
-    MiniPlayerStyle.SLIM -> 54.dp
-    MiniPlayerStyle.PILL -> 56.dp
-}
+private fun miniHeight(style: MiniPlayerStyle): Dp = 58.dp
 
 @Composable
 private fun rememberArtworkColor(song: Song?, settings: com.prism.music.data.prefs.AppSettings): Color? {
@@ -552,7 +549,7 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 c.scope.launch(kotlinx.coroutines.Dispatchers.Main) {
                     val r = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { c.radio(mix.seedVideoId, mix.id, mix.params, keepFirst = true) } }.getOrNull()
                     if (r == null || r.songs.isEmpty()) {
-                        Toast.makeText(context, tr(R.string.couldn_t_start, mix.title), Toast.LENGTH_SHORT).show()
+                        com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_start, mix.title))
                         return@launch
                     }
                     // Stations like "Listen together" open on a live stream: found out now (the stream is resolved anyway), it starts as one.
@@ -612,12 +609,12 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
         val useRail = showChrome && window.rail && settings.behavior.tabBarPosition != com.prism.music.data.prefs.TabBarPosition.BOTTOM
         val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
         val cutoutStart = WindowInsets.displayCutout.union(WindowInsets.navigationBars).asPaddingValues().calculateStartPadding(layoutDirection)
-        val railInset = if (useRail) cutoutStart + RAIL_MARGIN + RAIL_WIDTH + 4.dp else 0.dp
-        // Room the pages leave at the bottom: miniPlayerHeight + navBarHeight + navigationBarsPadding + 24.dp
+        val railInset = if (useRail) cutoutStart + RAIL_WIDTH else 0.dp
+        // NOCT v3.0 docked console footprint: 58.dp MiniPlayer + 54.dp TabDeck + navInset + 16.dp breathing room
         val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val bottomPadding = navInset + 24.dp +
-            (if (useRail || hideBottomTabBar) 0.dp else com.prism.music.data.prefs.NavBarSize.STANDARD.floating.dp + 16.dp) +
-            (if (song != null && !inSettingsScreen) miniHeight(settings.miniPlayerStyle) + 8.dp else 0.dp) +
+        val bottomPadding = navInset + 16.dp +
+            (if (useRail || hideBottomTabBar) 0.dp else 54.dp) +
+            (if (song != null && !inSettingsScreen) miniHeight(settings.miniPlayerStyle) else 0.dp) +
             (if (inSession && !inSettingsScreen) 42.dp else 0.dp)
 
         // Decided once: the tab Prism opens on is the root every other tab sits on, and the welcome
@@ -652,16 +649,16 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
         )
 
         LaunchedEffect(Unit) {
-            c.player.errors.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+            c.player.errors.collect { com.prism.music.ui.components.NoctToast.show(context, it) }
         }
         LaunchedEffect(Unit) {
-            c.together.events.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+            c.together.events.collect { com.prism.music.ui.components.NoctToast.show(context, it) }
         }
         LaunchedEffect(Unit) {
-            c.cast.events.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+            c.cast.events.collect { com.prism.music.ui.components.NoctToast.show(context, it, longDuration = true) }
         }
         LaunchedEffect(Unit) {
-            c.handoff.events.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+            c.handoff.events.collect { com.prism.music.ui.components.NoctToast.show(context, it, longDuration = true) }
         }
         com.prism.music.ui.components.HandoffDialogs()
         // Desk mode (#265, 1.8.0, off unless switched on): the ambient screen while charging and playing.
@@ -1192,18 +1189,18 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 if (useRail) {
                     NavRail(
                         tabs, activeTabRoute, settings, selectTab,
-                        Modifier.align(Alignment.CenterStart).then(underPlayer).padding(start = cutoutStart + RAIL_MARGIN),
+                        Modifier.align(Alignment.CenterStart).fillMaxHeight().then(underPlayer).padding(start = cutoutStart),
                     )
                     Column(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(underPlayer)
-                            .padding(start = railInset).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(start = railInset).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         AnimatedVisibility(inSession && !playerOpen && !inSettingsScreen && route != Routes.TOGETHER, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                             TogetherPill(together, Modifier.padding(bottom = 8.dp)) { navigator.go(Routes.TOGETHER) }
                         }
                         AnimatedVisibility(showMiniPlayer && !selection.selecting, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-                            MiniPlayer(Modifier.widthIn(max = 720.dp), onOpen = openPlayer)
+                            MiniPlayer(Modifier.widthIn(max = 720.dp), bare = false, onOpen = openPlayer)
                         }
                     }
                 }
@@ -1214,25 +1211,10 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     Modifier.align(Alignment.BottomCenter).then(underPlayer).padding(start = if (useRail) railInset else 0.dp)
                         .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
                 )
-                // Floating chrome: bottom readability scrim + mini player + tab bar
+                // NOCT v3.0 Unified Edge-to-Edge Smoked Obsidian Docked Console (MiniPlayer + 54.dp Tab Deck)
                 if (showChrome && !useRail && !picking) {
                     val keyboard = WindowInsets.ime
                     val dark = com.prism.music.ui.theme.LocalIsDark.current
-                    val showAnyBottomBar = !hideBottomTabBar || showMiniPlayer || (inSession && !playerOpen && !inSettingsScreen && route != Routes.TOGETHER)
-                    if (showAnyBottomBar && !playerOpen) {
-                        val scrimColor = if (dark) com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas else MaterialTheme.colorScheme.surface
-                        val scrimHeight = navInset +
-                            (if (hideBottomTabBar) 136.dp else 200.dp) +
-                            (if (showMiniPlayer) 48.dp else 0.dp)
-                        com.prism.music.ui.theme.obsidian.ObsidianBottomVignetteScrim(
-                            height = scrimHeight,
-                            color = scrimColor,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .then(underPlayer)
-                                .graphicsLayer { alpha = if (com.prism.music.ui.theme.hiddenByKeyboard(keyboard.getBottom(this), size.height)) 0f else 1f },
-                        )
-                    }
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     val imeBottomPx = keyboard.getBottom(density)
                     val bottomBarHiddenByIme = imeBottomPx > 0
@@ -1247,47 +1229,97 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     } else {
                         Modifier
                     }
+                    val deckBrush = if (dark) {
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFF121216).copy(alpha = 0.94f),
+                                Color(0xFF09090B).copy(alpha = 0.98f),
+                            ),
+                        )
+                    } else {
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.99f),
+                            ),
+                        )
+                    }
+                    val showDeck = showMiniPlayer || !hideBottomTabBar
                     Column(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(underPlayer)
-                            .graphicsLayer { alpha = if (com.prism.music.ui.theme.hiddenByKeyboard(keyboard.getBottom(this), size.height)) 0f else 1f }
-                            .padding(top = 8.dp),
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .then(underPlayer)
+                            .graphicsLayer { alpha = if (com.prism.music.ui.theme.hiddenByKeyboard(keyboard.getBottom(this), size.height)) 0f else 1f },
                     ) {
-                        AnimatedVisibility(inSession && !playerOpen && !inSettingsScreen && route != Routes.TOGETHER, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-                            TogetherPill(together, Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp)) { navigator.go(Routes.TOGETHER) }
+                        AnimatedVisibility(
+                            inSession && !playerOpen && !inSettingsScreen && route != Routes.TOGETHER,
+                            enter = slideInVertically { it } + fadeIn(),
+                            exit = slideOutVertically { it } + fadeOut(),
+                        ) {
+                            TogetherPill(together, Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp)) { navigator.go(Routes.TOGETHER) }
                         }
-                        AnimatedVisibility(showMiniPlayer, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-                            MiniPlayer(
-                                Modifier.padding(horizontal = 12.dp).padding(bottom = if (hideBottomTabBar) 0.dp else 8.dp),
-                                onOpen = openPlayer,
-                            )
-                        }
-                        if (!hideBottomTabBar) {
-                            Box(Modifier.fillMaxWidth()) {
-                                // Absorbs taps in the bottom/side margins around and below the floating TabBar
-                                // without intercepting TabBar's own hit-testing or accessibility semantics.
-                                Box(Modifier.matchParentSize().then(touchSink))
-                                val steppedDockInset = if (tabs.size <= 3) 19.dp else 0.dp
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .navigationBarsPadding()
-                                        .padding(
-                                            start = 12.dp + steppedDockInset,
-                                            end = 12.dp + steppedDockInset,
-                                            bottom = 8.dp,
-                                        ),
-                                ) {
-                                    TabBar(tabs, activeTabRoute, barT, settings, null, selectTab, reducedMotion = screenMotionReduced)
-                                }
-                            }
-                        } else {
-                            Spacer(
+                        if (showDeck) {
+                            Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .then(touchSink)
-                                    .navigationBarsPadding()
-                                    .height(8.dp),
-                            )
+                                    .background(deckBrush),
+                            ) {
+                                // Absorbs stray background taps on the console without stealing interactive hits.
+                                Box(Modifier.matchParentSize().then(touchSink))
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .navigationBarsPadding(),
+                                ) {
+                                    // Top hairline when MiniPlayer isn't drawing the 1.5.dp progress horizon.
+                                    if (!showMiniPlayer) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .height(0.5.dp)
+                                                .background(
+                                                    if (dark) Color.White.copy(alpha = 0.08f)
+                                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                                ),
+                                        )
+                                    }
+                                    AnimatedVisibility(
+                                        showMiniPlayer,
+                                        enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                                        exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
+                                    ) {
+                                        MiniPlayer(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            bare = true,
+                                            onOpen = openPlayer,
+                                        )
+                                    }
+                                    if (!hideBottomTabBar) {
+                                        val tabStripHeight = lerp(54.dp, 0.dp, barT)
+                                        if (showMiniPlayer && tabStripHeight > 1.dp) {
+                                            Box(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .height(0.5.dp)
+                                                    .background(
+                                                        if (dark) Color.White.copy(alpha = 0.06f)
+                                                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                                    ),
+                                            )
+                                        }
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .height(tabStripHeight)
+                                                .clipToBounds()
+                                                .graphicsLayer { alpha = (1f - barT * 1.4f).coerceIn(0f, 1f) },
+                                        ) {
+                                            TabBar(tabs, activeTabRoute, barT, settings, null, selectTab, reducedMotion = screenMotionReduced)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1419,6 +1451,15 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 )
                 // What's new's "Show me" (1.8.8): the chip back to the next card, over the coach. Nothing otherwise.
                 com.prism.music.ui.tour.BackToWhatsNew { tour = it }
+                val toastBottomPadding = if (playerOpen) {
+                    navInset + 20.dp
+                } else {
+                    navInset +
+                        (if (showChrome && !useRail && !hideBottomTabBar) lerp(54.dp, 0.dp, barT) else 0.dp) +
+                        (if (showMiniPlayer) 58.dp else 0.dp) +
+                        12.dp
+                }
+                NoctToastOverlay(bottomPadding = toastBottomPadding)
                 com.prism.music.ui.theme.obsidian.NoctSplashOverlay(reduceMotion = settings.reduceMotion)
             }
         }
@@ -1439,22 +1480,30 @@ private fun TogetherPill(state: com.prism.music.playback.together.TogetherState,
             }
         else -> return
     }
+    val shape = RoundedCornerShape(4.dp)
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        GlassSurface(Modifier.height(34.dp), shape = RoundedCornerShape(17.dp), elevation = 4.dp) {
+        Box(
+            Modifier
+                .height(34.dp)
+                .clip(shape)
+                .background(Color(0xFF1A1A22))
+                .border(0.75.dp, Color.White.copy(alpha = 0.08f), shape)
+                .clickable(onClickLabel = tr(R.string.open_listen_together), onClick = onClick),
+        ) {
             Row(
-                Modifier.fillMaxHeight().clickable(onClickLabel = tr(R.string.open_listen_together), onClick = onClick).padding(horizontal = 14.dp),
+                Modifier.fillMaxHeight().padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(6.dp))
-                Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, color = Color.White)
             }
         }
     }
 }
 
-private val RAIL_WIDTH = 76.dp
-private val RAIL_MARGIN = 12.dp
+private val RAIL_WIDTH = 72.dp
+private val RAIL_MARGIN = 0.dp
 
 /** A page that draws its own background, kept clear of the navigation rail (the [ScreenBackdrop] pages do it themselves). */
 @Composable
@@ -1469,59 +1518,89 @@ private fun Beside(withMood: Boolean = false, content: @Composable () -> Unit) {
 }
 
 /**
- * The tabs on wide windows: a floating glass column down the start edge, the tab bar's twin (same tabs, icons and
- * label setting), so a tablet or a phone on its side keeps its height for the page.
+ * NOCT v3.0 edge-to-edge architectural navigation rail for wide screens (tablets, foldables, landscape):
+ * `0.dp` left bar with `0.5.dp` right hairline and a `1.5.dp × 20.dp` pure-white vertical dash on the active tab.
  */
 @Composable
 private fun NavRail(tabs: List<Tab>, route: String?, settings: AppSettings, onSelect: (String) -> Unit, modifier: Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    GlassSurface(modifier.width(RAIL_WIDTH), shape = RoundedCornerShape(RAIL_WIDTH / 2)) {
+    val dark = com.prism.music.ui.theme.LocalIsDark.current
+    val railBg = if (dark) Color(0xFF0D0D10).copy(alpha = 0.96f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+    val railBorder = if (dark) Color.White.copy(alpha = 0.06f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val activeInk = if (dark) Color.White else MaterialTheme.colorScheme.onSurface
+    val inactiveInk = if (dark) Color(0xFF686874) else MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        modifier
+            .width(RAIL_WIDTH)
+            .fillMaxHeight()
+            .background(railBg),
+    ) {
         Column(
-            Modifier.testTag(NAV_TABS_TAG).padding(vertical = 8.dp, horizontal = 6.dp).verticalScroll(rememberScrollState()),
+            Modifier
+                .testTag(NAV_TABS_TAG)
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(vertical = 12.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
             tabs.forEach { tab ->
                 val selected = isSelected(tab, route)
-                val fg = if (selected) Color.White else com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary
-                val indicator by animateColorAsState(if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent, label = "railTab")
+                val fg by animateColorAsState(if (selected) activeInk else inactiveInk, label = "railInk")
                 val showLabel = settings.navLabels == NavLabels.ALWAYS || settings.navLabels == NavLabels.WORDS || (settings.navLabels == NavLabels.SELECTED && selected)
                 val railInteraction = remember { MutableInteractionSource() }
-                val railGlassOn = CustomLiquidGlass.isEnabled()
-                val railGlassScale = CustomLiquidGlass.intensityScale()
-                val railDark = com.prism.music.ui.theme.LocalIsDark.current
-                val railShape = RoundedCornerShape(22.dp)
-                Column(
-                    Modifier.fillMaxWidth()
-                        .let { m -> if (railGlassOn) with(CustomLiquidGlass) { m.liquidGlassPress(railInteraction, scaleDown = com.prism.music.custom.LiquidCapsuleMotion.BUTTON_PRESS_SCALE) } else m }
+                val railShape = RoundedCornerShape(4.dp)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
                         .clip(railShape)
-                        .background(indicator)
-                        .let { m ->
-                            if (railGlassOn && selected) with(CustomLiquidGlass) {
-                                m.liquidGlassChrome(
-                                    shape = railShape,
-                                    dark = railDark,
-                                    active = true,
-                                    accentTint = Color.Unspecified,
-                                    intensity = railGlassScale * 0.90f,
-                                    borderWidth = 0.75.dp,
-                                )
-                            } else m
-                        }
                         .then(tabMark(tab.route))
-                        .clickable(interactionSource = railInteraction, indication = null, onClickLabel = tab.label) { onSelect(tab.route) }
-                        .padding(vertical = if (showLabel) 8.dp else 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .clickable(
+                            interactionSource = railInteraction,
+                            indication = androidx.compose.material3.ripple(bounded = true),
+                            onClickLabel = tab.label,
+                        ) { onSelect(tab.route) }
+                        .padding(vertical = if (showLabel) 10.dp else 14.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(if (selected) tab.selectedIcon else tab.icon, tab.label, tint = fg, modifier = Modifier.size(24.dp).then(if (selected) Modifier.tabTint(settings.shapes.tabTint) else Modifier))
-                    if (showLabel) Text(
-                        tab.label, color = fg, style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
+                    if (selected) {
+                        Box(
+                            Modifier
+                                .align(Alignment.CenterStart)
+                                .width(1.5.dp)
+                                .height(20.dp)
+                                .clip(RoundedCornerShape(0.75.dp))
+                                .background(activeInk),
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            if (selected) tab.selectedIcon else tab.icon,
+                            tab.label,
+                            tint = fg,
+                            modifier = Modifier.size(22.dp).then(if (selected) Modifier.tabTint(settings.shapes.tabTint) else Modifier),
+                        )
+                        if (showLabel) Text(
+                            tab.label,
+                            color = fg,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
                 }
             }
         }
+        Box(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .width(0.5.dp)
+                .background(railBorder),
+        )
     }
 }
 
@@ -1544,106 +1623,39 @@ private fun isSelected(tab: Tab, route: String?): Boolean =
 /** The tabs' own row (bar or rail), for in-app tests: a page's chip can carry a tab's name too ("Replay", 1.8.5). */
 const val NAV_TABS_TAG = "nav:tabs"
 
-/** @param compact 0 = full bar, 1 = slim bar (while scrolling down). */
+/** NOCT v3.0 docked 54.dp edge-to-edge tab deck with zero glass pills and pure-white active dash below label. */
 @Composable
 private fun TabBar(
     tabs: List<Tab>, route: String?, compact: Float, settings: AppSettings,
-    /** The mini player joined on top of a floating bar, in the same glass (1.7.6). */
     joined: (@Composable () -> Unit)? = null,
     onSelect: (String) -> Unit,
     reducedMotion: Boolean = settings.reduceMotion,
 ) {
-    val barSize = com.prism.music.data.prefs.NavBarSize.STANDARD
-    val tint = navFill(settings.navBarFill)
-    val full = barSize.floating.dp
-    val height = lerp(full, full - 14.dp, compact)
-    val glassOn = CustomLiquidGlass.isEnabled()
-    val glassScale = CustomLiquidGlass.intensityScale()
-    val dark = com.prism.music.ui.theme.LocalIsDark.current
-    val selectedIndex = tabs.indexOfFirst { isSelected(it, route) }
-    val hasSelected = selectedIndex >= 0
-    val capsuleState = rememberLiquidCapsuleState(
-        selectedIndex = selectedIndex,
-        slotCount = tabs.size,
-        reduceMotion = reducedMotion,
-    )
-    val lensAlpha = remember { androidx.compose.animation.core.Animatable(if (hasSelected) 1f else 0f) }
-    LaunchedEffect(hasSelected, reducedMotion) {
-        val target = if (hasSelected) 1f else 0f
-        if (reducedMotion) lensAlpha.snapTo(target)
-        else lensAlpha.animateTo(target, tween(180, easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing))
-    }
-    val liftedFallback = com.prism.music.ui.components.frostFill(2.6f)
-    val tabsRow: @Composable () -> Unit = {
-        if (tabs.isNotEmpty()) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(height)
-                    .padding(lerp(6.dp, 4.dp, compact))
-                    .liquidCapsuleContainer(capsuleState),
-            ) {
-                val lensShape = CircleShape
-                Box(
-                    Modifier
-                        .fillMaxHeight()
-                        .liquidSlidingCapsule(
-                            state = capsuleState,
-                            reduceMotion = reducedMotion,
-                            alphaProvider = { lensAlpha.value },
-                            enableDropletStretch = false,
-                        )
-                        .clip(lensShape)
-                        .background(
-                            if (glassOn) {
-                                if (dark) Color.White.copy(alpha = 0.14f * glassScale)
-                                else Color.White.copy(alpha = 0.64f * glassScale)
-                            } else {
-                                liftedFallback
-                            },
-                        )
-                        .let { m ->
-                            if (glassOn) with(CustomLiquidGlass) {
-                                m.liquidGlassChrome(
-                                    shape = lensShape,
-                                    dark = dark,
-                                    active = true,
-                                    accentTint = Color.Unspecified,
-                                    intensity = glassScale * 0.95f,
-                                    borderWidth = 0.75.dp,
-                                )
-                            } else m
-                        },
-                )
-                Row(Modifier.testTag(NAV_TABS_TAG).fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    tabs.forEachIndexed { idx, tab ->
-                        TabItem(
-                            tab = tab,
-                            selected = isSelected(tab, route),
-                            labels = NavLabels.ALWAYS,
-                            compact = compact,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .liquidCapsuleSlot(capsuleState, idx),
-                            showOwnIndicator = false,
-                        ) {
-                            onSelect(tab.route)
-                        }
-                    }
+    if (tabs.isEmpty()) return
+    Column(Modifier.fillMaxWidth()) {
+        if (joined != null) joined()
+        Row(
+            Modifier
+                .testTag(NAV_TABS_TAG)
+                .fillMaxWidth()
+                .height(54.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { tab ->
+                TabItem(
+                    tab = tab,
+                    selected = isSelected(tab, route),
+                    labels = NavLabels.ALWAYS,
+                    compact = compact,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    showOwnIndicator = false,
+                ) {
+                    onSelect(tab.route)
                 }
             }
-        }
-    }
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        if (joined != null) GlassSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = tint, scrimFloor = true, liveBlur = false) {
-            Column {
-                joined()
-                Spacer(Modifier.height(2.dp))
-                tabsRow()
-            }
-        } else GlassSurface(Modifier.fillMaxWidth(1f - 0.30f * compact).height(height), shape = RoundedCornerShape(height / 2), tint = tint, scrimFloor = true, liveBlur = false) {
-            tabsRow()
         }
     }
 }
@@ -1686,8 +1698,8 @@ internal fun navFill(fill: com.prism.music.data.prefs.NavBarFill): Color {
 }
 
 /**
- * One tab: ink when it's the current one, quiet otherwise. [line]: Spectrum's mark, the split-light line along the
- * top of the current tab, instead of a tinted capsule behind it.
+ * NOCT v3.0 docked tab cell: borderless architectural typography + icon,
+ * with a `16.dp × 1.5.dp` pure-white horizontal dash positioned directly beneath the active tab label.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -1701,80 +1713,72 @@ internal fun TabItem(
     showOwnIndicator: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val fg by animateColorAsState(
-        if (selected) Color.White else com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary,
-        label = "tabInk",
-    )
-    val lifted = com.prism.music.ui.components.frostFill(2.6f)
-    val indicator by animateColorAsState(if (selected && !line && showOwnIndicator) lifted else Color.Transparent, label = "tab")
-    val mark by animateFloatAsState(if (selected) 1f else 0f, tween(com.prism.music.ui.theme.PrismTokens.Motion.STANDARD), label = "tabLine")
     val dark = com.prism.music.ui.theme.LocalIsDark.current
-    val c = LocalContainer.current
+    val activeInk = if (dark) Color.White else MaterialTheme.colorScheme.onSurface
+    val inactiveInk = if (dark) Color(0xFF686874) else MaterialTheme.colorScheme.onSurfaceVariant
+    val fg by animateColorAsState(if (selected) activeInk else inactiveInk, label = "tabInk")
+    val dashAlpha by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = tween(com.prism.music.ui.theme.PrismTokens.Motion.STANDARD),
+        label = "tabDashAlpha",
+    )
     val tabInteraction = remember { MutableInteractionSource() }
-    val tabGlassOn = CustomLiquidGlass.isEnabled()
     val tabIndication = androidx.compose.material3.ripple(bounded = true)
-    val tabShape = CircleShape
-    val pressMod = if (tabGlassOn) with(CustomLiquidGlass) { Modifier.liquidGlassPress(tabInteraction, scaleDown = com.prism.music.custom.LiquidCapsuleMotion.BUTTON_PRESS_SCALE) } else Modifier
+    val tabShape = RoundedCornerShape(4.dp)
     val click = Modifier.clickable(
-        interactionSource = tabInteraction, indication = tabIndication, onClickLabel = tab.label,
+        interactionSource = tabInteraction,
+        indication = tabIndication,
+        onClickLabel = tab.label,
         onClick = onClick,
     ).semantics { this.selected = selected }.then(tabMark(tab.route))
     val icon = if (selected) tab.selectedIcon else tab.icon
     val tabTint = com.prism.music.data.prefs.TabTint.INK
-    val spectrumLine = Modifier
-    when (labels) {
-        NavLabels.ALWAYS -> Column(
-            modifier.then(pressMod).clip(tabShape).background(indicator).then(spectrumLine).then(click),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Icon(icon, tab.label, tint = fg, modifier = Modifier.size(24.dp).then(if (selected) Modifier.tabTint(tabTint) else Modifier))
-            if (compact < 0.98f) {
-                val style = MaterialTheme.typography.labelSmall
-                val lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) { style.lineHeight.toDp() }.coerceAtLeast(16.dp)
-                Box(Modifier.padding(top = 2.dp).height(lerp(lineHeight, 0.dp, compact)).clipToBounds().graphicsLayer { alpha = (1f - compact * 1.6f).coerceIn(0f, 1f) }) {
-                    Text(
-                        tab.label, color = fg, style = style, maxLines = 1, softWrap = false,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        autoSize = com.prism.music.ui.components.FitAutoSize(minFontSize = androidx.compose.ui.unit.TextUnit(8f, androidx.compose.ui.unit.TextUnitType.Sp), maxFontSize = style.fontSize),
-                        modifier = Modifier.padding(horizontal = 6.dp).wrapContentHeight(unbounded = true),
-                    )
-                }
-            }
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = androidx.compose.ui.unit.TextUnit(10.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+    )
+
+    Column(
+        modifier
+            .clip(tabShape)
+            .then(click)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (labels != NavLabels.WORDS) {
+            Icon(
+                icon,
+                tab.label,
+                tint = fg,
+                modifier = Modifier.size(22.dp).then(if (selected) Modifier.tabTint(tabTint) else Modifier),
+            )
         }
-        NavLabels.SELECTED -> Column(
-            modifier.then(pressMod).clip(tabShape).then(spectrumLine).then(click),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Box(Modifier.size(52.dp, 32.dp).clip(CircleShape).background(indicator), contentAlignment = Alignment.Center) {
-                Icon(icon, tab.label, tint = fg, modifier = Modifier.size(24.dp).then(if (selected) Modifier.tabTint(tabTint) else Modifier))
-            }
-            AnimatedVisibility(selected && compact < 0.5f, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                Text(
-                    tab.label, color = fg, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    autoSize = com.prism.music.ui.components.FitAutoSize(minFontSize = androidx.compose.ui.unit.TextUnit(8f, androidx.compose.ui.unit.TextUnitType.Sp), maxFontSize = MaterialTheme.typography.labelSmall.fontSize),
-                    modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp),
-                )
-            }
+        val showLabel = labels == NavLabels.ALWAYS || labels == NavLabels.WORDS || (labels == NavLabels.SELECTED && selected)
+        if (showLabel) {
+            Text(
+                tab.label,
+                color = fg,
+                style = labelStyle,
+                maxLines = 1,
+                softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                autoSize = com.prism.music.ui.components.FitAutoSize(
+                    minFontSize = androidx.compose.ui.unit.TextUnit(8.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    maxFontSize = labelStyle.fontSize,
+                ),
+                modifier = Modifier.padding(top = if (labels == NavLabels.WORDS) 0.dp else 2.dp, start = 4.dp, end = 4.dp),
+            )
         }
-        NavLabels.NEVER -> Box(modifier.then(pressMod).clip(tabShape).then(spectrumLine).then(click), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(52.dp, 40.dp).clip(CircleShape).background(indicator), contentAlignment = Alignment.Center) {
-                Icon(icon, tab.label, tint = fg, modifier = Modifier.size(24.dp).then(if (selected) Modifier.tabTint(tabTint) else Modifier))
-            }
-        }
-        NavLabels.WORDS -> Box(modifier.then(pressMod).clip(tabShape).then(spectrumLine).then(click), contentAlignment = Alignment.Center) {
-            Box(Modifier.height(40.dp).clip(CircleShape).background(indicator).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    tab.label, color = fg, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    autoSize = com.prism.music.ui.components.FitAutoSize(minFontSize = androidx.compose.ui.unit.TextUnit(9f, androidx.compose.ui.unit.TextUnitType.Sp), maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
-                    modifier = if (selected) Modifier.tabTint(tabTint) else Modifier,
-                )
-            }
-        }
+        Spacer(Modifier.height(3.dp))
+        Box(
+            Modifier
+                .width(16.dp)
+                .height(1.5.dp)
+                .graphicsLayer { alpha = dashAlpha }
+                .clip(RoundedCornerShape(0.75.dp))
+                .background(activeInk),
+        )
     }
 }
 

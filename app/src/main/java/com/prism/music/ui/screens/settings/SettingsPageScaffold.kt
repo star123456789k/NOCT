@@ -297,15 +297,16 @@ fun SettingsPageScaffold(
     }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
-        // On a wide window the page keeps a readable width in the middle.
-        val side = 16.dp + ((maxWidth - SUBPAGE_MAX_WIDTH) / 2).coerceAtLeast(0.dp)
+        // On a wide window the page keeps a readable width in the middle; flat groups run edge-to-edge on compact phones.
+        val centerMargin = ((maxWidth - SUBPAGE_MAX_WIDTH) / 2).coerceAtLeast(0.dp)
+        val side = SettingsEditorialTokens.RowHorizontalPadding + centerMargin
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().hazeSource(listHaze).testTag(SettingsTags.PAGE_LIST),
-            contentPadding = PaddingValues(start = side, end = side, top = statusTop + BAR, bottom = bottomPadding + 28.dp),
+            contentPadding = PaddingValues(start = centerMargin, end = centerMargin, top = statusTop + BAR, bottom = bottomPadding + 28.dp),
         ) {
             item(key = TITLE_KEY) {
-                Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 14.dp)) {
+                Column(Modifier.padding(start = SettingsEditorialTokens.RowHorizontalPadding, end = SettingsEditorialTokens.RowHorizontalPadding, bottom = 14.dp)) {
                     if (!eyebrow.isNullOrBlank()) {
                         com.prism.music.ui.components.ObsidianTabEyebrow(eyebrow)
                         Spacer(Modifier.height(3.dp))
@@ -320,17 +321,14 @@ fun SettingsPageScaffold(
             }
             if (hasPreview) item(key = PREVIEW_KEY) { Spacer(Modifier.height(full + 12.dp)) }
             if (showJump) item(key = JUMP_KEY) {
-                val chipScroll = rememberScrollState()
-                Row(
-                    Modifier.padding(bottom = 14.dp).fadeEndWhile { chipScroll.canScrollForward }
-                        .horizontalScroll(chipScroll).testTag(SettingsTags.JUMP_CHIPS),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    jump.forEach { e ->
-                        val at = entries.indexOf(e)
-                        PrismChip(current.value == at, { goTo(at) }, e.title.orEmpty())
-                    }
-                }
+                val selectedJump = jump.firstOrNull { entries.indexOf(it) == current.value } ?: jump.first()
+                com.prism.music.ui.components.ChipRow(
+                    options = jump,
+                    selected = { it == selectedJump },
+                    label = { it.title.orEmpty() },
+                    modifier = Modifier.padding(bottom = 14.dp).testTag(SettingsTags.JUMP_CHIPS),
+                    onSelect = { e -> goTo(entries.indexOf(e)) },
+                )
             }
             items(entries.size, key = { "entry:" + entries[it].key }) { i ->
                 val e = entries[i]
@@ -339,7 +337,14 @@ fun SettingsPageScaffold(
                     e.key == "find" -> 20.dp
                     else -> SettingsEditorialTokens.SectionSpacing
                 }
-                Box(Modifier.padding(bottom = gap)) {
+                Box(
+                    Modifier
+                        .padding(bottom = gap)
+                        .then(
+                            if (e.isGroup) Modifier
+                            else Modifier.padding(horizontal = SettingsEditorialTokens.RowHorizontalPadding),
+                        ),
+                ) {
                     if (e.isGroup) SettingsGroup(e.title, info = e.info, highlight = mayGlow && found == i, content = e.content) else e.content()
                 }
             }
@@ -444,7 +449,7 @@ private fun BarTitle(title: String, barWidth: Dp, start: Dp, end: Dp, modifier: 
  */
 @Composable
 fun ResetPageDialog(pageTitle: String, reset: PageReset, onDismiss: () -> Unit) {
-    AlertDialog(
+    com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.reset_2, pageTitle)) },
         text = {
@@ -511,7 +516,7 @@ private fun PinnedPreview(
                     val p = measurable.measure(Constraints.fixed(constraints.maxWidth, h))
                     layout(p.width, h) { p.place(0, 0) }
                 }
-                .settingsCard(ui.shape(22.dp), SettingsTags.PREVIEW)
+                .settingsCard(RoundedCornerShape(6.dp), SettingsTags.PREVIEW, flat = false)
                 .clickable(enabled = strip && !expanded, onClickLabel = tr(R.string.settings_show_preview)) { expanded = true },
         ) { content(strip && !expanded) }
     }

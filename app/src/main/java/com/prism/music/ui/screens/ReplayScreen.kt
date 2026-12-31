@@ -402,7 +402,7 @@ internal fun ReplayContent(
         if (!storyLoading) scope.launch {
             storyLoading = true
             story = runCatching { loadReplayStory(c, p) }.onFailure { android.util.Log.w("PrismRewind", "story failed", it) }.getOrNull()
-            if (story == null) Toast.makeText(context, if (p.isYear) tr(R.string.couldn_t_build_your_rewind) else tr(R.string.couldn_t_build_your_replay), Toast.LENGTH_SHORT).show()
+            if (story == null) com.prism.music.ui.components.NoctToast.show(context, if (p.isYear) tr(R.string.couldn_t_build_your_rewind) else tr(R.string.couldn_t_build_your_replay))
             storyLoading = false
         }
     }
@@ -486,11 +486,12 @@ internal fun ReplayContent(
                 val songs = remember(d) { d.top250.map { it.toSong() } }
                 val replaySource = QueueSource(QueueKind.REPLAY, tr(R.string.replay_3, period.label))
                 // High-Contrast Anchor (#FFFFFF fill + #000000 ink) for primary Play CTA
+                val ctaShape = RoundedCornerShape(4.dp)
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .clip(CircleShape)
+                        .clip(ctaShape)
                         .background(ObsidianColors.AnchorFill)
                         .clickable { c.player.playQueue(songs, 0, replaySource) }
                         .padding(horizontal = 14.dp)
@@ -513,9 +514,9 @@ internal fun ReplayContent(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .clip(CircleShape)
+                        .clip(ctaShape)
                         .background(ObsidianColors.SurfaceLevel2)
-                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                        .obsidianSpecularStroke(ctaShape, ObsidianStrokeTier.Level2)
                         .clickable { c.player.playQueue(songs, 0, replaySource, shuffle = true) }
                         .padding(horizontal = 14.dp)
                         .testTag("replay_shuffle_top_cta"),
@@ -536,14 +537,14 @@ internal fun ReplayContent(
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
+                            .clip(ctaShape)
                             .background(ObsidianColors.SurfaceLevel2)
-                            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                            .obsidianSpecularStroke(ctaShape, ObsidianStrokeTier.Level2)
                             .clickable {
                                 scope.launch {
                                     val name = if (period.isYear) tr(R.string.top_songs_of, period.year) else tr(R.string.replay_3, period.label)
                                     val id = runCatching { c.ytm.createPlaylist(name, songs.take(100).map { it.id }, tr(R.string.made_with_prism_replay)) }.getOrNull()
-                                    Toast.makeText(context, if (id != null) tr(R.string.saved_to_youtube_music, name) else tr(R.string.couldn_t_create_playlist), Toast.LENGTH_SHORT).show()
+                                    com.prism.music.ui.components.NoctToast.show(context, if (id != null) tr(R.string.saved_to_youtube_music, name) else tr(R.string.couldn_t_create_playlist))
                                     if (id != null) {
                                         c.library.created(id, name, minOf(songs.size, 100))
                                         nav.go(Routes.playlist(id))
@@ -620,7 +621,7 @@ internal fun ReplayContent(
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 itemsIndexed(d.artists) { i, a ->
                     Column(
-                        Modifier.width(112.dp).clip(RoundedCornerShape(16.dp)).clickable(enabled = a.artistId != null) { a.artistId?.let { nav.go(Routes.artist(it)) } },
+                        Modifier.width(112.dp).clip(RoundedCornerShape(4.dp)).clickable(enabled = a.artistId != null) { a.artistId?.let { nav.go(Routes.artist(it)) } },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box {
@@ -628,6 +629,7 @@ internal fun ReplayContent(
                                 c.library.artistPhoto(thumbs, a.artistId, a.artistName), Modifier.size(104.dp), CircleShape, size = 300,
                                 placeholderIcon = PrismIcons.Person,
                             )
+                            val rankShape = RoundedCornerShape(3.dp)
                             Text(
                                 "${i + 1}",
                                 color = ObsidianColors.TextPrimary,
@@ -635,9 +637,9 @@ internal fun ReplayContent(
                                 style = ObsidianTheme.typography.labelTabular,
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
-                                    .clip(CircleShape)
+                                    .clip(rankShape)
                                     .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.94f))
-                                    .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                                    .obsidianSpecularStroke(rankShape, ObsidianStrokeTier.Level2)
                                     .padding(horizontal = 9.dp, vertical = 3.dp),
                             )
                         }
@@ -651,7 +653,7 @@ internal fun ReplayContent(
         if (d.genres.isNotEmpty()) item {
             SectionHeader(tr(R.string.top_genres))
             val max = d.genres.maxOf { it.second }.coerceAtLeast(1)
-            val cardShape = RoundedCornerShape(20.dp)
+            val cardShape = RoundedCornerShape(6.dp)
             Column(
                 Modifier
                     .padding(horizontal = 16.dp)
@@ -705,14 +707,14 @@ internal fun ReplayContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
-                                .clip(CircleShape)
+                                .clip(RoundedCornerShape(1.dp))
                                 .background(ObsidianColors.SurfaceLevel2),
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(anim.value.coerceIn(0f, 1f))
                                     .height(6.dp)
-                                    .clip(CircleShape)
+                                    .clip(RoundedCornerShape(1.dp))
                                     .background(
                                         Brush.horizontalGradient(
                                             if (isTop) {
@@ -849,12 +851,12 @@ private fun HeroCard(d: ReplayData, period: Period, notYet: Boolean, loading: Bo
         else anim.animateTo(total.value.toFloat(), tween(1400))
     }
     val top = d.songs.firstOrNull()
-    val heroOuterRadius = 24.dp
+    val heroOuterRadius = 8.dp
     val heroPadding = 22.dp
     val heroShape = RoundedCornerShape(heroOuterRadius)
-    val innerCardRadius = concentricRadius(outer = heroOuterRadius, padding = 8.dp)
+    val innerCardRadius = concentricRadius(outer = heroOuterRadius, padding = 4.dp)
     val innerCardShape = RoundedCornerShape(innerCardRadius)
-    val innerArtShape = concentricShape(outer = innerCardRadius, padding = 8.dp)
+    val innerArtShape = RoundedCornerShape(3.dp)
     Box(
         Modifier
             .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -913,11 +915,12 @@ private fun HeroCard(d: ReplayData, period: Period, notYet: Boolean, loading: Bo
                     modifier = Modifier.testTag(ReplayTags.HERO_LABEL),
                 )
                 if (!notYet) {
+                    val watchShape = RoundedCornerShape(4.dp)
                     Row(
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(watchShape)
                             .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.90f))
-                            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                            .obsidianSpecularStroke(watchShape, ObsidianStrokeTier.Level2)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1458,7 +1461,7 @@ private fun SectionShare(layer: GraphicsLayer, title: String, period: Period, ta
         onClick = {
             scope.launch {
                 val ok = shareLayer(context, layer, "prism-replay-section.png", tr(R.string.my_prism, tr(R.string.replay_2), "$title · ${period.label}"), tr(R.string.share_2, title))
-                if (!ok) Toast.makeText(context, tr(R.string.couldn_t_make_the_picture), Toast.LENGTH_SHORT).show()
+                if (!ok) com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_make_the_picture))
             }
         },
         modifier = modifier.testTag(tag),
@@ -1536,7 +1539,7 @@ private fun ClockSection(period: Period, held: MutableState<ClockData?>, still: 
                             val w = size.width / 24f
                             val h = size.height / 7f
                             val g = 1.5.dp.toPx()
-                            val r = CornerRadius(3.dp.toPx())
+                            val r = CornerRadius(1.5.dp.toPx())
                             val a = shown.value
                             rows.forEachIndexed { ri, wd ->
                                 for (hr in 0 until 24) {
@@ -1708,7 +1711,7 @@ private fun CalendarSection(period: Period, held: MutableState<CalendarData?>, s
                             }
                         },
                 ) {
-                    val r = CornerRadius(3.dp.toPx())
+                    val r = CornerRadius(1.5.dp.toPx())
                     val a = shown.value
                     d.months.forEachIndexed { i, ym ->
                         drawText(labels[i], topLeft = layout.monthOrigin(i))
@@ -1758,7 +1761,7 @@ private fun MilestonesSection(held: MutableState<List<ShownMilestone>?>) {
         first.forEach { MilestoneRow(it) }
         if (all.size > first.size) Text(
             tr(R.string.ms_and_more, all.size - first.size),
-            Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)).clickable { more = true }
+            Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(4.dp)).clickable { more = true }
                 .padding(horizontal = 12.dp, vertical = 10.dp).testTag(ReplayTags.MILESTONES_MORE),
             style = MaterialTheme.typography.labelLarge, color = ObsidianColors.TextPrimary,
         )
@@ -1837,18 +1840,21 @@ private fun MilestoneRow(m: ShownMilestone) {
             Text(m.text, style = MaterialTheme.typography.bodyLarge, color = ObsidianColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(date, style = ObsidianTheme.typography.timeCompact, color = ObsidianColors.TextTertiary)
         }
-        if (m.fresh) Text(
-            tr(R.string.ms_new),
-            Modifier
-                .padding(start = 8.dp)
-                .clip(CircleShape)
-                .background(ObsidianColors.SurfaceLevel2)
-                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = ObsidianColors.TextPrimary,
-            maxLines = 1,
-        )
+        if (m.fresh) {
+            val newBadgeShape = RoundedCornerShape(3.dp)
+            Text(
+                tr(R.string.ms_new),
+                Modifier
+                    .padding(start = 8.dp)
+                    .clip(newBadgeShape)
+                    .background(ObsidianColors.SurfaceLevel2)
+                    .obsidianSpecularStroke(newBadgeShape, ObsidianStrokeTier.Level2)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = ObsidianColors.TextPrimary,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -1925,7 +1931,7 @@ private fun MonthChart(months: List<MonthTotal>, modifier: Modifier) {
             val barW = minOf(slotW, 38.dp.toPx())
             val room = (values.maxOfOrNull { it.size.height } ?: 0) + 6.dp.toPx()
             val full = (size.height - room).coerceAtLeast(0f)
-            val radius = CornerRadius(minOf(9.dp.toPx(), barW / 2f))
+            val radius = CornerRadius(minOf(2.dp.toPx(), barW / 2f))
             slots.forEachIndexed { i, m ->
                 val slotLeft = i * (slotW + gap)
                 val barLeft = slotLeft + (slotW - barW) / 2f

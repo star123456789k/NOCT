@@ -199,15 +199,9 @@ fun LyricsQuickSizeSheet(onDismiss: () -> Unit) {
     val transBrightness = CustomSettings.rememberLyricsTransBrightness()
         .coerceIn(CustomSettings.MIN_LYRICS_TRANS_BRIGHTNESS, CustomSettings.MAX_LYRICS_TRANS_BRIGHTNESS)
 
-    PauseBackgroundEffectsWhileOpen()
-    ModalBottomSheet(
+    com.prism.music.ui.components.NoctBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CustomLiquidGlass.glassSheetContainerColor(MaterialTheme.colorScheme.surface),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { CustomLiquidGlass.GlassDragHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -250,9 +244,9 @@ fun LyricsQuickSizeSheet(onDismiss: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .background(Color(0xFF14151D))
-                    .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(6.dp))
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {

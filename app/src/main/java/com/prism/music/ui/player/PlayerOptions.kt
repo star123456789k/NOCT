@@ -199,7 +199,7 @@ fun PlayerOptionsSheet(
     val isLiked = song.id in liked
     val dl = downloads[song.id]
     val downloaded = dl?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
-    fun toast(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+    fun toast(text: String) = com.prism.music.ui.components.NoctToast.show(context, text)
     val sleepMin = if (sleepAt > 0) ((sleepAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(0) + 1 else 0
     val sleeping = sleepAt > 0 || sleepEnd
     val inSession = together !is com.prism.music.playback.together.TogetherState.Idle
@@ -562,7 +562,8 @@ private fun PlayerOptionsTabBar(
     val settings = com.prism.music.ui.theme.LocalAppSettings.current
     val reduceMotion = settings.reduceMotion
     val haptics = com.prism.music.ui.theme.rememberHaptics()
-    val containerShape = CircleShape
+    val containerShape = RoundedCornerShape(6.dp)
+    val tabShape = RoundedCornerShape(4.dp)
     val tabs = listOf(0 to com.prism.music.trBi("현재 곡", "Now Playing"), 1 to com.prism.music.trBi("화면 · 효과", "Visuals & Effects"))
     val capsuleState = rememberLiquidCapsuleState(
         selectedIndex = selectedTab.coerceIn(0, tabs.lastIndex),
@@ -576,7 +577,7 @@ private fun PlayerOptionsTabBar(
             .clip(containerShape)
             .background(ObsidianColors.SurfaceLevel1)
             .obsidianSpecularStroke(containerShape, ObsidianStrokeTier.Level1)
-            .padding(3.dp)
+            .padding(2.dp)
             .liquidCapsuleContainer(capsuleState),
     ) {
         Box(
@@ -586,9 +587,9 @@ private fun PlayerOptionsTabBar(
                     state = capsuleState,
                     reduceMotion = reduceMotion,
                 )
-                .clip(containerShape)
+                .clip(tabShape)
                 .background(ObsidianColors.SurfaceLevel2)
-                .obsidianSpecularStroke(containerShape, ObsidianStrokeTier.FloatingGlass),
+                .obsidianSpecularStroke(tabShape, ObsidianStrokeTier.FloatingGlass),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -606,7 +607,7 @@ private fun PlayerOptionsTabBar(
                                 m.liquidGlassPress(tabInteraction, scaleDown = LiquidCapsuleMotion.BUTTON_PRESS_SCALE)
                             }
                         }
-                        .clip(containerShape)
+                        .clip(tabShape)
                         .clickable(interactionSource = tabInteraction, indication = null) {
                             if (!selected) {
                                 haptics.tick()
@@ -656,9 +657,7 @@ private fun VisualizerModeQuickCard(
     val outerCardRadius = com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_SHEET_GROUP_RADIUS
     val cardPadding = 8.dp
     val cardShape = RoundedCornerShape(outerCardRadius)
-    val innerButtonShape = RoundedCornerShape(
-        com.prism.music.ui.theme.obsidian.concentricRadius(outerCardRadius, cardPadding),
-    )
+    val innerButtonShape = RoundedCornerShape(4.dp)
 
     val hapticLabels = com.prism.music.custom.CustomSettings.BASS_HAPTIC_LABELS
 

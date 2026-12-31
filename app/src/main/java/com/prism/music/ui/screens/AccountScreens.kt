@@ -577,7 +577,7 @@ fun PrismAccountScreen(onboarding: Boolean, bottomPadding: Dp, onDone: () -> Uni
     }
     fun pickPicture() = pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     fun save() {
-        if (name.isBlank()) { Toast.makeText(context, tr(R.string.type_a_name_first), Toast.LENGTH_SHORT).show(); return }
+        if (name.isBlank()) { com.prism.music.ui.components.NoctToast.show(context, tr(R.string.type_a_name_first)); return }
         val made = c.account.profile.value == null
         c.account.create(name)
         scope.launch {
@@ -585,12 +585,12 @@ fun PrismAccountScreen(onboarding: Boolean, bottomPadding: Dp, onDone: () -> Uni
             pendingAvatar?.let { c.account.setAvatar(it.id) }
             pendingPicture = null
             pendingAvatar = null
-            if (made) Toast.makeText(context, tr(R.string.your_prism_account_is_ready), Toast.LENGTH_SHORT).show()
+            if (made) com.prism.music.ui.components.NoctToast.show(context, tr(R.string.your_prism_account_is_ready))
             if (made || onboarding) onDone()
         }
     }
 
-    if (removing) AlertDialog(
+    if (removing) com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = { removing = false },
         title = { Text(tr(R.string.remove_your_prism_account)) },
         text = { Text(tr(R.string.only_your_name_and_picture_go)) },

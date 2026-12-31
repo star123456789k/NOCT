@@ -512,7 +512,7 @@ private fun StoryContent(story: ReplayStory, onDismiss: () -> Unit) {
                 val s = 1f - (drag.coerceAtLeast(0f) / 4000f).coerceAtMost(0.12f)
                 scaleX = s; scaleY = s
             }
-            .clip(RoundedCornerShape(if (drag > 0) 28.dp else 0.dp))
+            .clip(RoundedCornerShape(if (drag > 0) 12.dp else 0.dp))
             .background(base),
     ) {
         // The slide (backdrop and all, not the controls over it) is also recorded, for sharing it as a picture.
@@ -557,7 +557,7 @@ private fun StoryContent(story: ReplayStory, onDismiss: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 slides.forEachIndexed { i, _ ->
                     val fill = when { i < index -> 1f; i == index -> progress; else -> 0f }
-                    Box(Modifier.weight(1f).height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.28f))) {
+                    Box(Modifier.weight(1f).height(2.dp).clip(RoundedCornerShape(1.dp)).background(Color.White.copy(alpha = 0.28f))) {
                         Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(Color.White))
                     }
                 }
@@ -571,7 +571,7 @@ private fun StoryContent(story: ReplayStory, onDismiss: () -> Unit) {
                     scope.launch {
                         val name = if (story.rewind) tr(R.string.rewind_3) else tr(R.string.replay_2)
                         if (!shareLayer(context, slideLayer, "prism-${name.lowercase()}-${index + 1}.png", tr(R.string.my_prism, name, story.title), tr(R.string.share_this_slide))) {
-                            Toast.makeText(context, tr(R.string.couldn_t_share_this_slide), Toast.LENGTH_SHORT).show()
+                            com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_share_this_slide))
                         }
                         paused = false
                     }
@@ -589,10 +589,10 @@ private fun StoryContent(story: ReplayStory, onDismiss: () -> Unit) {
         audio.current?.let { song ->
             Row(
                 Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 14.dp)
-                    .clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+                    .clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.35f)).padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AsyncImage(hiRes(song.thumbnail, 120), null, Modifier.size(28.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                AsyncImage(hiRes(song.thumbnail, 120), null, Modifier.size(28.dp).clip(RoundedCornerShape(3.dp)), contentScale = ContentScale.Crop)
                 Spacer(Modifier.width(8.dp))
                 // The story's own music, not the player's: it plays while the story shows.
                 if (!muted) PlayingBars(Modifier.size(12.dp), playing = true)
@@ -651,7 +651,7 @@ private fun display(size: TextUnit, type: ArtistType = ArtistTypography.condense
 @Composable
 internal fun StoryTypeSample(own: Boolean, modifier: Modifier = Modifier) {
     val family = if (own) (androidx.compose.material3.MaterialTheme.typography.displayLarge.fontFamily ?: androidx.compose.ui.text.font.FontFamily.Default) else null
-    val cardShape = RoundedCornerShape(12.dp)
+    val cardShape = RoundedCornerShape(6.dp)
     androidx.compose.runtime.CompositionLocalProvider(LocalStoryFont provides family) {
         Column(
             modifier
@@ -957,10 +957,10 @@ private fun WeekClock(s: ReplayStory, modifier: Modifier) {
         FitText(hourText(peak).uppercase(), display(84.sp), Modifier.reveal(800))
         s.hourSongs.firstOrNull()?.let { song ->
             Row(
-                Modifier.fillMaxWidth().padding(top = 14.dp).reveal(1_200).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.12f)).padding(10.dp),
+                Modifier.fillMaxWidth().padding(top = 14.dp).reveal(1_200).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.12f)).padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AsyncImage(hiRes(song.thumbnail, 226), null, Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+                AsyncImage(hiRes(song.thumbnail, 226), null, Modifier.size(56.dp).clip(RoundedCornerShape(4.dp)), contentScale = ContentScale.Crop)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(tr(R.string.rw_clock_song, hourText(peak)).uppercase(), style = kicker(11.sp).copy(color = Color.White.copy(alpha = 0.75f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -985,7 +985,7 @@ private fun Found(s: ReplayStory, modifier: Modifier) {
         Spacer(Modifier.height(18.dp))
         s.finds.take(if (roomy) 3 else 2).forEachIndexed { i, song ->
             Row(Modifier.padding(vertical = 6.dp).reveal(800 + i * 200), verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(hiRes(song.thumbnail, 226), null, Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+                AsyncImage(hiRes(song.thumbnail, 226), null, Modifier.size(52.dp).clip(RoundedCornerShape(4.dp)), contentScale = ContentScale.Crop)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(song.title, style = body.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1012,14 +1012,14 @@ private fun YearMilestones(s: ReplayStory, modifier: Modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             shown.forEachIndexed { i, (r, m) ->
                 Row(
-                    Modifier.fillMaxWidth().reveal(300 + i * 220).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.12f))
+                    Modifier.fillMaxWidth().reveal(300 + i * 220).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.12f))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (r.thumbnail != null) {
-                        AsyncImage(hiRes(r.thumbnail, 226), null, Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+                        AsyncImage(hiRes(r.thumbnail, 226), null, Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)), contentScale = ContentScale.Crop)
                     } else {
-                        Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
                             Icon(if (m.kind == com.prism.music.data.MilestoneKind.STREAK) PrismIcons.FlameFilled else PrismIcons.StarFilled, null, tint = Color.White, modifier = Modifier.size(22.dp))
                         }
                     }
@@ -1051,7 +1051,7 @@ private fun Intro(s: ReplayStory, modifier: Modifier) {
                 AsyncImage(
                     hiRes(song.thumbnail, 544), null, contentScale = ContentScale.Crop,
                     modifier = Modifier.size(190.dp).offset(x = ((i - 1) * 46).dp).rotate(angle)
-                        .shadow(24.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)),
+                        .shadow(24.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)),
                 )
             }
         }
@@ -1132,8 +1132,8 @@ private fun Genres(s: ReplayStory, modifier: Modifier) {
                     Text(com.prism.music.data.meta.Genres.shown(g), style = body.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
                     Text("${(share * 100).toInt()}%", style = body.copy(fontSize = 17.sp))
                 }
-                Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(12.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(w).clip(CircleShape).background(Color.White.copy(alpha = if (i == 0) 1f else 0.7f)))
+                Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(1.dp)).background(Color.White.copy(alpha = 0.18f))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(w).clip(RoundedCornerShape(1.dp)).background(Color.White.copy(alpha = if (i == 0) 1f else 0.7f)))
                 }
             }
         }
@@ -1215,7 +1215,7 @@ private fun TopSong(s: ReplayStory, modifier: Modifier) {
             AsyncImage(
                 hiRes(song.thumbnail, 900), null, contentScale = ContentScale.Crop,
                 modifier = Modifier.reveal(250).size(270.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }
-                    .shadow(40.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)),
+                    .shadow(40.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)),
             )
             Spacer(Modifier.height(26.dp))
             Text(song.title.uppercase(), style = display(48.sp), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.reveal(700))
@@ -1244,7 +1244,7 @@ private fun TopSongs(s: ReplayStory, modifier: Modifier) {
         s.songs.take(5).forEachIndexed { i, song ->
             Row(Modifier.padding(vertical = 7.dp).reveal(300 + i * 220), verticalAlignment = Alignment.CenterVertically) {
                 Text("${i + 1}", style = display(52.sp), modifier = Modifier.width(44.dp))
-                AsyncImage(hiRes(song.thumbnail, 226), null, Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+                AsyncImage(hiRes(song.thumbnail, 226), null, Modifier.size(64.dp).clip(RoundedCornerShape(4.dp)), contentScale = ContentScale.Crop)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(song.title, style = body.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1296,7 +1296,7 @@ private fun HabitsSlide(h: Habits, modifier: Modifier) {
 @Composable
 private fun Fact(label: String, value: String, delayMs: Int) {
     Row(
-        Modifier.fillMaxWidth().reveal(delayMs).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().reveal(delayMs).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label.uppercase(), style = kicker(11.sp).copy(color = Color.White.copy(alpha = 0.75f)), modifier = Modifier.weight(1f))
@@ -1362,7 +1362,7 @@ private fun Seasons(s: ReplayStory, modifier: Modifier) {
         s.seasons.forEachIndexed { i, q ->
             Column(
                 Modifier.fillMaxWidth().padding(vertical = 6.dp).reveal(300 + i * 260)
-                    .clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 18.dp, vertical = 14.dp),
+                    .clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
                 Text(q.label.uppercase(), style = kicker(11.sp).copy(color = Color.White.copy(alpha = 0.75f)))
                 Text(q.genre?.let { com.prism.music.data.meta.Genres.shown(it) } ?: tr(R.string.a_bit_of_everything), style = display(34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1387,7 +1387,7 @@ private fun TopAlbum(s: ReplayStory, modifier: Modifier) {
             }
             AsyncImage(
                 hiRes(a.thumbnail, 900), null, contentScale = ContentScale.Crop,
-                modifier = Modifier.align(Alignment.CenterStart).size(230.dp).shadow(30.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)),
+                modifier = Modifier.align(Alignment.CenterStart).size(230.dp).shadow(30.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)),
             )
         }
         Spacer(Modifier.height(26.dp))
@@ -1426,7 +1426,7 @@ private fun Months(s: ReplayStory, modifier: Modifier) {
                 drawRoundRect(
                     if (i == peak) Color.White else Color.White.copy(alpha = 0.38f),
                     topLeft = Offset(if (rtl) size.width - x - w else x, size.height - h), size = androidx.compose.ui.geometry.Size(w, h),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()),
                 )
             }
         }
@@ -1445,7 +1445,7 @@ private fun FirstSong(s: ReplayStory, modifier: Modifier) {
         Spacer(Modifier.height(24.dp))
         AsyncImage(
             hiRes(f.thumbnail, 900), null, contentScale = ContentScale.Crop,
-            modifier = Modifier.reveal(250).size(240.dp).shadow(30.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)),
+            modifier = Modifier.reveal(250).size(240.dp).shadow(30.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)),
         )
         Spacer(Modifier.height(24.dp))
         Text(tr(R.string.your_first_song_of, s.title), style = body, modifier = Modifier.reveal(600))
@@ -1535,7 +1535,7 @@ private fun Summary(s: ReplayStory, modifier: Modifier, onReplay: () -> Unit, on
                 scope.launch {
                     val name = if (s.rewind) tr(R.string.rewind_3) else tr(R.string.replay_2)
                     if (!shareLayer(context, card, "prism-${name.lowercase()}.png", tr(R.string.my_prism, name, s.title), tr(R.string.share_your, name))) {
-                        Toast.makeText(context, tr(R.string.couldn_t_share_your, name), Toast.LENGTH_SHORT).show()
+                        com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_share_your, name))
                     }
                 }
             }
@@ -1547,7 +1547,7 @@ private fun Summary(s: ReplayStory, modifier: Modifier, onReplay: () -> Unit, on
                 scope.launch {
                     val name = if (s.rewind) tr(R.string.top_100_of, s.title) else tr(R.string.replay, s.title)
                     val id = runCatching { c.ytm.createPlaylist(name, s.songs.take(100).map { it.songId }, if (s.rewind) tr(R.string.made_with_prism_rewind) else tr(R.string.made_with_prism_replay)) }.getOrNull()
-                    Toast.makeText(context, if (id != null) tr(R.string.saved_to_youtube_music, name) else tr(R.string.couldn_t_create_playlist), Toast.LENGTH_SHORT).show()
+                    com.prism.music.ui.components.NoctToast.show(context, if (id != null) tr(R.string.saved_to_youtube_music, name) else tr(R.string.couldn_t_create_playlist))
                     if (id != null) c.library.created(id, name, minOf(s.songs.size, 100))
                 }
             }
@@ -1561,12 +1561,12 @@ private fun Summary(s: ReplayStory, modifier: Modifier, onReplay: () -> Unit, on
 internal fun SummaryCard(s: ReplayStory, image: Any?, modifier: Modifier = Modifier) {
     Column(
         modifier
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(Brush.linearGradient(listOf(Color(0xFF1B0F3B), Color(0xFF5B3DD6), Color(0xFFE0335A))))
             .padding(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(image, null, Modifier.size(104.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+            AsyncImage(image, null, Modifier.size(104.dp).clip(RoundedCornerShape(4.dp)), contentScale = ContentScale.Crop)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(s.brandName, style = kicker(12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1621,7 +1621,7 @@ private fun SummaryList(title: String, items: List<String>, modifier: Modifier) 
 @Composable
 private fun Pill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, primary: Boolean = false, onClick: () -> Unit) {
     Row(
-        Modifier.clip(CircleShape).background(if (primary) Color.White else Color.White.copy(alpha = 0.16f)).clickable(onClick = onClick)
+        Modifier.clip(RoundedCornerShape(4.dp)).background(if (primary) Color.White else Color.White.copy(alpha = 0.16f)).clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

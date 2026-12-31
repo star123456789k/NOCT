@@ -222,7 +222,7 @@ private fun ArtistHeroLoadingSkeleton() {
             Modifier
                 .width(180.dp)
                 .height(22.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .clip(RoundedCornerShape(4.dp))
                 .graphicsLayer { alpha = shimmerAlpha.value }
                 .background(surface),
         )
@@ -231,15 +231,15 @@ private fun ArtistHeroLoadingSkeleton() {
             Modifier
                 .width(112.dp)
                 .height(12.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(RoundedCornerShape(3.dp))
                 .graphicsLayer { alpha = shimmerAlpha.value * 0.8f }
                 .background(surface),
         )
         Spacer(Modifier.height(22.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).graphicsLayer { alpha = shimmerAlpha.value }.background(surface))
-            Box(Modifier.width(116.dp).height(44.dp).clip(RoundedCornerShape(22.dp)).graphicsLayer { alpha = shimmerAlpha.value }.background(surface))
-            Box(Modifier.size(44.dp).clip(CircleShape).graphicsLayer { alpha = shimmerAlpha.value }.background(surface))
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)).graphicsLayer { alpha = shimmerAlpha.value }.background(surface))
+            Box(Modifier.width(116.dp).height(44.dp).clip(RoundedCornerShape(4.dp)).graphicsLayer { alpha = shimmerAlpha.value }.background(surface))
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)).graphicsLayer { alpha = shimmerAlpha.value }.background(surface))
         }
     }
 }
@@ -317,7 +317,7 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
             page.shelves.flatMap { it.items }.filter { c.opensOffline(it, onPhone) }.map { it.id }.toSet()
         }
     }
-    val notHere = { android.widget.Toast.makeText(context, tr(R.string.offline_not_on_phone), android.widget.Toast.LENGTH_SHORT).show() }
+    val notHere = { com.prism.music.ui.components.NoctToast.show(context, tr(R.string.offline_not_on_phone)) }
     val open: (BrowseItem) -> Unit = { if (offline && it.id !in reachable) notHere() else nav.open(it, onSong) }
     val dimmed: (BrowseItem) -> Boolean = { offline && it.id !in reachable }
     val sections = remember(page) { ArtistSections(page) }
@@ -619,12 +619,11 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
                                             publishedText = video.publishedText,
                                         )
                                         if (added) ytHaptics.playlistAddedConfirm() else ytHaptics.lyricMicroTap()
-                                        android.widget.Toast.makeText(
+                                        com.prism.music.ui.components.NoctToast.show(
                                             context,
                                             if (added) com.prism.music.trBi("나중에 보기에 추가됨", "Added to Watch Later")
                                             else com.prism.music.trBi("나중에 보기에서 삭제됨", "Removed from Watch Later"),
-                                            android.widget.Toast.LENGTH_SHORT,
-                                        ).show()
+                                        )
                                     },
                                     onMore = { ytActionVideo = video },
                                 )
@@ -885,14 +884,15 @@ private fun HeroFollowPill(following: Boolean, onClick: () -> Unit) {
         following -> scheme.surface
         else -> scheme.onSurface
     }
+    val pillShape = RoundedCornerShape(4.dp)
     Row(
         modifier = Modifier
             .height(50.dp)
-            .clip(CircleShape)
+            .clip(pillShape)
             .background(bg)
             .then(
                 if (following || !dark) Modifier
-                else Modifier.obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2),
+                else Modifier.obsidianSpecularStroke(pillShape, ObsidianStrokeTier.Level2),
             )
             .clickable(onClickLabel = label, onClick = onClick)
             .padding(horizontal = 14.dp),
@@ -915,28 +915,29 @@ private fun HeroFollowPill(following: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Round frosted button for the hero row. */
+/** Architectural 4.dp frosted square button for the hero row. */
 @Composable
 private fun HeroButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) {
     val dark = LocalIsDark.current
     val bg = if (dark) com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2 else MaterialTheme.colorScheme.surfaceContainerHigh
+    val btnShape = RoundedCornerShape(4.dp)
     Box(
-        Modifier.size(48.dp).clip(CircleShape)
+        Modifier.size(48.dp).clip(btnShape)
             .background(bg)
-            .then(if (dark) Modifier.obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2) else Modifier)
+            .then(if (dark) Modifier.obsidianSpecularStroke(btnShape, ObsidianStrokeTier.Level2) else Modifier)
             .clickable(onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, description, Modifier.size(22.dp), tint = tint) }
 }
 
-/** The big Play: white on dark pages, ink on light ones, like Apple's. */
+/** Primary Play block (`4.dp`): pure white on dark pages, ink on light ones. */
 @Composable
 private fun PlayCapsule(onClick: () -> Unit) {
     val dark = LocalIsDark.current
     val bg = if (dark) Color.White else MaterialTheme.colorScheme.onSurface
     val fg = if (dark) Color.Black else MaterialTheme.colorScheme.surface
     Row(
-        Modifier.height(50.dp).width(120.dp).clip(RoundedCornerShape(25.dp)).background(bg).clickable(onClick = onClick),
+        Modifier.height(50.dp).width(120.dp).clip(RoundedCornerShape(4.dp)).background(bg).clickable(onClick = onClick),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(PrismIcons.Play, null, Modifier.size(24.dp), tint = fg)
@@ -971,7 +972,7 @@ internal fun ArtistTopBar(
     val context = androidx.compose.ui.platform.LocalContext.current
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) photoScope.launch {
-            if (!c.covers.usePhoto(photoKey, uri)) android.widget.Toast.makeText(context, tr(R.string.couldn_t_use_that_picture), android.widget.Toast.LENGTH_SHORT).show()
+            if (!c.covers.usePhoto(photoKey, uri)) com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_use_that_picture))
         }
     }
     Box(Modifier.fillMaxWidth()) {
@@ -1061,10 +1062,11 @@ private fun Spotlight(item: AlbumItem, offline: Boolean, onOpen: () -> Unit) {
                 )
             }
             Spacer(Modifier.width(8.dp))
+            val spotPlayShape = RoundedCornerShape(4.dp)
             Box(
-                Modifier.size(44.dp).clip(CircleShape)
+                Modifier.size(48.dp).clip(spotPlayShape)
                     .background(com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorFill)
-                    .border(0.75.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                    .border(0.75.dp, Color.White.copy(alpha = 0.28f), spotPlayShape)
                     .clickable(onClickLabel = tr(R.string.play, item.title)) {
                         scope.launch {
                             val songs = release ?: if (offline) emptyList() else runCatching { c.ytm.album(item.id).songs }.getOrNull().orEmpty()
@@ -1107,11 +1109,11 @@ private fun TopSongsGrid(
                     // Offline: only what's on the phone plays, and only that goes in the queue; the rest is dimmed.
                     val out = ready != null && s.id !in ready
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).then(if (out) Modifier.alpha(0.4f) else Modifier)
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).then(if (out) Modifier.alpha(0.4f) else Modifier)
                             .combinedClickable(
                                 onClick = {
                                     if (ready == null) c.player.playTapped(songs, index, QueueSource(QueueKind.OTHER, title))
-                                    else if (out) android.widget.Toast.makeText(context, tr(R.string.you_re_offline_and_this_song), android.widget.Toast.LENGTH_SHORT).show()
+                                    else if (out) com.prism.music.ui.components.NoctToast.show(context, tr(R.string.you_re_offline_and_this_song))
                                     else songs.filter { it.id in ready }.let { q -> c.player.playTapped(q, q.indexOfFirst { it.id == s.id }.coerceAtLeast(0), QueueSource(QueueKind.OTHER, title)) }
                                 },
                                 // Held, a top song offers the same menu as a song anywhere else.
@@ -1167,7 +1169,7 @@ private fun TopSongsGrid(
                                 }
                             }
                         }
-                        IconButton(onClick = { menuFor = s }, Modifier.size(36.dp)) {
+                        IconButton(onClick = { menuFor = s }) {
                             Icon(PrismIcons.More, tr(R.string.more), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -1613,50 +1615,20 @@ internal fun ArtistTrackSortChipRow(
     onSelect: (com.prism.music.custom.ArtistTrackSort) -> Unit,
     horizontalPadding: Dp = 20.dp,
 ) {
-    val dark = LocalIsDark.current
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = horizontalPadding, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        com.prism.music.custom.ArtistTrackSort.entries.forEach { order ->
-            val active = order == selected
-            val shape = RoundedCornerShape(10.dp)
-            Box(
-                modifier = Modifier
-                    .clip(shape)
-                    .background(
-                        when {
-                            dark && active -> com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel3
-                            dark -> com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1
-                            active -> MaterialTheme.colorScheme.secondaryContainer
-                            else -> MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                    )
-                    .then(
-                        if (dark) Modifier.obsidianSpecularStroke(shape, if (active) ObsidianStrokeTier.Level2 else ObsidianStrokeTier.Level1)
-                        else Modifier,
-                    )
-                    .clickable { onSelect(order) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            ) {
-                Text(
-                    text = com.prism.music.trBi(order.labelKo, order.labelEn),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    color = when {
-                        dark && active -> com.prism.music.ui.theme.obsidian.ObsidianColors.PureWhite
-                        dark -> com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary
-                        active -> MaterialTheme.colorScheme.onSecondaryContainer
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-        }
+        com.prism.music.ui.components.SecondarySortRow(
+            options = com.prism.music.custom.ArtistTrackSort.entries,
+            selected = selected,
+            label = { com.prism.music.trBi(it.labelKo, it.labelEn) },
+            onSelect = onSelect,
+            modifier = Modifier.weight(1f, fill = false),
+            contentPadding = PaddingValues(horizontal = horizontalPadding),
+        )
         if (loading) {
-            Spacer(Modifier.width(2.dp))
+            Spacer(Modifier.width(4.dp))
             com.prism.music.ui.theme.obsidian.NoctLoadingRing(modifier = Modifier.size(14.dp))
         }
     }
@@ -1727,13 +1699,13 @@ private fun VideoVerticalRow(
             modifier = Modifier
                 .width(120.dp)
                 .aspectRatio(16f / 9f)
-                .clip(ui.shape(10.dp))
+                .clip(ui.shape(4.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             Artwork(
                 c.covers.art(item),
                 Modifier.fillMaxSize(),
-                ui.shape(10.dp),
+                ui.shape(4.dp),
                 size = 544,
                 placeholderIcon = PrismIcons.Play,
             )
@@ -1742,7 +1714,7 @@ private fun VideoVerticalRow(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(5.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(2.dp))
                         .background(Color.Black.copy(alpha = 0.72f))
                         .padding(horizontal = 5.dp, vertical = 2.dp),
                 ) {

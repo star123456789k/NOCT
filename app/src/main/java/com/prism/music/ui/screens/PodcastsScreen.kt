@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.prism.music.ui.components.shareTarget
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -426,7 +427,7 @@ private fun AddRssShowDialog(onDismiss: () -> Unit, onAdded: (com.prism.music.da
             }
         }
     }
-    androidx.compose.material3.AlertDialog(
+    com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -520,7 +521,7 @@ private fun RssShowScreen(id: String, bottomPadding: Dp) {
                 Spacer(Modifier.height(14.dp))
                 val latest = episodes.firstOrNull { it.song.id !in played } ?: episodes.firstOrNull()
                 Row(
-                    Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)
+                    Modifier.clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.onSurface)
                         .clickable(enabled = latest != null) { latest?.let { playEpisode(c, it.song, show.title) } }
                         .padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -563,7 +564,7 @@ private fun RssShowScreen(id: String, bottomPadding: Dp) {
             ) { playEpisode(c, e.song, show.title) }
         }
     }
-    if (removing && show != null) androidx.compose.material3.AlertDialog(
+    if (removing && show != null) com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = { removing = false },
         title = { Text(tr(R.string.rss_remove_show_title, show.title)) },
         text = { Text(tr(R.string.rss_remove_show_detail)) },

@@ -378,7 +378,7 @@ data class ObsidianTypography(
 /**
  * Computes optically concentric inner corner radius from an outer container radius and padding.
  */
-fun concentricRadius(outer: Dp, padding: Dp): Dp = (outer - padding).coerceAtLeast(4.dp)
+fun concentricRadius(outer: Dp, padding: Dp): Dp = (outer - padding).coerceAtLeast(1.dp)
 
 /**
  * Convenience [RoundedCornerShape] built from [concentricRadius].
@@ -387,22 +387,22 @@ fun concentricShape(outer: Dp, padding: Dp): RoundedCornerShape =
     RoundedCornerShape(concentricRadius(outer, padding))
 
 /**
- * Shape tokens for the Obsidian design system.
+ * Shape tokens for the NOCT v3.0 Architectural Hi-Fi Obsidian design system.
  */
 @Immutable
 data class ObsidianShapes(
-    val cardRadius: Dp = 22.dp,
-    val floatingBarRadius: Dp = 26.dp,
-    val sheetRadius: Dp = 28.dp,
-    val buttonRadius: Dp = 14.dp,
-    val fieldRadius: Dp = 16.dp,
-    val chipRadius: Dp = 999.dp,
-    val card: RoundedCornerShape = RoundedCornerShape(22.dp),
-    val floatingBar: RoundedCornerShape = RoundedCornerShape(26.dp),
-    val sheet: RoundedCornerShape = RoundedCornerShape(28.dp),
-    val button: RoundedCornerShape = RoundedCornerShape(14.dp),
-    val field: RoundedCornerShape = RoundedCornerShape(16.dp),
-    val pill: RoundedCornerShape = RoundedCornerShape(999.dp),
+    val cardRadius: Dp = 6.dp,
+    val floatingBarRadius: Dp = 0.dp,
+    val sheetRadius: Dp = 12.dp,
+    val buttonRadius: Dp = 4.dp,
+    val fieldRadius: Dp = 6.dp,
+    val chipRadius: Dp = 4.dp,
+    val card: RoundedCornerShape = RoundedCornerShape(6.dp),
+    val floatingBar: RoundedCornerShape = RoundedCornerShape(0.dp),
+    val sheet: RoundedCornerShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+    val button: RoundedCornerShape = RoundedCornerShape(4.dp),
+    val field: RoundedCornerShape = RoundedCornerShape(6.dp),
+    val pill: RoundedCornerShape = RoundedCornerShape(4.dp),
 ) {
     fun innerOf(outer: Dp, padding: Dp): RoundedCornerShape = concentricShape(outer, padding)
 }

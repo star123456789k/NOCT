@@ -241,23 +241,23 @@ private fun GbSessionButtons(changed: Boolean) {
             settingsRowChanged = changed
         },
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             if (changed) ChangedDot()
             InfoMark(open, title) { open = !open }
         }
-        InfoText(open, tr(R.string.your_phone_s_notification_and_lock), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
+        InfoText(open, tr(R.string.your_phone_s_notification_and_lock), Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp))
         // The notification as it'll look: previous, play, next and the first two beside them. Dark, as a notification's
         // player is over a cover.
         Box(
-            Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF211A33)),
+            Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF18181E)),
             contentAlignment = Alignment.Center,
         ) {
             val ink = Color.White.copy(alpha = 0.85f)
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 chosen.getOrNull(0)?.let { Icon(sessionIcon(it), null, Modifier.size(20.dp), tint = ink) }
                 Icon(PrismIcons.Previous, null, Modifier.size(22.dp), tint = Color.White)
-                Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Icon(PrismIcons.Pause, null, Modifier.size(16.dp), tint = Color.Black) }
+                Box(Modifier.size(30.dp).clip(RoundedCornerShape(4.dp)).background(Color.White), contentAlignment = Alignment.Center) { Icon(PrismIcons.Pause, null, Modifier.size(16.dp), tint = Color.Black) }
                 Icon(PrismIcons.Next, null, Modifier.size(22.dp), tint = Color.White)
                 chosen.getOrNull(1)?.let { Icon(sessionIcon(it), null, Modifier.size(20.dp), tint = ink) }
             }

@@ -132,7 +132,7 @@ internal fun TimelineChart(t: ReplayTimeline, modifier: Modifier) {
             val max = t.values.max().coerceAtLeast(1L).toFloat()
             val gap = (if (n > 14) 3.dp else if (n > 8) 5.dp else 8.dp).toPx()
             val w = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
-            val radius = CornerRadius(minOf(6.dp.toPx(), w / 2))
+            val radius = CornerRadius(minOf(2.dp.toPx(), w / 2))
             t.values.forEachIndexed { i, ms ->
                 val x = i * (w + gap)
                 if (t.buckets[i].start > t.now) {

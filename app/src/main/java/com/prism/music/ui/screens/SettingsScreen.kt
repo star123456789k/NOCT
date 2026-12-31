@@ -243,7 +243,7 @@ internal fun AccountCard() {
         cm.flush()
     }
     // With a Prism Account, signing out can keep the YouTube Music library in Prism first.
-    if (confirmSignOut) androidx.compose.material3.AlertDialog(
+    if (confirmSignOut) com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = { if (!signingOut) confirmSignOut = false },
         title = { Text(tr(R.string.sign_out_of_youtube_music)) },
         text = { Text(tr(R.string.keep_a_copy_of_its_playlists)) },
@@ -257,7 +257,7 @@ internal fun AccountCard() {
                         val r = runCatching { c.account.bringOver() }.getOrNull()
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                             signOut()
-                            android.widget.Toast.makeText(context, if (r != null) tr(R.string.signed_out_playlists_and_albums_kept, trp(R.plurals.n_playlists, r.playlists), trp(R.plurals.n_albums, r.albums)) else tr(R.string.signed_out), android.widget.Toast.LENGTH_LONG).show()
+                            com.prism.music.ui.components.NoctToast.show(context, if (r != null) tr(R.string.signed_out_playlists_and_albums_kept, trp(R.plurals.n_playlists, r.playlists), trp(R.plurals.n_albums, r.albums)) else tr(R.string.signed_out), longDuration = true)
                         }
                     } finally {
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { signingOut = false }
@@ -274,10 +274,11 @@ internal fun AccountCard() {
     val avatarBg = if (dark) ObsidianColors.SurfaceLevel2
     else if (frosted) com.prism.music.ui.components.frostFill(1.6f)
     else scheme.surface.copy(alpha = 0.5f)
+    val accountCardShape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
     Column(
         Modifier.fillMaxWidth().then(
-            if (dark) Modifier.clip(ui.card).background(ObsidianColors.SurfaceLevel1).obsidianSpecularStroke(ui.card, ObsidianStrokeTier.Level1)
-            else Modifier.featurePane(ui.card),
+            if (dark) Modifier.clip(accountCardShape).background(ObsidianColors.SurfaceLevel1).obsidianSpecularStroke(accountCardShape, ObsidianStrokeTier.Level1)
+            else Modifier.featurePane(accountCardShape),
         ),
     ) {
     // YouTube Music: optional, for the account's library, history and recommendations.
@@ -393,7 +394,7 @@ private fun AccountSwitcher(onDismiss: () -> Unit) {
                                 c.scope.launch {
                                     c.library.switchAccount(a)
                                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                        android.widget.Toast.makeText(context, tr(R.string.switched_to, a.name), android.widget.Toast.LENGTH_SHORT).show()
+                                        com.prism.music.ui.components.NoctToast.show(context, tr(R.string.switched_to, a.name))
                                     }
                                 }
                             }
@@ -462,7 +463,7 @@ internal fun ResetPage(title: String, lookKeys: List<String>, also: () -> Unit =
     PrismTextButton(onClick = { ask = true }, Modifier.fillMaxWidth()) {
         Icon(PrismIcons.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.reset_this_page))
     }
-    if (ask) androidx.compose.material3.AlertDialog(
+    if (ask) com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = { ask = false },
         title = { Text(tr(R.string.reset_2, title)) },
         text = { Text(tr(R.string.this_page_s_look_goes_back)) },

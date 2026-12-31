@@ -146,7 +146,7 @@ fun TvRemoteSheet(tv: PrismDevice, onDismiss: () -> Unit) {
 fun TvBringAsk(tv: PrismDevice, onDone: () -> Unit) {
     val c = LocalContainer.current
     var withLook by remember { mutableStateOf(false) }
-    AlertDialog(
+    NoctAlertDialog(
         onDismissRequest = onDone,
         title = { Text(tr(R.string.bring_ask_title, tv.name)) },
         text = {
@@ -176,7 +176,7 @@ fun TvBringAsk(tv: PrismDevice, onDone: () -> Unit) {
 @Composable
 fun TvBringProgress(state: com.prism.music.connect.Handoff.Bringing, onTryAgain: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
-    AlertDialog(
+    NoctAlertDialog(
         onDismissRequest = { if (!state.running) onClose() },
         title = {
             Text(
@@ -223,7 +223,7 @@ fun TvSignInAsk(tv: PrismDevice, onDone: () -> Unit) {
     val c = LocalContainer.current
     val context = LocalContext.current.applicationContext
     val account = c.settings.current.let { it.accountEmail.ifBlank { it.accountName } }
-    AlertDialog(
+    NoctAlertDialog(
         onDismissRequest = onDone,
         title = { Text(tr(R.string.tv_sign_in_ask, tv.name)) },
         text = { Text(tr(R.string.tv_sign_in_note, account, tv.name)) },
@@ -232,7 +232,7 @@ fun TvSignInAsk(tv: PrismDevice, onDone: () -> Unit) {
                 // On the app's scope: the dialog closes now, the answer comes after (a toast on the main thread).
                 c.scope.launch {
                     val said = c.handoff.sendSignIn(tv)
-                    androidx.core.content.ContextCompat.getMainExecutor(context).execute { Toast.makeText(context, said, Toast.LENGTH_LONG).show() }
+                    androidx.core.content.ContextCompat.getMainExecutor(context).execute { NoctToast.show(context, said, longDuration = true) }
                 }
                 onDone()
             }, Modifier.testTag("tvSignIn/yes")) { Text(tr(R.string.sign_in)) }

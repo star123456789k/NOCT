@@ -1,7 +1,7 @@
 package com.prism.music.ui.screens.settings
 
 import android.content.Context
-import android.widget.Toast
+import com.prism.music.ui.components.NoctToast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -126,13 +126,13 @@ fun RecommendationsHistoryPage(bottomPadding: Dp, find: String? = null, showBack
             ) { prefs.setReleaseNotifications(it) }
             LinkRow(tr(R.string.make_my_mixes_again), value = tr(R.string.fresh_daily_mixes_now), action = true) {
                 c.scope.launch { c.forYou.refresh(force = true) }
-                Toast.makeText(context, tr(R.string.making_your_mixes), Toast.LENGTH_SHORT).show()
+                NoctToast.show(context, tr(R.string.making_your_mixes))
             }
             LinkRow(tr(R.string.exclusions), info = tr(R.string.artists_not_to_play_and_playlists)) { nav.go(Routes.EXCLUSIONS) }
             // Suggestions skipped at once stay out of mixes and radio for a while (1.7.9): this lets them all back.
             LinkRow(tr(R.string.forget_skipped_suggestions), value = tr(R.string.let_every_song_be_suggested_again), info = tr(R.string.forget_skipped_suggestions_info), action = true) {
                 c.recFeedback.clear()
-                Toast.makeText(context, tr(R.string.suggestions_start_fresh), Toast.LENGTH_SHORT).show()
+                NoctToast.show(context, tr(R.string.suggestions_start_fresh))
             }
         }
         // 1.8.2: three sliders over every radio and autoplay, each with both its ends named; each goes by what the

@@ -85,7 +85,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-internal val COMMENTS_SHEET_TOP_CORNER_RADIUS = 28.dp
+internal val COMMENTS_SHEET_TOP_CORNER_RADIUS = 12.dp
 internal val COMMENTS_SHEET_SHAPE = RoundedCornerShape(
     topStart = COMMENTS_SHEET_TOP_CORNER_RADIUS,
     topEnd = COMMENTS_SHEET_TOP_CORNER_RADIUS,
@@ -98,38 +98,22 @@ fun YouTubeCommentsSheet(
     songTitle: String = "",
     onDismiss: () -> Unit
 ) {
-    PauseBackgroundEffectsWhileOpen()
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val sheetShape = COMMENTS_SHEET_SHAPE
 
-    ModalBottomSheet(
+    com.prism.music.ui.components.NoctBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.Transparent,
-        contentColor = ObsidianColors.TextPrimary,
-        tonalElevation = 0.dp,
-        scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
-        shape = sheetShape,
-        dragHandle = null,
+        denseTextOverlay = false,
+        pauseBackgroundEffects = true,
     ) {
-        CustomLiquidGlass.ApplyModalWindowBlur()
         Column(
-            modifier = with(CustomLiquidGlass) {
-                Modifier
-                    .fillMaxWidth()
-                    .obsidianModalSheetSurface(shape = sheetShape, denseTextOverlay = false)
-            }
+            modifier = Modifier
+                .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(bottom = 12.dp)
                 .testTag("comments_modal_sheet_surface"),
         ) {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                CustomLiquidGlass.GlassDragHandle()
-            }
             YouTubeCommentsBody(
                 videoId = videoId,
                 songTitle = songTitle,
@@ -319,11 +303,10 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                 cacheId to c.text
             }
             if (candidates.isEmpty()) {
-                android.widget.Toast.makeText(
+                com.prism.music.ui.components.NoctToast.show(
                     context,
                     trBi("번역할 외국어 댓글이 없습니다", "No foreign comments to translate"),
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+                )
             } else {
                 val ver = sessionVersion
                 batchTranslateTotal = candidates.size
@@ -715,6 +698,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                                 containerColor = com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary,
                                 contentColor = com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas,
                             ),
+                            shape = RoundedCornerShape(4.dp),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("comments_retry_button"),
@@ -760,13 +744,12 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                 val playingStreamId = playing?.let { container.versions.streamedOf(it.id) ?: it.id }
                 if (playing != null && (playing.id == videoId || playingStreamId == videoId)) {
                     container.player.seekTo(ms)
-                    android.widget.Toast.makeText(context, trBi("%s 으로 이동", "Jumped to %s", label), android.widget.Toast.LENGTH_SHORT).show()
+                    com.prism.music.ui.components.NoctToast.show(context, trBi("%s 으로 이동", "Jumped to %s", label))
                 } else {
-                    android.widget.Toast.makeText(
+                    com.prism.music.ui.components.NoctToast.show(
                         context,
                         trBi("현재 재생 중인 곡에서만 타임스탬프 이동이 가능합니다", "Timestamp jump is available only for the currently playing track"),
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                    )
                 }
             }
 
@@ -794,14 +777,22 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                     .fillMaxWidth()
                     .weight(1f, fill = fillHeight),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 36.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 itemsIndexed(
                     items = displayedComments,
                     key = { _, item -> item.id }
-                ) { _, comment ->
+                ) { idx, comment ->
                     val cacheId = if (isKoreanLocale()) comment.id else "${comment.id}__en"
-                    CommentRow(
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (idx > 0) {
+                            androidx.compose.material3.HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = Color.White.copy(alpha = 0.05f),
+                                modifier = Modifier.padding(bottom = 12.dp),
+                            )
+                        }
+                        CommentRow(
                         comment = comment,
                         batchTranslatedText = batchTranslatedMap[cacheId],
                         batchAutoShown = batchAutoShownIds[cacheId] == true,
@@ -863,6 +854,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.YouTubeCommentsBody(
                             }
                         }
                     )
+                    }
                 }
 
                 // 하단 추가 로딩 / 수동 더보기 / 오류 재시도 푸터
@@ -1174,42 +1166,53 @@ private fun CommentsHeader(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (canSummarize) {
-                    Row(
+                    val summaryShape = RoundedCornerShape(4.dp)
+                    Box(
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (summaryExpanded) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                            )
+                            .minimumInteractiveComponentSize()
                             .clickable(onClick = onToggleSummary)
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
                             .testTag("comments_summary_toggle_button"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        contentAlignment = Alignment.Center,
                     ) {
-                        if (isSummarizing) {
-                            NoctLoadingRing(
-                                modifier = Modifier.size(14.dp),
-                                color = if (summaryExpanded) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            Icon(
-                                imageVector = CustomCommentIcons.Sparkle,
-                                contentDescription = trBi("AI 댓글 요약", "AI Summary"),
-                                modifier = Modifier.size(15.dp),
-                                tint = if (summaryExpanded) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.primary
+                        Row(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .clip(summaryShape)
+                                .background(
+                                    if (summaryExpanded) ObsidianColors.AnchorFill
+                                    else ObsidianColors.SurfaceLevel2,
+                                )
+                                .then(
+                                    if (summaryExpanded) Modifier
+                                    else Modifier.obsidianSpecularStroke(summaryShape, ObsidianStrokeTier.Level2),
+                                )
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (isSummarizing) {
+                                NoctLoadingRing(
+                                    modifier = Modifier.size(13.dp),
+                                    color = if (summaryExpanded) ObsidianColors.AnchorInk
+                                    else MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = CustomCommentIcons.Sparkle,
+                                    contentDescription = trBi("AI 댓글 요약", "AI Summary"),
+                                    modifier = Modifier.size(14.dp),
+                                    tint = if (summaryExpanded) ObsidianColors.AnchorInk
+                                    else MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Text(
+                                text = if (summaryExpanded) trBi("요약 접기", "Hide") else trBi("AI 댓글 요약", "AI Summary"),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (summaryExpanded) ObsidianColors.AnchorInk
+                                else ObsidianColors.TextPrimary
                             )
                         }
-                        Text(
-                            text = if (summaryExpanded) trBi("요약 접기", "Hide") else trBi("AI 댓글 요약", "AI Summary"),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (summaryExpanded) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onPrimaryContainer
-                        )
                     }
 
                     // AI 댓글 요약 수동 새로고침 버튼 (48dp 터치 영역)
@@ -1255,32 +1258,39 @@ private fun CommentsHeader(
             onClick: () -> Unit,
         ) {
             val chipInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val chipShape = RoundedCornerShape(4.dp)
             Box(
                 modifier = with(CustomLiquidGlass) {
                     Modifier.liquidGlassPress(chipInteraction, scaleDown = LiquidCapsuleMotion.BUTTON_PRESS_SCALE)
                 }
-                    .heightIn(min = 38.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (selected) ObsidianColors.AnchorFill
-                        else ObsidianColors.SurfaceLevel2,
-                    )
-                    .then(
-                        if (selected) Modifier
-                        else Modifier.obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2),
-                    )
-                    .clickable(interactionSource = chipInteraction, indication = null, onClick = onClick)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .minimumInteractiveComponentSize()
+                    .clickable(interactionSource = chipInteraction, indication = null, onClick = onClick),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = label,
-                    fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected) com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorInk
-                    else com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary,
-                    maxLines = 1,
-                )
+                Box(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clip(chipShape)
+                        .background(
+                            if (selected) ObsidianColors.AnchorFill
+                            else ObsidianColors.SurfaceLevel2,
+                        )
+                        .then(
+                            if (selected) Modifier
+                            else Modifier.obsidianSpecularStroke(chipShape, ObsidianStrokeTier.Level2),
+                        )
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorInk
+                        else com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary,
+                        maxLines = 1,
+                    )
+                }
             }
         }
 
@@ -1320,51 +1330,56 @@ private fun CommentsHeader(
 
                 // 보이는 댓글 일괄 번역 버튼 (12건 배치 처리 · 진행률 표시 · 중단 가능 · 48dp 터치 영역)
                 if (canSummarize) {
-                    Row(
+                    val batchShape = RoundedCornerShape(4.dp)
+                    Box(
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (isBatchTranslating) com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2
-                                else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
-                            )
+                            .minimumInteractiveComponentSize()
                             .clickable(onClick = onToggleBatchTranslate)
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
                             .testTag("comments_batch_translate_button"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        if (isBatchTranslating) {
-                            com.prism.music.ui.theme.obsidian.ObsidianMicroLedDot(
-                                color = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError,
-                            )
-                            Icon(
-                                imageVector = PrismIcons.Close,
-                                contentDescription = trBi("일괄 번역 중단", "Stop batch translation"),
-                                modifier = Modifier.size(15.dp),
-                                tint = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError,
-                            )
-                            Text(
-                                text = trBi("중단 %d/%d", "Stop %d/%d", batchTranslateDone, batchTranslateTotal),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError,
-                                maxLines = 1,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = PrismIcons.Globe,
-                                contentDescription = trBi("보이는 댓글 일괄 번역", "Translate visible comments"),
-                                modifier = Modifier.size(15.dp),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                            Text(
-                                text = trBi("보이는 댓글 일괄 번역", "Batch translate"),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                maxLines = 1,
-                            )
+                        Row(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .clip(batchShape)
+                                .background(ObsidianColors.SurfaceLevel2)
+                                .obsidianSpecularStroke(batchShape, ObsidianStrokeTier.Level2)
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            if (isBatchTranslating) {
+                                com.prism.music.ui.theme.obsidian.ObsidianMicroLedDot(
+                                    color = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError,
+                                )
+                                Icon(
+                                    imageVector = PrismIcons.Close,
+                                    contentDescription = trBi("일괄 번역 중단", "Stop batch translation"),
+                                    modifier = Modifier.size(14.dp),
+                                    tint = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError,
+                                )
+                                Text(
+                                    text = trBi("중단 %d/%d", "Stop %d/%d", batchTranslateDone, batchTranslateTotal),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticError,
+                                    maxLines = 1,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = PrismIcons.Globe,
+                                    contentDescription = trBi("보이는 댓글 일괄 번역", "Translate visible comments"),
+                                    modifier = Modifier.size(14.dp),
+                                    tint = ObsidianColors.TextPrimary,
+                                )
+                                Text(
+                                    text = trBi("보이는 댓글 일괄 번역", "Batch translate"),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = ObsidianColors.TextPrimary,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -1441,7 +1456,7 @@ private fun CommentRow(
                 if (comment.isCreator) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(3.dp))
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
@@ -1525,7 +1540,7 @@ private fun CommentRow(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .clickable(enabled = !isTranslating) {
                             if (isTranslated) {
                                 isTranslated = false
@@ -1610,7 +1625,7 @@ private fun CommentRow(
                 Spacer(Modifier.height(4.dp))
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .clickable(onClick = onToggleReplies)
                         .padding(vertical = 4.dp, horizontal = 2.dp),
                     verticalAlignment = Alignment.CenterVertically

@@ -155,7 +155,7 @@ internal fun HistoryUndoBar(
         val r = shown ?: return@AnimatedVisibility
         val glass = LocalAppSettings.current.glassEverywhere
         val (ink, action) = com.prism.music.ui.components.barInk(glass)
-        com.prism.music.ui.components.BarSurface(glass, androidx.compose.foundation.shape.RoundedCornerShape(50), Modifier.widthIn(max = 520.dp)) {
+        com.prism.music.ui.components.BarSurface(glass, androidx.compose.foundation.shape.RoundedCornerShape(4.dp), Modifier.widthIn(max = 520.dp)) {
             Row(
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag(HISTORY_UNDO_TAG)
                     .padding(start = 18.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
@@ -1105,7 +1105,7 @@ fun LibraryScreen(bottomPadding: Dp) {
             if (!settings.isLoggedIn) { nav.go(Routes.playlist(c.prismLibrary.create(name))); return@NewPlaylistDialog }
             scope.launch {
                 val id = runCatching { c.ytm.createPlaylist(name, emptyList(), privacy = privacy) }.getOrNull()
-                if (id == null) android.widget.Toast.makeText(context, tr(R.string.couldn_t_make_the_playlist), android.widget.Toast.LENGTH_SHORT).show()
+                if (id == null) com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_make_the_playlist))
                 else {
                     c.library.created(id, name)
                     nav.go(Routes.playlist(id))
@@ -1318,7 +1318,7 @@ private fun LibraryOrderSample(playlistsFirst: Boolean) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(16.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).background(col))
                     Spacer(Modifier.width(6.dp))
-                    Box(Modifier.weight(1f).height(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(scheme.onSurface.copy(alpha = 0.22f)))
+                    Box(Modifier.weight(1f).height(6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).background(scheme.onSurface.copy(alpha = 0.22f)))
                 }
             }
         }
@@ -1341,7 +1341,7 @@ private fun OpenPlaylistLinkDialog(onDismiss: () -> Unit, onOpen: (String) -> Un
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var text by remember { mutableStateOf(clipboard.getText()?.text?.takeIf { playlistIdIn(it) != null } ?: "") }
     val id = playlistIdIn(text)
-    androidx.compose.material3.AlertDialog(
+    com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.open_a_playlist_link)) },
         text = {
@@ -1402,7 +1402,7 @@ private fun MoodCollectionsStrip(
                 style = MaterialTheme.typography.labelLarge,
                 color = scheme.primary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(RoundedCornerShape(4.dp))
                     .clickable(onClick = onSeeAll)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )

@@ -254,15 +254,9 @@ fun SortArtistEditSheet(
         (saved + fromLibrary).distinct().take(16)
     }
 
-    PauseBackgroundEffectsWhileOpen()
-    ModalBottomSheet(
+    com.prism.music.ui.components.NoctBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CustomLiquidGlass.glassSheetContainerColor(MaterialTheme.colorScheme.surface),
-        contentColor = com.prism.music.ui.theme.obsidian.ObsidianTheme.colors.textPrimary,
-        scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { CustomLiquidGlass.GlassDragHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -344,6 +338,7 @@ fun SortArtistEditSheet(
                             FilterChip(
                                 selected = text.trim().equals(candidate, ignoreCase = true),
                                 onClick = { text = candidate },
+                                shape = RoundedCornerShape(4.dp),
                                 label = {
                                     Text(
                                         text = candidate,
@@ -368,41 +363,44 @@ fun SortArtistEditSheet(
                     TextButton(
                         onClick = {
                             CustomArtistSortStore.clearForSong(context, song, alsoClearAlias = true)
-                            Toast.makeText(context, trBi("정렬 아티스트명을 원본으로 초기화했습니다", "Reset sort artist to original"), Toast.LENGTH_SHORT).show()
+                            com.prism.music.ui.components.NoctToast.show(context, trBi("정렬 아티스트명을 원본으로 초기화했습니다", "Reset sort artist to original"))
                             onDismiss()
-                        }
+                        },
+                        shape = RoundedCornerShape(4.dp),
                     ) {
                         Text(trBi("초기화", "Reset"))
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                OutlinedButton(onClick = onDismiss) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(4.dp),
+                ) {
                     Text(trBi("취소", "Cancel"))
                 }
                 Button(
+                    shape = RoundedCornerShape(4.dp),
                     onClick = {
                         val value = text.trim()
                         if (value.isEmpty() || (value == rawArtist && !applyToSameRawArtist)) {
                             CustomArtistSortStore.clearForSong(context, song, alsoClearAlias = false)
-                            Toast.makeText(context, trBi("원본 아티스트명으로 적용되었습니다", "Applied original artist name"), Toast.LENGTH_SHORT).show()
+                            com.prism.music.ui.components.NoctToast.show(context, trBi("원본 아티스트명으로 적용되었습니다", "Applied original artist name"))
                         } else if (applyToSameRawArtist && rawArtist.isNotEmpty()) {
                             CustomArtistSortStore.setSongSortArtist(context, song.id, "")
                             CustomArtistSortStore.setArtistAlias(context, rawArtist, value)
-                            Toast.makeText(
+                            com.prism.music.ui.components.NoctToast.show(
                                 context,
                                 trBi(
                                     "'$rawArtist' 전체 곡의 정렬 아티스트가 '$value'(으)로 통일되었습니다",
                                     "Unified sort artist for all '$rawArtist' tracks to '$value'"
                                 ),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            )
                         } else {
                             CustomArtistSortStore.setSongSortArtist(context, song.id, value)
-                            Toast.makeText(
+                            com.prism.music.ui.components.NoctToast.show(
                                 context,
                                 trBi("이 곡의 정렬 아티스트가 '$value'(으)로 적용되었습니다", "Set sort artist for this track to '$value'"),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            )
                         }
                         onDismiss()
                     }

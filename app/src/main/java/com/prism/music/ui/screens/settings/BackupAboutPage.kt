@@ -15,7 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.prism.music.ui.components.NoctToast
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -234,9 +235,9 @@ internal fun BackupAboutContent(
                 Spacer(Modifier.width(10.dp))
                 Box(
                     Modifier
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(3.dp))
                         .background(ObsidianColors.SurfaceLevel2)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                 ) {
                     Text(
                         "v${BuildConfig.VERSION_NAME}",
@@ -327,7 +328,7 @@ internal fun BackupAboutContent(
                 LinkRow(tr(R.string.share_diagnostics), info = tr(R.string.the_log_and_audio_settings_as), action = true, onClick = shareDiagnostics)
                 LinkRow(tr(R.string.clear_diagnostics), info = tr(R.string.starts_the_log_again), action = true) {
                     scope.launch(Dispatchers.IO) { AudioDiagnostics.clear { AudioDiagnostics.about(c) } }
-                    Toast.makeText(context, tr(R.string.diagnostics_cleared), Toast.LENGTH_SHORT).show()
+                    NoctToast.show(context, tr(R.string.diagnostics_cleared))
                 }
             }
         }

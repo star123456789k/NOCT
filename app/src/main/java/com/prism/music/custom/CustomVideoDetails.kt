@@ -432,15 +432,9 @@ fun VideoChaptersSheet(
     val scope = rememberCoroutineScope()
     val activeIdx = remember(chapters, positionMs) { CustomVideoDetails.activeChapterIndex(chapters, positionMs) }
 
-    PauseBackgroundEffectsWhileOpen()
-    ModalBottomSheet(
+    com.prism.music.ui.components.NoctBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CustomLiquidGlass.glassSheetContainerColor(MaterialTheme.colorScheme.surface),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { CustomLiquidGlass.GlassDragHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -493,7 +487,7 @@ fun VideoChaptersSheet(
             ) {
                 itemsIndexed(chapters, key = { i, ch -> "${ch.startMs}_$i" }) { idx, ch ->
                     val isActive = idx == activeIdx
-                    val rowShape = RoundedCornerShape(14.dp)
+                    val rowShape = RoundedCornerShape(4.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -529,7 +523,7 @@ fun VideoChaptersSheet(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(width = 56.dp, height = 34.dp)
-                                    .clip(RoundedCornerShape(7.dp))
+                                    .clip(RoundedCornerShape(3.dp))
                                     .background(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2),
                             )
                             Spacer(Modifier.width(10.dp))
@@ -554,7 +548,7 @@ fun VideoChaptersSheet(
 
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(3.dp))
                                 .background(
                                     if (isActive) Color.White.copy(alpha = 0.10f)
                                     else Color.White.copy(alpha = 0.05f),

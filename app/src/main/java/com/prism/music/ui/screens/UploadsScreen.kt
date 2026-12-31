@@ -188,13 +188,13 @@ fun UploadsScreen(bottomPadding: Dp) {
         val app = context.applicationContext
         if (uri != null) c.scope.launch(kotlinx.coroutines.Dispatchers.Main) {
             c.uploads.upload(uri)
-                .onSuccess { name -> Toast.makeText(app, tr(R.string.uploaded_s_it_shows_up_here, name), Toast.LENGTH_LONG).show() }
-                .onFailure { e -> Toast.makeText(app, tr(R.string.couldn_t_upload_it_s, e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show() }
+                .onSuccess { name -> com.prism.music.ui.components.NoctToast.show(app, tr(R.string.uploaded_s_it_shows_up_here, name), longDuration = true) }
+                .onFailure { e -> com.prism.music.ui.components.NoctToast.show(app, tr(R.string.couldn_t_upload_it_s, e.message ?: e.javaClass.simpleName), longDuration = true) }
         }
     }
     var deleting by remember { mutableStateOf<Song?>(null) }
     deleting?.let { s ->
-        androidx.compose.material3.AlertDialog(
+        com.prism.music.ui.components.NoctAlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text(tr(R.string.delete_s_from_youtube_music, s.title)) },
             text = { Text(tr(R.string.it_goes_from_your_uploads_for_good)) },
@@ -204,8 +204,8 @@ fun UploadsScreen(bottomPadding: Dp) {
                     val app = context.applicationContext
                     c.scope.launch(kotlinx.coroutines.Dispatchers.Main) {
                         c.uploads.delete(s)
-                            .onSuccess { Toast.makeText(app, tr(R.string.deleted_from_your_uploads), Toast.LENGTH_SHORT).show() }
-                            .onFailure { e -> Toast.makeText(app, tr(R.string.couldn_t_delete_it_s, e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show() }
+                            .onSuccess { com.prism.music.ui.components.NoctToast.show(app, tr(R.string.deleted_from_your_uploads)) }
+                            .onFailure { e -> com.prism.music.ui.components.NoctToast.show(app, tr(R.string.couldn_t_delete_it_s, e.message ?: e.javaClass.simpleName), longDuration = true) }
                     }
                 }, modifier = Modifier.testTag("confirmDeleteUpload")) { Text(tr(R.string.delete), color = MaterialTheme.colorScheme.error) }
             },

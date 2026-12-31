@@ -485,7 +485,7 @@ fun ThinSlider(
             }
             // SponsorBlock 세그먼트 구간 오버레이 표시
             if (sponsorSegments.isNotEmpty() && wave == null) {
-                val segCorner = CornerRadius(barHeight / 2f)
+                val segCorner = CornerRadius(1.dp.toPx())
                 sponsorSegments.forEach { seg ->
                     val startX = (size.width * seg.startFraction.coerceIn(0f, 1f))
                     val endX = (size.width * seg.endFraction.coerceIn(0f, 1f))
@@ -563,13 +563,13 @@ fun ThinSlider(
                         val barH = heightState.value.toPx().coerceIn(1f, size.height)
                         val barTop = (size.height - barH) * 0.5f
                         val centerY = size.height * 0.5f
-                        val r = CornerRadius(barH * 0.5f)
+                        val r = CornerRadius(1.5.dp.toPx())
                         val filled = size.width * fraction
                         val brush = fill
                         if (wave != null && wave.isNotEmpty()) {
                             val step = size.width / wave.size
                             val w = (step * 0.6f).coerceAtLeast(1f)
-                            val bars = CornerRadius(w / 2f)
+                            val bars = CornerRadius(1.dp.toPx())
                             wave.forEachIndexed { i, v ->
                                 val h = barH * (0.18f + 0.82f * v.coerceIn(0f, 1f))
                                 val x = step * i + (step - w) / 2f
@@ -1164,14 +1164,15 @@ private fun ModeGlyph(icon: ImageVector, description: String, active: Boolean, b
         contentAlignment = Alignment.Center,
     ) {
         if (active && glassOn) {
+            val modeShape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
             Box(
                 Modifier.size(36.dp)
-                    .clip(CircleShape)
+                    .clip(modeShape)
                     .background(Color.White.copy(alpha = (0.14f * glassScale).coerceIn(0.08f, 0.22f)))
                     .border(
                         0.8.dp,
                         com.prism.music.custom.CustomLiquidGlass.specularRimBrush(dark = true, active = true, intensity = glassScale),
-                        CircleShape,
+                        modeShape,
                     ),
             )
         }
@@ -1180,7 +1181,7 @@ private fun ModeGlyph(icon: ImageVector, description: String, active: Boolean, b
             badge, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium,
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp),
         )
-        if (active) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(4.dp).clip(CircleShape).background(Color.White))
+        if (active) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(width = 12.dp, height = 1.5.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(1.dp)).background(Color.White))
     }
 }
 
@@ -1200,10 +1201,11 @@ private fun PlayDisc(isPlaying: Boolean, isLoading: Boolean, filled: Boolean, si
         isPlaying -> tr(R.string.widget_pause)
         else -> tr(R.string.widget_play)
     }
+    val discShape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
     Box(
         Modifier.size(size + 14.dp).testTag("playDisc")
             .liquidGlassPress(pressed, scaleDown = 0.93f)
-            .clip(CircleShape)
+            .clip(discShape)
             .semantics { contentDescription = discLabel }
             .clickable(pressed, indication = null, role = Role.Button, onClickLabel = discLabel) { haptics.playPauseToggle(); onClick() },
         contentAlignment = Alignment.Center,
@@ -1223,8 +1225,8 @@ private fun PlayDisc(isPlaying: Boolean, isLoading: Boolean, filled: Boolean, si
         if (!filled && glassOn) {
             com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
                 modifier = Modifier.size(size)
-                    .then(if (playRing) Modifier.border(2.dp, com.prism.music.ui.theme.PrismTokens.spectrumRing(), CircleShape) else Modifier),
-                shape = CircleShape,
+                    .then(if (playRing) Modifier.border(2.dp, com.prism.music.ui.theme.PrismTokens.spectrumRing(), discShape) else Modifier),
+                shape = discShape,
                 active = isPlaying,
                 pressed = isPressed,
                 elevation = 10.dp,
@@ -1233,11 +1235,11 @@ private fun PlayDisc(isPlaying: Boolean, isLoading: Boolean, filled: Boolean, si
             ) { discContent() }
         } else {
             Box(
-                Modifier.size(size).clip(CircleShape)
+                Modifier.size(size).clip(discShape)
                     .background(if (filled) Color.White else Color.White.copy(alpha = 0.10f))
                     .then(
-                        if (playRing) Modifier.border(2.dp, com.prism.music.ui.theme.PrismTokens.spectrumRing(), CircleShape)
-                        else if (filled && glassOn) Modifier.border(0.75.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+                        if (playRing) Modifier.border(2.dp, com.prism.music.ui.theme.PrismTokens.spectrumRing(), discShape)
+                        else if (filled && glassOn) Modifier.border(0.75.dp, Color.White.copy(alpha = 0.55f), discShape)
                         else Modifier,
                     ),
                 contentAlignment = Alignment.Center,
@@ -1571,11 +1573,12 @@ fun PlayerActionRow(
             }
         }
         if (pill) {
+            val pillBarShape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
             Box(
                 Modifier
-                    .clip(CircleShape)
-                    .background(ObsidianColors.SurfaceLevel2, CircleShape)
-                    .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2),
+                    .clip(pillBarShape)
+                    .background(ObsidianColors.SurfaceLevel2, pillBarShape)
+                    .obsidianSpecularStroke(pillBarShape, ObsidianStrokeTier.Level2),
             ) {
                 Row(
                     Modifier.padding(5.dp),
@@ -1696,7 +1699,7 @@ private fun PlayerButtonGlyph(
             val haptics = rememberHaptics()
             if (speed == 1f) BottomGlyph(PrismIcons.Speed, if (pitch == 0) tr(R.string.speed_pitch_2) else tr(R.string.speed_pitch_pitch_moved), pitch != 0, { onButton(b) }, width, enabled = !s.isLive)
             else Box(
-                Modifier.size(width = width, height = BOTTOM_ACTION_SIZE).clip(CircleShape).background(Color.White.copy(alpha = 0.16f))
+                Modifier.size(width = width, height = BOTTOM_ACTION_SIZE).clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.16f))
                     .clickable(onClickLabel = tr(R.string.speed_pitch, speedText(speed))) { haptics.tick(); onButton(b) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -1731,7 +1734,7 @@ private fun EpisodeActionRow(queueOpen: Boolean, onToggleQueue: () -> Unit) {
     val haptics = rememberHaptics()
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
-            shape = CircleShape,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
             elevation = 8.dp,
             fallbackBg = Color.White.copy(alpha = 0.10f),
             fallbackBorder = Color.White.copy(alpha = 0.16f),
@@ -1743,7 +1746,7 @@ private fun EpisodeActionRow(queueOpen: Boolean, onToggleQueue: () -> Unit) {
             ) {
                 val label = "${speed.toString().removeSuffix(".0")}×"
                 Box(
-                    Modifier.height(BOTTOM_ACTION_SIZE).clip(CircleShape)
+                    Modifier.height(BOTTOM_ACTION_SIZE).clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
                         .background(if (speed != 1f) Color.White.copy(alpha = 0.14f) else Color.Transparent)
                         .clickable(onClickLabel = tr(R.string.playback_speed, label)) {
                             haptics.tick()
@@ -1791,8 +1794,8 @@ private fun PillDivider() {
 private fun BoxScope.OnMark(on: Boolean) {
     val shown by animateFloatAsState(if (on) 1f else 0f, tween(com.prism.music.ui.theme.PrismTokens.Motion.STANDARD), label = "onMark")
     if (shown > 0f) Box(
-        Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(width = 14.dp * shown, height = 2.dp)
-            .clip(CircleShape).background(Color.White.copy(alpha = 0.90f)),
+        Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(width = 16.dp * shown, height = 1.5.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(1.dp)).background(Color.White.copy(alpha = 0.90f)),
     )
 }
 
@@ -1908,7 +1911,7 @@ fun CircleGlyph(icon: ImageVector, description: String, active: Boolean = false,
     com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
         modifier = modifier.size(40.dp)
             .liquidGlassPress(interaction, scaleDown = 0.92f),
-        shape = CircleShape,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
         active = active,
         pressed = isPressed,
         elevation = 6.dp,
@@ -1984,9 +1987,10 @@ fun OutputCaption() {
             }
         }
     }
+    val outputShape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
     if (glassOn) {
         com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
-            shape = CircleShape,
+            shape = outputShape,
             active = away,
             pressed = outputPressed,
             elevation = 4.dp,
@@ -1999,7 +2003,7 @@ fun OutputCaption() {
     } else {
         val glassOff = !settings.liquidGlass && !settings.frostedGlass
         Box(
-            Modifier.clip(CircleShape)
+            Modifier.clip(outputShape)
                 .background(
                     if (glassOff) {
                         if (away) Color(0xFF282830) else Color(0xFF1E1E24)
@@ -2048,10 +2052,11 @@ fun SleepBadge(modifier: Modifier = Modifier) {
             )
         }
     }
+    val sleepShape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
     if (glassOn) {
         com.prism.music.custom.CustomLiquidGlass.MediaGlassBox(
             modifier = modifier,
-            shape = CircleShape,
+            shape = sleepShape,
             active = true,
             pressed = sleepPressed,
             elevation = 4.dp,
@@ -2064,7 +2069,7 @@ fun SleepBadge(modifier: Modifier = Modifier) {
         val settings = LocalAppSettings.current
         val glassOff = !settings.liquidGlass && !settings.frostedGlass
         Box(
-            modifier.clip(CircleShape)
+            modifier.clip(sleepShape)
                 .background(if (glassOff) Color(0xFF1E1E24) else Color.Black.copy(alpha = 0.34f))
                 .then(sleepClick),
         ) { sleepContent() }
@@ -2220,11 +2225,12 @@ internal fun DeviceRow(
         Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(start = 14.dp, end = if (trailing != null) 6.dp else 16.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val deviceIconShape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
         Box(
-            Modifier.size(42.dp).clip(CircleShape)
+            Modifier.size(42.dp).clip(deviceIconShape)
                 .then(
                     if (selected) {
-                        Modifier.background(scheme.onSurface).border(1.5.dp, com.prism.music.ui.theme.PrismTokens.spectrumRing(), CircleShape)
+                        Modifier.background(scheme.onSurface).border(1.5.dp, com.prism.music.ui.theme.PrismTokens.spectrumRing(), deviceIconShape)
                     } else {
                         Modifier.background(com.prism.music.ui.components.glassFill(1.8f))
                     },
@@ -2372,11 +2378,12 @@ fun PlaybackOriginCaption(text: String, modifier: Modifier = Modifier, onClick: 
         modifier = modifier
             .then(
                 if (glassOn) {
+                    val originShape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
                     Modifier
-                        .clip(CircleShape)
+                        .clip(originShape)
                         .background(Color.White.copy(alpha = 0.08f))
                         .background(com.prism.music.custom.CustomLiquidGlass.topMeniscusBrush(dark = true, intensity = glassScale))
-                        .border(0.65.dp, com.prism.music.custom.CustomLiquidGlass.specularRimBrush(dark = true, intensity = glassScale * 0.85f), CircleShape)
+                        .border(0.65.dp, com.prism.music.custom.CustomLiquidGlass.specularRimBrush(dark = true, intensity = glassScale * 0.85f), originShape)
                         .clickable(onClick = onClick)
                         .padding(horizontal = 10.dp, vertical = 2.dp)
                 } else {

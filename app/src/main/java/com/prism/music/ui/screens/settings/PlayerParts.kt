@@ -341,9 +341,7 @@ internal fun SheetRow(
 private fun UntitledSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val scheme = MaterialTheme.colorScheme
     PrismSheet(onDismiss, containerColor = scheme.surfaceContainerLow, contentColor = scheme.onSurface, dragHandle = null) { _ ->
-        Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(scheme.onSurface.copy(alpha = 0.3f)))
-        }
+        com.prism.music.custom.CustomLiquidGlass.GlassDragHandle()
         Column(
             Modifier.fillMaxWidth().heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.85f).testTag(SettingsTags.SHEET)
                 .nestedScroll(KeepUpwardScroll).verticalScroll(rememberScrollState()).padding(bottom = 22.dp),
@@ -417,9 +415,9 @@ private fun PlainPlayerPhone(width: Dp) {
 private fun ObsidianSampleBox(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
     Box(
         modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF1A1A20), Color(0xFF0C0C10))))
-            .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp)),
+            .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(6.dp)),
         content = content,
     )
 }
@@ -442,7 +440,7 @@ internal fun PlayerArtistLinksSample(separate: Boolean) {
             Spacer(Modifier.height(4.dp))
             if (separate) Text(tr(R.string.opens_artist_page, names[1]), color = Color.White.copy(alpha = 0.8f), fontSize = 9.sp)
             else Row(
-                Modifier.clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                Modifier.clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) { names.forEach { Text(it, color = Color.White.copy(alpha = 0.8f), fontSize = 8.sp) } }
         }
@@ -453,7 +451,7 @@ internal fun PlayerArtistLinksSample(separate: Boolean) {
 internal fun PlayerTimesSample(times: PlayerTimes) {
     ObsidianSampleBox(Modifier.fillMaxWidth().height(44.dp)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 9.dp)) {
-            Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f))) {
+            Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(1.dp)).background(Color.White.copy(alpha = 0.22f))) {
                 Box(Modifier.fillMaxWidth(0.35f).height(3.dp).background(Color.White.copy(alpha = 0.92f)))
             }
             Spacer(Modifier.height(4.dp))
@@ -471,7 +469,7 @@ internal fun PlayerPanelSample(mode: PanelPlayer) {
     androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 18.dp, vertical = 6.dp)) {
         val w = size.width
         val h = size.height
-        drawRoundRect(ink.copy(alpha = 0.06f), cornerRadius = CornerRadius(10.dp.toPx()))
+        drawRoundRect(ink.copy(alpha = 0.06f), cornerRadius = CornerRadius(4.dp.toPx()))
         val controls = mode != PanelPlayer.HIDDEN
         val small = mode == PanelPlayer.SMALL
         val linesEnd = if (small) h * 0.76f else if (controls) h * 0.62f else h * 0.92f
@@ -480,7 +478,7 @@ internal fun PlayerPanelSample(mode: PanelPlayer) {
         while (y < linesEnd) {
             drawRoundRect(
                 ink.copy(alpha = if (i == 1) 0.85f else 0.3f), Offset(w * 0.12f, y),
-                Size(w * (if (i % 2 == 0) 0.62f else 0.74f), h * 0.07f), CornerRadius(h * 0.035f),
+                Size(w * (if (i % 2 == 0) 0.62f else 0.74f), h * 0.07f), CornerRadius(1.5.dp.toPx()),
             )
             y += h * 0.14f; i++
         }

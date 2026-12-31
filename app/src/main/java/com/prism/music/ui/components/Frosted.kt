@@ -597,7 +597,7 @@ fun frostFill(strength: Float = 1f): Color {
 @Composable
 fun FrostedPanel(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape = RoundedCornerShape(6.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {

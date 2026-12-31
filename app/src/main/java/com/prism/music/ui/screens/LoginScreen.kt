@@ -244,7 +244,7 @@ fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit, addAccount: Boolean = fa
 
     if (pasteDialog) {
         var text by remember { mutableStateOf("") }
-        AlertDialog(
+        com.prism.music.ui.components.NoctAlertDialog(
             onDismissRequest = { pasteDialog = false },
             title = { Text(tr(R.string.sign_in_with_a_cookie)) },
             text = {

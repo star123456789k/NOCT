@@ -58,7 +58,7 @@ fun ScheduleKeptBar(modifier: Modifier = Modifier) {
         // Never over the player (MainActivity leaves it out there).
         val glass = LocalAppSettings.current.glassEverywhere
         val (ink, action) = barInk(glass)
-        BarSurface(glass, RoundedCornerShape(20.dp), Modifier.widthIn(max = 520.dp)) {
+        BarSurface(glass, RoundedCornerShape(6.dp), Modifier.widthIn(max = 520.dp)) {
             Column(Modifier.padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
                 Text(
                     tr(R.string.day_and_night_switched_to_your, name, name),
@@ -119,7 +119,7 @@ fun LookUndoBar(modifier: Modifier = Modifier, overPlayer: Boolean = false) {
         // Glass samples the page, which the player covers: over the player it would show the wrong picture.
         val glass = LocalAppSettings.current.glassEverywhere && !overPlayer
         val (ink, action) = barInk(glass)
-        BarSurface(glass, RoundedCornerShape(50), Modifier.widthIn(max = 520.dp)) {
+        BarSurface(glass, RoundedCornerShape(4.dp), Modifier.widthIn(max = 520.dp)) {
             Row(
                 // The bar takes every touch on it, so none reaches what's under it (a Look card below once got the tap too).
                 Modifier.pointerInput(Unit) {

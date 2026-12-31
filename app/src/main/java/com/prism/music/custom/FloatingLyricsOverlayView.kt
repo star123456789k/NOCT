@@ -540,7 +540,7 @@ class FloatingLyricsOverlayView(
     }
 
     companion object {
-        const val NOCT_PILL_CORNER_RADIUS_DP: Float = 24f
+        const val NOCT_PILL_CORNER_RADIUS_DP: Float = 6f
         const val NOCT_PILL_MAX_WIDTH_FRACTION: Float = 0.86f
         const val NOCT_PILL_BLUR_ALPHA: Float = 0.86f
         const val NOCT_PILL_FALLBACK_ALPHA: Float = 0.90f
@@ -1158,11 +1158,11 @@ private fun NoctControlHudBar(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val hudShape = RoundedCornerShape(22.dp)
+    val hudShape = RoundedCornerShape(6.dp)
     Row(
         modifier = modifier
             .drawWithCache {
-                val rPx = 22.dp.toPx().coerceAtMost(size.height * 0.5f)
+                val rPx = 6.dp.toPx().coerceAtMost(size.height * 0.5f)
                 val catchlight = buildTopEllipticalCatchlight(size.width, size.height, 0.22f, 0.04f)
                 val strokePx = 0.75.dp.toPx()
                 onDrawBehind {
@@ -1263,7 +1263,7 @@ private fun HudIconAction(
     Box(
         modifier = Modifier
             .size(48.dp)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(4.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(bounded = true, radius = 24.dp, color = Color.White),
@@ -1288,14 +1288,17 @@ internal fun MiniRoundedAlbumArt(
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
+    val artShape = RoundedCornerShape(4.dp)
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(artShape)
             .background(Color(0xFF1D1D24))
             .drawBehind {
-                drawCircle(
+                val r = 4.dp.toPx()
+                drawRoundRect(
                     color = Color.White.copy(alpha = 0.14f),
+                    cornerRadius = CornerRadius(r, r),
                     style = Stroke(width = 0.6.dp.toPx()),
                 )
             },
@@ -1308,7 +1311,7 @@ internal fun MiniRoundedAlbumArt(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(size)
-                    .clip(CircleShape),
+                    .clip(artShape),
             )
         } else {
             Icon(

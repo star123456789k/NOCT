@@ -197,7 +197,7 @@ fun BringHistoryScreen(bottomPadding: Dp) {
         }
     }
     removing?.let { r ->
-        AlertDialog(
+        com.prism.music.ui.components.NoctAlertDialog(
             onDismissRequest = { removing = null },
             title = { Text(tr(R.string.imp_remove_title, r.label)) },
             text = { Text(tr(R.string.imp_remove_text)) },
@@ -422,7 +422,7 @@ fun ImportReviewScreen(bottomPadding: Dp) {
         list.forEach { m -> item(key = m.songKey) { ReviewCard(m) } }
     }
     confirming?.let { n ->
-        AlertDialog(
+        com.prism.music.ui.components.NoctAlertDialog(
             onDismissRequest = { confirming = null },
             title = { Text(tr(R.string.imp_take_best_for_all_title)) },
             text = { Text(trp(R.plurals.imp_take_best_for_all_text, n, count(n))) },
@@ -433,7 +433,7 @@ fun ImportReviewScreen(bottomPadding: Dp) {
                         val done = runCatching { c.imports.takeBestForAll() }.getOrDefault(0)
                         taking = false
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                            android.widget.Toast.makeText(context, trp(R.plurals.imp_took_best, done, count(done)), android.widget.Toast.LENGTH_SHORT).show()
+                            com.prism.music.ui.components.NoctToast.show(context, trp(R.plurals.imp_took_best, done, count(done)))
                         }
                     }
                 }, modifier = Modifier.testTag(IMPORT_TAKE_ALL_YES)) { Text(tr(R.string.imp_take_them)) }

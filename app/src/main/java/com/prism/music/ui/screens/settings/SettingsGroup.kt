@@ -56,20 +56,21 @@ import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
  * - 3-tier achromatic typography (`#F4F4F6` 15.sp Medium / `#80808C` 13.sp Regular / `white @ 22%` chevron)
  */
 internal object SettingsEditorialTokens {
-    val BareIconSize = 22.dp
+    val BareIconSize = 20.dp
     val BareIconGap = 16.dp
-    val RowHorizontalPadding = 16.dp
+    val RowHorizontalPadding = 20.dp
     val BareIconTint = Color(0xFFD4D4DC)
 
     const val MaxItemsPerCard = 4
-    val SectionSpacing = 30.dp
-    val InsetDividerStart = RowHorizontalPadding + BareIconSize + BareIconGap // 54.dp exact text-start alignment
-    val DividerColor = Color.White.copy(alpha = 0.05f)
-    val DividerThickness = 0.75.dp
+    val SectionSpacing = 32.dp
+    val InsetDividerStart = RowHorizontalPadding + BareIconSize + BareIconGap // 56.dp exact text-start alignment
+    val InsetDividerEnd = RowHorizontalPadding // 20.dp symmetric right inset
+    val DividerColor = Color.White.copy(alpha = 0.055f)
+    val DividerThickness = 0.5.dp
 
-    val SectionHeaderSize = 12.sp
-    val SectionHeaderTracking = 0.05.em
-    val SectionHeaderColor = ObsidianColors.TextSecondary
+    val SectionHeaderSize = 11.5.sp
+    val SectionHeaderTracking = 0.06.em
+    val SectionHeaderColor = Color(0xFF767682)
 
     val MenuTitleSize = 15.sp
     val MenuTitleColor = ObsidianColors.TextPrimary
@@ -85,16 +86,18 @@ val SettingsCardGlass = SemanticsPropertyKey<Boolean>("settings_card_glass")
 var SemanticsPropertyReceiver.settingsCardGlass by SettingsCardGlass
 
 /**
- * The surface of a settings card: Level 1 Matte Obsidian (`#141417`) + Top-Only Specular in dark mode,
- * and plain solid surface with flat hairline in Performance mode.
+ * The surface of a settings group or preview:
+ * - [flat] = true (NOCT v3.0 default for [SettingsGroup]): flat architectural layout directly on `#09090B` canvas.
+ * - [flat] = false (pinned preview / account blocks): `6.dp` smoked obsidian container with top catchlight.
  */
 @Composable
-fun Modifier.settingsCard(shape: Shape, tag: String = SettingsTags.GROUP_CARD): Modifier {
+fun Modifier.settingsCard(shape: Shape, tag: String = SettingsTags.GROUP_CARD, flat: Boolean = false): Modifier {
     val performance = LocalAppSettings.current.performanceMode
     val dark = LocalIsDark.current
     val glass = LocalFrosted.current && !performance
     val scheme = MaterialTheme.colorScheme
     val surface = when {
+        flat -> this
         performance && dark -> clip(shape).background(ObsidianColors.SurfaceLevel1).border(0.75.dp, Color.White.copy(alpha = 0.08f), shape)
         performance -> clip(shape).background(scheme.surfaceContainerHigh).border(1.dp, scheme.hairline, shape)
         dark -> clip(shape).background(ObsidianColors.SurfaceLevel1).obsidianSpecularStroke(shape, ObsidianStrokeTier.Level1)
@@ -104,8 +107,8 @@ fun Modifier.settingsCard(shape: Shape, tag: String = SettingsTags.GROUP_CARD): 
 }
 
 /**
- * One group of a settings page: an editorial 12.sp (+0.05.em, `#7E7E8A`) header above a Level 1 (`#141417`)
- * card with Top-Only Specular and left-indented hairline dividers (`white @ 5%`).
+ * NOCT v3.0 Flat Architectural Settings group:
+ * `20.dp`-aligned micro editorial header directly above flat rows on `#09090B` separated by `0.5.dp` (`56.dp`–`20.dp`) inset hairlines.
  */
 @Composable
 fun SettingsGroup(
@@ -146,7 +149,11 @@ fun SettingsGroup(
     }
     Column(modifier.fillMaxWidth().testTag(SettingsTags.GROUP)) {
         if (!title.isNullOrBlank()) Row(
-            Modifier.padding(start = 8.dp, end = 8.dp, bottom = if (info != null) 4.dp else 10.dp),
+            Modifier.padding(
+                start = SettingsEditorialTokens.RowHorizontalPadding,
+                end = SettingsEditorialTokens.RowHorizontalPadding,
+                bottom = if (info != null) 4.dp else 8.dp,
+            ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -158,20 +165,24 @@ fun SettingsGroup(
             if (info != null) InfoMark(open, title) { open = !open }
         }
         Column(
-            Modifier.fillMaxWidth().settingsCard(shape)
+            Modifier.fillMaxWidth().settingsCard(shape, flat = true)
                 .then(
                     if (glow.value > 0.02f) {
-                        Modifier.border((1.5f * glow.value).dp, Color.White.copy(alpha = 0.45f * glow.value), shape)
+                        Modifier.background(Color.White.copy(alpha = 0.06f * glow.value))
                     } else Modifier,
                 ),
         ) {
-            InfoText(open && info != null, info, Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+            InfoText(
+                open && info != null,
+                info,
+                Modifier.padding(horizontal = SettingsEditorialTokens.RowHorizontalPadding, vertical = 10.dp),
+            )
             HairlineColumn(content)
         }
     }
 }
 
-/** [content]'s children top to bottom, with an inset hairline (`white @ 5%`) between each two that take room. */
+/** [content]'s children top to bottom, with an inset hairline (`white @ 5.5%`, `0.5.dp`, left `56.dp`..right `20.dp`) between rows. */
 @Composable
 private fun HairlineColumn(content: @Composable () -> Unit) {
     val dark = LocalIsDark.current
@@ -185,8 +196,13 @@ private fun HairlineColumn(content: @Composable () -> Unit) {
             drawContent()
             val rtl = layoutDirection == LayoutDirection.Rtl
             val strokePx = strokeDp.toPx()
+            val endInsetPx = SettingsEditorialTokens.InsetDividerEnd.toPx()
             lines.forEach { (inset, y) ->
-                drawLine(color, Offset(if (rtl) 0f else inset, y), Offset(if (rtl) size.width - inset else size.width, y), strokePx)
+                val startX = if (rtl) endInsetPx else inset
+                val endX = if (rtl) size.width - inset else size.width - endInsetPx
+                if (endX > startX) {
+                    drawLine(color, Offset(startX, y), Offset(endX, y), strokePx)
+                }
             }
         },
     ) { measurables, constraints ->
@@ -200,7 +216,11 @@ private fun HairlineColumn(content: @Composable () -> Unit) {
             tops[i] = y
             // A sheet or dialog a row keeps beside itself takes no room, and gets no line.
             if (p.height > 0) {
-                if (any) found += Offset(((measurables[i].parentData as? HairlineInset)?.start ?: 16.dp).toPx(), y.toFloat())
+                if (any) {
+                    val startInset = (measurables[i].parentData as? HairlineInset)?.start
+                        ?: SettingsEditorialTokens.RowHorizontalPadding
+                    found += Offset(startInset.toPx(), y.toFloat())
+                }
                 any = true
             }
             y += p.height

@@ -108,7 +108,7 @@ object PlaylistAiPreprocessManager {
 
     private fun toast(context: Context, message: String) {
         val appCtx = context.applicationContext
-        mainHandler.post { Toast.makeText(appCtx, message, Toast.LENGTH_SHORT).show() }
+        mainHandler.post { com.prism.music.ui.components.NoctToast.show(appCtx, message) }
     }
 
     fun isRunning(): Boolean = _state.value.running
@@ -628,13 +628,10 @@ fun PlaylistPreprocessSheet(
     var options by remember { mutableStateOf(PlaylistAiPreprocessManager.Options()) }
     val fraction = if (st.total > 0) (st.processed.toFloat() / st.total.toFloat()).coerceIn(0f, 1f) else 0f
 
-    ModalBottomSheet(
+    com.prism.music.ui.components.NoctBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CustomLiquidGlass.glassSheetContainerColor(MaterialTheme.colorScheme.surface),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { CustomLiquidGlass.GlassDragHandle() },
+        pauseBackgroundEffects = false,
     ) {
         Column(
             modifier = Modifier
@@ -722,9 +719,9 @@ fun PlaylistPreprocessSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.20f))
-                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
@@ -762,6 +759,7 @@ fun PlaylistPreprocessSheet(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
+                        shape = RoundedCornerShape(4.dp),
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(trBi("닫기", "Close"))
@@ -776,6 +774,7 @@ fun PlaylistPreprocessSheet(
                             }
                         },
                         enabled = options.anySelected(),
+                        shape = RoundedCornerShape(4.dp),
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(trBi("사전 처리 시작", "Start"))
@@ -783,7 +782,7 @@ fun PlaylistPreprocessSheet(
                 }
 
                 if (confirmLargeBatch) {
-                    AlertDialog(
+                    com.prism.music.ui.components.NoctAlertDialog(
                         onDismissRequest = { confirmLargeBatch = false },
                         title = { Text(trBi("대량 AI 사전 처리 확인", "Confirm Large AI Batch")) },
                         text = {
@@ -801,12 +800,16 @@ fun PlaylistPreprocessSheet(
                                     PlaylistAiPreprocessManager.start(context, c, playlistTitle, songs, effectiveOptions)
                                     showConfig = false
                                 },
+                                shape = RoundedCornerShape(4.dp),
                             ) {
                                 Text(trBi("시작", "Start"))
                             }
                         },
                         dismissButton = {
-                            TextButton(onClick = { confirmLargeBatch = false }) {
+                            TextButton(
+                                onClick = { confirmLargeBatch = false },
+                                shape = RoundedCornerShape(4.dp),
+                            ) {
                                 Text(trBi("취소", "Cancel"))
                             }
                         },
@@ -880,12 +883,14 @@ fun PlaylistPreprocessSheet(
                     if (st.running) {
                         OutlinedButton(
                             onClick = { PlaylistAiPreprocessManager.cancel(context) },
+                            shape = RoundedCornerShape(4.dp),
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(trBi("중단", "Stop"))
                         }
                         Button(
                             onClick = onDismiss,
+                            shape = RoundedCornerShape(4.dp),
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(trBi("백그라운드 실행", "Run in Background"))
@@ -893,12 +898,14 @@ fun PlaylistPreprocessSheet(
                     } else {
                         OutlinedButton(
                             onClick = { showConfig = true },
+                            shape = RoundedCornerShape(4.dp),
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(trBi("다시 설정", "Configure Again"))
                         }
                         Button(
                             onClick = onDismiss,
+                            shape = RoundedCornerShape(4.dp),
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(trBi("닫기", "Close"))
@@ -921,7 +928,7 @@ private fun PreprocessOptionCheckRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(4.dp))
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(vertical = 4.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,

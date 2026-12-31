@@ -563,7 +563,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
     val ready = remember(songs, downloads, online) { if (online) null else songs.filter { c.availableOffline(it.id) }.map { it.id }.toSet() }
     val playable = remember(visible, ready) { if (ready == null) visible else visible.filter { it.id in ready } }
     val playFrom: (List<Song>, Song, QueueSource) -> Unit = { list, s, src ->
-        if (ready != null && s.id !in ready) Toast.makeText(context, tr(R.string.you_re_offline_and_this_song), Toast.LENGTH_SHORT).show()
+        if (ready != null && s.id !in ready) com.prism.music.ui.components.NoctToast.show(context, tr(R.string.you_re_offline_and_this_song))
         else {
             val q = if (ready == null) list else list.filter { it.id in ready }
             c.player.playTapped(q, q.indexOfFirst { it.id == s.id }.coerceAtLeast(0), src)
@@ -630,7 +630,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                     else c.library.setSaved(id, !now, orElse = if (type == CollectionType.ALBUM) live.page.playlistId else null)
                 if (!done) {
                     saved = now
-                    Toast.makeText(context, tr(R.string.couldn_t_update_your_library), Toast.LENGTH_SHORT).show()
+                    com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_update_your_library))
                 }
             }
         }
@@ -653,10 +653,10 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                     page.thumbnail, System.currentTimeMillis(),
                 ),
             )
-            Toast.makeText(context, if (savedHere) tr(R.string.removed_from_your_library) else tr(R.string.saved_to_your_library), Toast.LENGTH_SHORT).show()
+            com.prism.music.ui.components.NoctToast.show(context, if (savedHere) tr(R.string.removed_from_your_library) else tr(R.string.saved_to_your_library))
         } else if (savedHere) {
             c.prismLibrary.unsaveAlbum(page.id)
-            Toast.makeText(context, tr(R.string.removed_from_your_library), Toast.LENGTH_SHORT).show()
+            com.prism.music.ui.components.NoctToast.show(context, tr(R.string.removed_from_your_library))
         } else {
             val by = page.artists.joinToString(", ") { it.name }.ifBlank { page.subtitle }
             c.prismLibrary.saveAlbum(
@@ -665,7 +665,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                     page.thumbnail, page.playlistId, System.currentTimeMillis(),
                 ),
             )
-            Toast.makeText(context, tr(R.string.saved_to_your_library), Toast.LENGTH_SHORT).show()
+            com.prism.music.ui.components.NoctToast.show(context, tr(R.string.saved_to_your_library))
         }
     }
     val radioId = when (type) {
@@ -678,7 +678,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
             scope.launch {
                 runCatching { c.radio(null, rid) }.onSuccess { r ->
                     c.player.playQueue(r.songs, 0, QueueSource(QueueKind.RADIO, tr(R.string.radio, page.title)))
-                }.onFailure { Toast.makeText(context, tr(R.string.couldn_t_start_the_radio), Toast.LENGTH_SHORT).show() }
+                }.onFailure { com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_start_the_radio)) }
             }
         }
     }
@@ -705,14 +705,14 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                 // Asked to take them off the phone, it shouldn't fetch them again.
                 if (keptNow) c.keptPlaylists.set(page.id, false)
                 c.downloads.removeMany(page.songs.map { it.id })
-                Toast.makeText(context, trp(R.plurals.removed_n_downloads, n), Toast.LENGTH_SHORT).show()
+                com.prism.music.ui.components.NoctToast.show(context, trp(R.plurals.removed_n_downloads, n))
             }
         } else if (skippedCount == page.songs.size) {
-            Toast.makeText(context, tr(R.string.every_song_here_is_skipped), Toast.LENGTH_SHORT).show()
+            com.prism.music.ui.components.NoctToast.show(context, tr(R.string.every_song_here_is_skipped))
         } else {
             c.downloads.downloadAll(page.songs)
             val left = com.prism.music.download.PlaylistDownloads.wanted(page.songs, skipped, standIns).count { downloads.forRow(it.id, standIns)?.state != Download.STATE_COMPLETED }
-            Toast.makeText(context, tr(R.string.downloading, com.prism.music.data.model.songCount(left)), Toast.LENGTH_SHORT).show()
+            com.prism.music.ui.components.NoctToast.show(context, tr(R.string.downloading, com.prism.music.data.model.songCount(left)))
         }
     }
     /** A playlist's or album's song can be left out when all of it downloads (#221). */
@@ -749,11 +749,11 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
         })
         if (type == CollectionType.MOOD) return listOf(SheetItem(PrismIcons.PlaylistRemove, com.prism.music.trBi("이 분위기 모음에서 제외", "Remove from this mood mix")) {
             com.prism.music.custom.CustomMoodEffects.removeResolvedMood(context, s.id)
-            Toast.makeText(context, com.prism.music.trBi("'%s'에서 제외했습니다.", "Removed from '%s'.", page.title), Toast.LENGTH_SHORT).show()
+            com.prism.music.ui.components.NoctToast.show(context, com.prism.music.trBi("'%s'에서 제외했습니다.", "Removed from '%s'.", page.title))
         })
         if (type == CollectionType.PRISM) return listOf(SheetItem(PrismIcons.PlaylistRemove, tr(R.string.remove_from_this_playlist)) {
             c.prismLibrary.remove(page.id, s.id)
-            Toast.makeText(context, tr(R.string.removed_from, page.title), Toast.LENGTH_SHORT).show()
+            com.prism.music.ui.components.NoctToast.show(context, tr(R.string.removed_from, page.title))
         })
         val slot = slots[s.id]
         if (type != CollectionType.PLAYLIST || !live.page.owned || slot == null) return emptyList()
@@ -762,10 +762,10 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
             live.songs.value = before.filterNot { it.id == s.id }
             scope.launch {
                 runCatching { c.ytm.removeFromPlaylist(page.id, s.id, slot) }
-                    .onSuccess { Toast.makeText(context, tr(R.string.removed_from, page.title), Toast.LENGTH_SHORT).show() }
+                    .onSuccess { com.prism.music.ui.components.NoctToast.show(context, tr(R.string.removed_from, page.title)) }
                     .onFailure {
                         live.songs.value = before
-                        Toast.makeText(context, tr(R.string.couldn_t_remove_it, it.friendlyMessage()), Toast.LENGTH_SHORT).show()
+                        com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_remove_it, it.friendlyMessage()))
                     }
             }
         })
@@ -779,11 +779,11 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
         }
         type == CollectionType.MOOD -> com.prism.music.ui.components.SelectionRemover(page.title, asks = false, label = com.prism.music.trBi("분위기 모음에서 제외", "Remove from mood mix")) { picked ->
             picked.forEach { com.prism.music.custom.CustomMoodEffects.removeResolvedMood(context, it.id) }
-            Toast.makeText(context, com.prism.music.trBi("'%s'에서 %d곡을 제외했습니다.", "Removed %2\$d songs from '%1\$s'.", page.title, picked.size), Toast.LENGTH_SHORT).show()
+            com.prism.music.ui.components.NoctToast.show(context, com.prism.music.trBi("'%s'에서 %d곡을 제외했습니다.", "Removed %2\$d songs from '%1\$s'.", page.title, picked.size))
         }
         type == CollectionType.PRISM -> com.prism.music.ui.components.SelectionRemover(page.title, asks = false) { picked ->
             picked.forEach { c.prismLibrary.remove(page.id, it.id) }
-            Toast.makeText(context, tr(R.string.removed_from, page.title), Toast.LENGTH_SHORT).show()
+            com.prism.music.ui.components.NoctToast.show(context, tr(R.string.removed_from, page.title))
         }
         type == CollectionType.PLAYLIST && live.page.owned -> com.prism.music.ui.components.SelectionRemover(page.title, asks = true) { picked ->
             val gone = picked.filter { slots[it.id] != null }
@@ -798,11 +798,11 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                 // Picked songs without the playlist's id for removing them (not loaded: offline, or a kept copy) weren't
                 // removed either: said, not "Removed".
                 val skipped = gone.size < picked.size
-                if (failed.isEmpty() && !skipped) Toast.makeText(context, tr(R.string.removed_from, page.title), Toast.LENGTH_SHORT).show()
+                if (failed.isEmpty() && !skipped) com.prism.music.ui.components.NoctToast.show(context, tr(R.string.removed_from, page.title))
                 else {
                     live.songs.value = before.filter { s -> gone.none { it.id == s.id } || failed.any { it.id == s.id } }
                     val why = error?.friendlyMessage() ?: tr(R.string.try_again_in_a_moment)
-                    Toast.makeText(context, tr(R.string.couldn_t_remove_it, why), Toast.LENGTH_SHORT).show()
+                    com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_remove_it, why))
                 }
             }
         }
@@ -810,7 +810,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
     }
 
     confirm?.let { (text, action) ->
-        AlertDialog(
+        com.prism.music.ui.components.NoctAlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text(tr(R.string.delete_downloads)) },
             text = { Text(text) },
@@ -844,10 +844,10 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
     val reorder = rememberLazyReorder(listState, songs)
     fun startRearranging() {
         when {
-            loadingMore -> Toast.makeText(context, tr(R.string.wait_a_moment_the_rest_of), Toast.LENGTH_SHORT).show()
+            loadingMore -> com.prism.music.ui.components.NoctToast.show(context, tr(R.string.wait_a_moment_the_rest_of))
             // A song in it twice: which copy moved can't be told apart here.
             type == CollectionType.PLAYLIST && songs.distinctBy { it.id }.size != songs.size ->
-                Toast.makeText(context, tr(R.string.this_playlist_has_a_song_in), Toast.LENGTH_LONG).show()
+                com.prism.music.ui.components.NoctToast.show(context, tr(R.string.this_playlist_has_a_song_in), longDuration = true)
             else -> {
                 if (sort != SortMode.DEFAULT) pickSort(SortMode.DEFAULT)
                 if (groupByGenre) toggleGenreGroups()
@@ -870,7 +870,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
         // somewhere else on YouTube than on the page, so it isn't made.
         if (slot == null || successor != null && next == null) {
             live.songs.value = before
-            Toast.makeText(context, tr(R.string.couldn_t_move_it_here_open), Toast.LENGTH_SHORT).show()
+            com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_move_it_here_open))
             return
         }
         scope.launch {
@@ -881,7 +881,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                         val k = indexOfFirst { it.id == moved.id }
                         if (k >= 0) { removeAt(k); add(before.indexOfFirst { it.id == moved.id }.coerceIn(0, size), moved) }
                     }
-                    Toast.makeText(context, tr(R.string.couldn_t_move_it, it.friendlyMessage()), Toast.LENGTH_SHORT).show()
+                    com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_move_it, it.friendlyMessage()))
                 }
             }
         }
@@ -1240,7 +1240,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                 if (keepable) add(
                     SheetItem(if (keptNow) PrismIcons.SyncOff else PrismIcons.Sync, if (keptNow) tr(R.string.stop_keeping_downloaded) else tr(R.string.keep_downloaded)) {
                         c.keptPlaylists.set(page.id, !keptNow)
-                        Toast.makeText(context, if (keptNow) tr(R.string.new_songs_here_won_t_download) else tr(R.string.new_songs_here_will_download), Toast.LENGTH_SHORT).show()
+                        com.prism.music.ui.components.NoctToast.show(context, if (keptNow) tr(R.string.new_songs_here_won_t_download) else tr(R.string.new_songs_here_will_download))
                     },
                 )
                 live.page.artists.firstOrNull { it.id != null }?.let { a -> add(SheetItem(PrismIcons.Person, tr(R.string.go_to, a.name)) { nav.go(Routes.artist(a.id!!)) }) }
@@ -1260,7 +1260,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                     val out = excludedLists.any { it.id == listId }
                     add(SheetItem(PrismIcons.Block, if (out) tr(R.string.back_in_my_taste) else tr(R.string.leave_out_of_my_taste)) {
                         c.exclusions.setPlaylist(com.prism.music.data.foryou.Excluded(listId, title, art), !out)
-                        Toast.makeText(context, if (out) tr(R.string.its_plays_count_towards_your_recommendations) else tr(R.string.its_plays_won_t_shape_your), Toast.LENGTH_SHORT).show()
+                        com.prism.music.ui.components.NoctToast.show(context, if (out) tr(R.string.its_plays_count_towards_your_recommendations) else tr(R.string.its_plays_won_t_shape_your))
                     })
                 }
                 // #407: an icon on the Home screen that starts this playlist playing (Samsung Routines can run it too).
@@ -1277,7 +1277,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                 // 1.8.3: the same song twice (a video and its song, two uploads), from a list one can take songs out of.
                 if (selectRemover != null && type != CollectionType.TAG && type != CollectionType.MOOD) add(SheetItem(PrismIcons.Copy, tr(R.string.find_duplicates)) {
                     val found = com.prism.music.data.Duplicates.find(songs)
-                    if (found.isEmpty()) Toast.makeText(context, tr(R.string.no_song_is_here_twice), Toast.LENGTH_SHORT).show() else dupes = found
+                    if (found.isEmpty()) com.prism.music.ui.components.NoctToast.show(context, tr(R.string.no_song_is_here_twice)) else dupes = found
                 })
                 if ((type == CollectionType.PLAYLIST && live.page.owned) || type == CollectionType.PRISM) add(SheetItem(PrismIcons.Delete, tr(R.string.delete_playlist_2), danger = true) { deleting = true })
             }
@@ -1349,13 +1349,13 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                 }.onSuccess {
                     title = t; description = d.ifBlank { null }; privacy = p
                     c.library.refreshCollections()
-                    Toast.makeText(context, tr(R.string.saved_2), Toast.LENGTH_SHORT).show()
-                }.onFailure { Toast.makeText(context, tr(R.string.couldn_t_save, it.friendlyMessage()), Toast.LENGTH_SHORT).show() }
+                    com.prism.music.ui.components.NoctToast.show(context, tr(R.string.saved_2))
+                }.onFailure { com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_save, it.friendlyMessage())) }
             }
         }
     }
     transitionOpen?.let { p -> TransitionEditor(p) { transitionOpen = null } }
-    if (deleting && type == CollectionType.TAG) AlertDialog(
+    if (deleting && type == CollectionType.TAG) com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = { deleting = false },
         title = { Text(tr(R.string.delete_tag)) },
         text = { Text(tr(R.string.delete_the_tag_its_songs_stay, page.title)) },
@@ -1367,7 +1367,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
             }) { Text(tr(R.string.delete), color = MaterialTheme.colorScheme.error) }
         },
         dismissButton = { PrismTextButton(onClick = { deleting = false }) { Text(tr(R.string.cancel)) } },
-    ) else if (deleting) AlertDialog(
+    ) else if (deleting) com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = { deleting = false },
         title = { Text(tr(R.string.delete_playlist)) },
         text = { Text(if (type == CollectionType.PRISM) tr(R.string.will_be_deleted_from_this_phone, title) else tr(R.string.will_be_deleted_from_your_youtube, title)) },
@@ -1379,7 +1379,7 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                 scope.launch {
                     c.library.deletePlaylist(PlaylistItem(page.id, title, "", page.thumbnail))
                         .onSuccess { nav.back() }
-                        .onFailure { Toast.makeText(context, tr(R.string.couldn_t_delete, title, it.friendlyMessage()), Toast.LENGTH_LONG).show() }
+                        .onFailure { com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_delete, title, it.friendlyMessage()), longDuration = true) }
                 }
             }) { Text(tr(R.string.delete), color = MaterialTheme.colorScheme.error) }
         },
@@ -1544,7 +1544,7 @@ private fun Header(
                     Icon(when (type) { CollectionType.DOWNLOADS -> PrismIcons.DownloadDone; CollectionType.LIKED -> PrismIcons.HeartFilled; else -> PrismIcons.QueueMusic }, null, Modifier.size(96.dp), tint = scheme.onPrimary)
                 }
             }
-            if (coverKey != null) GlassSurface(Modifier.align(Alignment.BottomEnd).padding(10.dp).size(40.dp), shape = RoundedCornerShape(50), onMedia = true, inPage = true) {
+            if (coverKey != null) GlassSurface(Modifier.align(Alignment.BottomEnd).padding(10.dp).size(40.dp), shape = RoundedCornerShape(4.dp), onMedia = true, inPage = true) {
                 Box(contentAlignment = Alignment.Center) { Icon(PrismIcons.Edit, tr(R.string.change_picture), Modifier.size(20.dp)) }
             }
         }
@@ -1613,7 +1613,7 @@ private fun HeaderDetails(page: CollectionPage, centred: Boolean, privacy: Strin
             )
         }
         if (saved != null) {
-            val pillShape = RoundedCornerShape(50)
+            val pillShape = RoundedCornerShape(4.dp)
             Row(
                 Modifier.padding(top = 10.dp).clip(pillShape)
                     .background(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2)
@@ -1787,10 +1787,11 @@ private fun HeroHeader(
                     ),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val fallbackShape = RoundedCornerShape(6.dp)
                     Box(
-                        Modifier.size(144.dp).clip(CircleShape)
+                        Modifier.size(144.dp).clip(fallbackShape)
                             .background(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2)
-                            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2),
+                            .obsidianSpecularStroke(fallbackShape, ObsidianStrokeTier.Level2),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(when (type) { CollectionType.DOWNLOADS -> PrismIcons.DownloadDone; CollectionType.LIKED -> PrismIcons.HeartFilled; CollectionType.ALBUM -> PrismIcons.Album; else -> PrismIcons.QueueMusic }, null, Modifier.size(60.dp), tint = com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary)
@@ -1916,7 +1917,7 @@ internal fun EditPlaylistDialog(title: String, description: String, privacy: Str
     var t by remember { mutableStateOf(title) }
     var d by remember { mutableStateOf(description) }
     var p by remember { mutableStateOf(privacy ?: "PRIVATE") }
-    AlertDialog(
+    com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.edit_playlist)) },
         text = {
@@ -1955,7 +1956,7 @@ internal fun CoverSheet(key: String, title: String, songs: List<Song>, onDismiss
     if (making) { CoverMakerSheet(key, title) { making = false; onDismiss() }; return }
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
-            if (!c.covers.usePhoto(key, uri)) Toast.makeText(context, tr(R.string.couldn_t_use_that_picture), Toast.LENGTH_SHORT).show()
+            if (!c.covers.usePhoto(key, uri)) com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_use_that_picture))
             onDismiss()
         }
     }
@@ -2201,7 +2202,7 @@ private fun SmartMeasureRow(rules: com.prism.music.data.SmartRules, unmeasured: 
             scope.launch {
                 val ids = c.smart.unmeasuredIds(rules, com.prism.music.data.SmartMeasure.AT_ONCE)
                 val streams = c.smartMeasure.start(ids)
-                if (!streams) Toast.makeText(context, tr(R.string.on_wi_fi_songs_not_on_the_phone_are_measured_too), Toast.LENGTH_LONG).show()
+                if (!streams) com.prism.music.ui.components.NoctToast.show(context, tr(R.string.on_wi_fi_songs_not_on_the_phone_are_measured_too), longDuration = true)
             }
         }, modifier = Modifier.testTag("measureNow")) { Text(tr(R.string.measure_now)) }
     }
@@ -2211,7 +2212,7 @@ private fun SmartMeasureRow(rules: com.prism.music.data.SmartRules, unmeasured: 
 @Composable
 private fun RenameTagDialog(tag: String, onDismiss: () -> Unit, onRename: (String) -> Unit) {
     var name by remember { mutableStateOf(tag) }
-    AlertDialog(
+    com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.rename_tag)) },
         text = {

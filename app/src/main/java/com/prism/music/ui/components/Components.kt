@@ -31,6 +31,8 @@ import com.prism.music.ui.theme.obsidian.obsidianMarqueeEdgeFade
 import com.prism.music.ui.theme.obsidian.rememberMarqueeLeadingFadeAlpha
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
@@ -46,10 +48,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -841,56 +845,51 @@ fun MarqueeText(text: String, modifier: Modifier = Modifier, style: androidx.com
     )
 }
 
-/** A search pill for filtering a list in place ("Search in playlist"), as you type. [container] defaults to the theme's. */
+/** NOCT v3.0 6.dp recessed obsidian search slot (`#16161B`) with idle bottom hairline and pure-white focus line. */
 @Composable
 fun SearchField(query: String, hint: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, container: Color = Color.Unspecified) {
-    val scheme = MaterialTheme.colorScheme
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    val settings = com.prism.music.ui.theme.LocalAppSettings.current
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass
-    val extendedGlass = com.prism.music.custom.CustomLiquidGlass.isEnabled()
-    val glassScale = com.prism.music.custom.CustomLiquidGlass.intensityScale()
-    val dark = LocalIsDark.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val slotShape = RoundedCornerShape(6.dp)
     val resolvedBg = when {
         container != Color.Unspecified -> container
-        glassOff -> ObsidianColors.SurfaceLevel2
-        else -> ObsidianColors.SurfaceLevel2
+        focused -> Color(0xFF1A1A21)
+        else -> Color(0xFF16161B)
     }
+    val bottomLineColor = if (focused) Color.White else Color.White.copy(alpha = 0.06f)
+    val bottomLineWidth = if (focused) 1.5.dp else 0.75.dp
     Row(
-        modifier.fillMaxWidth().height(48.dp).clip(CircleShape)
+        modifier.fillMaxWidth().height(48.dp).clip(slotShape)
             .background(resolvedBg)
-            .then(
-                if (extendedGlass) {
-                    with(com.prism.music.custom.CustomLiquidGlass) {
-                        Modifier.liquidGlassChrome(
-                            shape = CircleShape,
-                            dark = dark,
-                            intensity = glassScale * 0.80f,
-                            borderWidth = 0.75.dp,
-                        )
-                    }
-                } else {
-                    Modifier.obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.LEVEL_2)
-                },
-            )
-            .padding(start = 16.dp, end = 4.dp),
+            .drawBehind {
+                val strokePx = bottomLineWidth.toPx()
+                drawLine(
+                    color = bottomLineColor,
+                    start = Offset(0f, size.height - strokePx / 2f),
+                    end = Offset(size.width, size.height - strokePx / 2f),
+                    strokeWidth = strokePx,
+                )
+            }
+            .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(PrismIcons.Search, null, Modifier.size(20.dp), tint = ObsidianColors.TextSecondary)
+        Icon(PrismIcons.Search, null, Modifier.size(19.dp), tint = if (focused) ObsidianColors.TextPrimary else ObsidianColors.TextSecondary)
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = ObsidianColors.TextTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             androidx.compose.foundation.text.BasicTextField(
                 query, onChange, singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = ObsidianColors.TextPrimary),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(scheme.primary),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+                interactionSource = interactionSource,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focus.clearFocus() }),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         if (query.isNotEmpty()) IconButton(onClick = { onChange(""); focus.clearFocus() }) {
-            Icon(PrismIcons.Close, tr(R.string.clear_search), Modifier.size(20.dp), tint = ObsidianColors.TextSecondary)
+            Icon(PrismIcons.Close, tr(R.string.clear_search), Modifier.size(19.dp), tint = ObsidianColors.TextSecondary)
         }
     }
 }
@@ -958,18 +957,32 @@ fun PrismSheet(
             Modifier
                 .fillMaxWidth()
                 .obsidianModalSheetSurface(shape = sheetShape, denseTextOverlay = false)
+                .drawBehind {
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.16f),
+                        start = Offset(0f, 0.375.dp.toPx()),
+                        end = Offset(size.width, 0.375.dp.toPx()),
+                        strokeWidth = 0.75.dp.toPx(),
+                    )
+                }
                 .nestedScroll(keep)
         }
-        Column(sheetMod) {
-            if (dragHandle != null) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    dragHandle()
+        Box(sheetMod) {
+            Column(Modifier.fillMaxWidth()) {
+                if (dragHandle != null) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        dragHandle()
+                    }
                 }
+                content(close)
             }
-            content(close)
+            NoctToastOverlay(
+                bottomPadding = 16.dp,
+                modifier = Modifier.navigationBarsPadding(),
+            )
         }
     }
 }
@@ -1509,16 +1522,17 @@ internal fun PickerRow(
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
+        val checkShape = RoundedCornerShape(4.dp)
         if (mark != null) Box(
             Modifier.size(48.dp).testTag("inPlaylist:$id")
                 .semantics { contentDescription = mark },
             contentAlignment = Alignment.Center,
         ) {
             Box(
-                Modifier.size(24.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface),
+                Modifier.size(22.dp).clip(checkShape).background(MaterialTheme.colorScheme.onSurface),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(PrismIcons.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.surface)
+                Icon(PrismIcons.Check, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.surface)
             }
         }
         // L5 (#430): ticked to be added to with others, by the sheet's button.
@@ -1530,10 +1544,10 @@ internal fun PickerRow(
         ) {
             val ink = MaterialTheme.colorScheme.onSurface
             Box(
-                Modifier.size(24.dp).clip(CircleShape)
-                    .then(if (ticked) Modifier.background(ink) else Modifier.border(2.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)),
+                Modifier.size(22.dp).clip(checkShape)
+                    .then(if (ticked) Modifier.background(ink) else Modifier.border(1.5.dp, MaterialTheme.colorScheme.onSurfaceVariant, checkShape)),
                 contentAlignment = Alignment.Center,
-            ) { if (ticked) Icon(PrismIcons.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.surface) }
+            ) { if (ticked) Icon(PrismIcons.Check, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.surface) }
         }
     }
 }
@@ -1554,7 +1568,7 @@ internal fun addedMessage(result: com.prism.music.data.innertube.YouTubeMusic.Pl
 fun NewPlaylistDialog(onDismiss: () -> Unit, local: Boolean = false, onCreate: (name: String, privacy: String) -> Unit) {
     var name by remember { mutableStateOf("") }
     var privacy by remember { mutableStateOf("PRIVATE") }
-    AlertDialog(
+    NoctAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.new_playlist)) },
         text = {
@@ -1620,22 +1634,34 @@ fun PrismDropdownMenu(
     val scheme = MaterialTheme.colorScheme
     val glassOff = !settings.liquidGlass && !settings.frostedGlass
     val useDarkMenu = onMedia || dark
-    val menuShape = RoundedCornerShape(18.dp)
+    val menuShape = RoundedCornerShape(6.dp)
 
     val containerColor = when {
-        glassOff -> if (onMedia) ObsidianColors.SurfaceLevel2 else ObsidianColors.SurfaceLevel1
-        useDarkMenu -> ObsidianColors.SurfaceLevel2.copy(alpha = 0.94f)
-        else -> Color(0xFFF6F8FC).copy(alpha = 0.92f)
+        useDarkMenu -> Color(0xFF18181E)
+        else -> Color(0xFFF6F8FC).copy(alpha = 0.96f)
     }
-    val borderStroke = androidx.compose.foundation.BorderStroke(
-        0.75.dp,
-        com.prism.music.custom.CustomLiquidGlass.specularGlassBorderBrush(dark = useDarkMenu, elevated = true),
-    )
+    val borderStroke = if (useDarkMenu) {
+        androidx.compose.foundation.BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f))
+    } else {
+        androidx.compose.foundation.BorderStroke(
+            0.75.dp,
+            com.prism.music.custom.CustomLiquidGlass.specularGlassBorderBrush(dark = false, elevated = true),
+        )
+    }
 
     androidx.compose.material3.DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = modifier,
+        modifier = modifier.drawBehind {
+            if (useDarkMenu) {
+                drawLine(
+                    color = Color.White.copy(alpha = 0.16f),
+                    start = Offset(0f, 0.375.dp.toPx()),
+                    end = Offset(size.width, 0.375.dp.toPx()),
+                    strokeWidth = 0.75.dp.toPx(),
+                )
+            }
+        },
         shape = menuShape,
         containerColor = containerColor,
         tonalElevation = 0.dp,
@@ -1663,7 +1689,7 @@ fun <T> SortButton(options: List<T>, selected: T, label: (T) -> String, modifier
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         Row(
-            Modifier.clip(CircleShape).clickable { open = true }.padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.clip(RoundedCornerShape(4.dp)).clickable { open = true }.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(PrismIcons.Sort, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)

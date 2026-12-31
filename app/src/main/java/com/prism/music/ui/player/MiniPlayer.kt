@@ -125,31 +125,38 @@ fun MiniPlayer(
         }
     }
 
-    // Card: the full-width piece of glass over the tab bar, its progress line along the bottom.
-    val bar = style == MiniPlayerStyle.CARD
-    val height = when (style) { MiniPlayerStyle.CARD -> 64.dp; MiniPlayerStyle.SLIM -> 54.dp; MiniPlayerStyle.PILL -> 56.dp }
-    val shape = when (style) {
-        MiniPlayerStyle.CARD -> ui.shape(com.prism.music.ui.theme.AppCorners.Large)
-        MiniPlayerStyle.SLIM -> ui.shape(com.prism.music.ui.theme.AppCorners.Large)
-        MiniPlayerStyle.PILL -> com.prism.music.ui.theme.AppCorners.Pill
-    }
-    val artSize = when (style) { MiniPlayerStyle.CARD -> 44.dp; MiniPlayerStyle.SLIM -> 40.dp; MiniPlayerStyle.PILL -> 44.dp }
-    val artShape = if (style == MiniPlayerStyle.PILL) com.prism.music.ui.theme.AppCorners.Pill else ui.shape(com.prism.music.ui.theme.AppCorners.Small)
+    // NOCT v3.0 docked console mini player: 58.dp height, 42.dp 4.dp artwork, top 1.5.dp full-width progress horizon.
+    val height = 58.dp
+    val shape = if (bare) RoundedCornerShape(0.dp) else RoundedCornerShape(4.dp)
+    val artSize = 42.dp
+    val artShape = RoundedCornerShape(4.dp)
     // The shown song's length with its shown place (the chosen song's during a skip-blend, Q0), not the one fading out's.
     fun fraction() = (position.value.toFloat() / pc.shownDuration.coerceAtLeast(1)).coerceIn(0f, 1f)
     val dark = com.prism.music.ui.theme.LocalIsDark.current
-    // #231 (1.7.9.2): the progress in your accent, plain ink or the cover's color instead of the split light.
     val progressBrush = if (settings.miniProgress == MiniProgress.NONE) {
         null
     } else {
         miniProgressBrush(settings.view.miniProgressColor, com.prism.music.data.PlaylistCovers.artOf(s), dark)
     }
-    // The same piece of glass as the tab bar under it, with the tab bar's own Background (see-through, solid…): Card used
-    // to turn into a solid bar with the progress along its top whenever Frosted Glass was off (owner, 1.7.6).
-    val tint = com.prism.music.navFill(settings.navBarFill)
     val surface: @Composable (Modifier, @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) -> Unit = { m, content ->
-        if (bare) Box(m, content = content)
-        else GlassSurface(m, shape = shape, tint = tint, scrimFloor = true, liveBlur = false, content = content)
+        if (bare) {
+            Box(m, content = content)
+        } else {
+            val wideBg = if (dark) Color(0xFF141418).copy(alpha = 0.96f) else scheme.surfaceContainerHigh
+            val wideBorder = if (dark) Color.White.copy(alpha = 0.08f) else scheme.outlineVariant.copy(alpha = 0.45f)
+            Box(
+                m
+                    .clip(shape)
+                    .background(wideBg)
+                    .drawBehind {
+                        drawRect(
+                            color = wideBorder,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.75.dp.toPx()),
+                        )
+                    },
+                content = content,
+            )
+        }
     }
 
     val osAnimatorScale = com.prism.music.ui.theme.obsidian.rememberOsAnimatorDurationScale()
@@ -159,7 +166,7 @@ fun MiniPlayer(
         animatorDurationScale = osAnimatorScale,
     )
     val flightEnabled = settings.view.coverFlight && !motionReduced
-    val miniArtCornerDp = if (style == MiniPlayerStyle.PILL) artSize / 2 else 8.dp
+    val miniArtCornerDp = 4.dp
     surface(
         modifier
             .fillMaxWidth()
@@ -319,7 +326,7 @@ fun MiniPlayer(
                 onClick = onOpen,
                 onLongClick = { haptics.click(); menu = true },
             )
-                .padding(start = if (style == MiniPlayerStyle.PILL) 6.dp else if (bar) 12.dp else 10.dp, end = if (style == MiniPlayerStyle.PILL) 8.dp else if (bar) 8.dp else 6.dp),
+                .padding(start = 20.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val glassOn = CustomLiquidGlass.isEnabled()
@@ -428,28 +435,34 @@ fun MiniPlayer(
             }
         }
         if (settings.miniProgress == MiniProgress.LINE) {
-            val horizontalInset = if (style == MiniPlayerStyle.PILL) 32.dp else 24.dp
             val activeColor = if (dark) Color.White else scheme.onSurface
-            val trackColor = activeColor.copy(alpha = 0.14f)
+            val trackColor = if (dark) Color.White.copy(alpha = 0.08f) else scheme.outlineVariant.copy(alpha = 0.35f)
             Canvas(
                 Modifier
                     .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .padding(start = horizontalInset, end = horizontalInset, bottom = 2.dp)
-                    .height(1.dp),
+                    .align(Alignment.TopCenter)
+                    .height(1.5.dp),
             ) {
                 val y = size.height * 0.5f
-                val stroke = 1.dp.toPx()
-                drawLine(trackColor, Offset(0f, y), Offset(size.width, y), stroke, StrokeCap.Round)
+                val stroke = 1.5.dp.toPx()
+                drawLine(trackColor, Offset(0f, y), Offset(size.width, y), stroke, StrokeCap.Butt)
                 val f = fraction()
                 if (f > 0f) {
                     if (progressBrush != null) {
-                        drawLine(progressBrush, Offset(0f, y), Offset(size.width * f, y), stroke, StrokeCap.Round)
+                        drawLine(progressBrush, Offset(0f, y), Offset(size.width * f, y), stroke, StrokeCap.Butt)
                     } else {
-                        drawLine(activeColor, Offset(0f, y), Offset(size.width * f, y), stroke, StrokeCap.Round)
+                        drawLine(activeColor, Offset(0f, y), Offset(size.width * f, y), stroke, StrokeCap.Butt)
                     }
                 }
             }
+        } else {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .height(0.5.dp)
+                    .background(if (dark) Color.White.copy(alpha = 0.08f) else scheme.outlineVariant.copy(alpha = 0.35f)),
+            )
         }
     }
 }

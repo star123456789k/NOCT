@@ -76,7 +76,7 @@ import kotlin.random.Random
 /** Offset Ring geometry for Aesthetic Cover Studio preset & color swatch selection. */
 internal val COVER_STUDIO_OFFSET_RING_WIDTH = 1.5.dp
 internal val COVER_STUDIO_OFFSET_RING_GAP = 2.dp
-internal val COVER_STUDIO_PRESET_OUTER_RADIUS = 17.5.dp
+internal val COVER_STUDIO_PRESET_OUTER_RADIUS = 6.dp
 
 private enum class CustomColorSlot(private val labelKo: String, private val labelEn: String) {
     BG("배경", "BG"),
@@ -129,33 +129,20 @@ fun AestheticCoverStudioSheet(
         config.customSecondary != null ||
         config.customAccent != null
 
-    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-
-    PauseBackgroundEffectsWhileOpen()
-    ModalBottomSheet(
-        onDismissRequest = { if (!saving) onDismiss() },
+    com.prism.music.ui.components.NoctBottomSheet(
+        onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.Transparent,
-        contentColor = ObsidianColors.TextPrimary,
-        tonalElevation = 0.dp,
-        scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
-        shape = sheetShape,
-        dragHandle = null,
+        dismissGuard = { !saving },
+        useCustomSurfaceOnly = true,
+        strokeTier = ObsidianStrokeTier.FloatingGlass,
     ) {
-        CustomLiquidGlass.ApplyModalWindowBlur()
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(sheetShape)
-                .background(ObsidianColors.SurfaceLevel1)
-                .obsidianSpecularStroke(sheetShape, ObsidianStrokeTier.FloatingGlass)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(bottom = 24.dp),
         ) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CustomLiquidGlass.GlassDragHandle()
-            }
 
             // 상단 타이틀 + 랜덤 / 구도 변주 버튼
             Row(
@@ -212,7 +199,7 @@ fun AestheticCoverStudioSheet(
                     .padding(vertical = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                val previewShape = RoundedCornerShape(20.dp)
+                val previewShape = RoundedCornerShape(4.dp)
                 Canvas(
                     Modifier
                         .size(228.dp)
@@ -237,13 +224,13 @@ fun AestheticCoverStudioSheet(
                     }
                     val ringPadding = COVER_STUDIO_OFFSET_RING_WIDTH + COVER_STUDIO_OFFSET_RING_GAP
                     val outerShape = RoundedCornerShape(COVER_STUDIO_PRESET_OUTER_RADIUS)
-                    val gapShape = concentricShape(COVER_STUDIO_PRESET_OUTER_RADIUS, COVER_STUDIO_OFFSET_RING_WIDTH)
-                    val innerShape = concentricShape(COVER_STUDIO_PRESET_OUTER_RADIUS, ringPadding)
+                    val gapShape = RoundedCornerShape(5.dp)
+                    val innerShape = RoundedCornerShape(4.dp)
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .width(80.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(4.dp))
                             .clickable { config = config.copy(style = style) }
                             .padding(vertical = 2.dp),
                     ) {
@@ -298,7 +285,7 @@ fun AestheticCoverStudioSheet(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .width(66.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(4.dp))
                             .clickable {
                                 config = config.copy(
                                     palette = pal,
@@ -378,7 +365,7 @@ fun AestheticCoverStudioSheet(
                         style = MaterialTheme.typography.labelMedium,
                         color = ObsidianColors.TextPrimary,
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(RoundedCornerShape(4.dp))
                             .clickable {
                                 config = config.copy(
                                     customBgDeep = null,
@@ -548,7 +535,7 @@ fun AestheticCoverStudioSheet(
                 Row(
                     modifier = Modifier
                         .height(48.dp)
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(4.dp))
                         .background(ObsidianColors.AnchorFill)
                         .clickable(enabled = !saving) {
                             if (saving) return@clickable
@@ -566,10 +553,10 @@ fun AestheticCoverStudioSheet(
                                 }.getOrDefault(false)
                                 saving = false
                                 if (ok) {
-                                    Toast.makeText(context, trBi("에스테틱 커버가 적용되었습니다", "Aesthetic cover applied"), Toast.LENGTH_SHORT).show()
+                                    com.prism.music.ui.components.NoctToast.show(context, trBi("에스테틱 커버가 적용되었습니다", "Aesthetic cover applied"))
                                     onDismiss()
                                 } else {
-                                    Toast.makeText(context, trBi("커버 저장에 실패했습니다", "Failed to save cover"), Toast.LENGTH_SHORT).show()
+                                    com.prism.music.ui.components.NoctToast.show(context, trBi("커버 저장에 실패했습니다", "Failed to save cover"))
                                 }
                             }
                         }
@@ -635,11 +622,12 @@ private fun StudioMiniPill(
     label: String,
     onClick: () -> Unit,
 ) {
+    val pillShape = RoundedCornerShape(4.dp)
     Row(
         Modifier
-            .clip(CircleShape)
+            .clip(pillShape)
             .background(ObsidianColors.SurfaceLevel2)
-            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+            .obsidianSpecularStroke(pillShape, ObsidianStrokeTier.Level2)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -657,7 +645,7 @@ private fun CustomColorChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val chipShape = RoundedCornerShape(12.dp)
+    val chipShape = RoundedCornerShape(4.dp)
     Row(
         modifier
             .clip(chipShape)

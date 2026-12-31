@@ -252,7 +252,7 @@ private fun ObsidianReplayBars(d: ReplayCardData, modifier: Modifier) {
                 ),
                 topLeft = Offset(x, topY),
                 size = Size(w, h),
-                cornerRadius = CornerRadius(w / 2f),
+                cornerRadius = CornerRadius(1.5.dp.toPx()),
             )
         }
     }

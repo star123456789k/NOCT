@@ -113,7 +113,6 @@ fun AiSongAnalysisSheet(
     lyricsLines: List<LyricLine>,
     onDismiss: () -> Unit,
 ) {
-    PauseBackgroundEffectsWhileOpen()
     val context = LocalContext.current
     val container = LocalContainer.current
     val http = container.http
@@ -231,7 +230,7 @@ fun AiSongAnalysisSheet(
                 if (nextIdx != activeSectionIndex) activeSectionIndex = nextIdx
             }
         } else {
-            Toast.makeText(context, trBi("현재 재생 중인 곡에서만 시점 이동이 가능합니다", "Seeking is only available for the currently playing song"), Toast.LENGTH_SHORT).show()
+            com.prism.music.ui.components.NoctToast.show(context, trBi("현재 재생 중인 곡에서만 시점 이동이 가능합니다", "Seeking is only available for the currently playing song"))
         }
     }
 
@@ -271,34 +270,18 @@ fun AiSongAnalysisSheet(
         }
     }
 
-    PauseBackgroundEffectsWhileOpen()
-    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    ModalBottomSheet(
+    com.prism.music.ui.components.NoctBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 0.dp,
-        scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
-        shape = sheetShape,
-        dragHandle = null,
+        denseTextOverlay = true,
+        pauseBackgroundEffects = true,
     ) {
-        CustomLiquidGlass.ApplyModalWindowBlur()
         Column(
-            modifier = with(CustomLiquidGlass) {
-                Modifier
-                    .fillMaxWidth()
-                    .obsidianModalSheetSurface(shape = sheetShape, denseTextOverlay = true)
-            }
+            modifier = Modifier
+                .fillMaxWidth()
                 .heightIn(min = 340.dp)
                 .padding(bottom = 16.dp),
         ) {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                CustomLiquidGlass.GlassDragHandle()
-            }
             // 간결한 상단 헤더: 썸네일 · 제목 + Follow 토글 + ⋯ 메뉴(복사·다시 분석) + 닫기
             Row(
                 modifier = Modifier
@@ -307,7 +290,7 @@ fun AiSongAnalysisSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val thumbShape = RoundedCornerShape(12.dp)
+                val thumbShape = RoundedCornerShape(4.dp)
                 Box(
                     modifier = Modifier
                         .size(42.dp)
@@ -369,14 +352,15 @@ fun AiSongAnalysisSheet(
                         label = "followBg",
                     )
                     val followFg = if (autoFollow) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                    val followShape = RoundedCornerShape(4.dp)
                     Row(
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(followShape)
                             .background(followBg)
                             .border(
                                 width = 1.dp,
                                 color = if (autoFollow) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else Color.Transparent,
-                                shape = CircleShape,
+                                shape = followShape,
                             )
                             .clickable {
                                 val next = !autoFollow
@@ -446,7 +430,7 @@ fun AiSongAnalysisSheet(
                                         val text = result!!.toShareableText(song.title, song.artistText)
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                         cm?.setPrimaryClip(ClipData.newPlainText(trBi("AI 가사 해석", "AI Lyrics Analysis"), text))
-                                        Toast.makeText(context, trBi("해석 내용을 클립보드에 복사했습니다", "Analysis copied to clipboard"), Toast.LENGTH_SHORT).show()
+                                        com.prism.music.ui.components.NoctToast.show(context, trBi("해석 내용을 클립보드에 복사했습니다", "Analysis copied to clipboard"))
                                     },
                                 )
                             }
@@ -528,7 +512,10 @@ fun AiSongAnalysisSheet(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.error,
                             )
-                            Button(onClick = { runAnalysis(forceRefresh = true) }) {
+                            Button(
+                                onClick = { runAnalysis(forceRefresh = true) },
+                                shape = RoundedCornerShape(4.dp),
+                            ) {
                                 Text(trBi("다시 시도", "Retry"))
                             }
                         }
@@ -565,7 +552,7 @@ fun AiSongAnalysisSheet(
                                         val label = if (kw.startsWith("#")) kw else "#$kw"
                                         Box(
                                             modifier = Modifier
-                                                .clip(CircleShape)
+                                                .clip(RoundedCornerShape(3.dp))
                                                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.62f))
                                                 .padding(horizontal = 11.dp, vertical = 5.dp),
                                         ) {
@@ -598,7 +585,7 @@ fun AiSongAnalysisSheet(
                                 item(key = "summary") {
                                     val sumDark = com.prism.music.ui.theme.LocalIsDark.current
                                     val sumAccent = CustomLiquidGlass.harmonizeAccentForGlass(MaterialTheme.colorScheme.primary, sumDark)
-                                    val sumShape = RoundedCornerShape(20.dp)
+                                    val sumShape = RoundedCornerShape(6.dp)
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -706,7 +693,7 @@ fun AiSongAnalysisSheet(
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .clip(RoundedCornerShape(4.dp))
                                                 .clickable {
                                                     val targetCollapsed = anyExpanded
                                                     data.sections.indices.forEach { collapsedSections[it] = targetCollapsed }
@@ -846,7 +833,7 @@ fun AiSongAnalysisSheet(
                     AnimatedVisibility(visible = data.downgraded) {
                         val barDark = com.prism.music.ui.theme.LocalIsDark.current
                         val barAccent = com.prism.music.ui.theme.obsidian.ObsidianColors.SemanticWarning
-                        val barShape = RoundedCornerShape(16.dp)
+                        val barShape = RoundedCornerShape(6.dp)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -930,8 +917,8 @@ private fun LiveSectionCard(
         animationSpec = tween(260),
         label = "secBg",
     )
-    val shape = RoundedCornerShape(20.dp)
-    val innerQuoteRadius = com.prism.music.ui.theme.obsidian.concentricRadius(20.dp, 14.dp)
+    val shape = RoundedCornerShape(6.dp)
+    val innerQuoteRadius = 4.dp
 
     Column(
         modifier = Modifier
@@ -988,7 +975,7 @@ private fun LiveSectionCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (section.emotionTag.isNotBlank()) {
-                        val tagShape = RoundedCornerShape(8.dp)
+                        val tagShape = RoundedCornerShape(3.dp)
                         Box(
                             modifier = Modifier
                                 .clip(tagShape)
@@ -1036,7 +1023,7 @@ private fun LiveSectionCard(
 
                     Row(
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(RoundedCornerShape(4.dp))
                             .background(primary.copy(alpha = if (isActive) 0.22f else 0.12f))
                             .clickable(onClick = onJump)
                             .padding(horizontal = 9.dp, vertical = 4.dp)
@@ -1137,7 +1124,7 @@ private fun LiveSectionCard(
                     drawRoundRect(
                         color = primary,
                         size = Size(size.width * frac, size.height),
-                        cornerRadius = CornerRadius(size.height, size.height),
+                        cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx()),
                     )
                 }
             }
@@ -1156,7 +1143,7 @@ private fun ExpressionCardItem(
     val settings = com.prism.music.ui.theme.LocalAppSettings.current
     val glassOff = !settings.liquidGlass && !settings.frostedGlass
     val primary = CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark)
-    val exprShape = RoundedCornerShape(com.prism.music.ui.theme.obsidian.concentricRadius(20.dp, 8.dp))
+    val exprShape = RoundedCornerShape(4.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1188,7 +1175,7 @@ private fun ExpressionCardItem(
             if (matchedTimeMs != null && matchedTimeMs >= 0L) {
                 Row(
                     modifier = Modifier
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(4.dp))
                         .background(primary.copy(alpha = 0.14f))
                         .clickable { onJump(matchedTimeMs) }
                         .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -1252,7 +1239,7 @@ private fun NarrativeMetaRow(label: String, value: String) {
         Box(
             modifier = Modifier
                 .width(62.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(3.dp))
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f))
                 .padding(horizontal = 6.dp, vertical = 3.dp),
             contentAlignment = Alignment.Center,
@@ -1556,7 +1543,7 @@ private fun EmotionArcCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                val nodeChipShape = RoundedCornerShape(com.prism.music.ui.theme.obsidian.concentricRadius(20.dp, 14.dp))
+                val nodeChipShape = RoundedCornerShape(4.dp)
                 val settings = com.prism.music.ui.theme.LocalAppSettings.current
                 val glassOff = !settings.liquidGlass && !settings.frostedGlass
                 val scheme = MaterialTheme.colorScheme
@@ -1651,7 +1638,7 @@ private fun AnalysisSectionCard(
     val settings = com.prism.music.ui.theme.LocalAppSettings.current
     val glassOff = !settings.liquidGlass && !settings.frostedGlass
     val primary = CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, dark)
-    val cardShape = RoundedCornerShape(20.dp)
+    val cardShape = RoundedCornerShape(6.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()

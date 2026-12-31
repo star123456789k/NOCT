@@ -7,7 +7,7 @@
     android:viewportWidth="52"
     android:viewportHeight="52">
     <path
-        android:pathData="M26,1.75a24.25,24.25 0,1 1,0 48.5a24.25,24.25 0,1 1,0 -48.5z"
+        android:pathData="M5.75,1.75 H46.25 A4,4 0 0,1 50.25,5.75 V46.25 A4,4 0 0,1 46.25,50.25 H5.75 A4,4 0 0,1 1.75,46.25 V5.75 A4,4 0 0,1 5.75,1.75 Z"
         android:strokeWidth="1.5">
         <aapt:attr name="android:strokeColor">
             <gradient android:type="sweep" android:centerX="26" android:centerY="26">
@@ -23,5 +23,5 @@
     </path>
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M26,2.5a23.5,23.5 0,1 1,0 47a23.5,23.5 0,1 1,0 -47z" />
+        android:pathData="M6.5,2.5 H45.5 A4,4 0 0,1 49.5,6.5 V45.5 A4,4 0 0,1 45.5,49.5 H6.5 A4,4 0 0,1 2.5,45.5 V6.5 A4,4 0 0,1 6.5,2.5 Z" />
 </vector>

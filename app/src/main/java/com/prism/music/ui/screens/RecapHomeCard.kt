@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -122,7 +122,7 @@ internal fun RecapHomeCard(card: RecapCard, onOpen: () -> Unit, onDismiss: () ->
     val title = tr(R.string.recap_card_title, RecapCalendar.name(card.month))
     val top = card.topSong?.title ?: card.topArtist?.artistName
     val line = listOfNotNull(listenTotal(card.totalMs).full, top).joinToString(" · ")
-    val shape = ui.shape(16.dp)
+    val shape = ui.shape(6.dp)
     Row(
         Modifier.padding(start = 16.dp, end = 16.dp, top = ui.gap(14.dp)).fillMaxWidth()
             .pane(shape)
@@ -133,13 +133,13 @@ internal fun RecapHomeCard(card: RecapCard, onOpen: () -> Unit, onDismiss: () ->
     ) {
         val song = card.topSong
         Artwork(
-            song?.thumbnail ?: card.topArtist?.thumbnail, Modifier.size(56.dp), shape = ui.shape(10.dp), size = 226,
+            song?.thumbnail ?: card.topArtist?.thumbnail, Modifier.size(56.dp), shape = ui.shape(4.dp), size = 226,
             placeholderIcon = if (song != null) PrismIcons.Song else PrismIcons.Person,
         )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             // Replay's mark: a short dash of split light, as on the Replay and Rewind cards.
-            Box(Modifier.padding(bottom = 6.dp).size(20.dp, 2.dp).clip(CircleShape).background(PrismTokens.spectrum(dark)))
+            Box(Modifier.padding(bottom = 6.dp).size(20.dp, 2.dp).clip(RoundedCornerShape(1.dp)).background(PrismTokens.spectrum(dark)))
             Text(title, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(line, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

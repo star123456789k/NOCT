@@ -830,15 +830,27 @@ fun ObsidianTextField(
     val colors = ObsidianTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    val strokeTier = if (focused) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2
-    val bgLevel = if (focused) ObsidianSurfaceLevel.Level3 else ObsidianSurfaceLevel.Level2
+    val slotFill = Color(0xFF16161B)
+    val bottomLineColor = if (focused) Color.White else Color.White.copy(alpha = 0.06f)
+    val bottomLineWidth = if (focused) 1.5.dp else 0.75.dp
 
-    ObsidianSurface(
-        modifier = modifier.defaultMinSize(minHeight = 48.dp),
-        level = bgLevel,
-        shape = shape,
-        strokeTier = strokeTier,
-        withShadow = false,
+    Box(
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(shape)
+            .background(slotFill)
+            .drawWithCache {
+                val strokePx = bottomLineWidth.toPx()
+                onDrawWithContent {
+                    drawContent()
+                    drawLine(
+                        color = bottomLineColor,
+                        start = Offset(0f, size.height - strokePx / 2f),
+                        end = Offset(size.width, size.height - strokePx / 2f),
+                        strokeWidth = strokePx,
+                    )
+                }
+            },
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -47,7 +46,7 @@ fun HandoffDialogs() {
     // A pairing link (a TV's QR code, or any page or app that opens one): nothing happens until the listener says yes.
     val linkPair by handoff.linkPair.collectAsState()
     linkPair?.let { ask ->
-        AlertDialog(
+        NoctAlertDialog(
             onDismissRequest = { handoff.answerLinkPair(false) },
             title = { Text(tr(R.string.pair_with_2, ask.name)) },
             text = { Text(tr(R.string.tv_link_pair_note, ask.name, ask.shownAddress)) },
@@ -57,7 +56,7 @@ fun HandoffDialogs() {
     }
     asking?.let { them ->
         var code by remember(them) { mutableStateOf("") }
-        AlertDialog(
+        NoctAlertDialog(
             onDismissRequest = { handoff.submitCode(null) },
             title = { Text(tr(R.string.pair_with, them)) },
             text = {
@@ -79,7 +78,7 @@ fun HandoffDialogs() {
         )
     }
     shown?.let { s ->
-        AlertDialog(
+        NoctAlertDialog(
             onDismissRequest = {},
             title = { Text(tr(R.string.pair_with_2, s.from)) },
             text = {

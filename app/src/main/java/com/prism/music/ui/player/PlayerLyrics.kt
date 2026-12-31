@@ -337,7 +337,7 @@ private object TranslateNotice {
         val now = android.os.SystemClock.elapsedRealtime()
         if (shownAt != 0L && now - shownAt < 10 * 60_000L) return
         shownAt = now
-        android.widget.Toast.makeText(context, tr(R.string.translation_unavailable_right_now_prism_will), android.widget.Toast.LENGTH_LONG).show()
+        com.prism.music.ui.components.NoctToast.show(context, tr(R.string.translation_unavailable_right_now_prism_will), longDuration = true)
     }
 }
 
@@ -1891,7 +1891,7 @@ fun LyricProgress(startMs: Long, endMs: Long, clock: State<Long>, origin: Float,
         drawRoundRect(
             com.prism.music.ui.theme.PrismTokens.spectrum(true, x, x + full),
             androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Size(w, size.height),
-            androidx.compose.ui.geometry.CornerRadius(size.height / 2),
+            androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()),
         )
     }
 }
@@ -2247,7 +2247,7 @@ fun LyricsPanel(
         justTurnedOn = false
         if (t.sameLanguage) {
             val name = java.util.Locale.forLanguageTag(t.to).getDisplayLanguage(java.util.Locale.getDefault()).ifBlank { t.to }
-            android.widget.Toast.makeText(context, tr(R.string.these_lyrics_are_already_in_translations, name), android.widget.Toast.LENGTH_LONG).show()
+            com.prism.music.ui.components.NoctToast.show(context, tr(R.string.these_lyrics_are_already_in_translations, name), longDuration = true)
         }
     }
     // Silent fallback Romanizer only in '발음+번역' mode when AI `reading_ko` is absent (old cache / before AI completes).
@@ -2429,7 +2429,7 @@ fun LyricsPanel(
             ) {
                 // #399: the tap's ripple keeps its rounded box, behind the words: clipped to it, the words lost a glow
                 // and the edges of wide sung letters.
-                Box(Modifier.matchParentSize().clip(RoundedCornerShape(10.dp)).indication(press, androidx.compose.foundation.LocalIndication.current))
+                Box(Modifier.matchParentSize().clip(RoundedCornerShape(4.dp)).indication(press, androidx.compose.foundation.LocalIndication.current))
                 // Inactive lines sit back (as bright as the setting has them); the sung line is drawn in its style.
                 val lineAlpha = if (synced && !isActive) alpha * look.othersAlpha else alpha
                 val transAlpha = if (isActive) transBrightness else (lineAlpha * transBrightness).coerceIn(0f, 1f)
@@ -2496,7 +2496,7 @@ fun LyricsPanel(
             Row(
                 Modifier.padding(top = 20.dp).then(
                     if (onChangeSource == null) Modifier
-                    else Modifier.clip(CircleShape).clickable(onClickLabel = tr(R.string.change_lyrics_source), onClick = onChangeSource).padding(vertical = 6.dp, horizontal = 2.dp),
+                    else Modifier.clip(RoundedCornerShape(4.dp)).clickable(onClickLabel = tr(R.string.change_lyrics_source), onClick = onChangeSource).padding(vertical = 6.dp, horizontal = 4.dp),
                 ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -2541,9 +2541,9 @@ private fun ControlsReveal(modifier: Modifier, onReveal: () -> Unit) {
         Box(
             Modifier
                 .padding(bottom = 14.dp)
-                .size(36.dp, 4.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.28f)),
+                .size(36.dp, 3.dp)
+                .clip(RoundedCornerShape(1.5.dp))
+                .background(Color.White.copy(alpha = 0.25f)),
         )
     }
 }
@@ -2558,7 +2558,7 @@ private fun GapDots(
     Box(Modifier.fillMaxWidth().height(54.dp * swell), contentAlignment = if (centred) Alignment.Center else Alignment.CenterStart) {
         Box(
             Modifier
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(4.dp))
                 .clickable(
                     onClickLabel = com.prism.music.trBi("이 구간으로 이동", "Jump to this section"),
                     role = androidx.compose.ui.semantics.Role.Button,

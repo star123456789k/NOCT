@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,7 +76,7 @@ fun Group(title: String, info: String? = null, content: @Composable ColumnScope.
     }
     val dark = com.prism.music.ui.theme.LocalIsDark.current
     Column(Modifier.then(if (found) Modifier.bringIntoViewRequester(requester) else Modifier)) {
-        if (title.isNotBlank()) Row(Modifier.padding(start = 8.dp, bottom = if (info != null) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (title.isNotBlank()) Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = if (info != null) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 title,
                 style = MaterialTheme.typography.labelMedium.copy(
@@ -89,11 +90,11 @@ fun Group(title: String, info: String? = null, content: @Composable ColumnScope.
             if (info != null) InfoMark(open, title) { open = !open }
         }
         Column(
-            Modifier.fillMaxWidth().pane(ui.card)
-                .then(if (glow.value > 0.02f) Modifier.border((1.5f * glow.value).dp, Color.White.copy(alpha = 0.45f * glow.value), ui.card) else Modifier)
-                .padding(vertical = ui.gap(4.dp)),
+            Modifier.fillMaxWidth()
+                .then(if (glow.value > 0.02f) Modifier.background(Color.White.copy(alpha = 0.06f * glow.value)) else Modifier)
+                .padding(vertical = ui.gap(2.dp)),
         ) {
-            InfoText(open && info != null, info, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            InfoText(open && info != null, info, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             content()
         }
     }
@@ -103,7 +104,7 @@ fun Group(title: String, info: String? = null, content: @Composable ColumnScope.
 @Composable
 fun Label(text: String, info: String? = null) {
     var open by androidx.compose.runtime.saveable.rememberSaveable(text, "label") { androidx.compose.runtime.mutableStateOf(false) }
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = if (info != null) 8.dp else 14.dp, bottom = if (info != null) 2.dp else 8.dp)) {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = if (info != null) 8.dp else 14.dp, bottom = if (info != null) 2.dp else 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false))
             if (info != null) InfoMark(open, text) { open = !open }
@@ -120,19 +121,29 @@ fun Label(text: String, info: String? = null) {
 fun Note(text: String) {
     Text(
         text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
     )
 }
 
-/** The small ⓘ that opens a setting's details (ink when open). */
+/** The small bare line ⓘ that opens a setting's details (ink when open), preserving a 48.dp touch target. */
 @Composable
 fun InfoMark(open: Boolean, about: String, onClick: () -> Unit) {
-    Icon(
-        PrismIcons.Info, if (open) tr(R.string.hide_details) else tr(R.string.more_about, about),
-        Modifier.padding(start = 6.dp).size(28.dp).clip(androidx.compose.foundation.shape.CircleShape)
-            .clickable(onClick = onClick).padding(6.dp),
-        tint = if (open) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.ink3,
-    )
+    androidx.compose.foundation.layout.Box(
+        Modifier
+            .padding(start = 4.dp)
+            .minimumInteractiveComponentSize()
+            .size(28.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            PrismIcons.Info,
+            if (open) tr(R.string.hide_details) else tr(R.string.more_about, about),
+            Modifier.size(16.dp),
+            tint = if (open) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.ink3,
+        )
+    }
 }
 
 /** The details an [InfoMark] opens, sliding open under it. */
@@ -185,7 +196,7 @@ fun Toggle(title: String, subtitle: String?, checked: Boolean, icon: ImageVector
     val indication = androidx.compose.foundation.LocalIndication.current
     Row(
         Modifier.fillMaxWidth().toggleable(checked, interactionSource = interaction, indication = indication, enabled = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange)
-            .padding(horizontal = 16.dp, vertical = ui.gap(11.dp)),
+            .padding(horizontal = 20.dp, vertical = ui.gap(12.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -210,7 +221,7 @@ fun Item(title: String, subtitle: String?, onClick: () -> Unit, icon: ImageVecto
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val indication = androidx.compose.foundation.LocalIndication.current
     Row(
-        Modifier.fillMaxWidth().clickable(interactionSource = interaction, indication = indication, onClick = onClick).padding(horizontal = 16.dp, vertical = ui.gap(12.dp)),
+        Modifier.fillMaxWidth().clickable(interactionSource = interaction, indication = indication, onClick = onClick).padding(horizontal = 20.dp, vertical = ui.gap(12.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -271,7 +282,7 @@ fun NavRow(icon: ImageVector, title: String, subtitle: String?, selected: Boolea
             .then(com.prism.music.ui.screens.settings.HairlineInset(com.prism.music.ui.screens.settings.SettingsEditorialTokens.InsetDividerStart))
             .then(if (selected) Modifier.background(if (dark) Color.White.copy(alpha = 0.06f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)) else Modifier)
             .clickable(interactionSource = interaction, indication = indication, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = ui.gap(10.dp)),
+            .padding(horizontal = 20.dp, vertical = ui.gap(12.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, Modifier.size(com.prism.music.ui.screens.settings.SettingsEditorialTokens.BareIconSize), tint = iconTint)
@@ -360,6 +371,7 @@ fun worded(word: String, v: Float) = "$word · ${kotlin.math.round(v * 100).toIn
 @Composable
 fun PrismCheck(checked: Boolean, enabled: Boolean = true, label: String, onChange: (Boolean) -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val checkShape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
     androidx.compose.foundation.layout.Box(
         // Named on and off alike (off, it used to have no name for a screen reader).
         Modifier.size(48.dp).toggleable(checked, enabled = enabled, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = onChange)
@@ -367,10 +379,10 @@ fun PrismCheck(checked: Boolean, enabled: Boolean = true, label: String, onChang
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.layout.Box(
-            Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            Modifier.size(20.dp).clip(checkShape)
                 .then(
                     if (checked) Modifier.background(scheme.onSurface.copy(alpha = if (enabled) 1f else 0.4f))
-                    else Modifier.border(1.5.dp, scheme.onSurface.copy(alpha = if (enabled) 0.35f else 0.15f), androidx.compose.foundation.shape.CircleShape)
+                    else Modifier.border(1.25.dp, scheme.onSurface.copy(alpha = if (enabled) 0.35f else 0.15f), checkShape)
                 ),
             contentAlignment = Alignment.Center,
         ) {

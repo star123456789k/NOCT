@@ -246,7 +246,7 @@ fun TransitionEditorScreen(pair: TransitionPair, onClose: () -> Unit) {
                 if (c.player.isPlaying.value) { c.player.setPlaying(false); pausedQueue = true }
                 val plan = PreviewPlan.of(now, fromMs, toMs.takeIf { it > 0 }, a?.tempo?.takeIf { it.steady }?.periodMs ?: 0.0, listener)
                 if (!preview.play(pair.from.toMediaItem(), pair.to.toMediaItem(), plan))
-                    android.widget.Toast.makeText(context, tr(R.string.transition_listen_failed), android.widget.Toast.LENGTH_SHORT).show()
+                    com.prism.music.ui.components.NoctToast.show(context, tr(R.string.transition_listen_failed))
             }
         },
         onMeasure = { measureAsk++ },

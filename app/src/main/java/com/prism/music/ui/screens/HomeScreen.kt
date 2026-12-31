@@ -582,7 +582,7 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
                                 onPlay = {
                                     scope.launch {
                                         val songs = OwnSections.songs(c, cfg.key).filter(offline)
-                                        if (songs.isEmpty()) android.widget.Toast.makeText(context, tr(R.string.couldn_t_load, cfg.titled()), android.widget.Toast.LENGTH_SHORT).show()
+                                        if (songs.isEmpty()) com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_load, cfg.titled()))
                                         else c.player.playQueue(songs, 0, QueueSource(QueueKind.OTHER, cfg.titled()))
                                     }
                                 },
@@ -612,7 +612,7 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     Row(
-                        Modifier.pane(CircleShape)
+                        Modifier.pane(RoundedCornerShape(4.dp))
                             .clickable { nav.go(Routes.CATALOGUE) }.padding(horizontal = 18.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -640,7 +640,7 @@ private fun SmartDownloadsOffer(answered: Boolean?, onAnswered: () -> Unit) {
     val ui = com.prism.music.ui.theme.LocalUi.current
     val answer = { on: Boolean -> c.settings.setSmartDownloads(on); onAnswered() }
     Column(
-        Modifier.padding(start = 16.dp, end = 16.dp, top = ui.gap(14.dp)).fillMaxWidth().pane(ui.shape(16.dp)).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+        Modifier.padding(start = 16.dp, end = 16.dp, top = ui.gap(14.dp)).fillMaxWidth().pane(ui.shape(6.dp)).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(PrismIcons.Download, null, tint = MaterialTheme.colorScheme.onSurface)
@@ -665,7 +665,7 @@ private fun SmartDownloadsOffer(answered: Boolean?, onAnswered: () -> Unit) {
 private fun OfflineNote() {
     val ui = com.prism.music.ui.theme.LocalUi.current
     Row(
-        Modifier.padding(start = 16.dp, end = 16.dp, top = ui.gap(14.dp)).fillMaxWidth().pane(ui.shape(16.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.padding(start = 16.dp, end = 16.dp, top = ui.gap(14.dp)).fillMaxWidth().pane(ui.shape(6.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         com.prism.music.ui.theme.obsidian.ObsidianMicroLedDot(
@@ -832,14 +832,15 @@ private fun ContextLine() {
         else -> return
     }
     val dark = com.prism.music.ui.theme.LocalIsDark.current
+    val ctxShape = RoundedCornerShape(4.dp)
     Row(
-        Modifier.padding(top = 10.dp).clip(CircleShape)
+        Modifier.padding(top = 10.dp).clip(ctxShape)
             .background(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2)
-            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+            .obsidianSpecularStroke(ctxShape, ObsidianStrokeTier.Level2)
             .clickable(onClickLabel = label, onClick = open).padding(start = 12.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(width = 20.dp, height = 3.dp).clip(CircleShape).background(com.prism.music.ui.theme.PrismTokens.spectrum(dark)))
+        Box(Modifier.size(width = 20.dp, height = 3.dp).clip(RoundedCornerShape(1.5.dp)).background(com.prism.music.ui.theme.PrismTokens.spectrum(dark)))
         Spacer(Modifier.width(9.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(4.dp))
@@ -1298,7 +1299,7 @@ internal fun HeroRow(items: List<BrowseItem>, open: (BrowseItem) -> Unit) {
         items(shownItems.size, key = { heroKeys[it] }) { i ->
             val item = shownItems[i]
             Box(
-                Modifier.width(300.dp).aspectRatio(1.25f).clip(ui.shape(24.dp))
+                Modifier.width(300.dp).aspectRatio(1.25f).clip(ui.shape(6.dp))
                     .combinedClickable(onClick = { open(item) }, onLongClick = item.playable()?.let { p -> { menu(p) } }),
             ) {
                 Artwork(LocalContainer.current.covers.art(item), Modifier.fillMaxSize(), RoundedCornerShape(0.dp), size = 900)
@@ -1322,7 +1323,7 @@ internal fun HeroRow(items: List<BrowseItem>, open: (BrowseItem) -> Unit) {
                         Text(com.prism.music.data.model.shownKinds(item.subtitle), color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                     }
                     Box(
-                        Modifier.size(44.dp).clip(CircleShape).background(Color.White).clickable { play(item) },
+                        Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)).background(Color.White).clickable { play(item) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(PrismIcons.Play, tr(R.string.widget_play), tint = Color.Black)

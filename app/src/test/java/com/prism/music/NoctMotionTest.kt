@@ -77,7 +77,7 @@ class NoctMotionTest {
         // 3. Mini <-> Full Player Z-Axis Lift & Mode Switch
         assertEquals(380, NoctMotion.PLAYER_MODAL_MS)
         assertEquals(0.93f, NoctMotion.PLAYER_HOST_MIN_SCALE, 1e-4f)
-        assertEquals(24.dp, NoctMotion.PLAYER_HOST_CORNER_DP)
+        assertEquals(12.dp, NoctMotion.PLAYER_HOST_CORNER_DP)
         assertEquals(0.40f, NoctMotion.PLAYER_HOST_SCRIM_ALPHA, 1e-4f)
         assertEquals(60, NoctMotion.PLAYER_CONTROLS_STAGGER_MS)
         assertEquals(12.dp, NoctMotion.PLAYER_CONTROLS_RISE_DP)

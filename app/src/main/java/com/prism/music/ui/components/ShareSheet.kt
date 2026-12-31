@@ -106,7 +106,7 @@ fun ShareSheet(target: ShareTarget, onDismiss: () -> Unit) {
         scope.launch {
             val text = link?.let { "$message\n$it" } ?: message
             if (!shareLayer(context, card, "noct-share.png", text, chooserTitle)) {
-                Toast.makeText(context, tr(R.string.couldn_t_make_the_picture_to), Toast.LENGTH_SHORT).show()
+                NoctToast.show(context, tr(R.string.couldn_t_make_the_picture_to))
             }
             busy = false
         }
@@ -120,7 +120,7 @@ fun ShareSheet(target: ShareTarget, onDismiss: () -> Unit) {
             // The card, as it'll be sent. It's recorded at 1080 px wide whatever its size here.
             Box(
                 Modifier.width(212.dp).aspectRatio(9f / 16f)
-                    .shadow(18.dp, RoundedCornerShape(22.dp))
+                    .shadow(18.dp, RoundedCornerShape(6.dp))
                     .recordInto(card),
             ) { ShareCard(target, frost, palette) }
 
@@ -132,8 +132,8 @@ fun ShareSheet(target: ShareTarget, onDismiss: () -> Unit) {
                     if (ok) {
                         privacy = "UNLISTED"
                         c.library.refreshCollections()
-                        Toast.makeText(context, tr(R.string.anyone_with_the_link_can_now), Toast.LENGTH_SHORT).show()
-                    } else Toast.makeText(context, tr(R.string.couldn_t_change_who_can_see), Toast.LENGTH_SHORT).show()
+                        NoctToast.show(context, tr(R.string.anyone_with_the_link_can_now))
+                    } else NoctToast.show(context, tr(R.string.couldn_t_change_who_can_see))
                 }
             }
 
@@ -170,7 +170,7 @@ fun ShareSheet(target: ShareTarget, onDismiss: () -> Unit) {
 private fun PrivateNotice(changing: Boolean, onMakeShareable: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(4.dp))
             .background(scheme.surfaceContainerHighest).padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -188,10 +188,10 @@ private fun PrivateNotice(changing: Boolean, onMakeShareable: () -> Unit) {
 @Composable
 private fun ShareAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     Column(
-        Modifier.width(78.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
+        Modifier.width(78.dp).clip(RoundedCornerShape(4.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(24.dp))
         }
         Spacer(Modifier.height(6.dp))
@@ -203,7 +203,7 @@ private fun ShareAction(icon: ImageVector, label: String, onClick: () -> Unit) {
 @Composable
 private fun ShareCard(target: ShareTarget, frost: FrostImage?, palette: ArtPalette?) {
     val settle = palette?.settle(dark = true) ?: Color(0xFF16161C)
-    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(settle)) {
+    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(settle)) {
         frost?.let {
             val painter = remember(it) { BitmapPainter(it.image) }
             Image(
@@ -214,7 +214,7 @@ private fun ShareCard(target: ShareTarget, frost: FrostImage?, palette: ArtPalet
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.18f), 0.55f to Color.Black.copy(alpha = 0.32f), 1f to Color.Black.copy(alpha = 0.66f))))
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.weight(1f))
-            val shape = if (target.round) CircleShape else RoundedCornerShape(10.dp)
+            val shape = if (target.round) CircleShape else RoundedCornerShape(4.dp)
             Box(Modifier.fillMaxWidth(0.72f).aspectRatio(1f).shadow(16.dp, shape).clip(shape).background(Color.White.copy(alpha = 0.08f))) {
                 if (target.art != null) AsyncImage(hiRes(target.art, 900), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }

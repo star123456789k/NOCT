@@ -139,7 +139,8 @@ internal fun VideoChip(icon: androidx.compose.ui.graphics.vector.ImageVector, de
         animationSpec = spring(stiffness = Spring.StiffnessHigh),
         label = "videoChipScale",
     )
-    val fill = if (pressed) ObsidianColors.SurfaceLevel3.copy(alpha = 0.92f) else ObsidianColors.SurfaceLevel2.copy(alpha = 0.85f)
+    val fill = if (pressed) Color(0xFF09090B).copy(alpha = 0.88f) else Color(0xFF09090B).copy(alpha = 0.72f)
+    val chipShape = RoundedCornerShape(4.dp)
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
@@ -148,9 +149,9 @@ internal fun VideoChip(icon: androidx.compose.ui.graphics.vector.ImageVector, de
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .clip(CircleShape)
+            .clip(chipShape)
             .background(fill)
-            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+            .obsidianSpecularStroke(chipShape, ObsidianStrokeTier.Level2)
             .clickable(interactionSource = interaction, indication = null, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -594,6 +595,7 @@ internal fun FullscreenVideo(
                 }
 
                 // ---- Center cinema transport controls (-10s · Play/Pause · +10s)
+                val transportShape = RoundedCornerShape(4.dp)
                 Row(
                     modifier = Modifier.align(Alignment.Center),
                     verticalAlignment = Alignment.CenterVertically,
@@ -604,9 +606,9 @@ internal fun FullscreenVideo(
                             Modifier
                                 .minimumInteractiveComponentSize()
                                 .size(52.dp)
-                                .clip(CircleShape)
+                                .clip(transportShape)
                                 .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.80f))
-                                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                                .obsidianSpecularStroke(transportShape, ObsidianStrokeTier.Level2)
                                 .clickable { seekBy(-10_000L) },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -624,9 +626,9 @@ internal fun FullscreenVideo(
                     Box(
                         Modifier
                             .size(72.dp)
-                            .clip(CircleShape)
+                            .clip(transportShape)
                             .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.88f))
-                            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                            .obsidianSpecularStroke(transportShape, ObsidianStrokeTier.Level2)
                             .clickable(remember { MutableInteractionSource() }, indication = null) {
                                 controlsTick++
                                 haptics.playPauseToggle()
@@ -646,9 +648,9 @@ internal fun FullscreenVideo(
                             Modifier
                                 .minimumInteractiveComponentSize()
                                 .size(52.dp)
-                                .clip(CircleShape)
+                                .clip(transportShape)
                                 .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.80f))
-                                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                                .obsidianSpecularStroke(transportShape, ObsidianStrokeTier.Level2)
                                 .clickable { seekBy(10_000L) },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -733,12 +735,11 @@ internal fun FullscreenVideo(
                 onToggleWatchLater = {
                     val added = c.watchLater.toggle(song, youtubeOnly = isYouTubeOnly)
                     if (added) haptics.playlistAddedConfirm() else haptics.lyricMicroTap()
-                    android.widget.Toast.makeText(
+                    com.prism.music.ui.components.NoctToast.show(
                         context,
                         if (added) com.prism.music.trBi("나중에 보기에 추가됨", "Added to Watch Later")
                         else com.prism.music.trBi("나중에 보기에서 삭제됨", "Removed from Watch Later"),
-                        android.widget.Toast.LENGTH_SHORT,
-                    ).show()
+                    )
                 },
                 onDownload = { showOptionsSheet = false; showDownloadSheet = true },
                 onComments = { showOptionsSheet = false; showCommentsSheet = true },
@@ -746,11 +747,10 @@ internal fun FullscreenVideo(
                 onPip = {
                     showOptionsSheet = false
                     if (activity != null && !activity.enterPip()) {
-                        android.widget.Toast.makeText(
+                        com.prism.music.ui.components.NoctToast.show(
                             context,
                             tr(R.string.picture_in_picture_is_off_for),
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                        )
                     }
                 },
                 onOpenYouTube = {
@@ -811,13 +811,14 @@ private fun FullscreenHudIconButton(
     loading: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val hudShape = RoundedCornerShape(4.dp)
     Box(
         Modifier
             .minimumInteractiveComponentSize()
             .size(40.dp)
-            .clip(CircleShape)
+            .clip(hudShape)
             .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.85f))
-            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+            .obsidianSpecularStroke(hudShape, ObsidianStrokeTier.Level2)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -978,7 +979,7 @@ private fun FullscreenOptionRow(
     value: String? = null,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(4.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1029,7 +1030,7 @@ internal data class SeekFlash(val ahead: Boolean, val steps: Int, val at: Long, 
 @Composable
 internal fun SeekLabel(f: SeekFlash, modifier: Modifier) {
     Row(
-        modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier.clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!f.ahead) Icon(PrismIcons.Previous, null, tint = Color.White, modifier = Modifier.size(16.dp))

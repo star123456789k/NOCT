@@ -934,7 +934,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     )
     // Canvas was on before 1.8.6 and music videos were never decided: asked once, here (either answer is kept).
     if (canvasAsksOnce(settings.behavior.canvas.enabled, remember(settings) { c.settings.canvasVideosAnswered }, playerOpen = !lyricsOpen && !queueOpen && !statsOpen)) {
-        androidx.compose.material3.AlertDialog(
+        com.prism.music.ui.components.NoctAlertDialog(
             onDismissRequest = { c.settings.setCanvasUseVideos(false) },
             title = { Text(tr(R.string.canvas_ask_title)) },
             text = { Text(tr(R.string.canvas_ask_text)) },
@@ -1021,7 +1021,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     val artCorners = if (settings.coverSize == com.prism.music.data.prefs.CoverSize.FULL) 0.dp else settings.player.artCorners.dp
     // Another shape picked for the player's cover (1.7.7) keeps it all the way into the header.
     val dynamicArtShape = remember(artCorners) {
-        com.prism.music.ui.theme.obsidian.DynamicRoundedCornerShape(artCorners, 8.dp, p)
+        com.prism.music.ui.theme.obsidian.DynamicRoundedCornerShape(artCorners, 4.dp, p)
     }
     val artShape = dynamicArtShape
     val roomyCover = settings.coverSize != com.prism.music.data.prefs.CoverSize.STANDARD
@@ -1234,7 +1234,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     }
 
     val dismissSheetShape = remember(screenPx) {
-        com.prism.music.ui.theme.obsidian.DynamicRoundedCornerShape(0.dp, 28.dp) {
+        com.prism.music.ui.theme.obsidian.DynamicRoundedCornerShape(0.dp, 12.dp) {
             (dismiss.value / (screenPx * 0.28f).coerceAtLeast(1f)).coerceIn(0f, 1f)
         }
     }
@@ -1616,8 +1616,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         Modifier.align(Alignment.TopCenter).testTag("playerHandle")
                             .offset { IntOffset(0, lerp(10.dp, (DISMISS_STRIP - 5.dp) / 2, p()).roundToPx()) }
                             .clickable(onClickLabel = tr(R.string.close), role = androidx.compose.ui.semantics.Role.Button, onClick = { slideClosed() })
-                            .size(width = 38.dp, height = 4.dp)
-                            .clip(CircleShape)
+                            .size(width = 32.dp, height = 2.5.dp)
+                            .clip(RoundedCornerShape(1.dp))
                             .background(Color.White.copy(alpha = 0.25f)),
                     )
                 }
@@ -1734,9 +1734,9 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                     if (activity != null) VideoChip(PrismIcons.PictureInPicture, tr(R.string.picture_in_picture)) {
                                         if (chipsShown) {
                                             videoChipsTick++
-                                            if (!activity.enterPip()) android.widget.Toast.makeText(
-                                                context, tr(R.string.picture_in_picture_is_off_for), android.widget.Toast.LENGTH_SHORT,
-                                            ).show()
+                                            if (!activity.enterPip()) com.prism.music.ui.components.NoctToast.show(
+                                                context, tr(R.string.picture_in_picture_is_off_for),
+                                            )
                                         }
                                     }
                                     VideoChip(PrismIcons.Fullscreen, tr(R.string.full_screen)) {
@@ -2074,7 +2074,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                         Box(
                                             Modifier
                                                 .then(if (activeChap != null) Modifier.weight(1f, fill = false) else Modifier.fillMaxWidth())
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .clip(RoundedCornerShape(4.dp))
                                                 .then(
                                                     if (inHeader(PlayerPart.ARTIST)) {
                                                         Modifier
@@ -2158,7 +2158,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                             modifier = Modifier
                                                 .testTag("player_inline_chapter")
                                                 .widthIn(max = 156.dp)
-                                                .clip(RoundedCornerShape(6.dp))
+                                                .clip(RoundedCornerShape(4.dp))
                                                 .clickable(
                                                     onClickLabel = com.prism.music.trBi("챕터 목록", "Chapters"),
                                                 ) { chaptersSheetOpen = true }
@@ -2286,11 +2286,12 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.End,
                             ) {
+                                val skipShape = RoundedCornerShape(4.dp)
                                 Row(
                                     modifier = Modifier
-                                        .clip(CircleShape)
+                                        .clip(skipShape)
                                         .background(ObsidianColors.SurfaceLevel2)
-                                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                                        .obsidianSpecularStroke(skipShape, ObsidianStrokeTier.Level2)
                                         .clickable {
                                                 haptics.click()
                                                 sbManuallySkippedUuids = sbManuallySkippedUuids + seg.uuid
@@ -2307,7 +2308,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                                         "SponsorBlock · ${seg.category.label} 건너뜀 (${seg.durationSec}초)",
                                                         "SponsorBlock · Skipped ${seg.category.label} (${seg.durationSec}s)",
                                                     )
-                                                    android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                                    com.prism.music.ui.components.NoctToast.show(context, msg)
                                                 }
                                             }
                                             .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -2345,7 +2346,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             .drawBehind {
                                 val total = pc.shownDuration
                                 val done = if (total > 0) (position.value.toFloat() / total).coerceIn(0f, 1f) else 0f
-                                val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+                                val r = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx())
                                 drawRoundRect(Color.White.copy(alpha = 0.28f), cornerRadius = r)
                                 drawRoundRect(Color.White.copy(alpha = 0.92f), size = androidx.compose.ui.geometry.Size(size.width * done, size.height), cornerRadius = r)
                             },

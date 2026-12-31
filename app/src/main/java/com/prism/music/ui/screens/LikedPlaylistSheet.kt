@@ -68,10 +68,10 @@ fun LikedPlaylistSheet(art: String?, onDismiss: () -> Unit) {
     var making by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
-    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    fun toast(text: String) = com.prism.music.ui.components.NoctToast.show(context, text)
 
     if (confirmDelete) {
-        AlertDialog(
+        com.prism.music.ui.components.NoctAlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text(tr(R.string.delete_the_playlist)) },
             text = { Text(tr(R.string.will_be_deleted_from_your_youtube_3, title ?: tr(R.string.the_playlist))) },

@@ -197,8 +197,8 @@ private fun RowFrame(
         fontWeight = FontWeight.Normal,
         platformStyle = PlatformTextStyle(includeFontPadding = false),
     )
-    // Slim rows: 52.dp when single-line (or inline trailing value), 60.dp when carrying a subtitle below.
-    val min = if (stacked) 44.dp else ui.gap(if (value != null) 60.dp else 52.dp).coerceAtLeast(48.dp)
+    // NOCT v3.0 flat architectural rows: 56.dp single-line minimum height, 62.dp with subtitle.
+    val min = if (stacked) 48.dp else ui.gap(if (value != null) 62.dp else 56.dp).coerceAtLeast(48.dp)
     Column(
         modifier.fillMaxWidth().then(HairlineInset(if (icon != null) SettingsEditorialTokens.InsetDividerStart else SettingsEditorialTokens.RowHorizontalPadding))
             .testTag(type).semantics { settingsRowValue = spoken; settingsRowChanged = changed }
@@ -206,7 +206,7 @@ private fun RowFrame(
     ) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = min)
-                .padding(horizontal = SettingsEditorialTokens.RowHorizontalPadding, vertical = if (value == null) 10.dp else 9.dp),
+                .padding(horizontal = SettingsEditorialTokens.RowHorizontalPadding, vertical = if (value == null) 11.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
@@ -230,7 +230,7 @@ private fun RowFrame(
             }
             if (trailing != null) { Spacer(Modifier.width(12.dp)); trailing() }
         }
-        InfoText(open && info != null, info, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
+        InfoText(open && info != null, info, Modifier.padding(start = SettingsEditorialTokens.RowHorizontalPadding, end = SettingsEditorialTokens.RowHorizontalPadding, bottom = 10.dp))
         below?.invoke(this)
     }
 }
@@ -301,8 +301,8 @@ fun PickRow(
         dot = changed && !inlineValue,
         trailing = {
             if (thumbnail != null) {
-                val frame = RoundedCornerShape(8.dp)
-                Box(Modifier.size(44.dp, 30.dp).clip(frame).border(1.dp, scheme.hairline, frame), contentAlignment = Alignment.Center) { thumbnail() }
+                val frame = RoundedCornerShape(4.dp)
+                Box(Modifier.size(44.dp, 30.dp).clip(frame).border(0.75.dp, scheme.hairline, frame), contentAlignment = Alignment.Center) { thumbnail() }
                 Spacer(Modifier.width(8.dp))
             } else if (inlineValue) {
                 Text(value, style = valueStyle, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -368,7 +368,7 @@ fun SliderRow(
                 v, { v = it; dragging = true },
                 // TalkBack reads the row's name and its value as the row writes it ("Overlap, 8 s"), not a bare
                 // percentage (1.8.8 check).
-                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp).semantics { contentDescription = title; stateDescription = shown },
+                Modifier.padding(start = SettingsEditorialTokens.RowHorizontalPadding, end = SettingsEditorialTokens.RowHorizontalPadding, bottom = 6.dp).semantics { contentDescription = title; stateDescription = shown },
                 enabled = enabled,
                 valueRange = range, steps = steps, onValueChangeFinished = { dragging = false; onSave(v); saves++ },
             )
@@ -401,7 +401,7 @@ fun <T> ChoiceRow(
     RowFrame(
         SettingsTags.ROW_CHOICE, title, null, label(selected), info, changed, enabled, modifier, stacked = true,
         below = {
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(start = SettingsEditorialTokens.RowHorizontalPadding, end = SettingsEditorialTokens.RowHorizontalPadding, bottom = 12.dp)) {
                 // Measured, not guessed: every word must fit its share of the capsule on one line (the capsule's 3 dp
                 // rim, 6 dp beside each word), or the row falls back to chips that wrap.
                 val labels = options.map(label)
@@ -424,20 +424,17 @@ private fun KitChips(modifier: Modifier = Modifier, chips: @Composable () -> Uni
 }
 
 /**
- * A chip of [ChoiceRow] and [ShowChipsRow]: the app's chip (`PrismChip`: a glass pill, lifted and ringed in split light
- * when picked), but never cut off: 36 dp tall on one line, and where the words don't fit the row's width (large text, a
- * long translation) it wraps them and grows.
+ * NOCT v3.0 precision `4.dp` architectural choice block (`#FFFFFF`/`#09090B` selected, `#1C1C22` unselected).
  */
 @Composable
 private fun KitChip(selected: Boolean, label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
     val dark = LocalIsDark.current
     val scheme = MaterialTheme.colorScheme
-    // The pill's round ends at one line; a rounded box when it grows.
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(4.dp)
     val bg by animateColorAsState(
         when {
             dark && selected -> ObsidianColors.AnchorFill
-            dark -> ObsidianColors.SurfaceLevel2
+            dark -> Color(0xFF1C1C22)
             else -> glassFill(if (selected) 2.6f else 1.2f)
         },
         tween(180),
@@ -454,7 +451,10 @@ private fun KitChip(selected: Boolean, label: String, modifier: Modifier = Modif
         label = "chipFg",
     )
     Row(
-        modifier.heightIn(min = 36.dp).clip(shape).background(bg)
+        modifier
+            .heightIn(min = 36.dp)
+            .clip(shape)
+            .background(bg)
             .then(
                 when {
                     dark && selected -> Modifier
@@ -464,10 +464,11 @@ private fun KitChip(selected: Boolean, label: String, modifier: Modifier = Modif
                 },
             )
             .semantics { this.selected = selected }
-            .clickable(onClick = onClick).padding(horizontal = 15.dp, vertical = 4.dp),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = fg); Spacer(Modifier.width(6.dp)) }
+        if (icon != null) { Icon(icon, null, Modifier.size(16.dp), tint = fg); Spacer(Modifier.width(6.dp)) }
         Text(label, style = MaterialTheme.typography.labelLarge, color = fg)
     }
 }
@@ -495,7 +496,7 @@ fun ShowChipsRow(
         below = {
             val on = tr(if (tickHides) R.string.hidden else R.string.shown)
             val off = tr(if (tickHides) R.string.shown else R.string.hidden)
-            KitChips(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            KitChips(Modifier.fillMaxWidth().padding(horizontal = SettingsEditorialTokens.RowHorizontalPadding, vertical = 8.dp)) {
                 options.forEach { o ->
                     KitChip(
                         o.on, o.label, Modifier.semantics { role = Role.Checkbox; stateDescription = if (o.on) on else off },

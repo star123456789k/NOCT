@@ -514,7 +514,7 @@ internal fun AddToQueueSample(choice: AddToQueue) {
         rows.forEachIndexed { i, mine ->
             val color = when (mine) { null -> now; true -> yours; false -> list }
             val w = if (mine == null) size.width * 0.55f else size.width * (if (i % 2 == 0) 0.8f else 0.68f)
-            drawRoundRect(color, androidx.compose.ui.geometry.Offset(0f, i * (h + gap)), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(h / 2))
+            drawRoundRect(color, androidx.compose.ui.geometry.Offset(0f, i * (h + gap)), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx()))
         }
     }
 }

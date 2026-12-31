@@ -67,6 +67,7 @@ import coil3.compose.AsyncImage
 import com.prism.music.data.model.Song
 import com.prism.music.data.model.hiRes
 import com.prism.music.trBi
+import com.prism.music.ui.components.noctModalCardSurface
 import com.prism.music.ui.components.recordInto
 import com.prism.music.ui.components.shareLayer
 import com.prism.music.ui.theme.PrismIcons
@@ -118,15 +119,11 @@ fun AiAnalysisShareDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        val dialogShape = RoundedCornerShape(28.dp)
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .obsidianSpecularStroke(dialogShape, ObsidianStrokeTier.FloatingGlass),
-            shape = dialogShape,
-            color = ObsidianColors.SurfaceLevel1,
-            tonalElevation = 0.dp,
+                .noctModalCardSurface(),
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
@@ -151,7 +148,7 @@ fun AiAnalysisShareDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .recordInto(cardLayer, widthPx = 1080)
                         .background(
                             Brush.linearGradient(
@@ -162,7 +159,7 @@ fun AiAnalysisShareDialog(
                                 ),
                             ),
                         )
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
                         .padding(18.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -174,7 +171,7 @@ fun AiAnalysisShareDialog(
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(4.dp))
                                     .background(Color.White.copy(alpha = 0.10f)),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -218,11 +215,12 @@ fun AiAnalysisShareDialog(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 result.moodKeywords.take(5).forEach { kw ->
+                                    val kwShape = RoundedCornerShape(3.dp)
                                     Box(
                                         modifier = Modifier
-                                            .clip(CircleShape)
+                                            .clip(kwShape)
                                             .background(primary.copy(alpha = 0.22f))
-                                            .border(0.75.dp, primary.copy(alpha = 0.45f), CircleShape)
+                                            .border(0.75.dp, primary.copy(alpha = 0.45f), kwShape)
                                             .padding(horizontal = 9.dp, vertical = 3.dp),
                                     ) {
                                         Text(
@@ -252,7 +250,7 @@ fun AiAnalysisShareDialog(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(4.dp))
                                     .background(Color.White.copy(alpha = 0.06f))
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -329,7 +327,7 @@ fun AiAnalysisShareDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(4.dp))
                                     .background(Color.White.copy(alpha = 0.07f))
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -338,7 +336,7 @@ fun AiAnalysisShareDialog(
                                     modifier = Modifier
                                         .width(2.5.dp)
                                         .height(if (sec.translatedExcerpt.isNotBlank()) 34.dp else 22.dp)
-                                        .clip(CircleShape)
+                                        .clip(RoundedCornerShape(1.dp))
                                         .background(primary),
                                 )
                                 Spacer(Modifier.width(8.dp))
@@ -401,18 +399,18 @@ fun AiAnalysisShareDialog(
                                     displayName = "analysis_${song.id}_${System.currentTimeMillis()}.png",
                                 )
                                 busy = false
-                                Toast.makeText(
+                                com.prism.music.ui.components.NoctToast.show(
                                     context,
                                     if (saved) {
                                         trBi("해석 카드를 갤러리에 저장했습니다", "Analysis card saved to gallery")
                                     } else {
                                         trBi("이미지 저장에 실패했습니다", "Failed to save image")
                                     },
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                )
                             }
                         },
                         enabled = !busy,
+                        shape = RoundedCornerShape(4.dp),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("analysis_save_image_button"),
@@ -434,11 +432,12 @@ fun AiAnalysisShareDialog(
                                 )
                                 busy = false
                                 if (!ok) {
-                                    Toast.makeText(context, trBi("이미지 공유에 실패했습니다", "Failed to share image"), Toast.LENGTH_SHORT).show()
+                                    com.prism.music.ui.components.NoctToast.show(context, trBi("이미지 공유에 실패했습니다", "Failed to share image"))
                                 }
                             }
                         },
                         enabled = !busy,
+                        shape = RoundedCornerShape(4.dp),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("analysis_share_image_button"),

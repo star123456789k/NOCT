@@ -84,7 +84,7 @@ object PlaylistLyricsRefineManager {
 
     private fun toast(context: Context, message: String) {
         val appCtx = context.applicationContext
-        mainHandler.post { Toast.makeText(appCtx, message, Toast.LENGTH_SHORT).show() }
+        mainHandler.post { com.prism.music.ui.components.NoctToast.show(appCtx, message) }
     }
 
     fun isRunning(): Boolean = _state.value.running
@@ -369,13 +369,10 @@ fun PlaylistLyricsRefineSheet(
     }
     val remainingCount = (uniquePending.size - cachedCount).coerceAtLeast(0)
 
-    ModalBottomSheet(
+    com.prism.music.ui.components.NoctBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CustomLiquidGlass.glassSheetContainerColor(MaterialTheme.colorScheme.surface),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { CustomLiquidGlass.GlassDragHandle() },
+        pauseBackgroundEffects = false,
     ) {
         Column(
             modifier = Modifier
@@ -404,9 +401,9 @@ fun PlaylistLyricsRefineSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.20f))
-                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -451,6 +448,7 @@ fun PlaylistLyricsRefineSheet(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
+                        shape = RoundedCornerShape(4.dp),
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(trBi("취소", "Cancel"))
@@ -462,6 +460,7 @@ fun PlaylistLyricsRefineSheet(
                             }
                         },
                         enabled = aiConfigured && remainingCount > 0,
+                        shape = RoundedCornerShape(4.dp),
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(trBi("번역 개선 시작", "Start Refining"))
@@ -525,12 +524,14 @@ fun PlaylistLyricsRefineSheet(
                     if (state.running) {
                         OutlinedButton(
                             onClick = { PlaylistLyricsRefineManager.cancel(context) },
+                            shape = RoundedCornerShape(4.dp),
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(trBi("중단", "Stop"))
                         }
                         Button(
                             onClick = onDismiss,
+                            shape = RoundedCornerShape(4.dp),
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(trBi("백그라운드 계속", "Keep in Background"))
@@ -538,6 +539,7 @@ fun PlaylistLyricsRefineSheet(
                     } else {
                         Button(
                             onClick = onDismiss,
+                            shape = RoundedCornerShape(4.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(trBi("닫기", "Close"))

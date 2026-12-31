@@ -124,11 +124,11 @@ class ObsidianDesignSystemTest {
     }
 
     @Test
-    fun concentricRadius_subtractsPaddingAndClampsToMinimum4Dp() {
+    fun concentricRadius_subtractsPaddingAndClampsToMinimum1Dp() {
         assertEquals(16.dp, concentricRadius(outer = 24.dp, padding = 8.dp))
         assertEquals(12.dp, concentricRadius(outer = 22.dp, padding = 10.dp))
-        assertEquals(4.dp, concentricRadius(outer = 10.dp, padding = 8.dp))
-        assertEquals(4.dp, concentricRadius(outer = 6.dp, padding = 12.dp))
+        assertEquals(2.dp, concentricRadius(outer = 10.dp, padding = 8.dp))
+        assertEquals(1.dp, concentricRadius(outer = 6.dp, padding = 12.dp))
     }
 
     @Test
@@ -327,16 +327,16 @@ class ObsidianDesignSystemTest {
 
     @Test
     fun bottomSheets_enforceSolidDragHandleDenseOverlayIsolationAndUniformGroupRadii() {
-        assertEquals(0.22f, com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_DRAG_HANDLE_ALPHA, 0.001f)
+        assertEquals(0.25f, com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_DRAG_HANDLE_ALPHA, 0.001f)
         assertTrue(com.prism.music.custom.CustomLiquidGlass.MODAL_BACKDROP_BLUR_DP >= 36f)
         assertEquals(Color(0xFF0C0C0F), com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_DENSE_OVERLAY_TINT)
         assertTrue(com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_DENSE_OVERLAY_BLUR_ALPHA >= 0.82f)
         assertTrue(com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_DENSE_OVERLAY_FALLBACK_ALPHA >= 0.95f)
 
-        // Single-row & multi-row sheet groups keep the exact same architectural radius (< half row height so 1-row never morphs into a pill)
+        // Single-row & multi-row sheet groups keep the v3.0 precision 6.dp radius
         val groupRadius = com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_SHEET_GROUP_RADIUS
-        assertEquals(16.dp, groupRadius)
-        assertEquals(8.dp, concentricRadius(groupRadius, 8.dp))
+        assertEquals(6.dp, groupRadius)
+        assertEquals(4.dp, concentricRadius(groupRadius, 2.dp))
     }
 
     @Test
@@ -428,8 +428,8 @@ class ObsidianDesignSystemTest {
         val tokens = com.prism.music.ui.screens.settings.SettingsEditorialTokens
         assertEquals(22.dp, tokens.BareIconSize)
         assertEquals(Color(0xFFD4D4DC), tokens.BareIconTint)
-        assertTrue(tokens.SectionSpacing in 28.dp..32.dp)
-        assertEquals(54.dp, tokens.InsetDividerStart)
+        assertEquals(32.dp, tokens.SectionSpacing)
+        assertEquals(56.dp, tokens.InsetDividerStart)
         assertEquals(Color.White.copy(alpha = 0.05f), tokens.DividerColor)
         assertEquals(12.sp, tokens.SectionHeaderSize)
         assertEquals(0.05.em, tokens.SectionHeaderTracking)
@@ -1695,8 +1695,8 @@ class ObsidianDesignSystemTest {
         assertTrue("Replay hero (>= 32.sp) retains EditorialSerif", replaySrc.contains("numberSize = 50.sp") && replaySrc.contains("ObsidianFonts.EditorialSerif"))
         assertTrue(replaySrc.contains("fontFeatureSettings = \"tnum\""))
 
-        // #1. Comment sheet top curve (24~28.dp), borderless drag handle, SheetTopGlow, and monochrome default avatars
-        assertTrue(com.prism.music.custom.COMMENTS_SHEET_TOP_CORNER_RADIUS in 24.dp..28.dp)
+        // #1. Comment sheet top curve (v3.0: 12.dp), borderless drag handle, SheetTopGlow, and monochrome default avatars
+        assertEquals(12.dp, com.prism.music.custom.COMMENTS_SHEET_TOP_CORNER_RADIUS)
         val commentsSrc = java.io.File(srcRoot, "custom/YouTubeCommentsSheet.kt").readText()
         assertTrue(commentsSrc.contains("CustomLiquidGlass.GlassDragHandle()"))
         assertTrue(commentsSrc.contains("denseTextOverlay = false"))
@@ -1992,17 +1992,12 @@ class ObsidianDesignSystemTest {
         assertFalse("NowPlaying must not pass videoHeight to QualityLabel", nowPlayingSrc.contains("videoHeight ="))
         assertFalse("WidePlayer must not pass videoHeight to QualityLabel", widePlayerSrc.contains("videoHeight ="))
 
-        // 2. Home bottom TabBar & TabItem remove Replay tab and keep identical concentric CircleShape ripple
+        // 2. Home bottom TabBar & TabItem use v3.0 docked deck with 4.dp touch cell and 16dp x 1.5dp active dash
         val mainActivitySrc = java.io.File(srcRoot, "MainActivity.kt").readText()
         val tabBarBody = mainActivitySrc.substringAfter("private fun TabBar(").substringBefore("private fun swipeBetweenTabs(")
-        assertTrue("TabBar sliding lens must use CircleShape", tabBarBody.contains("val lensShape = CircleShape"))
         assertFalse("TabBar must not hardcode RoundedCornerShape(26.dp)", tabBarBody.contains("RoundedCornerShape(26.dp)"))
         val tabItemBody = mainActivitySrc.substringAfter("internal fun TabItem(").substringBefore("private fun handleDeepLink(")
-        assertTrue("TabItem must define tabShape = CircleShape", tabItemBody.contains("val tabShape = CircleShape"))
-        assertTrue(
-            "TabItem must apply pressMod BEFORE clip(tabShape) BEFORE clickable so every tab has identical rounded press indication",
-            tabItemBody.contains("modifier.then(pressMod).clip(tabShape)"),
-        )
+        assertTrue("TabItem must define v3.0 4.dp tabShape", tabItemBody.contains("val tabShape = RoundedCornerShape(4.dp)"))
         assertFalse("TabItem must not hardcode RoundedCornerShape(26.dp)", tabItemBody.contains("RoundedCornerShape(26.dp)"))
         assertEquals(
             listOf(

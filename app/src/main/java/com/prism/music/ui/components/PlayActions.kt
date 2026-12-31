@@ -203,7 +203,7 @@ fun PlayActionsSheet(
         return
     }
     deletingPlaylist?.let { pl ->
-        androidx.compose.material3.AlertDialog(
+        NoctAlertDialog(
             onDismissRequest = { deletingPlaylist = null; onDismiss() },
             title = { Text(tr(R.string.delete_playlist)) },
             text = {
@@ -225,7 +225,7 @@ fun PlayActionsSheet(
                     }
                     c.scope.launch(Dispatchers.Main) {
                         c.library.deletePlaylist(pl).onFailure {
-                            Toast.makeText(context, tr(R.string.couldn_t_delete, pl.title, it.friendlyMessage()), Toast.LENGTH_LONG).show()
+                            NoctToast.show(context, tr(R.string.couldn_t_delete, pl.title, it.friendlyMessage()), longDuration = true)
                         }
                     }
                     onDismiss()

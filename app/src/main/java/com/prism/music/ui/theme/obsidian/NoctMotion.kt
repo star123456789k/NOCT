@@ -121,7 +121,7 @@ object NoctMotion {
     // ── 3. Mini Player <-> Full Player Z-Axis Modal & Mode Switch ─────────────
     const val PLAYER_MODAL_MS: Int = 380
     const val PLAYER_HOST_MIN_SCALE: Float = 0.93f
-    val PLAYER_HOST_CORNER_DP: Dp = 24.dp
+    val PLAYER_HOST_CORNER_DP: Dp = 12.dp
     const val PLAYER_HOST_SCRIM_ALPHA: Float = 0.40f
     const val PLAYER_CONTROLS_STAGGER_MS: Int = 60
     const val PLAYER_CONTROLS_DURATION_MS: Int = 320

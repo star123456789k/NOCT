@@ -14,8 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.prism.music.ui.components.NoctToast
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -87,7 +87,7 @@ internal fun SelfTestSheet(checks: () -> List<SelfTestCheck>, share: (String) ->
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(6.dp))
                 .background(bannerBg)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -163,7 +163,7 @@ internal fun SelfTestSheet(checks: () -> List<SelfTestCheck>, share: (String) ->
                     Modifier
                         .padding(top = 2.dp)
                         .size(26.dp)
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(4.dp))
                         .background(statusColor.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -202,7 +202,7 @@ internal fun SelfTestSheet(checks: () -> List<SelfTestCheck>, share: (String) ->
             SelfTestText.last = report
             val cm = context.getSystemService(ClipboardManager::class.java)
             cm?.setPrimaryClip(ClipData.newPlainText(tr(R.string.selftest_title), report))
-            Toast.makeText(context, com.prism.music.trBi("진단 결과를 클립보드에 복사했습니다", "Diagnostic results copied to clipboard"), Toast.LENGTH_SHORT).show()
+            NoctToast.show(context, com.prism.music.trBi("진단 결과를 클립보드에 복사했습니다", "Diagnostic results copied to clipboard"))
         }
         LinkRow(tr(R.string.selftest_share), icon = PrismIcons.Share, action = true, enabled = done) {
             share(SelfTestText.report(rows))

@@ -226,6 +226,7 @@ class FloatingLyricsRedesignTest {
         assertTrue(view.isNativeWindowBlurActive())
         val blurDrawable = view.buildWindowBlurBackgroundDrawable()
         assertTrue("Window blur drawable must not be aliased to overlay view background", view.background !== blurDrawable)
+        assertEquals(6f, FloatingLyricsOverlayView.NOCT_PILL_CORNER_RADIUS_DP, 0.01f)
         assertEquals(
             FloatingLyricsOverlayView.NOCT_PILL_CORNER_RADIUS_DP * context.resources.displayMetrics.density,
             blurDrawable.cornerRadius,

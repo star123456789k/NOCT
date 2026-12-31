@@ -91,7 +91,7 @@ object CustomLiquidGlass {
     /**
      * 동심원 곡률(Concentric Corner Radius): `내부 반지름 = 외부 반지름 - 패딩`.
      */
-    fun concentricRadius(outer: Dp, padding: Dp, min: Dp = 6.dp): Dp =
+    fun concentricRadius(outer: Dp, padding: Dp, min: Dp = 1.dp): Dp =
         (outer - padding).coerceAtLeast(min)
 
     /**
@@ -345,7 +345,7 @@ object CustomLiquidGlass {
     @Composable
     fun MediaGlassBox(
         modifier: Modifier = Modifier,
-        shape: Shape = CircleShape,
+        shape: Shape = RoundedCornerShape(4.dp),
         active: Boolean = false,
         pressed: Boolean = false,
         elevation: Dp = 6.dp,
@@ -359,7 +359,7 @@ object CustomLiquidGlass {
         val haze = LocalExtendedHazeState.current
         val sampleBackdrop = shouldSampleBackdrop()
         val effectiveActive = active || pressed
-        val rounded = shape as? RoundedCornerShape ?: RoundedCornerShape(20.dp)
+        val rounded = shape as? RoundedCornerShape ?: RoundedCornerShape(4.dp)
 
         if (sampleBackdrop && haze != null) {
             val resolvedTint = when {
@@ -404,7 +404,7 @@ object CustomLiquidGlass {
     @Composable
     fun SurfaceGlassBox(
         modifier: Modifier = Modifier,
-        shape: Shape = RoundedCornerShape(22.dp),
+        shape: Shape = RoundedCornerShape(6.dp),
         tint: Color = Color.Unspecified,
         elevation: Dp = 8.dp,
         active: Boolean = false,
@@ -414,7 +414,7 @@ object CustomLiquidGlass {
         content: @Composable BoxScope.() -> Unit,
     ) {
         val haze = LocalExtendedHazeState.current
-        val rounded = shape as? RoundedCornerShape ?: RoundedCornerShape(22.dp)
+        val rounded = shape as? RoundedCornerShape ?: RoundedCornerShape(6.dp)
         val resolvedTint = when {
             tint.isSpecified -> tint
             pressed -> ObsidianColors.SurfaceLevel3
@@ -598,10 +598,10 @@ object CustomLiquidGlass {
     internal const val MODAL_BACKDROP_BLUR_DP = 40f
 
     /** 바텀시트 상단 드래그 핸들 표준 불투명도 (테두리 없는 단색 white @ 0.22f) */
-    internal const val OBSIDIAN_DRAG_HANDLE_ALPHA = 0.22f
+    internal const val OBSIDIAN_DRAG_HANDLE_ALPHA = 0.25f
 
-    /** 바텀시트 내부 리스트 그룹(단일/복수 항목 공통) 통일 모서리 반경 */
-    internal const val OBSIDIAN_SHEET_GROUP_RADIUS_DP = 16f
+    /** 바텀시트 내부 리스트 그룹(단일/복수 항목 공통) 통일 모서리 반경 (v3.0: 6.dp) */
+    internal const val OBSIDIAN_SHEET_GROUP_RADIUS_DP = 6f
     val OBSIDIAN_SHEET_GROUP_RADIUS: Dp = OBSIDIAN_SHEET_GROUP_RADIUS_DP.dp
 
     /** 댓글·AI 분석 등 텍스트 밀도가 높은 오버레이용 딥 스모크 베이스 틴트 */
@@ -706,7 +706,7 @@ object CustomLiquidGlass {
         return Color.Black.copy(alpha = if (liveWindowBlur) 0.52f else 0.68f)
     }
 
-    /** 바텀 시트 상단 드래그 핸들 — 테두리 없는 얇은 반투명 단색 막대 (white @ 0.22f) */
+    /** 바텀 시트 상단 드래그 핸들 — NOCT v3.0 정밀 절삭 바 (32dp × 2.5dp, 1dp 모서리, white @ 25%) */
     @Composable
     fun GlassDragHandle(modifier: Modifier = Modifier) {
         Box(
@@ -718,8 +718,8 @@ object CustomLiquidGlass {
         ) {
             Box(
                 Modifier
-                    .size(width = 38.dp, height = 4.dp)
-                    .clip(CircleShape)
+                    .size(width = 32.dp, height = 2.5.dp)
+                    .clip(RoundedCornerShape(1.dp))
                     .background(Color.White.copy(alpha = OBSIDIAN_DRAG_HANDLE_ALPHA)),
             )
         }
@@ -732,7 +732,7 @@ object CustomLiquidGlass {
      */
     @Composable
     fun Modifier.obsidianModalSheetSurface(
-        shape: Shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape: Shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
         denseTextOverlay: Boolean = false,
         hazeState: HazeState? = null,
     ): Modifier {

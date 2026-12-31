@@ -323,34 +323,22 @@ fun AudioSyncCalibrationSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val accent = CustomLiquidGlass.harmonizeAccentForGlass(scheme.primary, isDark)
-    val sheetBg = CustomLiquidGlass.glassReadingSheetContainerColor(scheme.surface)
-    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
-    ModalBottomSheet(
-        onDismissRequest = {
-            metronome.stop()
-            onDismiss()
-        },
+    com.prism.music.ui.components.NoctBottomSheet(
+        onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = sheetShape,
-        containerColor = Color.Transparent,
-        tonalElevation = 0.dp,
-        scrimColor = CustomLiquidGlass.readingSheetScrimColor(),
-        dragHandle = null,
+        denseTextOverlay = false,
+        pauseBackgroundEffects = false,
+        onBeforeDismiss = { metronome.stop() },
     ) {
-        CustomLiquidGlass.ApplyModalWindowBlur()
         Column(
-            modifier = with(CustomLiquidGlass) {
-                Modifier
-                    .fillMaxWidth()
-                    .obsidianModalSheetSurface(shape = sheetShape, denseTextOverlay = false)
-            }
+            modifier = Modifier
+                .fillMaxWidth()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CustomLiquidGlass.GlassDragHandle()
             // 상단 헤더: 제목 + 닫기
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -454,7 +442,7 @@ fun AudioSyncCalibrationSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(52.dp)
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .clip(RoundedCornerShape(4.dp))
                                     .background(if (isDark) Color.White else scheme.primary)
                                     .clickable(role = Role.Button) {
                                         rawTaps.clear()
@@ -488,9 +476,9 @@ fun AudioSyncCalibrationSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(4.dp))
                                     .background(syncGlassChipFill(isDark))
-                                    .specularGlassBorder(RoundedCornerShape(16.dp), isDark, 0.85.dp)
+                                    .specularGlassBorder(RoundedCornerShape(4.dp), isDark, 0.85.dp)
                                     .clickable(role = Role.Button) {
                                         verifyOffsetMs = savedActiveOffsetMs
                                         savedFeedbackMessage = null
@@ -564,9 +552,9 @@ fun AudioSyncCalibrationSheet(
                             Box(
                                 modifier = Modifier
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(4.dp))
                                     .background(syncGlassChipFill(isDark))
-                                    .specularGlassBorder(RoundedCornerShape(16.dp), isDark, 0.85.dp)
+                                    .specularGlassBorder(RoundedCornerShape(4.dp), isDark, 0.85.dp)
                                     .clickable(role = Role.Button) {
                                         rawTaps.clear()
                                         phase = CalibrationPhase.READY
@@ -621,9 +609,9 @@ fun AudioSyncCalibrationSheet(
                                     modifier = Modifier
                                         .weight(1.1f)
                                         .height(48.dp)
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(4.dp))
                                         .background(syncGlassSelectedFill(accent, isDark))
-                                        .specularGlassBorder(RoundedCornerShape(16.dp), isDark, 0.9.dp, accentTint = accent),
+                                        .specularGlassBorder(RoundedCornerShape(4.dp), isDark, 0.9.dp, accentTint = accent),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
@@ -656,9 +644,9 @@ fun AudioSyncCalibrationSheet(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(50.dp)
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(4.dp))
                                         .background(syncGlassChipFill(isDark))
-                                        .specularGlassBorder(RoundedCornerShape(16.dp), isDark, 0.85.dp)
+                                        .specularGlassBorder(RoundedCornerShape(4.dp), isDark, 0.85.dp)
                                         .clickable(role = Role.Button) {
                                             rawTaps.clear()
                                             savedFeedbackMessage = null
@@ -689,7 +677,7 @@ fun AudioSyncCalibrationSheet(
                                     modifier = Modifier
                                         .weight(1.35f)
                                         .height(50.dp)
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(4.dp))
                                         .background(if (isDark) Color.White else scheme.primary)
                                         .clickable(role = Role.Button) {
                                             AudioSyncPresetStore.savePresetForCurrentDevice(context, verifyOffsetMs)
@@ -775,7 +763,7 @@ private fun VideoSyncControlCard(
     val videoSyncEnabled = AudioSyncPresetStore.rememberVideoSyncEnabled()
     val videoExtraMs = AudioSyncPresetStore.rememberVideoExtraOffsetMs()
     val effectiveMs = AudioSyncPresetStore.effectiveVideoSyncOffsetMs(deviceOffsetMs, videoSyncEnabled, videoExtraMs)
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(6.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -814,7 +802,7 @@ private fun VideoSyncControlCard(
                     color = scheme.onSurfaceVariant,
                 )
             }
-            androidx.compose.material3.Switch(
+            com.prism.music.ui.components.PrismSwitch(
                 checked = videoSyncEnabled,
                 onCheckedChange = { AudioSyncPresetStore.setVideoSyncEnabled(context, it) },
             )
@@ -833,7 +821,7 @@ private fun VideoSyncControlCard(
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .background(syncGlassInsetFill(isDark))
                         .clickable { AudioSyncPresetStore.setVideoExtraOffsetMs(context, videoExtraMs - 10) }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -854,7 +842,7 @@ private fun VideoSyncControlCard(
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .background(syncGlassInsetFill(isDark))
                         .clickable { AudioSyncPresetStore.setVideoExtraOffsetMs(context, videoExtraMs + 10) }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -874,7 +862,7 @@ private fun ActiveOutputDeviceBanner(
     isDark: Boolean,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(6.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -889,7 +877,7 @@ private fun ActiveOutputDeviceBanner(
         Box(
             modifier = Modifier
                 .size(38.dp)
-                .clip(CircleShape)
+                .clip(RoundedCornerShape(4.dp))
                 .background(syncGlassSelectedFill(accent, isDark)),
             contentAlignment = Alignment.Center,
         ) {
@@ -917,7 +905,7 @@ private fun ActiveOutputDeviceBanner(
         }
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(3.dp))
                 .background(syncGlassInsetFill(isDark))
                 .padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
@@ -1104,7 +1092,7 @@ private fun GlassStepButton(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(4.dp)
     Row(
         modifier = modifier
             .height(48.dp)
@@ -1142,7 +1130,7 @@ private fun SavedDevicePresetsSection(
     onResetAll: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val containerShape = RoundedCornerShape(20.dp)
+    val containerShape = RoundedCornerShape(6.dp)
 
     Column(
         modifier = Modifier
@@ -1170,7 +1158,7 @@ private fun SavedDevicePresetsSection(
                     color = scheme.error.copy(alpha = 0.88f),
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .clickable(role = Role.Button, onClick = onResetAll)
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                         .testTag("audio_sync_reset_all_button"),
@@ -1200,7 +1188,7 @@ private fun SavedDevicePresetsSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .background(
                             if (isActive) {
                                 syncGlassSelectedFill(accent, isDark)
@@ -1244,7 +1232,6 @@ private fun SavedDevicePresetsSection(
                     )
                     IconButton(
                         onClick = { onDelete(preset.deviceKey) },
-                        modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
                             imageVector = PrismIcons.Delete,

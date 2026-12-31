@@ -163,7 +163,7 @@ fun SelectionBar(selection: SongSelection, modifier: Modifier = Modifier) {
     val guest = together as? com.prism.music.playback.together.TogetherState.Guest
     var addingTo by remember { mutableStateOf<List<Song>?>(null) }
     var asking by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
-    fun toast(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+    fun toast(text: String) = NoctToast.show(context, text)
     fun downloaded(s: Song) = com.prism.music.download.rowDownloaded(s, downloads, standIns) { c.downloads.playsFromPhone(it) }
 
     addingTo?.let { list ->
@@ -172,7 +172,7 @@ fun SelectionBar(selection: SongSelection, modifier: Modifier = Modifier) {
     var tagging by remember { mutableStateOf<List<Song>?>(null) }
     tagging?.let { list -> TagPicker(list, null) { tagging = null; selection.clear() } }
     asking?.let { (text, go) ->
-        AlertDialog(
+        NoctAlertDialog(
             onDismissRequest = { asking = null },
             text = { Text(text) },
             confirmButton = { PrismTextButton(onClick = { go(); asking = null; selection.clear() }) { Text(tr(R.string.remove)) } },
@@ -182,7 +182,7 @@ fun SelectionBar(selection: SongSelection, modifier: Modifier = Modifier) {
 
     val glass = LocalAppSettings.current.glassEverywhere
     val (ink, action) = barInk(glass)
-    BarSurface(glass, RoundedCornerShape(24.dp), modifier.widthIn(max = 720.dp).fillMaxWidth().testTag("selectionBar")) {
+    BarSurface(glass, RoundedCornerShape(6.dp), modifier.widthIn(max = 720.dp).fillMaxWidth().testTag("selectionBar")) {
         Column(
             // Every touch on the bar stays on it (the list under it mustn't get one).
             Modifier.pointerInput(Unit) {

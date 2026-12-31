@@ -116,7 +116,7 @@ fun CustomProxySheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(4.dp),
                     color = cs.primaryContainer,
                     modifier = Modifier.size(38.dp),
                 ) {
@@ -142,7 +142,7 @@ fun CustomProxySheet(
                 }
             }
 
-            val infoShape = RoundedCornerShape(16.dp)
+            val infoShape = RoundedCornerShape(6.dp)
             Surface(
                 shape = infoShape,
                 color = ObsidianColors.SurfaceLevel1,
@@ -203,7 +203,7 @@ fun CustomProxySheet(
                         )
                     }
                 },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("proxy_url_input"),
@@ -214,7 +214,7 @@ fun CustomProxySheet(
                 if (info != null) {
                     val isWg = info.kind == CustomProxyManager.ParsedProxyKind.WIREGUARD_PROFILE
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(6.dp),
                         color = if (isWg) cs.tertiaryContainer.copy(alpha = 0.72f) else cs.secondaryContainer.copy(alpha = 0.72f),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -255,7 +255,7 @@ fun CustomProxySheet(
                                         )
                                         testResult = null
                                     },
-                                    shape = CircleShape,
+                                    shape = RoundedCornerShape(4.dp),
                                     modifier = Modifier.testTag("proxy_wg_local_socks_btn"),
                                 ) {
                                     Text(trBi("로컬 SOCKS5 적용 (127.0.0.1:1080)", "Use local SOCKS5 (127.0.0.1:1080)"))
@@ -282,7 +282,7 @@ fun CustomProxySheet(
                             }
                             testResult = null
                         },
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(4.dp),
                         color = if (selected) cs.primaryContainer else cs.surfaceContainerHigh,
                         border = BorderStroke(
                             width = if (selected) 1.5.dp else 1.dp,
@@ -290,7 +290,7 @@ fun CustomProxySheet(
                         ),
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .height(48.dp)
                             .testTag("proxy_proto_${proto.name.lowercase()}"),
                     ) {
                         Row(
@@ -332,7 +332,7 @@ fun CustomProxySheet(
                     label = { Text(trBi("프록시 호스트", "Proxy host")) },
                     placeholder = { Text(trBi("예: 127.0.0.1", "e.g. 127.0.0.1")) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(6.dp),
                     modifier = Modifier
                         .weight(1.65f)
                         .testTag("proxy_host_input"),
@@ -348,7 +348,7 @@ fun CustomProxySheet(
                     singleLine = true,
                     isError = portText.isNotBlank() && !portValid,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(6.dp),
                     modifier = Modifier
                         .weight(0.85f)
                         .testTag("proxy_port_input"),
@@ -361,7 +361,7 @@ fun CustomProxySheet(
                 onValueChange = { username = it; testResult = null },
                 label = { Text(trBi("사용자 이름 (선택)", "Username (optional)")) },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("proxy_username_input"),
@@ -383,7 +383,7 @@ fun CustomProxySheet(
                         )
                     }
                 },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("proxy_password_input"),
@@ -401,7 +401,7 @@ fun CustomProxySheet(
                         is CustomProxyManager.ProxyTestResult.Failure -> res.reason
                     }
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(6.dp),
                         color = containerColor,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -453,7 +453,7 @@ fun CustomProxySheet(
                         }
                     },
                     enabled = !testing && host.trim().isNotBlank() && portValid,
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(4.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -486,7 +486,7 @@ fun CustomProxySheet(
                         onDismiss()
                     },
                     enabled = canTestOrSave,
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(4.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)

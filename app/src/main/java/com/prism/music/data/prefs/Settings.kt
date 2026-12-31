@@ -264,7 +264,7 @@ data class ShapeLook(
     val albums: CoverShape = CoverShape.ROUNDED,
     val artists: CoverShape = CoverShape.CIRCLE,
     val player: CoverShape = CoverShape.ROUNDED,
-    val button: ButtonShape = ButtonShape.PILL,
+    val button: ButtonShape = ButtonShape.ROUNDED,
     /** Album and playlist pages' Play: outlined rather than filled. */
     val playOutlined: Boolean = false,
     /** The current tab's icon: in ink as before, the accent, or the light. */
@@ -639,7 +639,7 @@ data class PlayerPrefs(
      * 0, down to [com.prism.music.ui.player.BACKDROP_SHOW_MIN], it darkens on to black (#309, 1.8.1).
      */
     val backdropShow: Float = 1f,
-    val artCorners: Int = 16,
+    val artCorners: Int = 4,
     val layout: PlayerLayout = PlayerLayout.STANDARD,
     /** The parts under the title, in this order (what's switched off elsewhere still hides). */
     val deck: List<DeckPart> = DeckPart.entries,
@@ -1899,8 +1899,8 @@ data class AppSettings(
     val cardSize: CardSize = CardSize.MEDIUM,
     val reduceMotion: Boolean = false,
     // Navigation
-    // Aura × Spectrum: a floating glass capsule.
-    val navStyle: NavBarStyle = NavBarStyle.FLOATING,
+    // NOCT v3.0: edge-to-edge docked hi-fi console.
+    val navStyle: NavBarStyle = NavBarStyle.DOCKED,
     val navLabels: NavLabels = NavLabels.ALWAYS,
     val navHideOnScroll: Boolean = false,
     val navTabs: List<NavTab> = DEFAULT_NAV_TABS,
@@ -2220,6 +2220,7 @@ class SettingsRepository(
         val navHideOnScroll = booleanPreferencesKey("nav_hide_on_scroll")
         val navTabs = stringPreferencesKey("nav_tabs")
         val navTabsLibrarySearchMigrated = booleanPreferencesKey("nav_tabs_library_search_swapped_v1")
+        val v3GeometryMigrated = booleanPreferencesKey("v3_geometry_migrated")
         val tabNames = stringPreferencesKey("tab_names")
         val navBarSize = stringPreferencesKey("nav_bar_size")
         val navBarFill = stringPreferencesKey("nav_bar_fill")
@@ -3288,6 +3289,16 @@ class SettingsRepository(
                     it[K.navTabs] = DEFAULT_NAV_TABS.joinToString(",") { t -> t.name }
                 }
                 it[K.navTabsLibrarySearchMigrated] = true
+            }
+        }
+        if (raw[K.v3GeometryMigrated] != true) {
+            edit {
+                if (raw[K.playerArtCorners] == 16) it[K.playerArtCorners] = 4
+                if (raw[K.navStyle] == NavBarStyle.FLOATING.name) it[K.navStyle] = NavBarStyle.DOCKED.name
+                if (raw[K.buttonShape] == ButtonShape.PILL.name) it[K.buttonShape] = ButtonShape.ROUNDED.name
+                it.remove(K.cornerScale)
+                it[K.controlsClassic] = false
+                it[K.v3GeometryMigrated] = true
             }
         }
     }

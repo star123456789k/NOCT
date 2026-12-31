@@ -139,7 +139,7 @@ object AiTranslationSettingsUi {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 20.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // 2. 상단 AI 상태 대시보드 카드
@@ -286,7 +286,7 @@ object AiTranslationSettingsUi {
         onClearAllCooldowns: () -> Unit,
         onClearSlotCooldown: (String) -> Unit,
     ) {
-        val shape = RoundedCornerShape(20.dp)
+        val shape = RoundedCornerShape(6.dp)
         val todayKey = remember(nowMs / 60_000L) { AiGateway.currentDayKey(nowMs) }
         val totalTodayCalls = slots.sumOf { slot ->
             healthMap[slot.id]?.effectiveTodayCallCount(todayKey) ?: 0
@@ -320,7 +320,7 @@ object AiTranslationSettingsUi {
                 FilledTonalButton(
                     onClick = onClearAllCooldowns,
                     enabled = anyCooling,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(4.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -381,7 +381,7 @@ object AiTranslationSettingsUi {
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(4.dp))
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.35f))
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                             .testTag("ai_dashboard_slot_row_${slot.id}"),
@@ -438,9 +438,9 @@ object AiTranslationSettingsUi {
                         } else {
                             Box(
                                 modifier = Modifier
-                                    .clip(CircleShape)
+                                    .clip(RoundedCornerShape(3.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
                             ) {
                                 Text(
                                     text = trBi("오늘 %d회", "%d today", slotTodayCalls),
@@ -490,7 +490,7 @@ object AiTranslationSettingsUi {
         onProbe: suspend (AiProviderSlot, String) -> AiConnectionProbeResult,
     ) {
         val scope = rememberCoroutineScope()
-        val shape = RoundedCornerShape(18.dp)
+        val shape = RoundedCornerShape(6.dp)
         val hasKey = storedApiKey.isNotBlank()
         val visual = resolveVisualState(slot, hasKey, health, nowMs)
 
@@ -520,9 +520,9 @@ object AiTranslationSettingsUi {
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(3.dp))
                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
                 ) {
                     Text(
                         text = trBi("%d순위", "#%d", rank),
@@ -622,7 +622,7 @@ object AiTranslationSettingsUi {
                                 )
                             }
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("ai_slot_key_input_${slot.id}"),
@@ -636,7 +636,7 @@ object AiTranslationSettingsUi {
                         label = { Text(trBi("엔드포인트 URL", "Endpoint URL")) },
                         placeholder = { Text(defaultUrl) },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("ai_slot_endpoint_input_${slot.id}"),
@@ -662,7 +662,7 @@ object AiTranslationSettingsUi {
                         label = { Text(trBi("Tier 1 모델 (번역 · 요약 · 무드)", "Tier 1 Model (Translate · Summary · Mood)")) },
                         placeholder = { Text(defaultTier1ModelForSlot(slot)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("ai_slot_tier1_input_${slot.id}"),
@@ -674,7 +674,7 @@ object AiTranslationSettingsUi {
                         label = { Text(trBi("Tier 2 모델 (심층 해석 · 문학 개선)", "Tier 2 Model (Deep Analysis · Refine)")) },
                         placeholder = { Text(defaultTier2ModelForSlot(slot)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("ai_slot_tier2_input_${slot.id}"),
@@ -720,7 +720,7 @@ object AiTranslationSettingsUi {
                                 }
                                 statusFeedback = true to (trBi("저장 완료 · 슬롯 상태 초기화됨", "Saved · slot health reset") + engineHint)
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(4.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -783,7 +783,7 @@ object AiTranslationSettingsUi {
                                 }
                             },
                             enabled = !probing && draftKey.isNotBlank(),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(4.dp),
                             modifier = Modifier
                                 .weight(1.25f)
                                 .heightIn(min = 48.dp)
@@ -830,7 +830,7 @@ object AiTranslationSettingsUi {
         policy: AiRoutingPolicy,
         onUpdatePolicy: (AiRoutingPolicy) -> Unit,
     ) {
-        val shape = RoundedCornerShape(18.dp)
+        val shape = RoundedCornerShape(6.dp)
         Column(
             modifier = glassCardModifier(shape)
                 .padding(14.dp)
@@ -911,6 +911,7 @@ object AiTranslationSettingsUi {
                     FilterChip(
                         selected = selected,
                         onClick = { onSelect(slot.id) },
+                        shape = RoundedCornerShape(4.dp),
                         label = {
                             Text(
                                 text = shortLabel,
@@ -939,7 +940,7 @@ object AiTranslationSettingsUi {
         onPromptChange: (String) -> Unit,
         onResetDefault: () -> Unit,
     ) {
-        val shape = RoundedCornerShape(18.dp)
+        val shape = RoundedCornerShape(6.dp)
         Column(modifier = glassCardModifier(shape)) {
             Row(
                 modifier = Modifier
@@ -979,7 +980,7 @@ object AiTranslationSettingsUi {
                         label = { Text(trBi("커스텀 번역 스타일 프롬프트 ({target_lang} 치환)", "Custom translation style prompt ({target_lang} placeholder)")) },
                         minLines = 4,
                         maxLines = 8,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(

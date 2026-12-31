@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -339,18 +339,18 @@ private fun LsSourceOrder(d: AppSettings) {
             settingsRowChanged = changed
         },
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             if (changed) ChangedDot()
             InfoMark(open, title) { open = !open }
         }
-        InfoText(open, tr(R.string.tried_top_to_bottom_hold_one), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
+        InfoText(open, tr(R.string.tried_top_to_bottom_hold_one), Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp))
         // The grip moves a source (drag, TalkBack's moves, D-pad / keyboard; 1.8.4: the up / down arrows went).
         ReorderList(s.lyrics.order, { it }, { prefs.setLyricsOrder(it) }) { src, i, _, mod ->
             val on = s.lyricsSourceOn(src)
-            Row(mod.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(mod.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(26.dp).clip(CircleShape).background(if (i == 0 && on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
+                    Modifier.size(26.dp).clip(RoundedCornerShape(4.dp)).background(if (i == 0 && on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("${i + 1}", color = if (i == 0 && on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)

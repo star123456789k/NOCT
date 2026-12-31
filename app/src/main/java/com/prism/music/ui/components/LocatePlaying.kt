@@ -232,9 +232,10 @@ private fun BoxScope.LocatePlayingRow(
     if (!LocatePlaying.offersButton(setting = true, inList = true, side = away)) return
     val scheme = MaterialTheme.colorScheme
     val label = tr(R.string.go_to_the_playing_song)
+    val locateShape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
     Row(
         Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPadding + 10.dp).testTag("locatePlaying")
-            .height(36.dp).clip(CircleShape).background(scheme.surfaceContainerHighest).border(1.dp, glassEdge(), CircleShape)
+            .height(36.dp).clip(locateShape).background(scheme.surfaceContainerHighest).border(0.75.dp, glassEdge(), locateShape)
             .clickable(onClickLabel = label) { go() }
             .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

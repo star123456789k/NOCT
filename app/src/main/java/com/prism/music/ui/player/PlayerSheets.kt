@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import com.prism.music.ui.components.NoctAlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -311,7 +311,7 @@ fun LyricsTimingSheet(onDismiss: () -> Unit) {
                 listOf(-5000L to "−5", -500L to "−0.5", -100L to "−0.1", 100L to "+0.1", 500L to "+0.5", 5000L to "+5").forEach { (d, label) ->
                     Text(
                         label, style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(com.prism.music.ui.components.quietFill())
+                        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(com.prism.music.ui.components.quietFill())
                             .clickable(onClickLabel = tr(R.string.lyrics_seconds, label.replace("−", "-"))) { nudge(d) }.padding(horizontal = 11.dp, vertical = 10.dp),
                     )
                 }
@@ -400,14 +400,14 @@ fun BestPartSheet(onDismiss: () -> Unit) {
                 listOf(-5_000L to "−5 s", 5_000L to "+5 s").forEach { (d, label) ->
                     Text(
                         label, style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(com.prism.music.ui.components.quietFill())
+                        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(com.prism.music.ui.components.quietFill())
                             .clickable { set(at + d) }.padding(horizontal = 16.dp, vertical = 9.dp),
                     )
                 }
                 val now = pc.lyricPosition
                 Text(
                     tr(R.string.now, fmt(now)), style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(com.prism.music.ui.components.quietFill())
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(com.prism.music.ui.components.quietFill())
                         .clickable { set(pc.lyricPosition) }.padding(horizontal = 16.dp, vertical = 9.dp),
                 )
             }
@@ -427,7 +427,7 @@ fun BestPartSheet(onDismiss: () -> Unit) {
 @Composable
 private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
     val pureLabel = com.prism.music.ui.theme.obsidian.ObsidianTypography.isPureTechnicalMonoText(label)
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 12.dp, vertical = 10.dp)) {
+    Column(modifier.clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 12.dp, vertical = 10.dp)) {
         Text(
             if (pureLabel) label.uppercase() else label,
             color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk,
@@ -452,7 +452,7 @@ fun SleepTimerDialog(onDismiss: () -> Unit) {
     val pc = LocalContainer.current.player
     val sleepAt by pc.sleepAt.collectAsState()
     val endOfSong by pc.sleepEndOfSong.collectAsState()
-    AlertDialog(
+    NoctAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.sleep_timer)) },
         text = {
@@ -460,9 +460,9 @@ fun SleepTimerDialog(onDismiss: () -> Unit) {
                 if (endOfSong) Text(tr(R.string.stops_when_this_song_ends), color = MaterialTheme.colorScheme.primary)
                 else if (sleepAt > 0) Text(tr(R.string.stops_in_min, ((sleepAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(0) + 1), color = MaterialTheme.colorScheme.primary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(endOfSong, { pc.setSleepEndOfSong(true); onDismiss() }, { Text(tr(R.string.end_of_song)) })
+                    FilterChip(endOfSong, { pc.setSleepEndOfSong(true); onDismiss() }, { Text(tr(R.string.end_of_song)) }, shape = RoundedCornerShape(4.dp))
                     listOf(5, 10, 15, 30, 45, 60, 90).forEach { m ->
-                        FilterChip(false, { pc.setSleepTimer(m); onDismiss() }, { Text(tr(R.string.min, m)) })
+                        FilterChip(false, { pc.setSleepTimer(m); onDismiss() }, { Text(tr(R.string.min, m)) }, shape = RoundedCornerShape(4.dp))
                     }
                 }
             }

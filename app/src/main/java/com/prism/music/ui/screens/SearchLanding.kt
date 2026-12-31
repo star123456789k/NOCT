@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -161,22 +162,27 @@ internal fun RecentSearchChips(recents: List<String>, onPick: (String) -> Unit, 
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val chipShape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
             (if (all) recents else recents.take(RecentSearches.SHOWN)).forEach { r ->
                 Row(
                     modifier = Modifier
                         .height(36.dp)
-                        .clip(CircleShape)
-                        .background(ObsidianColors.SurfaceLevel2)
-                        .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                        .clip(chipShape)
+                        .background(Color(0xFF16161B))
+                        .border(
+                            width = 0.5.dp,
+                            color = Color.White.copy(alpha = 0.08f),
+                            shape = chipShape,
+                        )
                         .combinedClickable(
                             onClick = { onPick(r) },
                             onLongClick = { onRemove(r) },
                             onLongClickLabel = tr(R.string.remove),
                         )
-                        .padding(start = 12.dp, end = 6.dp),
+                        .padding(start = 10.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(PrismIcons.History, null, Modifier.size(16.dp), tint = ObsidianColors.TextSecondary)
+                    Icon(PrismIcons.History, null, Modifier.size(15.dp), tint = ObsidianColors.TextSecondary)
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = r,
@@ -189,7 +195,7 @@ internal fun RecentSearchChips(recents: List<String>, onPick: (String) -> Unit, 
                     Box(
                         modifier = Modifier
                             .size(26.dp)
-                            .clip(CircleShape)
+                            .clip(chipShape)
                             .clickable(onClickLabel = tr(R.string.remove)) { onRemove(r) },
                         contentAlignment = Alignment.Center,
                     ) {

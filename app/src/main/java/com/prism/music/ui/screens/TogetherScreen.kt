@@ -135,7 +135,7 @@ private fun Idle() {
 private fun JoinDialog(name: String, askAddress: Boolean, onDismiss: () -> Unit, onJoin: (address: String, code: String) -> Unit) {
     var address by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
-    AlertDialog(
+    com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.join, name)) },
         text = {

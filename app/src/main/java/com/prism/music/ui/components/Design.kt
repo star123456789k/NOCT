@@ -143,37 +143,26 @@ fun ScreenHeader(
 }
 
 /**
- * The disc behind a button that floats over a page (photos, artwork, scrolling content). Haze can't
- * blur inside the NavHost, so it carries its own near-solid fill: dark glass with white ink in dark
- * mode, milky white with near-black ink in light mode, legible over anything.
+ * NOCT v3.0 smoked obsidian micro-square (`4.dp`, `#09090B @ 72%` with subtle `0.5.dp` hairline)
+ * behind header/hero controls floating over photography or artwork.
  */
 @Composable
 fun FloatingDisc(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.(ink: Color) -> Unit) {
     val dark = LocalIsDark.current
-    val scheme = MaterialTheme.colorScheme
-    val settings = com.prism.music.ui.theme.LocalAppSettings.current
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass
-    val fill = when {
-        glassOff -> ObsidianColors.SurfaceLevel2
-        dark -> ObsidianColors.SurfaceLevel2.copy(alpha = 0.88f)
-        else -> Color.White.copy(alpha = 0.78f)
-    }
-    val ink = when {
-        glassOff -> ObsidianColors.TextPrimary
-        dark -> ObsidianColors.TextPrimary
-        else -> Color(0xFF1C1418)
-    }
+    val squareShape = RoundedCornerShape(4.dp)
+    val fill = if (dark) Color(0xFF09090B).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.84f)
+    val ink = if (dark) ObsidianColors.TextPrimary else Color(0xFF1C1418)
     Box(
-        modifier.size(42.dp)
-            .shadow(if (glassOff) 4.dp else 8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
-            .clip(CircleShape)
+        modifier
+            .size(40.dp)
+            .clip(squareShape)
             .background(fill)
-            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.LEVEL_2),
+            .border(0.5.dp, Color.White.copy(alpha = if (dark) 0.10f else 0.25f), squareShape),
         contentAlignment = Alignment.Center,
     ) { content(ink) }
 }
 
-/** A header action: bare frameless icon ([bare]), floating smoked disc over artwork ([glass]), or Level 2 circle. */
+/** A header action: bare frameless icon ([bare], circular press ripple exception), floating 4.dp smoked square ([glass]), or 4.dp Level 2 square. */
 @Composable
 fun RoundAction(
     icon: ImageVector,
@@ -188,6 +177,7 @@ fun RoundAction(
         .copy(alpha = if (enabled) 1f else 0.38f)
     val interaction = remember { MutableInteractionSource() }
     val indication = androidx.compose.foundation.LocalIndication.current
+    val squareShape = RoundedCornerShape(4.dp)
     when {
         bare -> {
             Box(
@@ -201,23 +191,35 @@ fun RoundAction(
             }
         }
         glass -> {
-            FloatingDisc(modifier) { ink ->
-                Box(
-                    Modifier.fillMaxSize().clickable(interactionSource = interaction, indication = indication, enabled = enabled, onClickLabel = description, onClick = onClick),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(icon, description, Modifier.size(22.dp), tint = ink.copy(alpha = if (enabled) 1f else 0.38f))
+            Box(
+                modifier
+                    .size(48.dp)
+                    .clip(squareShape)
+                    .clickable(interactionSource = interaction, indication = indication, enabled = enabled, onClickLabel = description, onClick = onClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                FloatingDisc { ink ->
+                    Icon(icon, description, Modifier.size(21.dp), tint = ink.copy(alpha = if (enabled) 1f else 0.38f))
                 }
             }
         }
         else -> {
             Box(
-                modifier.size(42.dp).clip(CircleShape)
-                    .background(ObsidianColors.SurfaceLevel2)
-                    .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.LEVEL_2)
+                modifier
+                    .size(48.dp)
+                    .clip(squareShape)
                     .clickable(interactionSource = interaction, indication = indication, enabled = enabled, onClickLabel = description, onClick = onClick),
                 contentAlignment = Alignment.Center,
-            ) { Icon(icon, description, Modifier.size(22.dp), tint = tint) }
+            ) {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(squareShape)
+                        .background(ObsidianColors.SurfaceLevel2)
+                        .obsidianSpecularStroke(squareShape, ObsidianStrokeTier.LEVEL_2),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(icon, description, Modifier.size(21.dp), tint = tint) }
+            }
         }
     }
 }
@@ -227,7 +229,7 @@ val SUBPAGE_MAX_WIDTH = 760.dp
 
 /**
  * A secondary page (settings pages, Customize Home, Equalizer…): a big title that scrolls away under
- * a slim bar with a glass back button, which turns solid and shows the title once you've scrolled.
+ * a slim bar with a back button, which turns solid and shows the title once you've scrolled.
  */
 @Composable
 fun SubPage(
@@ -242,10 +244,6 @@ fun SubPage(
     showBack: Boolean = true,
     showLargeTitle: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
-    /**
-     * Shown pinned under the bar once the list item keyed [pinnedKey] has scrolled up behind it (Appearance → Color's
-     * preview: you always see what your choices do).
-     */
     pinned: (@Composable () -> Unit)? = null,
     pinnedKey: Any? = null,
     content: LazyListScope.() -> Unit,
@@ -257,7 +255,6 @@ fun SubPage(
         derivedStateOf {
             if (pinned == null || pinnedKey == null) false
             else {
-                // Item offsets start at the top padding, which is where the bar ends: below 0 is behind the bar.
                 val item = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == pinnedKey }
                 if (item == null) state.firstVisibleItemIndex > 0 else item.offset + item.size * 0.6f < 0
             }
@@ -270,11 +267,8 @@ fun SubPage(
         }
     }
     val bar by animateFloatAsState(if (scrolled) 1f else 0f, tween(220), label = "bar")
-    // On a frosted page the content melts away under the bar into the page's own backdrop, as
-    // on the artist and album pages; elsewhere the bar turns solid.
     val melts = LocalFrosted.current && LocalPageBackdrop.current != null
     BoxWithConstraints(modifier.fillMaxSize()) {
-        // On a wide window the page keeps a readable width in the middle (it still scrolls from anywhere).
         val gutter = ((maxWidth - SUBPAGE_MAX_WIDTH) / 2).coerceAtLeast(0.dp)
         LazyColumn(
             state = state,
@@ -297,8 +291,6 @@ fun SubPage(
             content()
         }
         if (melts) TopScrollEdge({ bar }, 60.dp)
-        // Pinned, the preview sits on the page's own color edge to edge, so the rows scrolling up don't show beside or
-        // behind it (they did, through the title, on the owner's phone).
         val pinnedBg = ObsidianColors.SurfaceLevel0.copy(alpha = 0.94f)
         if (pinned != null) androidx.compose.animation.AnimatedVisibility(
             showPinned,
@@ -308,7 +300,6 @@ fun SubPage(
         ) {
             Box(Modifier.fillMaxWidth().background(pinnedBg).padding(start = horizontalPadding + gutter, end = horizontalPadding + gutter, bottom = 6.dp)) { pinned() }
         }
-        // Smooth touch-pass-through top gradient scrim so scrolling content melts softly behind the back button & title.
         if (!showPinned && !melts) {
             val topScrimAlpha = if (bar > 0.02f) 1f else 0f
             com.prism.music.ui.theme.obsidian.ObsidianTopFadeScrim(
@@ -337,24 +328,25 @@ fun SubPage(
 }
 
 /**
- * Unified Obsidian filter chip:
- * - Selected: High-Contrast Anchor (#FFFFFF fill + #000000 ink, zero border).
- * - Unselected: Level 2 (#1E1E24) + subtle Top-Only Specular stroke, zero uniform border.
+ * NOCT v3.0 precision-milled 4.dp architectural block chip (used in ChoiceFlow, tags, and filter grids):
+ * - Selected: High-Contrast Anchor (`#FFFFFF` fill + `#09090B` ink).
+ * - Unselected: `#1C1C22` smoked block + `0.75.dp` Top-Only Specular catchlight.
  */
 @Composable
 fun PrismChip(
     selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier = Modifier, icon: ImageVector? = null,
     idle: Color = Color.Unspecified, onLongClick: (() -> Unit)? = null, onLongClickLabel: String? = null,
 ) {
+    val blockShape = RoundedCornerShape(4.dp)
     val targetBg = when {
         selected -> ObsidianColors.AnchorFill
         idle != Color.Unspecified && idle.alpha >= 0.99f -> idle
-        else -> ObsidianColors.SurfaceLevel2
+        else -> Color(0xFF1C1C22)
     }
-    val bg by animateColorAsState(targetBg, tween(180), label = "chipBg")
+    val bg by animateColorAsState(targetBg, tween(160), label = "chipBg")
     val fg by animateColorAsState(
-        if (selected) ObsidianColors.AnchorInk else ObsidianColors.TextSecondary,
-        tween(180),
+        if (selected) ObsidianColors.Canvas else ObsidianColors.TextSecondary,
+        tween(160),
         label = "chipFg",
     )
     val extended = CustomLiquidGlass.isEnabled()
@@ -363,20 +355,22 @@ fun PrismChip(
     val chipMod = if (extended) with(CustomLiquidGlass) { modifier.liquidGlassPress(chipInteraction, scaleDown = LiquidCapsuleMotion.BUTTON_PRESS_SCALE) } else modifier
     val chipIndication = androidx.compose.foundation.LocalIndication.current
     Row(
-        chipMod.height(36.dp).clip(CircleShape)
+        chipMod
+            .height(36.dp)
+            .clip(blockShape)
             .background(if (pressed && !selected) ObsidianColors.SurfaceLevel3 else bg)
             .then(
                 if (selected) Modifier
-                else Modifier.obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.LEVEL_2),
+                else Modifier.obsidianSpecularStroke(blockShape, ObsidianStrokeTier.LEVEL_2),
             )
             .semantics { this.selected = selected }
             .then(
                 if (onLongClick == null) Modifier.clickable(interactionSource = chipInteraction, indication = chipIndication, onClick = onClick)
                 else Modifier.combinedClickable(interactionSource = chipInteraction, indication = chipIndication, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel),
-            ).padding(horizontal = 15.dp),
+            ).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = fg); Spacer(Modifier.width(6.dp)) }
+        if (icon != null) { Icon(icon, null, Modifier.size(16.dp), tint = fg); Spacer(Modifier.width(6.dp)) }
         Text(
             label,
             style = MaterialTheme.typography.labelLarge.copy(
@@ -389,37 +383,161 @@ fun PrismChip(
     }
 }
 
-/** A sideways-scrolling row of [PrismChip]s. */
+/**
+ * NOCT v3.0 Naked Typographic Horizon Primary Tabs:
+ * - Zero rounded pill background or border.
+ * - Pure `14.5.sp` typography (`#FFFFFF` SemiBold active / `#767682` Medium inactive).
+ * - `1.5.dp` pure-white horizontal underline `6.dp` below text with damped spring glide.
+ * - Guaranteed `48.dp` touch target height and subtle `4.dp` rectangular ripple (`white @ 8%`).
+ */
 @Composable
 fun <T> ChipRow(
     options: List<T>,
     selected: (T) -> Boolean,
     label: (T) -> String,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 0.dp),
     onSelect: (T) -> Unit,
 ) {
-    val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val rowState = rememberLazyListState()
     val selectedIndex = options.indexOfFirst(selected)
+    val reduceMotion = com.prism.music.ui.theme.LocalAppSettings.current.reduceMotion
     LaunchedEffect(selectedIndex, options.size) {
         if (selectedIndex >= 0) {
             rowState.animateScrollToItem((selectedIndex - 1).coerceAtLeast(0))
         }
     }
-    LazyRow(modifier, state = rowState, contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(options.size) { i -> val o = options[i]; PrismChip(selected(o), { onSelect(o) }, label(o)) }
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        state = rowState,
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(22.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(options.size) { i ->
+            val o = options[i]
+            val isSelected = selected(o)
+            val fg by animateColorAsState(
+                targetValue = if (isSelected) Color.White else Color(0xFF767682),
+                animationSpec = if (reduceMotion) snap() else tween(160),
+                label = "tabFg",
+            )
+            val underlineFraction by animateFloatAsState(
+                targetValue = if (isSelected) 1f else 0f,
+                animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.8f, stiffness = 400f),
+                label = "tabUnderline",
+            )
+            val interaction = remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (pressed) Color.White.copy(alpha = 0.08f) else Color.Transparent)
+                    .semantics { this.selected = isSelected }
+                    .clickable(interactionSource = interaction, indication = null) { onSelect(o) }
+                    .padding(horizontal = 2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = label(o),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 14.5.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = fg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        Modifier
+                            .height(1.5.dp)
+                            .width(24.dp)
+                            .graphicsLayer {
+                                scaleX = underlineFraction.coerceIn(0f, 1f)
+                                alpha = underlineFraction.coerceIn(0f, 1f)
+                            }
+                            .background(Color.White),
+                    )
+                }
+            }
+        }
     }
 }
 
-/** Two to four options side by side in one glass capsule; the picked one is lifted out and ringed in split light. */
+/**
+ * NOCT v3.0 Secondary Typographic Sort Tabs (`12.5.sp`, zero underline, `3.dp` pure-white leading dot
+ * + luminance contrast `#FFFFFF` vs `#686874`). Guaranteed `48.dp` touch target height.
+ */
+@Composable
+fun <T> SecondarySortRow(
+    options: List<T>,
+    selected: T?,
+    label: (T) -> String,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp),
+    onSelect: (T) -> Unit,
+) {
+    LazyRow(
+        modifier = modifier,
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(options.size) { i ->
+            val o = options[i]
+            val isSelected = o == selected
+            val fg by animateColorAsState(
+                targetValue = if (isSelected) Color.White else Color(0xFF686874),
+                animationSpec = tween(150),
+                label = "sortFg",
+            )
+            val interaction = remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            Row(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (pressed) Color.White.copy(alpha = 0.08f) else Color.Transparent)
+                    .semantics { this.selected = isSelected }
+                    .clickable(interactionSource = interaction, indication = null) { onSelect(o) }
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (isSelected) {
+                    Box(
+                        Modifier
+                            .size(3.dp)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                    )
+                }
+                Text(
+                    text = label(o),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 12.5.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    color = fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** NOCT v3.0 precision hardware segmented control: 6.dp outer track (#141417), 2.dp concentric padding, 4.dp sliding indicator (#26262F). */
 @Composable
 fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
     if (options.isEmpty()) return
-    val scheme = MaterialTheme.colorScheme
     val settings = com.prism.music.ui.theme.LocalAppSettings.current
-    val extended = CustomLiquidGlass.isEnabled()
-    val scale = CustomLiquidGlass.intensityScale()
-    val dark = LocalIsDark.current
     val reduceMotion = settings.reduceMotion
     val selectedIdx = options.indexOf(selected).coerceAtLeast(0)
     val capsuleState = rememberLiquidCapsuleState(
@@ -427,14 +545,16 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
         slotCount = options.size,
         reduceMotion = reduceMotion,
     )
+    val outerShape = RoundedCornerShape(6.dp)
+    val innerShape = RoundedCornerShape(4.dp)
     Box(
         modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clip(CircleShape)
+            .clip(outerShape)
             .background(ObsidianColors.SurfaceLevel1)
-            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.LEVEL_1)
-            .padding(3.dp)
+            .obsidianSpecularStroke(outerShape, ObsidianStrokeTier.LEVEL_1)
+            .padding(2.dp)
             .liquidCapsuleContainer(capsuleState),
     ) {
         Box(
@@ -444,16 +564,16 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
                     state = capsuleState,
                     reduceMotion = reduceMotion,
                 )
-                .clip(CircleShape)
+                .clip(innerShape)
                 .background(Color(0xFF26262F))
-                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2),
+                .obsidianSpecularStroke(innerShape, ObsidianStrokeTier.Level2),
         )
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             options.forEachIndexed { idx, o ->
                 val on = o == selected
                 val fg by animateColorAsState(
                     if (on) ObsidianColors.TextPrimary else ObsidianColors.TextSecondary,
-                    tween(180),
+                    tween(160),
                     label = "segInk",
                 )
                 val segInteraction = remember { MutableInteractionSource() }
@@ -462,11 +582,7 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
                         .weight(1f)
                         .fillMaxHeight()
                         .liquidCapsuleSlot(capsuleState, idx)
-                        .let { m ->
-                            if (extended) with(CustomLiquidGlass) { m.liquidGlassPress(segInteraction, scaleDown = LiquidCapsuleMotion.BUTTON_PRESS_SCALE) }
-                            else m
-                        }
-                        .clip(CircleShape)
+                        .clip(innerShape)
                         .semantics { this.selected = on }
                         .clickable(interactionSource = segInteraction, indication = null) { onSelect(o) },
                     contentAlignment = Alignment.Center,

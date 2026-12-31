@@ -1144,13 +1144,10 @@ fun TranslatedTitleEditSheet(
     var text by remember(shown.id) { mutableStateOf(initialText) }
     var retranslating by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    com.prism.music.ui.components.NoctBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CustomLiquidGlass.glassSheetContainerColor(MaterialTheme.colorScheme.surface),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { CustomLiquidGlass.GlassDragHandle() },
+        pauseBackgroundEffects = false,
     ) {
         Column(
             modifier = Modifier
@@ -1207,6 +1204,7 @@ fun TranslatedTitleEditSheet(
             ) {
                 OutlinedButton(
                     enabled = !retranslating,
+                    shape = RoundedCornerShape(4.dp),
                     onClick = {
                         retranslating = true
                         scope.launch {
@@ -1226,9 +1224,9 @@ fun TranslatedTitleEditSheet(
                             retranslating = false
                             if (!fresh.isNullOrBlank()) {
                                 text = fresh
-                                Toast.makeText(context, trBi("다시 번역 완료: %s", "Retranslated: %s", fresh), Toast.LENGTH_SHORT).show()
+                                com.prism.music.ui.components.NoctToast.show(context, trBi("다시 번역 완료: %s", "Retranslated: %s", fresh))
                             } else {
-                                Toast.makeText(context, trBi("다시 번역을 가져오지 못했습니다.", "Couldn't fetch a new translation."), Toast.LENGTH_SHORT).show()
+                                com.prism.music.ui.components.NoctToast.show(context, trBi("다시 번역을 가져오지 못했습니다.", "Couldn't fetch a new translation."))
                             }
                         }
                     },
@@ -1245,9 +1243,10 @@ fun TranslatedTitleEditSheet(
                 if (existingManual != null) {
                     TextButton(
                         enabled = !retranslating,
+                        shape = RoundedCornerShape(4.dp),
                         onClick = {
                             CustomTitleTranslator.setManualTranslation(context, shown.id, null)
-                            Toast.makeText(context, trBi("직접 입력을 초기화했습니다.", "Custom title reset."), Toast.LENGTH_SHORT).show()
+                            com.prism.music.ui.components.NoctToast.show(context, trBi("직접 입력을 초기화했습니다.", "Custom title reset."))
                             onDismiss()
                         },
                     ) {
@@ -1259,18 +1258,18 @@ fun TranslatedTitleEditSheet(
 
                 Button(
                     enabled = !retranslating,
+                    shape = RoundedCornerShape(4.dp),
                     onClick = {
                         if (!CustomSettings.isTitleTranslationEnabled(context)) {
                             CustomSettings.setTitleTranslationEnabled(context, true)
                         }
                         val trimmed = text.trim()
                         CustomTitleTranslator.setManualTranslation(context, shown.id, trimmed.ifBlank { null })
-                        Toast.makeText(
+                        com.prism.music.ui.components.NoctToast.show(
                             context,
                             if (trimmed.isNotBlank()) trBi("번역 제목을 저장했습니다.", "Translated title saved.")
                             else trBi("직접 입력을 해제했습니다.", "Custom title cleared."),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        )
                         onDismiss()
                     },
                 ) {

@@ -340,9 +340,7 @@ private fun HeadlineRow(changed: Boolean) {
         var text by remember { mutableStateOf(settings.greetingText) }
         var explained by remember { mutableStateOf(false) }
         com.prism.music.ui.components.PrismSheet({ editing = false }, containerColor = scheme.surfaceContainerLow, contentColor = scheme.onSurface, dragHandle = null) { close ->
-            Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(40.dp, 4.dp).clip(androidx.compose.foundation.shape.CircleShape).background(scheme.onSurface.copy(alpha = 0.3f)))
-            }
+            com.prism.music.custom.CustomLiquidGlass.GlassDragHandle()
             Column(Modifier.fillMaxWidth().testTag(com.prism.music.ui.screens.settings.SettingsTags.SHEET).padding(start = 20.dp, end = 16.dp, bottom = 20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge)
@@ -516,7 +514,7 @@ private fun HeaderSample(kind: com.prism.music.data.prefs.HomeHeader) {
 @Composable
 private fun SectionNameDialog(cfg: HomeSectionConfig, onDismiss: () -> Unit, onSave: (String?) -> Unit) {
     var text by remember { mutableStateOf(cfg.name ?: cfg.title) }
-    androidx.compose.material3.AlertDialog(
+    com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.rename_section)) },
         text = {

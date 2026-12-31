@@ -21,33 +21,35 @@ import com.prism.music.data.prefs.TitleSize
 import java.io.File
 
 /**
- * 앱 전체 UI의 4단계 공통 모서리 곡률 디자인 토큰 및 동심원 법칙(`바깥 R = 안쪽 R + 패딩`) 헬퍼.
- * - [Small] (12.dp): 리스트 썸네일, 설정 아이콘, 미니플레이어·분위기 카드 내부 썸네일
- * - [Medium] (16.dp): 카드 내부 버튼, 서브 카드, 액션 타일, 앨범·아티스트 커버
- * - [Large] (24.dp): 메인 카드, 미니플레이어, 가사 카드, 설정 그룹, 옵션 그룹 카드
- * - [ExtraLarge] (28.dp): 대형 바텀시트 상단, REWIND 히어로 카드
- * - [Pill] (CircleShape): 플로팅 탭바, 검색창, 액션 버튼, 필터·분위기 칩
+ * NOCT v3.0 Architectural Hi-Fi 모서리 곡률 토큰 및 동심원 법칙(`바깥 R = 안쪽 R + 패딩`) 헬퍼.
+ * - [Small] (3.dp): 리스트·미니플레이어·캐러셀 썸네일
+ * - [Medium] (4.dp): 메인 앨범 아트(LP 슬리브), 버튼, 세그먼트 내부 노브, 스위치 트랙, 칩·태그
+ * - [Large] (6.dp): 검색창·입력 슬롯, 세그먼트 외부 트랙, 팝오버, 설정 상단 블록·선택 타일, Replay/AI 외곽 카드
+ * - [ExtraLarge] (8.dp): 중앙 모달 다이얼로그
+ * - [Sheet] (12.dp): 전역 바텀시트 상단 모서리
+ * - [Pill] (4.dp): v3.0 정밀 절삭 버튼·칩 기본값
  */
 object AppCorners {
-    val Small: Dp = 12.dp
-    val Medium: Dp = 16.dp
-    val Large: Dp = 24.dp
-    val ExtraLarge: Dp = 28.dp
-    val Pill = androidx.compose.foundation.shape.CircleShape
+    val Small: Dp = 3.dp
+    val Medium: Dp = 4.dp
+    val Large: Dp = 6.dp
+    val ExtraLarge: Dp = 8.dp
+    val Sheet: Dp = 12.dp
+    val Pill = RoundedCornerShape(4.dp)
 
     val SmallShape = RoundedCornerShape(Small)
     val MediumShape = RoundedCornerShape(Medium)
     val LargeShape = RoundedCornerShape(Large)
     val ExtraLargeShape = RoundedCornerShape(ExtraLarge)
-    val SheetTopShape = RoundedCornerShape(topStart = ExtraLarge, topEnd = ExtraLarge)
+    val SheetTopShape = RoundedCornerShape(topStart = Sheet, topEnd = Sheet)
 
-    /** 동심원 법칙: 바깥 곡률에서 패딩을 뺀 안쪽 곡률(최소 4.dp)을 계산한다. */
-    fun concentric(outer: Dp, padding: Dp): Dp = (outer - padding).coerceAtLeast(4.dp)
+    /** 동심원 법칙: 바깥 곡률에서 패딩을 뺀 안쪽 곡률(최소 1.dp)을 계산한다. */
+    fun concentric(outer: Dp, padding: Dp): Dp = (outer - padding).coerceAtLeast(1.dp)
 }
 
 /**
- * The look & layout knobs every screen reads: how round things are, how much room they get,
- * how wide cards are and how big page titles are. Built from [AppSettings] by [PrismTheme].
+ * The look & layout knobs every screen reads. NOCT v3.0 locks container and media corner geometry
+ * to the unified Architectural Hi-Fi scale while preserving density, card width, title size, and motion.
  */
 @Immutable
 data class PrismUi(
@@ -56,60 +58,57 @@ data class PrismUi(
     val cardWidth: Dp = 152.dp,
     val titleSize: TitleSize = TitleSize.LARGE,
     val reduceMotion: Boolean = false,
-    /** Covers' and buttons' shapes (1.7.7, Icons & shapes). */
     val songShape: com.prism.music.data.prefs.CoverShape = com.prism.music.data.prefs.CoverShape.ROUNDED,
     val albumShape: com.prism.music.data.prefs.CoverShape = com.prism.music.data.prefs.CoverShape.ROUNDED,
     val artistShape: com.prism.music.data.prefs.CoverShape = com.prism.music.data.prefs.CoverShape.CIRCLE,
-    val buttonShape: com.prism.music.data.prefs.ButtonShape = com.prism.music.data.prefs.ButtonShape.PILL,
-    /** Prism 1.6's switches, sliders and buttons: Material's, in the accent (1.7.8, Classic controls). */
+    val buttonShape: com.prism.music.data.prefs.ButtonShape = com.prism.music.data.prefs.ButtonShape.ROUNDED,
     val classicControls: Boolean = false,
 ) {
-    /** A corner radius designed at [base] for the default "Round" setting. */
-    fun r(base: Dp): Dp = base * corner
-    fun shape(base: Dp): RoundedCornerShape = RoundedCornerShape(r(base))
+    /** Fixed v3.0 corner radius (ignores legacy cornerScale distortion). */
+    fun r(base: Dp): Dp = base
+    fun shape(base: Dp): RoundedCornerShape = RoundedCornerShape(base)
 
     /** Vertical room designed at [base] for "Comfortable". */
     fun gap(base: Dp): Dp = base * density
 
-    // 4단계 공통 곡률 토큰 기반 셰이프 (Corners 설정 스케일 연동)
-    val tile: RoundedCornerShape get() = shape(AppCorners.Medium)
-    val card: RoundedCornerShape get() = shape(AppCorners.Large)
-    val sheetTop: RoundedCornerShape get() = RoundedCornerShape(topStart = r(AppCorners.ExtraLarge), topEnd = r(AppCorners.ExtraLarge))
-    val art: RoundedCornerShape get() = shape(AppCorners.Medium)
-    val smallArt: RoundedCornerShape get() = shape(AppCorners.Small)
+    // NOCT v3.0 Architectural Hi-Fi shapes
+    val tile: RoundedCornerShape get() = AppCorners.LargeShape
+    val card: RoundedCornerShape get() = AppCorners.LargeShape
+    val sheetTop: RoundedCornerShape get() = AppCorners.SheetTopShape
+    val art: RoundedCornerShape get() = AppCorners.MediumShape
+    val smallArt: RoundedCornerShape get() = AppCorners.SmallShape
 
-    /** A song's cover in a list (12.dp Small token). */
-    val songArt: androidx.compose.ui.graphics.Shape get() = CoverShapes.of(songShape, r(AppCorners.Small))
-    /** An album's or playlist's cover (16.dp Medium token). */
-    val albumArt: androidx.compose.ui.graphics.Shape get() = CoverShapes.of(albumShape, r(AppCorners.Medium))
-    /** An artist's picture (was always a circle). */
-    val artistArt: androidx.compose.ui.graphics.Shape get() = CoverShapes.of(artistShape, r(AppCorners.Medium))
-    /** Prism's buttons: a pill, rounded, or square-cornered. */
-    val button: androidx.compose.ui.graphics.Shape get() = when (buttonShape) {
-        com.prism.music.data.prefs.ButtonShape.PILL -> AppCorners.Pill
-        com.prism.music.data.prefs.ButtonShape.ROUNDED -> shape(AppCorners.Medium)
-        com.prism.music.data.prefs.ButtonShape.SQUARE -> RoundedCornerShape(3.dp)
-    }
+    /** A song's cover in a list (3.dp Small token). */
+    val songArt: androidx.compose.ui.graphics.Shape get() = AppCorners.SmallShape
+    /** An album's or playlist's cover (4.dp Medium token). */
+    val albumArt: androidx.compose.ui.graphics.Shape get() = AppCorners.MediumShape
+    /** An artist's picture (strict CircleShape exception). */
+    val artistArt: androidx.compose.ui.graphics.Shape get() = androidx.compose.foundation.shape.CircleShape
+    /** Precision-milled 4.dp button shape. */
+    val button: androidx.compose.ui.graphics.Shape get() = AppCorners.MediumShape
 
-    /** Material's components (dialogs, sheets, menus, text fields) take these. */
+    /** Material's components (dialogs, sheets, menus, text fields) take these; extraLarge=8dp blocks 28dp balloons. */
     val materialShapes: Shapes
         get() = Shapes(
-            extraSmall = shape(8.dp), small = shape(AppCorners.Small), medium = shape(AppCorners.Medium),
-            large = shape(AppCorners.Large), extraLarge = shape(AppCorners.ExtraLarge),
+            extraSmall = RoundedCornerShape(2.dp),
+            small = AppCorners.SmallShape,
+            medium = AppCorners.MediumShape,
+            large = AppCorners.LargeShape,
+            extraLarge = AppCorners.ExtraLargeShape,
         )
 
     companion object {
         fun from(s: AppSettings) = PrismUi(
-            corner = s.shapes.cornerScale ?: s.corners.scale,
+            corner = 1f,
             density = s.uiDensity.scale,
             cardWidth = s.cardSize.widthDp.dp,
             titleSize = s.titleSize,
             reduceMotion = s.reduceMotion,
-            songShape = s.shapes.songs,
-            albumShape = s.shapes.albums,
-            artistShape = s.shapes.artists,
-            buttonShape = s.shapes.button,
-            classicControls = s.shapes.classicControls,
+            songShape = com.prism.music.data.prefs.CoverShape.ROUNDED,
+            albumShape = com.prism.music.data.prefs.CoverShape.ROUNDED,
+            artistShape = com.prism.music.data.prefs.CoverShape.CIRCLE,
+            buttonShape = com.prism.music.data.prefs.ButtonShape.ROUNDED,
+            classicControls = false,
         )
     }
 }

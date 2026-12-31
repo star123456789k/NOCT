@@ -2,7 +2,6 @@ package com.prism.music.ui.screens
 
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -82,6 +81,7 @@ import com.prism.music.ui.components.ActionSheet
 import com.prism.music.ui.components.Artwork
 import com.prism.music.ui.components.EmptyState
 import com.prism.music.ui.components.ErrorState
+import com.prism.music.ui.components.NoctToast
 import com.prism.music.ui.components.PlaylistPicker
 import com.prism.music.ui.components.PrismSheet
 import com.prism.music.ui.components.RoundAction
@@ -268,73 +268,35 @@ fun ArtistYouTubeScreen(
             )
         }
 
-        // Tab pills (동영상 · Shorts · 라이브 · 재생목록)
+        // NOCT v3.0 naked typographic primary tabs (동영상 · Shorts · 라이브 · 재생목록)
         item("channel-tabs") {
             val tabsToShow = remember(summary) {
                 val discovered = summary?.availableTabs?.keys.orEmpty()
                 if (discovered.isEmpty()) YouTubeChannelTabKind.entries
                 else YouTubeChannelTabKind.entries.filter { it == YouTubeChannelTabKind.VIDEOS || it in discovered }
             }
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(tabsToShow) { tab ->
-                    val selected = tab == selectedTab
-                    val shape = CircleShape
-                    Box(
-                        modifier = Modifier
-                            .clip(shape)
-                            .background(if (selected) ObsidianColors.AnchorFill else ObsidianColors.SurfaceLevel2)
-                            .then(if (selected) Modifier else Modifier.obsidianSpecularStroke(shape, ObsidianStrokeTier.Level2))
-                            .clickable {
-                                if (selectedTab != tab) {
-                                    haptics.lyricMicroTap()
-                                    selectedTab = tab
-                                }
-                            }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                    ) {
-                        Text(
-                            text = trBi(tab.labelKo, tab.labelEn),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) ObsidianColors.AnchorInk else ObsidianColors.TextPrimary,
-                        )
+            com.prism.music.ui.components.ChipRow(
+                options = tabsToShow,
+                selected = { it == selectedTab },
+                label = { trBi(it.labelKo, it.labelEn) },
+                onSelect = { tab ->
+                    if (selectedTab != tab) {
+                        haptics.lyricMicroTap()
+                        selectedTab = tab
                     }
-                }
-            }
+                },
+            )
         }
 
-        // Sort filter chips for Videos, Shorts, and Live tabs (Latest / Popular / Oldest)
+        // Secondary sort row (최신순 · 인기순 · 오래된순) with 3.dp pure-white dot indicator
         if (selectedTab != YouTubeChannelTabKind.PLAYLISTS && (videos.isNotEmpty() || sortTokens.isNotEmpty())) {
             item("channel-sorts") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    YouTubeSortOrder.entries.forEach { order ->
-                        val active = order == selectedSort
-                        val shape = RoundedCornerShape(10.dp)
-                        Box(
-                            modifier = Modifier
-                                .clip(shape)
-                                .background(if (active) ObsidianColors.SurfaceLevel3 else ObsidianColors.SurfaceLevel1)
-                                .obsidianSpecularStroke(shape, if (active) ObsidianStrokeTier.Level2 else ObsidianStrokeTier.Level1)
-                                .clickable { applySort(order) }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                text = trBi(order.labelKo, order.labelEn),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (active) ObsidianColors.PureWhite else ObsidianColors.TextSecondary,
-                            )
-                        }
-                    }
-                }
+                com.prism.music.ui.components.SecondarySortRow(
+                    options = YouTubeSortOrder.entries,
+                    selected = selectedSort,
+                    label = { trBi(it.labelKo, it.labelEn) },
+                    onSelect = { applySort(it) },
+                )
             }
         }
 
@@ -419,11 +381,10 @@ fun ArtistYouTubeScreen(
                                     publishedText = video.publishedText,
                                 )
                                 if (added) haptics.playlistAddedConfirm() else haptics.lyricMicroTap()
-                                Toast.makeText(
+                                NoctToast.show(
                                     context,
                                     if (added) trBi("나중에 보기에 추가됨", "Added to Watch Later") else trBi("나중에 보기에서 삭제됨", "Removed from Watch Later"),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                )
                             },
                             onMore = { actionVideo = video },
                         )
@@ -558,9 +519,10 @@ fun YouTubePlaylistScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val actionShape = RoundedCornerShape(4.dp)
                     Row(
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(actionShape)
                             .background(ObsidianColors.AnchorFill)
                             .clickable {
                                 haptics.playPauseToggle()
@@ -580,9 +542,9 @@ fun YouTubePlaylistScreen(
                     }
                     Row(
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(actionShape)
                             .background(ObsidianColors.SurfaceLevel2)
-                            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                            .obsidianSpecularStroke(actionShape, ObsidianStrokeTier.Level2)
                             .clickable { downloadTargets = videos }
                             .padding(horizontal = 15.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -629,11 +591,10 @@ fun YouTubePlaylistScreen(
                     onToggleWatchLater = {
                         val added = c.watchLater.toggle(video.toSong(), viewCountText = video.viewCountText, publishedText = video.publishedText)
                         if (added) haptics.playlistAddedConfirm() else haptics.lyricMicroTap()
-                        Toast.makeText(
+                        NoctToast.show(
                             context,
                             if (added) trBi("나중에 보기에 추가됨", "Added to Watch Later") else trBi("나중에 보기에서 삭제됨", "Removed from Watch Later"),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        )
                     },
                     onMore = { actionVideo = video },
                 )
@@ -718,11 +679,10 @@ fun WatchLaterScreen(bottomPadding: Dp) {
                     RoundAction(PrismIcons.Sync, trBi("YouTube와 동기화", "Sync with YouTube"), bare = true) {
                         scope.launch {
                             val ok = c.watchLater.sync(force = true)
-                            Toast.makeText(
+                            NoctToast.show(
                                 context,
                                 if (ok) trBi("나중에 보기 동기화 완료", "Watch Later synced") else trBi("동기화하지 못했습니다", "Couldn't sync Watch Later"),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            )
                         }
                     }
                 }
@@ -759,9 +719,10 @@ fun WatchLaterScreen(bottomPadding: Dp) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val wlActionShape = RoundedCornerShape(4.dp)
                         Row(
                             modifier = Modifier
-                                .clip(CircleShape)
+                                .clip(wlActionShape)
                                 .background(ObsidianColors.AnchorFill)
                                 .clickable {
                                     haptics.playPauseToggle()
@@ -781,9 +742,9 @@ fun WatchLaterScreen(bottomPadding: Dp) {
                         }
                         Row(
                             modifier = Modifier
-                                .clip(CircleShape)
+                                .clip(wlActionShape)
                                 .background(ObsidianColors.SurfaceLevel2)
-                                .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                                .obsidianSpecularStroke(wlActionShape, ObsidianStrokeTier.Level2)
                                 .clickable { downloadTargets = videoItems }
                                 .padding(horizontal = 14.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -799,16 +760,15 @@ fun WatchLaterScreen(bottomPadding: Dp) {
                         if (watchedCount > 0) {
                             Row(
                                 modifier = Modifier
-                                    .clip(CircleShape)
+                                    .clip(wlActionShape)
                                     .background(ObsidianColors.SurfaceLevel2)
-                                    .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                                    .obsidianSpecularStroke(wlActionShape, ObsidianStrokeTier.Level2)
                                     .clickable {
                                         val removed = c.watchLater.clearWatched()
-                                        Toast.makeText(
+                                        NoctToast.show(
                                             context,
                                             trBi("시청 완료 %d개 정리됨", "Cleared %d watched", removed),
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
+                                        )
                                     }
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -853,7 +813,7 @@ fun WatchLaterScreen(bottomPadding: Dp) {
                     onToggleWatchLater = {
                         c.watchLater.remove(entry.song.id)
                         haptics.lyricMicroTap()
-                        Toast.makeText(context, trBi("나중에 보기에서 삭제됨", "Removed from Watch Later"), Toast.LENGTH_SHORT).show()
+                        NoctToast.show(context, trBi("나중에 보기에서 삭제됨", "Removed from Watch Later"))
                     },
                     onMore = { actionVideo = video },
                 )
@@ -897,7 +857,7 @@ private fun ChannelSummaryHeader(
     playableCount: Int,
     onPlayAll: () -> Unit,
 ) {
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = RoundedCornerShape(6.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -950,8 +910,8 @@ private fun ChannelSummaryHeader(
             Spacer(Modifier.width(10.dp))
             Box(
                 modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(4.dp))
                     .background(ObsidianColors.AnchorFill)
                     .clickable(onClickLabel = tr(R.string.widget_play), onClick = onPlayAll),
                 contentAlignment = Alignment.Center,
@@ -979,7 +939,7 @@ fun YouTubeVideoRow(
     onMore: () -> Unit,
 ) {
     val ui = LocalUi.current
-    val thumbShape = ui.shape(10.dp)
+    val thumbShape = ui.shape(4.dp)
     val metaLine = remember(video, showChannel) {
         buildList {
             if (showChannel && video.channelName.isNotBlank()) add(video.channelName)
@@ -1021,7 +981,7 @@ fun YouTubeVideoRow(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(5.dp)
-                        .clip(RoundedCornerShape(5.dp))
+                        .clip(RoundedCornerShape(2.dp))
                         .background(
                             if (video.isLive) ObsidianColors.SemanticError.copy(alpha = 0.92f)
                             else Color.Black.copy(alpha = 0.78f),
@@ -1045,7 +1005,7 @@ fun YouTubeVideoRow(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(5.dp)
-                        .clip(RoundedCornerShape(5.dp))
+                        .clip(RoundedCornerShape(2.dp))
                         .background(Color.Black.copy(alpha = 0.74f))
                         .padding(horizontal = 5.dp, vertical = 2.dp),
                 ) {
@@ -1095,7 +1055,7 @@ fun YouTubeVideoRow(
                 )
             }
         }
-        IconButton(onClick = onToggleWatchLater, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onToggleWatchLater) {
             Icon(
                 imageVector = if (savedWatchLater) PrismIcons.BookmarkFilled else PrismIcons.Bookmark,
                 contentDescription = trBi("나중에 보기", "Watch Later"),
@@ -1103,7 +1063,7 @@ fun YouTubeVideoRow(
                 modifier = Modifier.size(18.dp),
             )
         }
-        IconButton(onClick = onMore, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onMore) {
             Icon(
                 imageVector = PrismIcons.More,
                 contentDescription = tr(R.string.more),
@@ -1122,7 +1082,7 @@ private fun YouTubeShortGridCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(4.dp)
     Box(
         modifier = modifier
             .aspectRatio(9f / 14f)
@@ -1193,7 +1153,7 @@ private fun YouTubePlaylistCardRow(
     playlist: YouTubeChannelPlaylistItem,
     onClick: () -> Unit,
 ) {
-    val thumbShape = RoundedCornerShape(10.dp)
+    val thumbShape = RoundedCornerShape(4.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1221,7 +1181,7 @@ private fun YouTubePlaylistCardRow(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(5.dp)
-                        .clip(RoundedCornerShape(5.dp))
+                        .clip(RoundedCornerShape(2.dp))
                         .background(Color.Black.copy(alpha = 0.78f))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
@@ -1384,7 +1344,7 @@ fun YouTubeVideoDescriptionSheet(
                     Spacer(Modifier.height(8.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         info.chapters.forEach { ch ->
-                            val rowShape = RoundedCornerShape(12.dp)
+                            val rowShape = RoundedCornerShape(4.dp)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1556,7 +1516,7 @@ fun YouTubeChannelCard(
     Column(
         modifier = Modifier
             .width(116.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(4.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

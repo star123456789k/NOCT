@@ -123,7 +123,7 @@ object CustomAppIconUi {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 AppBrandName.entries.forEach { brand ->
@@ -155,7 +155,7 @@ object CustomAppIconUi {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 CustomAppIconPreset.entries.forEach { preset ->
@@ -184,7 +184,7 @@ object CustomAppIconUi {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = 20.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -202,17 +202,17 @@ object CustomAppIconUi {
                 )
             }
 
+            val badgeShape = RoundedCornerShape(3.dp)
             Box(
                 modifier = Modifier
-                    .clip(com.prism.music.ui.theme.AppCorners.Pill)
-                    .background(ObsidianColors.SurfaceLevel2)
-                    .obsidianSpecularStroke(com.prism.music.ui.theme.AppCorners.Pill, ObsidianStrokeTier.Level2)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .clip(badgeShape)
+                    .background(Color(0xFF1C1C22))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.08f), badgeShape)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
             ) {
                 Text(
                     text = badge,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
                     color = Color(0xFFD4D4DC),
                 )
             }
@@ -221,12 +221,13 @@ object CustomAppIconUi {
 
     @Composable
     private fun ObsidianSelectedCheckBadge(modifier: Modifier = Modifier) {
+        val badgeShape = RoundedCornerShape(4.dp)
         Box(
             modifier = modifier
                 .size(18.dp)
-                .clip(CircleShape)
+                .clip(badgeShape)
                 .background(ObsidianColors.Canvas)
-                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                .border(0.75.dp, Color.White.copy(alpha = 0.35f), badgeShape),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -246,8 +247,8 @@ object CustomAppIconUi {
         modifier: Modifier = Modifier,
         onClick: () -> Unit,
     ) {
-        val cardShape = com.prism.music.ui.theme.AppCorners.MediumShape
-        val cardBg = if (isSelected) Color(0xFF1B1B22) else ObsidianColors.SurfaceLevel1
+        val cardShape = RoundedCornerShape(6.dp)
+        val cardBg = if (isSelected) Color(0xFF18181E) else ObsidianColors.SurfaceLevel1
 
         Box(
             modifier = modifier
@@ -255,7 +256,7 @@ object CustomAppIconUi {
                 .background(cardBg)
                 .then(
                     if (isSelected) {
-                        Modifier.border(1.25.dp, Color.White.copy(alpha = 0.80f), cardShape)
+                        Modifier.border(1.25.dp, Color.White.copy(alpha = 0.85f), cardShape)
                     } else {
                         Modifier.obsidianSpecularStroke(cardShape, ObsidianStrokeTier.Level1)
                     },
@@ -311,8 +312,8 @@ object CustomAppIconUi {
         modifier: Modifier = Modifier,
         onClick: () -> Unit,
     ) {
-        val cardShape = com.prism.music.ui.theme.AppCorners.MediumShape
-        val cardBg = if (isSelected) Color(0xFF1B1B22) else ObsidianColors.SurfaceLevel1
+        val cardShape = RoundedCornerShape(6.dp)
+        val cardBg = if (isSelected) Color(0xFF18181E) else ObsidianColors.SurfaceLevel1
 
         Box(
             modifier = modifier
@@ -320,7 +321,7 @@ object CustomAppIconUi {
                 .background(cardBg)
                 .then(
                     if (isSelected) {
-                        Modifier.border(1.25.dp, Color.White.copy(alpha = 0.80f), cardShape)
+                        Modifier.border(1.25.dp, Color.White.copy(alpha = 0.85f), cardShape)
                     } else {
                         Modifier.obsidianSpecularStroke(cardShape, ObsidianStrokeTier.Level1)
                     },

@@ -124,13 +124,13 @@ object FloatingLyricsSettingsUi {
             enter = fadeIn(tween(200)) + expandVertically(),
             exit = fadeOut(tween(160)) + shrinkVertically(),
         ) {
-            val cardShape = RoundedCornerShape(22.dp)
+            val cardShape = RoundedCornerShape(6.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
                     .drawWithCache {
-                        val rPx = 22.dp.toPx()
+                        val rPx = 6.dp.toPx()
                         val strokePx = 0.75.dp.toPx()
                         val catchlight = buildTopEllipticalCatchlight(size.width, size.height, 0.20f, 0.03f)
                         onDrawBehind {
@@ -388,7 +388,7 @@ object FloatingLyricsSettingsUi {
         onGrantClick: () -> Unit,
         onOpenAppInfoClick: () -> Unit,
     ) {
-        val bannerShape = RoundedCornerShape(16.dp)
+        val bannerShape = RoundedCornerShape(6.dp)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -433,6 +433,7 @@ object FloatingLyricsSettingsUi {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onGrantClick,
+                    shape = RoundedCornerShape(4.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color.White,
                         contentColor = Color.Black,
@@ -451,6 +452,7 @@ object FloatingLyricsSettingsUi {
                 if (LockScreenGate.mayBeRestricted) {
                     OutlinedButton(
                         onClick = onOpenAppInfoClick,
+                        shape = RoundedCornerShape(4.dp),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -480,8 +482,8 @@ object FloatingLyricsSettingsUi {
 
         Column(
             modifier = modifier
-                .clip(RoundedCornerShape(18.dp))
-                .border(0.75.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(6.dp))
+                .border(0.75.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(6.dp))
                 .background(Color(0xFF0A0A0E)),
         ) {
             Box(
@@ -679,9 +681,9 @@ object FloatingLyricsSettingsUi {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .background(NoctControlTrack)
-                    .padding(4.dp),
+                    .padding(2.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 ObsidianSegmentChip(
@@ -734,7 +736,7 @@ object FloatingLyricsSettingsUi {
         Row(
             modifier = modifier
                 .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(4.dp))
                 .background(bg)
                 .clickable(
                     interactionSource = interactionSource,

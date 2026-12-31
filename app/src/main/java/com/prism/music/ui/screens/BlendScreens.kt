@@ -189,15 +189,15 @@ fun BlendsScreen(bottomPadding: Dp) {
                     }
                 }
             }
-            Blends.Import.Yours -> Toast.makeText(context, tr(R.string.that_s_your_own_code), Toast.LENGTH_SHORT).show()
-            Blends.Import.NotACode -> Toast.makeText(context, tr(R.string.that_isn_t_a_prism_blend), Toast.LENGTH_SHORT).show()
+            Blends.Import.Yours -> com.prism.music.ui.components.NoctToast.show(context, tr(R.string.that_s_your_own_code))
+            Blends.Import.NotACode -> com.prism.music.ui.components.NoctToast.show(context, tr(R.string.that_isn_t_a_prism_blend))
         }
     }
 
     // A code shared into Prism from another app: asked about first.
     pending?.let { p ->
         val friend = remember(p) { BlendCode.decode(p) }
-        AlertDialog(
+        com.prism.music.ui.components.NoctAlertDialog(
             onDismissRequest = { c.blends.pending.value = null },
             title = { Text(if (friend != null) tr(R.string.blend_with, friend.name) else tr(R.string.not_a_blend_code)) },
             text = {
@@ -218,7 +218,7 @@ fun BlendsScreen(bottomPadding: Dp) {
     SubPage(tr(R.string.blend), bottomPadding, subtitle = tr(R.string.a_playlist_of_two_tastes_made)) {
         item("code") {
             Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(10.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(6.dp)).background(Color.White).padding(10.dp), contentAlignment = Alignment.Center) {
                     val shown = qr
                     if (shown == null) com.prism.music.ui.theme.obsidian.NoctLoadingRing(Modifier.size(28.dp), color = Color.Black) else QrCode(shown, Modifier.fillMaxSize())
                 }
@@ -492,13 +492,13 @@ private fun BlendCardDialog(blend: Blend, me: TasteCode, friend: TasteCode, onDi
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val layer = rememberGraphicsLayer()
-    AlertDialog(
+    com.prism.music.ui.components.NoctAlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             PrismTextButton({
                 scope.launch {
                     val ok = shareLayer(context, layer, "noct-blend.png", tr(R.string.our_blend_on_prism_taste_match, blend.match), tr(R.string.share_your_blend))
-                    if (!ok) Toast.makeText(context, tr(R.string.couldn_t_make_the_picture), Toast.LENGTH_SHORT).show()
+                    if (!ok) com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_make_the_picture))
                     onDismiss()
                 }
             }) { Text(tr(R.string.share)) }
@@ -506,7 +506,7 @@ private fun BlendCardDialog(blend: Blend, me: TasteCode, friend: TasteCode, onDi
         dismissButton = { PrismTextButton(onDismiss) { Text(tr(R.string.cancel)) } },
         text = {
             Column(
-                Modifier.fillMaxWidth().aspectRatio(9f / 16f).recordInto(layer).clip(RoundedCornerShape(16.dp))
+                Modifier.fillMaxWidth().aspectRatio(9f / 16f).recordInto(layer).clip(RoundedCornerShape(6.dp))
                     .background(Brush.verticalGradient(listOf(Color(0xFF0A0A0D), Color(0xFF16161C), Color(0xFF262630))))
                     .padding(20.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
@@ -561,9 +561,9 @@ fun BlendScanScreen(
         Row(Modifier.statusBarsPadding().padding(12.dp)) { RoundAction(PrismIcons.ArrowBack, tr(R.string.back), glass = true) { nav.back() } }
         Text(
             prompt, color = Color.White, style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 18.dp, vertical = 10.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 18.dp, vertical = 10.dp),
         )
-        Box(Modifier.align(Alignment.Center).size(260.dp).border(3.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(24.dp)))
+        Box(Modifier.align(Alignment.Center).size(260.dp).border(3.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(6.dp)))
     }
 }
 
