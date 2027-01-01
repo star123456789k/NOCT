@@ -87,9 +87,10 @@ class NoctPlan3BoxBudgetTest {
         val nowPlayingSrc = readSource("src/main/java/com/prism/music/ui/player/NowPlaying.kt")
         val mvOverlay = nowPlayingSrc.substringAfter("val renderOverlayChips:")
             .substringBefore("val videoSlotHeight =")
-        assertTrue("Portrait MV overlay uses single Z1 smoked blur bar", mvOverlay.contains("z1VideoOverlayBarModifier()"))
-        assertTrue("Portrait MV Z1 bar integrates leading MV control", mvOverlay.contains("video_overlay_mv_toggle") && mvOverlay.contains("\"MV\""))
-        assertTrue("Portrait MV Z1 bar integrates Fit/Fill, PiP, and Fullscreen", mvOverlay.contains("VideoFillArrowsIcon") && mvOverlay.contains("PictureInPicture") && mvOverlay.contains("PrismIcons.Fullscreen"))
+        assertFalse("Portrait MV overlay must not draw boxed Z1 blur/gloss bar", mvOverlay.contains("z1VideoOverlayBarModifier()"))
+        assertTrue("Portrait MV overlay uses frameless soft radial optical halo", mvOverlay.contains("noctOpticalControlHalo("))
+        assertTrue("Portrait MV bar integrates leading MV control", mvOverlay.contains("video_overlay_mv_toggle") && mvOverlay.contains("\"MV\""))
+        assertTrue("Portrait MV bar integrates Fit/Fill, PiP, and Fullscreen", mvOverlay.contains("VideoFillArrowsIcon") && mvOverlay.contains("PictureInPicture") && mvOverlay.contains("PrismIcons.Fullscreen"))
 
         val videoSrc = readSource("src/main/java/com/prism/music/ui/player/NowPlayingVideo.kt")
         val hudBtn = videoSrc.substringAfter("private fun FullscreenHudIconButton(")
@@ -174,7 +175,8 @@ class NoctPlan3BoxBudgetTest {
         assertTrue("Display & Effects sheet uses flat sections with NoctFlatSheetDivider", cardBody.contains("OptionFlatSection(") && cardBody.contains("NoctFlatSheetDivider("))
         assertFalse("Display & Effects sheet must not wrap 3 sections in OptionSectionCard / SurfaceLevel1 boxes", cardBody.contains("OptionSectionCard(") || cardBody.contains("ObsidianColors.SurfaceLevel1"))
         assertTrue("Haptics uses frameless horizontal NoctDotTabItem selector", cardBody.contains("haptic_dot_selector_row") && cardBody.contains("NoctDotTabItem("))
-        assertTrue("Mood effects use frameless NoctBareModeToggle with monochrome ObsidianMoodSymbols", cardBody.contains("NoctBareModeToggle(") && cardBody.contains("ObsidianMoodSymbols.of("))
+        assertFalse("Auto mood effects must not render manual mood_effects_chip_row", cardBody.contains("mood_effects_chip_row"))
+        assertTrue("Auto mood effects toggle clears manual override when enabled", cardBody.contains("onSelectMoodOverride(\"\")"))
         assertFalse("Display & Effects sheet must not retain boxed optionPillMod", cardBody.contains("optionPillMod("))
     }
 

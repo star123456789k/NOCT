@@ -2586,7 +2586,7 @@ fun QualityLabel(
         }
     }
 
-    val hasLeading = info.isLosslessOrHiRes || info.isPremiumOpus
+    val hasLeading = info.isLosslessOrHiRes
     val leadingGapDp = 5.dp
 
     Box(
@@ -2627,12 +2627,12 @@ fun QualityLabel(
                     },
                 )
                 if (hasLeading) {
-                    val dotTag = if (info.isLosslessOrHiRes) "noct_scrubber_lossless_dot" else "noct_scrubber_premium_opus_dot"
-                    val dotSize = if (info.isLosslessOrHiRes) NOCT_QUALITY_LOSSLESS_DOT_SIZE else NOCT_QUALITY_PREMIUM_OPUS_DOT_SIZE
-                    val dotColor = if (info.isLosslessOrHiRes) NOCT_QUALITY_LOSSLESS_DOT_COLOR else NOCT_QUALITY_PREMIUM_OPUS_DOT_COLOR
-                    val glowRadius = if (info.isLosslessOrHiRes) NOCT_QUALITY_LOSSLESS_GLOW_RADIUS else NOCT_QUALITY_PREMIUM_OPUS_GLOW_RADIUS
-                    val glowPeak = if (info.isLosslessOrHiRes) 0.42f else 0.34f
-                    val glowMid = if (info.isLosslessOrHiRes) 0.16f else 0.12f
+                    val dotTag = "noct_scrubber_lossless_dot"
+                    val dotSize = NOCT_QUALITY_LOSSLESS_DOT_SIZE
+                    val dotColor = NOCT_QUALITY_LOSSLESS_DOT_COLOR
+                    val glowRadius = NOCT_QUALITY_LOSSLESS_GLOW_RADIUS
+                    val glowPeak = 0.42f
+                    val glowMid = 0.16f
                     Box(
                         modifier = Modifier
                             .testTag(dotTag)

@@ -1102,6 +1102,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         !settings.reduceMotion &&
         !settings.performancePauses(com.prism.music.data.prefs.PerformancePart.VISUALIZER)
     val rtaVisible = visualMatrix.rtaEngineActive
+    val rtaAudioSessionId = c.nerdStats.collectAsState().value.audioSessionId
     val rtaState = rememberMasteringHorizonRtaState(
         enabled = rtaEnabled,
         ghostPeakEnabled = rtaGhostPeakHold,
@@ -1111,6 +1112,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         reduceMotion = settings.reduceMotion,
         sheetPaused = visualMatrix.sheetPaused,
         dspCompareEnabled = rtaDspCompare,
+        audioSessionId = rtaAudioSessionId,
     )
     val rtaHeightScaleState = animateFloatAsState(
         targetValue = visualMatrix.rtaHeightScale,
@@ -1833,10 +1835,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 Row(
                                     chipsModifier
                                         .graphicsLayer { alpha = chipsAlpha }
-                                        .then(z1VideoOverlayBarModifier())
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
                                         .testTag("videoChips"),
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     val mvInteraction = remember { MutableInteractionSource() }
@@ -1845,6 +1845,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                             .testTag("video_overlay_mv_toggle")
                                             .minimumInteractiveComponentSize()
                                             .height(36.dp)
+                                            .noctOpticalControlHalo(blurPadding = 6.dp, haloAlpha = 0.42f)
                                             .then(
                                                 if (!isYouTubeOnly) {
                                                     Modifier
@@ -1874,11 +1875,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                             maxLines = 1,
                                         )
                                     }
-                                    Box(
-                                        Modifier
-                                            .size(width = 0.5.dp, height = 16.dp)
-                                            .background(Color.White.copy(alpha = 0.16f)),
-                                    )
                                     VideoChip(if (videoFill) VideoFitArrowsIcon else VideoFillArrowsIcon, if (videoFill) tr(R.string.fit_video) else tr(R.string.fill)) {
                                         if (chipsShown) { videoChipsTick++; videoFill = !videoFill }
                                     }

@@ -36,7 +36,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import android.os.Build
+import android.view.RoundedCorner
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -483,6 +487,7 @@ internal fun rememberMasteringHorizonRtaState(
     reduceMotion: Boolean,
     sheetPaused: Boolean = false,
     dspCompareEnabled: Boolean = false,
+    audioSessionId: Int = 0,
 ): MasteringHorizonRtaState? {
     if (!enabled || reduceMotion) return null
 
@@ -493,6 +498,8 @@ internal fun rememberMasteringHorizonRtaState(
     val audioSyncOffsetRef = rememberUpdatedState(audioSyncOffsetMs)
     val ghostEnabledRef = rememberUpdatedState(ghostPeakEnabled)
     val dspCompareRef = rememberUpdatedState(dspCompareEnabled)
+    val resolvedSessionId = if (audioSessionId > 0) audioSessionId else (pc.player?.audioSessionId ?: 0)
+    val audioSessionIdRef = rememberUpdatedState(resolvedSessionId)
 
     var lifecycleStarted by remember(lifecycle) {
         mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
@@ -522,11 +529,11 @@ internal fun rememberMasteringHorizonRtaState(
         }
     }
 
-    // 전역 출력 믹스(세션 0) Post-DSP Visualizer는 실제 재생·표시 및 비교 ON 상태에서만 실행하고 즉시 해제
-    DisposableEffect(audioActive, dspCompareEnabled) {
+    // 전역 출력 믹스(세션 0) 우선 + 플레이어 세션 자동 폴백 Post-DSP Visualizer 라이프사이클
+    DisposableEffect(audioActive, dspCompareEnabled, resolvedSessionId) {
         if (audioActive && dspCompareEnabled) {
             postProcessor.reset()
-            postCapture.start(context)
+            postCapture.start(context, fallbackSessionId = resolvedSessionId)
             onDispose {
                 postCapture.stop()
                 postProcessor.reset()
@@ -606,8 +613,18 @@ internal fun rememberMasteringHorizonRtaState(
                 }
 
                 if (compareOn && isPlaying && postCapture.isRunning) {
+                    val preHasSignal = !state.activeFrame.isZero() && !state.activeFrame.isBelowSilenceGate()
+                    postCapture.checkSilenceFallback(
+                        context = context,
+                        fallbackSessionId = audioSessionIdRef.value,
+                        preSignalActive = preHasSignal,
+                    )
                     var fresh = false
-                    postCapture.pollLatest(lastPostSeq, postFftScratch) { seq, byteCount, srHz, isFresh ->
+                    postCapture.pollLatestDelayed(
+                        btDelayMs = offsetMs.toLong(),
+                        lastConsumedSeq = lastPostSeq,
+                        dst = postFftScratch,
+                    ) { seq, byteCount, srHz, isFresh ->
                         fresh = isFresh
                         if (byteCount >= 64) {
                             lastPostSeq = seq
@@ -750,6 +767,26 @@ internal fun MasteringHorizonRtaLayer(
     val rtaState = state ?: return
     val safeHeight = maxHeightDp.coerceIn(32.dp, RtaConfig.MAX_HEIGHT_DP.dp)
     val effectiveGhost = resolveEffectiveGhostPeakEnabled(ghostPeakEnabled, dspCompareEnabled)
+    val density = LocalDensity.current
+    val view = LocalView.current
+    val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val cornerSafePadDp = remember(view, navBottomDp, density.density) {
+        val navBottomPx = with(density) { navBottomDp.toPx() }
+        val (blRadiusPx, brRadiusPx) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val insets = view.rootWindowInsets
+            val bl = insets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius?.toFloat() ?: 0f
+            val br = insets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius?.toFloat() ?: 0f
+            bl to br
+        } else {
+            0f to 0f
+        }
+        RtaConfig.computeBottomCornerSafeHorizontalPaddingDp(
+            bottomLeftRadiusPx = blRadiusPx,
+            bottomRightRadiusPx = brRadiusPx,
+            navBarBottomPx = navBottomPx,
+            density = density.density,
+        ).dp
+    }
 
     Box(
         modifier = modifier
@@ -759,6 +796,7 @@ internal fun MasteringHorizonRtaLayer(
         Spacer(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(horizontal = cornerSafePadDp)
                 .testTag("mastering_horizon_rta")
                 .drawWithCache {
                     val strokePath = Path()
@@ -931,6 +969,7 @@ internal fun MasteringHorizonRtaLayer(
             NoctLogFreqScaleOverlay(
                 visible = visible && freqScaleVisible,
                 isPlaying = isPlaying,
+                horizontalSafePadding = cornerSafePadDp,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -940,6 +979,8 @@ internal fun MasteringHorizonRtaLayer(
 /**
  * 라이카·브라운 계기판 감성의 하단 1옥타브 정밀 로그 Hz 눈금 오버레이 (GC 할당 0).
  * - 위치: 시스템 하단 제스처 바 인셋 바로 위(`bottom = navBarInset + 2.dp`), RTA 0dB 바닥선 밀착.
+ * - 좌우 모서리 안전 여백([horizontalSafePadding]): RTA 곡선과 1:1 동일한 대칭 좌우 여백을 적용해
+ *   곡률 디스플레이 모서리에서도 `31`~`16K` 전체가 잘림 없이 RTA 피크와 정확히 수직 정렬됩니다.
  * - 주 눈금(10개, 1옥타브 정확 균등 `10.03%`): `31 · 63 · 125 · 250 · 500 · 1K · 2K · 4K · 8K · 16K`
  *   + 각 숫자 바로 위 `1.dp × 3.dp` (`white @ 0.16f`) 수직 극세 틱.
  * - 보조 버니어 틱(9개, 반옥타브 중간점): `0.75.dp × 2.dp` (`white @ 0.10f`) 마이크로 틱(라벨 없음).
@@ -949,6 +990,7 @@ internal fun MasteringHorizonRtaLayer(
 internal fun NoctLogFreqScaleOverlay(
     visible: Boolean,
     isPlaying: Boolean,
+    horizontalSafePadding: Dp = RtaConfig.RTA_MIN_CORNER_SAFE_PAD_DP.dp,
     modifier: Modifier = Modifier,
 ) {
     val targetLabelAlpha = when {
@@ -983,7 +1025,11 @@ internal fun NoctLogFreqScaleOverlay(
     Spacer(
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = navBottom + RtaConfig.FREQ_SCALE_BOTTOM_INSET_EXTRA_DP.dp)
+            .padding(
+                start = horizontalSafePadding,
+                end = horizontalSafePadding,
+                bottom = navBottom + RtaConfig.FREQ_SCALE_BOTTOM_INSET_EXTRA_DP.dp,
+            )
             .height(15.dp)
             .testTag("noct_rta_freq_scale")
             .drawWithCache {
@@ -991,7 +1037,6 @@ internal fun NoctLogFreqScaleOverlay(
                 val majorTickH = RtaConfig.FREQ_SCALE_MAJOR_TICK_HEIGHT_DP.dp.toPx()
                 val minorTickW = RtaConfig.FREQ_SCALE_MINOR_TICK_WIDTH_DP.dp.toPx()
                 val minorTickH = RtaConfig.FREQ_SCALE_MINOR_TICK_HEIGHT_DP.dp.toPx()
-                val edgePadPx = 6.dp.toPx()
                 val labelTopY = majorTickH + 1.5.dp.toPx()
                 onDrawBehind {
                     val alpha = labelAlpha.coerceIn(0f, RtaConfig.FREQ_SCALE_ACTIVE_ALPHA)
@@ -1013,7 +1058,7 @@ internal fun NoctLogFreqScaleOverlay(
                         )
                     }
 
-                    // 2. 1옥타브 ISO 10밴드 주 눈금 틱 + Geist Mono 8.sp 라벨
+                    // 2. 1옥타브 ISO 10밴드 주 눈금 틱 + Geist Mono 8.sp 라벨 (1:1 RTA 수직 정렬)
                     for ((tick, layoutResult) in measuredLabels) {
                         val x = tick.normalizedX * size.width
                         drawLine(
@@ -1023,8 +1068,7 @@ internal fun NoctLogFreqScaleOverlay(
                             strokeWidth = majorTickW,
                         )
                         val textW = layoutResult.size.width.toFloat()
-                        val maxLeft = (size.width - edgePadPx - textW).coerceAtLeast(edgePadPx)
-                        val textLeft = (x - textW * 0.5f).coerceIn(edgePadPx, maxLeft)
+                        val textLeft = x - textW * 0.5f
                         drawText(
                             textLayoutResult = layoutResult,
                             color = textColor,

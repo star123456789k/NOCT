@@ -463,7 +463,6 @@ fun LibraryScreen(bottomPadding: Dp) {
                     }
                 }
             }
-            if (com.prism.music.data.prefs.NavTab.SETTINGS !in settings.navTabs) com.prism.music.ui.components.RoundAction(PrismIcons.SettingsFilled, tr(R.string.settings), bare = true) { nav.go(Routes.SETTINGS) }
         }
         PagerChips(tabs.map { it.label }, pager)
 

@@ -497,15 +497,32 @@ fun PlayerOptionsSheet(
                 ) {
                     com.prism.music.custom.CustomTitleTranslator.launchSongRetranslate(context, c.http, c.translator, song, titleTargetLang)
                 }
+                val videoDl = videos[song.id]
+                val videoDlDone = videoDl?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
+                val videoDlFailed = videoDl?.state == androidx.media3.exoplayer.offline.Download.STATE_FAILED
+                val videoDlSavedHeight = if (videoDlDone) com.prism.music.playback.YouTubeVideoRegistry.downloadMaxHeightOf(song.id) else null
+                val videoOfflineSaveRow = if (!local && !song.isLive && !song.isRss && isVideoTrack) ActionItem(
+                    icon = if (videoDlDone) PrismIcons.DownloadDone else PrismIcons.Download,
+                    label = com.prism.music.trBi("오프라인 동영상 저장", "Download video offline"),
+                    value = when {
+                        videoDlDone -> videoDlSavedHeight?.let { "${it}p · ${tr(R.string.saved_2)}" } ?: tr(R.string.saved_2)
+                        videoDlFailed -> tr(R.string.failed_tap_to_remove)
+                        videoDl != null -> "${videoDl.percent.toInt().coerceAtLeast(0)}%"
+                        else -> com.prism.music.trBi("화질 선택", "Pick quality")
+                    },
+                    active = videoDlDone,
+                    keepOpen = true,
+                ) { pickVideoQuality = true } else null
                 val unifiedRows = buildList {
                     videoQualityRow?.let(::add)
                     videoCaptionsRow?.let(::add)
                     videoSyncRow?.let(::add)
                     videoDetailsRow?.let(::add)
                     watchLaterRow?.let(::add)
+                    videoOfflineSaveRow?.let(::add)
                     layout.groups.forEach { (_, actions) ->
                         actions
-                            .filter { it != MenuAction.ADD_TO_PLAYLIST }
+                            .filter { it != MenuAction.ADD_TO_PLAYLIST && (videoOfflineSaveRow == null || it != MenuAction.VIDEO_DOWNLOAD) }
                             .forEach { action -> addAll(items[action].orEmpty()) }
                     }
                     openInYouTubeRow?.let(::add)
@@ -781,6 +798,21 @@ private fun VisualizerModeQuickCard(
                     )
                 }
 
+                val postCaptureStatus by com.prism.music.playback.PostDspCaptureTelemetry.statusFlow.collectAsState()
+                val dspStatusCaption = when {
+                    dspPermDeniedNotice || (dspCompareOn && postCaptureStatus == com.prism.music.playback.PostDspCaptureStatus.PERMISSION_REQUIRED) ->
+                        com.prism.music.trBi("전역 출력 캡처를 위해 마이크(오디오) 권한이 필요합니다", "Audio permission is required for Post-DSP capture")
+                    !dspCompareOn ->
+                        com.prism.music.trBi("원음(Pre) + 전역 출력 DSP(Post) · 플래티넘 부스트 / 앰버 컷", "Pre-DSP ref + global mix Post-DSP · platinum boost / amber cut")
+                    postCaptureStatus == com.prism.music.playback.PostDspCaptureStatus.CAPTURING_GLOBAL_MIX ->
+                        com.prism.music.trBi("전역 출력 믹스(세션 0) 실시간 비교 중 · BT 지연 동기화", "Live global output mix (session 0) compare · BT sync aligned")
+                    postCaptureStatus == com.prism.music.playback.PostDspCaptureStatus.CAPTURING_APP_SESSION ->
+                        com.prism.music.trBi("플레이어 세션 실시간 비교 중 (전역 믹스 제한 기기 자동 폴백)", "Live player session compare (auto fallback from restricted session 0)")
+                    postCaptureStatus == com.prism.music.playback.PostDspCaptureStatus.UNAVAILABLE_FALLBACK ->
+                        com.prism.music.trBi("기기 출력 제한으로 단일 RTA 대기 · 일반 출력 경로에서 자동 재연결", "Single RTA fallback on restricted output · auto-reconnects when available")
+                    else ->
+                        com.prism.music.trBi("재생 시 전역 출력 믹스(세션 0) 자동 연결 · 플래티넘 부스트 / 앰버 컷", "Connects to global mix (session 0) on playback · platinum boost / amber cut")
+                }
                 com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider()
                 Row(
                     modifier = Modifier
@@ -815,11 +847,7 @@ private fun VisualizerModeQuickCard(
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            text = if (dspPermDeniedNotice) {
-                                com.prism.music.trBi("전역 출력 캡처를 위해 마이크(오디오) 권한이 필요합니다", "Audio permission is required for global mix Post-DSP capture")
-                            } else {
-                                com.prism.music.trBi("원음(Pre) + 전역 출력 DSP(Post) · 플래티넘 부스트 / 앰버 컷", "Pre-DSP ref + global mix Post-DSP · platinum boost / amber cut")
-                            },
+                            text = dspStatusCaption,
                             style = MaterialTheme.typography.bodySmall,
                             color = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.StaticMetaInk,
                         )
@@ -930,22 +958,16 @@ private fun VisualizerModeQuickCard(
             }
         }
 
-        // 3. 분위기 이펙트 그룹 (기본 OFF · 추상 광학 대기 6종 + 자동 매칭, 최대 알파 0.25f)
+        // 3. 분위기 이펙트 그룹 (ON = 자동 매칭 / OFF = 꺼짐, 수동 선택지 없음)
         OptionFlatSection(com.prism.music.trBi("분위기 이펙트", "Mood Effects")) {
-            val pinnedAtmosphere = remember(moodEffectOverride) {
-                if (moodEffectOverride.isBlank()) null
-                else com.prism.music.custom.PlayerAtmosphereEffect.fromStoredOrLegacy(moodEffectOverride)
-            }
             val statusIcon: ImageVector? = when {
                 !moodEffectEnabled -> ObsidianMoodSymbols.of(com.prism.music.custom.PlayerAtmosphereEffect.OFF)
-                pinnedAtmosphere != null -> ObsidianMoodSymbols.of(pinnedAtmosphere)
                 activeAtmosphere.isActive -> ObsidianMoodSymbols.of(activeAtmosphere)
                 noLyricsAccent -> ObsidianMoodSymbols.AccentRing
                 else -> ObsidianMoodSymbols.AutoSparkle
             }
             val statusLabel = when {
                 !moodEffectEnabled -> com.prism.music.trBi("꺼짐", "Off")
-                pinnedAtmosphere != null -> "${pinnedAtmosphere.label} · ${pinnedAtmosphere.subtitle}"
                 activeAtmosphere.isActive && activeMood != null -> com.prism.music.trBi(
                     "자동 · ${activeAtmosphere.label} (${activeMood.theme.label})",
                     "Auto · ${activeAtmosphere.label} (${activeMood.theme.label})",
@@ -962,12 +984,16 @@ private fun VisualizerModeQuickCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("auto_mood_effect_toggle")
                     .heightIn(min = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.MinTouchHeight)
                     .toggleable(
                         value = moodEffectEnabled,
                         role = Role.Switch,
                         onValueChange = { next ->
                             haptics.click()
+                            if (next && moodEffectOverride.isNotBlank()) {
+                                onSelectMoodOverride("")
+                            }
                             onSetMoodEffectEnabled(next)
                         },
                     )
@@ -1011,63 +1037,6 @@ private fun VisualizerModeQuickCard(
                     checked = moodEffectEnabled,
                     onCheckedChange = null,
                 )
-            }
-            com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider()
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-                    .testTag("mood_effects_chip_row"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                item(key = "mood_off") {
-                    val isOff = !moodEffectEnabled
-                    com.prism.music.ui.theme.obsidian.NoctBareModeToggle(
-                        icon = ObsidianMoodSymbols.of(com.prism.music.custom.PlayerAtmosphereEffect.OFF),
-                        label = com.prism.music.custom.PlayerAtmosphereEffect.OFF.label,
-                        active = isOff,
-                        onClick = {
-                            if (!isOff) {
-                                haptics.click()
-                                onSetMoodEffectEnabled(false)
-                            }
-                        },
-                        testTagName = "mood_chip_off",
-                    )
-                }
-                item(key = "mood_auto") {
-                    val isAuto = moodEffectEnabled && moodEffectOverride.isBlank()
-                    com.prism.music.ui.theme.obsidian.NoctBareModeToggle(
-                        icon = ObsidianMoodSymbols.AutoSparkle,
-                        label = com.prism.music.trBi("자동", "Auto"),
-                        active = isAuto,
-                        onClick = {
-                            haptics.click()
-                            onSetMoodEffectEnabled(true)
-                            onSelectMoodOverride("")
-                        },
-                        testTagName = "mood_chip_auto",
-                    )
-                }
-                items(com.prism.music.custom.PlayerAtmosphereEffect.ACTIVE_EFFECTS, key = { it.name }) { atmo ->
-                    val active = moodEffectEnabled && pinnedAtmosphere == atmo
-                    com.prism.music.ui.theme.obsidian.NoctBareModeToggle(
-                        icon = ObsidianMoodSymbols.of(atmo),
-                        label = atmo.label,
-                        active = active,
-                        onClick = {
-                            haptics.click()
-                            if (active) {
-                                onSelectMoodOverride("")
-                            } else {
-                                onSetMoodEffectEnabled(true)
-                                onSelectMoodOverride(atmo.name)
-                            }
-                        },
-                        testTagName = "mood_chip_${atmo.name.lowercase()}",
-                    )
-                }
             }
         }
     }

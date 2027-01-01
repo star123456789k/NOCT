@@ -64,6 +64,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -143,6 +144,7 @@ internal fun VideoChip(icon: androidx.compose.ui.graphics.vector.ImageVector, de
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .size(36.dp)
+            .noctOpticalControlHalo(blurPadding = 6.dp, haloAlpha = 0.42f)
             .noctGhostAffordance(interactionSource = interaction)
             .clickable(interactionSource = interaction, indication = null, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -549,10 +551,9 @@ internal fun FullscreenVideo(
 
                     Row(
                         modifier = Modifier
-                            .then(z1VideoOverlayBarModifier())
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                            .testTag("fullscreen_hud_options_row"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         if (!song.isEpisode && !song.isLocal) {
                             FullscreenHudIconButton(
@@ -589,27 +590,32 @@ internal fun FullscreenVideo(
                     }
                 }
 
-                // ---- Center cinema transport controls (-10s · Play/Pause · +10s)
-                val transportShape = RoundedCornerShape(4.dp)
+                // ---- Center cinema transport controls (-10s · Play/Pause · +10s) — frameless pure-white glyphs
                 Row(
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .testTag("fullscreen_center_transport_row"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(28.dp),
                 ) {
                     if (!song.isLive) {
+                        val backInteraction = remember { MutableInteractionSource() }
                         Box(
                             Modifier
+                                .testTag("fullscreen_seek_back_10")
                                 .minimumInteractiveComponentSize()
                                 .size(52.dp)
-                                .clip(transportShape)
-                                .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.80f))
-                                .obsidianSpecularStroke(transportShape, ObsidianStrokeTier.Level2)
-                                .clickable { seekBy(-10_000L) },
+                                .noctGhostAffordance(interactionSource = backInteraction)
+                                .clickable(
+                                    interactionSource = backInteraction,
+                                    indication = null,
+                                    onClickLabel = "-10s",
+                                ) { seekBy(-10_000L) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = "-10",
-                                style = MaterialTheme.typography.labelMedium.copy(
+                                style = MaterialTheme.typography.titleSmall.copy(
                                     fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFeatureSettings = "tnum",
@@ -618,13 +624,18 @@ internal fun FullscreenVideo(
                             )
                         }
                     }
+                    val playInteraction = remember { MutableInteractionSource() }
                     Box(
                         Modifier
+                            .testTag("fullscreen_play_pause")
+                            .minimumInteractiveComponentSize()
                             .size(72.dp)
-                            .clip(transportShape)
-                            .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.88f))
-                            .obsidianSpecularStroke(transportShape, ObsidianStrokeTier.Level2)
-                            .clickable(remember { MutableInteractionSource() }, indication = null) {
+                            .noctGhostAffordance(interactionSource = playInteraction)
+                            .clickable(
+                                interactionSource = playInteraction,
+                                indication = null,
+                                onClickLabel = tr(R.string.play_pause),
+                            ) {
                                 controlsTick++
                                 haptics.playPauseToggle()
                                 pc.togglePlay()
@@ -635,23 +646,27 @@ internal fun FullscreenVideo(
                             if (isPlaying) PrismIcons.Pause else PrismIcons.Play,
                             tr(R.string.play_pause),
                             tint = Color.White,
-                            modifier = Modifier.size(42.dp),
+                            modifier = Modifier.size(44.dp),
                         )
                     }
                     if (!song.isLive) {
+                        val fwdInteraction = remember { MutableInteractionSource() }
                         Box(
                             Modifier
+                                .testTag("fullscreen_seek_forward_10")
                                 .minimumInteractiveComponentSize()
                                 .size(52.dp)
-                                .clip(transportShape)
-                                .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.80f))
-                                .obsidianSpecularStroke(transportShape, ObsidianStrokeTier.Level2)
-                                .clickable { seekBy(10_000L) },
+                                .noctGhostAffordance(interactionSource = fwdInteraction)
+                                .clickable(
+                                    interactionSource = fwdInteraction,
+                                    indication = null,
+                                    onClickLabel = "+10s",
+                                ) { seekBy(10_000L) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = "+10",
-                                style = MaterialTheme.typography.labelMedium.copy(
+                                style = MaterialTheme.typography.titleSmall.copy(
                                     fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFeatureSettings = "tnum",

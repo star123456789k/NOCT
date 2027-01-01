@@ -37,6 +37,7 @@ import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import com.prism.music.ui.theme.obsidian.ObsidianOffsetMarqueeTrack
 import com.prism.music.ui.theme.obsidian.obsidianMarqueeEdgeFade
@@ -1601,7 +1602,9 @@ fun PagerChips(labels: List<String>, pager: androidx.compose.foundation.pager.Pa
     val haptics = com.prism.music.ui.theme.rememberHaptics()
     val density = LocalDensity.current
     val row = androidx.compose.foundation.lazy.rememberLazyListState()
-    val tabWidths = remember(labels) { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
+    val slotWidths = remember(labels) { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
+    val textWidths = remember(labels) { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
+    val textOffsets = remember(labels) { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
     val railPaddingPx = with(density) { NoctPrimaryTabTokens.RailHorizontalPadding.toPx() }
     val spacingPx = with(density) { NoctPrimaryTabTokens.ItemSpacing.toPx() }
     val underlineHeightPx = with(density) { NoctPrimaryTabTokens.UnderlineHeight.toPx() }
@@ -1621,7 +1624,9 @@ fun PagerChips(labels: List<String>, pager: androidx.compose.foundation.pager.Pa
                 pageOffsetFraction = pager.currentPageOffsetFraction,
                 railPaddingPx = railPaddingPx,
                 spacingPx = spacingPx,
-                widthOf = { idx -> tabWidths[idx] ?: 0f },
+                widthOf = { idx -> textWidths[idx] ?: 0f },
+                slotWidthOf = { idx -> slotWidths[idx] ?: textWidths[idx] ?: 0f },
+                textOffsetOf = { idx -> textOffsets[idx] ?: 0f },
             )
         }
     }
@@ -1660,11 +1665,11 @@ fun PagerChips(labels: List<String>, pager: androidx.compose.foundation.pager.Pa
                 if (w > 0.5f) {
                     val visible = row.layoutInfo.visibleItemsInfo.firstOrNull()
                     val viewportShiftPx = if (visible != null) {
-                        var contentX = railPaddingPx
+                        var contentSlotX = railPaddingPx
                         for (i in 0 until visible.index) {
-                            contentX += (tabWidths[i] ?: 0f) + spacingPx
+                            contentSlotX += (slotWidths[i] ?: textWidths[i] ?: 0f) + spacingPx
                         }
-                        (row.layoutInfo.beforeContentPadding + visible.offset) - contentX
+                        (row.layoutInfo.beforeContentPadding + visible.offset) - contentSlotX
                     } else 0f
                     val drawLeft = indicatorLeft.value + viewportShiftPx
                     val underlineY = size.height - 6.dp.toPx() - underlineHeightPx * 0.5f
@@ -1684,8 +1689,26 @@ fun PagerChips(labels: List<String>, pager: androidx.compose.foundation.pager.Pa
         items(labels.size) { i ->
             val isSelected = pager.currentPage == i
             val interaction = remember { MutableInteractionSource() }
+            val coordsPair = remember(labels, i) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
+            fun syncTextOffset() {
+                val sc = coordsPair[0]
+                val tc = coordsPair[1]
+                if (sc != null && tc != null && sc.isAttached && tc.isAttached) {
+                    val localX = sc.localPositionOf(tc, Offset.Zero).x.coerceAtLeast(0f)
+                    val prev = textOffsets[i]
+                    if (prev == null || kotlin.math.abs(prev - localX) > 0.25f) {
+                        textOffsets[i] = localX
+                    }
+                }
+            }
             Box(
                 modifier = Modifier
+                    .onGloballyPositioned { coords ->
+                        coordsPair[0] = coords
+                        val sw = coords.size.width.toFloat()
+                        if (sw > 0f && slotWidths[i] != sw) slotWidths[i] = sw
+                        syncTextOffset()
+                    }
                     .testTag("pager_tab_$i")
                     .minimumInteractiveComponentSize()
                     .heightIn(min = NoctBareActionTokens.MinTouchHeight)
@@ -1702,9 +1725,6 @@ fun PagerChips(labels: List<String>, pager: androidx.compose.foundation.pager.Pa
                     ) {
                         haptics.lyricMicroTap()
                         scope.launch { pager.animateScrollToPage(i) }
-                    }
-                    .onSizeChanged { sz ->
-                        if (sz.width > 0) tabWidths[i] = sz.width.toFloat()
                     },
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -1718,6 +1738,12 @@ fun PagerChips(labels: List<String>, pager: androidx.compose.foundation.pager.Pa
                     color = if (isSelected) activeInk else idleInk,
                     maxLines = 1,
                     softWrap = false,
+                    modifier = Modifier.onGloballyPositioned { textCoords ->
+                        coordsPair[1] = textCoords
+                        val tw = textCoords.size.width.toFloat()
+                        if (tw > 0f && textWidths[i] != tw) textWidths[i] = tw
+                        syncTextOffset()
+                    },
                 )
             }
         }
