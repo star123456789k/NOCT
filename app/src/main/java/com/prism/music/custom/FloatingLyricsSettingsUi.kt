@@ -242,8 +242,8 @@ object FloatingLyricsSettingsUi {
                     title = trBi("번역 가사 표시", "Show translated lyrics"),
                     checked = config.showTranslation,
                     info = trBi(
-                        "원문 가사 바로 아래에 1줄 번역 가사를 함께 표시합니다",
-                        "Displays a single translated lyric line directly beneath the original",
+                        "원문 가사 바로 아래에 번역 가사를 함께 표시합니다 (긴 문장 자동 줄바꿈)",
+                        "Displays translated lyrics beneath the original with automatic multi-line wrapping",
                     ),
                     onChange = { on ->
                         FloatingLyricsSettings.update(context) { it.copy(showTranslation = on) }
@@ -489,7 +489,7 @@ object FloatingLyricsSettingsUi {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(142.dp),
+                    .height(168.dp),
             ) {
                 // Split backdrop: Left = pure white app (KakaoTalk/Web), Right = dark cinema/game app
                 Row(modifier = Modifier.fillMaxSize()) {
@@ -575,7 +575,7 @@ object FloatingLyricsSettingsUi {
                                 isPlaying = true,
                                 useNativeBlurSurface = false,
                                 isDockedCompact = config.dockedTop,
-                                maxPillWidth = 280.dp,
+                                maxPillWidth = 312.dp,
                             )
                         }
                         FloatingLyricsMode.CINEMA_HUD -> {
@@ -586,7 +586,7 @@ object FloatingLyricsSettingsUi {
                                 isInstrumental = false,
                                 karaokeProgress = 0.62f,
                                 hudExpanded = false,
-                                maxWidth = 288.dp,
+                                maxWidth = 320.dp,
                             )
                         }
                     }

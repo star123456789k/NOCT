@@ -61,8 +61,8 @@ object RtaConfig {
     const val AUTO_GAIN_MAX_OFFSET_DB: Float = 18f
     const val AUTO_GAIN_SILENCE_GATE_DB: Float = -64f
 
-    /** 좌우 베젤 끝 4% 정점 코사인 페이드 비율 (20Hz/20kHz 자연 0 안착). */
-    const val EDGE_TAPER_FRACTION: Float = 0.04f
+    /** 좌우 베젤 극단 1.2% 정점 코사인 페이드 비율 (16kHz 포함 22Hz~18.2kHz 100% 무감쇠 유지, 20Hz/20kHz 자연 0 안착). */
+    const val EDGE_TAPER_FRACTION: Float = 0.012f
 
     /** log10 언더플로우 방지 엡실론 및 완전 무음 스냅 임계치. */
     const val EPSILON: Float = 1e-12f
@@ -112,12 +112,16 @@ object RtaConfig {
     const val PRE_TRACE_STROKE_DP: Float = 0.75f
     const val PRE_TRACE_ALPHA: Float = 0.20f
 
-    /** Post-DSP (후단 출력): 1.15.dp 실버-화이트 곡선 (#FFFFFF @ 0.42~0.50f) + 스모크 채움 (0.09f -> 0.01f). */
+    /** Post-DSP (후단 출력): 1.15.dp 실버-화이트 곡선 (#FFFFFF @ 0.42~0.50f) + 스모크 채움 (0.09f -> 0.00f). */
     const val POST_TRACE_STROKE_DP: Float = 1.15f
     const val POST_TRACE_BASE_ALPHA: Float = 0.42f
     const val POST_TRACE_PEAK_ALPHA: Float = 0.50f
     const val POST_FILL_TOP_ALPHA: Float = 0.09f
-    const val POST_FILL_BOTTOM_ALPHA: Float = 0.01f
+    const val POST_FILL_BOTTOM_ALPHA: Float = 0.00f
+
+    /** RTA 바닥선 수평 잔여선(가로실) 완전 소거용 수직 알파 페이드 높이 및 0-알파 바닥 마진. */
+    const val RTA_FLOOR_FADE_DP: Float = 6.0f
+    const val RTA_FLOOR_ZERO_DP: Float = 1.5f
 
     /** Delta Fill — Boost (Post > Pre): 쿨 플래티넘 (#DCE3EC @ 0.16f) 고정. */
     const val BOOST_DELTA_COLOR_ARGB: Long = 0xFFDCE3ECL
@@ -133,9 +137,9 @@ object RtaConfig {
     const val POST_DSP_STALE_TIMEOUT_MS: Long = 420L
     const val POST_DSP_SILENCE_FALLBACK_MS: Long = 800L
 
-    /** 하단 모서리 라운드(16K 절단 방지) 대칭 좌우 안전 여백 하한/상한 — RTA 곡선 & Hz 눈금 1:1 공통 적용. */
-    const val RTA_MIN_CORNER_SAFE_PAD_DP: Float = 22f
-    const val RTA_MAX_CORNER_SAFE_PAD_DP: Float = 38f
+    /** 하단 모서리 라운드(`16K` 글자 보호) 최소 대칭 좌우 안전 여백 — 20Hz~20kHz 최대한 넓게 펼치되 `16K` 절단 차단. */
+    const val RTA_MIN_CORNER_SAFE_PAD_DP: Float = 4f
+    const val RTA_MAX_CORNER_SAFE_PAD_DP: Float = 20f
 
     /** 하단 로그 스케일 Hz 눈금 — 라이카·브라운 각인 타이포 & 틱 스펙. */
     const val FREQ_SCALE_LABEL_SP: Float = 8f
@@ -151,7 +155,8 @@ object RtaConfig {
 
     /**
      * 휴대폰 하단 좌·우 디스플레이 라운드 코너 곡률 반경([bottomLeftRadiusPx], [bottomRightRadiusPx])과
-     * 시스템 내비게이션 바 높이([navBarBottomPx])에서 `16K` 라벨과 틱이 단 1px도 잘리지 않도록
+     * 시스템 내비게이션 바 높이([navBarBottomPx])에서 20Hz·20kHz 극단은 라운드에 바짝 붙여 넓게 확보하되,
+     * `16K` 글자(우측 끝에서 자체적으로 `3.23%` 내측 위치)와 틱만 단 1px도 잘리지 않도록
      * RTA 곡선과 하단 Hz 눈금에 공통 적용할 대칭 좌우 안전 여백(dp)을 산출합니다.
      */
     fun computeBottomCornerSafeHorizontalPaddingDp(
@@ -159,6 +164,7 @@ object RtaConfig {
         bottomRightRadiusPx: Float,
         navBarBottomPx: Float,
         density: Float,
+        screenWidthDp: Float = 390f,
     ): Float {
         if (density <= 0f) return RTA_MIN_CORNER_SAFE_PAD_DP
         val rDp = max(bottomLeftRadiusPx, bottomRightRadiusPx).coerceAtLeast(0f) / density
@@ -169,8 +175,13 @@ object RtaConfig {
         } else {
             0f
         }
-        return max(RTA_MIN_CORNER_SAFE_PAD_DP, cornerInsetDp + 10f)
-            .coerceIn(RTA_MIN_CORNER_SAFE_PAD_DP, RTA_MAX_CORNER_SAFE_PAD_DP)
+        val norm16k = logFreqNormalizedX(16_000f)
+        val builtIn16kRightMarginDp = screenWidthDp.coerceAtLeast(240f) * (1f - norm16k)
+        // 16K 중심에서 우측 화면 끝까지 거리 = pad * (2 * norm16k - 1) + builtIn16kRightMarginDp
+        // "16K" 반폭(~7.5dp) + 2.5dp 여유 = 10dp 이상을 cornerInsetDp 안쪽에 확보
+        val scaleFactor = (2f * norm16k - 1f).coerceAtLeast(0.5f)
+        val requiredPadDp = (cornerInsetDp + 10f - builtIn16kRightMarginDp) / scaleFactor
+        return requiredPadDp.coerceIn(RTA_MIN_CORNER_SAFE_PAD_DP, RTA_MAX_CORNER_SAFE_PAD_DP)
     }
 
     /** 로그 축 정규화 X좌표 (`20Hz -> 0.0f`, `20kHz -> 1.0f`, `log10(f / 20) / 3.0`). */
@@ -252,7 +263,7 @@ object RtaConfig {
         return (MIN_FREQ_HZ.toDouble() * (MAX_FREQ_HZ.toDouble() / MIN_FREQ_HZ.toDouble()).pow(u.toDouble())).toFloat()
     }
 
-    /** 좌우 외곽 4% 정점 코사인 엣지 테이퍼 계수 (양 끝 정확히 0f, 내부 1f). */
+    /** 좌우 외곽 1.2% 정점 코사인 엣지 테이퍼 계수 (양 끝 정확히 0f, 22Hz~18.2kHz 내부 1f). */
     fun edgeTaperGain(index: Int, vertexCount: Int = VERTEX_COUNT): Float {
         val n = vertexCount.coerceAtLeast(2)
         val u = index.coerceIn(0, n - 1).toFloat() / (n - 1).toFloat()
