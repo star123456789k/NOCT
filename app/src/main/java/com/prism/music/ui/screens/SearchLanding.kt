@@ -76,8 +76,13 @@ import com.prism.music.ui.theme.PrismIcons
 import com.prism.music.ui.theme.PrismTokens
 import com.prism.music.ui.theme.drawPattern
 import com.prism.music.ui.theme.lit
+import androidx.compose.material3.minimumInteractiveComponentSize
+import com.prism.music.ui.theme.obsidian.NoctBareAction
+import com.prism.music.ui.theme.obsidian.NoctBoxBudgetTokens
 import com.prism.music.ui.theme.obsidian.ObsidianColors
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.noctEllipticalTopCatchlight
+import com.prism.music.ui.theme.obsidian.noctGhostAffordance
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -155,35 +160,35 @@ internal fun cleanRecentArtistSubtitle(subtitle: String): String {
 @Composable
 internal fun RecentSearchChips(recents: List<String>, onPick: (String) -> Unit, onRemove: (String) -> Unit, onClearAll: () -> Unit) {
     var all by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    val scheme = MaterialTheme.colorScheme
     androidx.compose.foundation.layout.Column {
         FlowRow(
-            Modifier.padding(horizontal = 16.dp),
+            Modifier
+                .padding(horizontal = 16.dp)
+                .testTag("recent_search_borderless_tags"),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val chipShape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
+            val tagShape = androidx.compose.foundation.shape.RoundedCornerShape(NoctBoxBudgetTokens.RecentTagCornerRadius)
             (if (all) recents else recents.take(RecentSearches.SHOWN)).forEach { r ->
+                val tagInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val removeInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Row(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .height(36.dp)
-                        .clip(chipShape)
-                        .background(Color(0xFF16161B))
-                        .border(
-                            width = 0.5.dp,
-                            color = Color.White.copy(alpha = 0.08f),
-                            shape = chipShape,
-                        )
+                        .clip(tagShape)
+                        .background(NoctBoxBudgetTokens.RecentTagFill)
+                        .noctGhostAffordance(interactionSource = tagInteraction)
                         .combinedClickable(
+                            interactionSource = tagInteraction,
+                            indication = null,
                             onClick = { onPick(r) },
                             onLongClick = { onRemove(r) },
                             onLongClickLabel = tr(R.string.remove),
                         )
-                        .padding(start = 10.dp, end = 4.dp),
+                        .padding(start = 12.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(PrismIcons.History, null, Modifier.size(15.dp), tint = ObsidianColors.TextSecondary)
-                    Spacer(Modifier.width(6.dp))
                     Text(
                         text = r,
                         style = MaterialTheme.typography.labelLarge,
@@ -194,9 +199,15 @@ internal fun RecentSearchChips(recents: List<String>, onPick: (String) -> Unit, 
                     Spacer(Modifier.width(4.dp))
                     Box(
                         modifier = Modifier
-                            .size(26.dp)
-                            .clip(chipShape)
-                            .clickable(onClickLabel = tr(R.string.remove)) { onRemove(r) },
+                            .minimumInteractiveComponentSize()
+                            .size(28.dp)
+                            .clip(tagShape)
+                            .noctGhostAffordance(interactionSource = removeInteraction)
+                            .clickable(
+                                interactionSource = removeInteraction,
+                                indication = null,
+                                onClickLabel = tr(R.string.remove),
+                            ) { onRemove(r) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -210,8 +221,11 @@ internal fun RecentSearchChips(recents: List<String>, onPick: (String) -> Unit, 
             }
         }
         if (!all && recents.size > RecentSearches.SHOWN) {
-            androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 8.dp)) {
-                com.prism.music.ui.components.PrismTextButton({ all = true }) { Text(tr(R.string.show_all)) }
+            androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) {
+                NoctBareAction(
+                    label = tr(R.string.show_all),
+                    onClick = { all = true },
+                )
             }
         }
     }
@@ -277,12 +291,11 @@ internal fun SearchLanding(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                PrismTextButton(
+                                NoctBareAction(
+                                    label = tr(R.string.clear_all),
                                     onClick = onClearAll,
-                                    modifier = Modifier.testTag("clear_all_recent_searches"),
-                                ) {
-                                    Text(tr(R.string.clear_all))
-                                }
+                                    testTagName = "clear_all_recent_searches",
+                                )
                             }
                         }
                         item(key = "recents") { RecentSearchChips(recents, onPick, onRemove, onClearAll) }
@@ -377,21 +390,22 @@ private val MOOD_PATTERNS = listOf(
     BackdropKind.CROSSES, BackdropKind.SCALES, BackdropKind.PINSTRIPE,
 )
 
-/** A mood or genre, drawn by Prism: its color deepening down the tile, a quiet pattern, and the split light's hairline. */
+/** A mood or genre, drawn by Prism: deep gradient, quiet geometric pattern, and top-only 0.75.dp elliptical catchlight. */
 @Composable
 internal fun PrismMoodTile(mood: MoodItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val ui = com.prism.music.ui.theme.LocalUi.current
-    val dark = com.prism.music.ui.theme.LocalIsDark.current
     val base = Color(mood.color or 0xFF000000).lit()
     val pattern = remember(mood.title) { MOOD_PATTERNS[Math.floorMod(mood.title.hashCode(), MOOD_PATTERNS.size)] }
-    Box(modifier.height(88.dp).clip(ui.tile).clickable(onClickLabel = mood.title, onClick = onClick)) {
+    Box(
+        modifier
+            .height(88.dp)
+            .clip(ui.tile)
+            .noctEllipticalTopCatchlight()
+            .clickable(onClickLabel = mood.title, onClick = onClick),
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Brush.linearGradient(listOf(base, base.copy(alpha = 0.55f).compositeOver(Color.Black)), Offset.Zero, Offset(size.width, size.height)))
             drawPattern(pattern, Color.Transparent, Color.White, Color.White, dark = true, t = 0f, density = density, glow = 0f)
-            drawRect(
-                Brush.horizontalGradient(*PrismTokens.spectrumColors(dark).toTypedArray(), startX = 0f, endX = size.width),
-                Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx()),
-            )
         }
         Text(
             mood.title, color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium,

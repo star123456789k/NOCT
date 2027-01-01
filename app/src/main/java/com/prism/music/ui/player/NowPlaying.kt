@@ -13,6 +13,7 @@ import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import com.prism.music.ui.theme.obsidian.rememberAnimatedObsidianMoodPalette
 import com.prism.music.ui.theme.obsidian.rememberObsidianMoodPalette
 import com.prism.music.ui.theme.obsidian.rememberObsidianMoodPaletteProvider
+import androidx.compose.material3.minimumInteractiveComponentSize
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.prism.music.data.prefs.CanvasPrefs
@@ -172,6 +173,7 @@ import com.prism.music.ui.Routes
 import com.prism.music.ui.components.shareTarget
 import com.prism.music.ui.components.tickWhileShown
 import com.prism.music.ui.theme.LocalContainer
+import com.prism.music.ui.theme.obsidian.noctGhostAffordance
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -1033,8 +1035,50 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     val reactiveAccent = onDark(MaterialTheme.colorScheme.primary)
     val reactiveVisible = !covered && (wide || (!lyricsOpen && !queueOpen && !statsOpen))
     val vocalReactiveLyricsOn = com.prism.music.custom.CustomSettings.rememberVocalReactiveLyricsEnabled()
-    val moodOnPanel = (lyricsOpen || queueOpen) && !statsOpen
     val moodEffectEnabled = com.prism.music.custom.CustomSettings.rememberMoodEffectEnabled()
+    var lyricsUserScrolling by remember { mutableStateOf(false) }
+    LaunchedEffect(lyricsOpen, song.id) {
+        if (!lyricsOpen) lyricsUserScrolling = false
+    }
+    val morphDurationMs = if (playerMotionReduced) {
+        com.prism.music.ui.theme.obsidian.NoctMotion.REDUCED_FADE_MS
+    } else {
+        com.prism.music.playback.RtaConfig.MORPH_DURATION_MS
+    }
+    val commentsSheetOpen = showComments && !wide && commentsSupported
+    val commentsSheetProgressState = animateFloatAsState(
+        targetValue = if (commentsSheetOpen) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = morphDurationMs,
+            easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing,
+        ),
+        label = "commentsSheetProgress",
+    )
+    val commentsSheetPaused by remember {
+        androidx.compose.runtime.derivedStateOf {
+            commentsSheetProgressState.value > com.prism.music.playback.RtaConfig.SHEET_PAUSE_THRESHOLD
+        }
+    }
+    val effectiveSheetProgress = when {
+        covered || showLyricsSize -> 1f
+        commentsSheetPaused -> 1f
+        else -> 0f
+    }
+    val visualMatrix = resolvePlayerRtaAtmosphereMatrix(
+        inPlayerScreen = true,
+        floatingLyricsOnly = false,
+        sheetProgress = effectiveSheetProgress,
+        fullscreenVideo = videoMode && (fullscreenVideo || sidewaysFull || inPip),
+        videoMode = videoMode,
+        statsOpen = statsOpen,
+        lyricsOpen = lyricsOpen && !wide,
+        queueOpen = queueOpen && !wide,
+        lyricsUserScrolling = lyricsUserScrolling,
+        inkLight = inkLight,
+        canvasQuiet = canvasQuiet,
+        isYouTubeOnly = isYouTubeOnly,
+    )
+    val moodOnPanel = visualMatrix.atmosphereEngineActive && (lyricsOpen || queueOpen)
     val emotionTracker = com.prism.music.custom.rememberEmotionIntensityTracker(
         songId = song.id,
         lyricsLines = lyricsState.lines,
@@ -1052,11 +1096,12 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         emotionTracker = emotionTracker,
     )
     val rtaGhostPeakHold = com.prism.music.custom.CustomSettings.rememberRtaGhostPeakHoldEnabled()
+    val rtaDspCompare = com.prism.music.custom.CustomSettings.rememberRtaDspCompareEnabled()
+    val rtaFreqScale = com.prism.music.custom.CustomSettings.rememberRtaFreqScaleEnabled()
     val rtaEnabled = vizStyle != com.prism.music.data.prefs.VisualizerStyle.OFF &&
         !settings.reduceMotion &&
         !settings.performancePauses(com.prism.music.data.prefs.PerformancePart.VISUALIZER)
-    val rtaVisible = !covered && !videoMode && !showComments && !inkLight && !canvasQuiet &&
-        (wide || (!lyricsOpen && !queueOpen && !statsOpen))
+    val rtaVisible = visualMatrix.rtaEngineActive
     val rtaState = rememberMasteringHorizonRtaState(
         enabled = rtaEnabled,
         ghostPeakEnabled = rtaGhostPeakHold,
@@ -1064,6 +1109,24 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         isPlaying = isPlaying,
         visible = rtaVisible,
         reduceMotion = settings.reduceMotion,
+        sheetPaused = visualMatrix.sheetPaused,
+        dspCompareEnabled = rtaDspCompare,
+    )
+    val rtaHeightScaleState = animateFloatAsState(
+        targetValue = visualMatrix.rtaHeightScale,
+        animationSpec = tween(
+            durationMillis = morphDurationMs,
+            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+        ),
+        label = "rtaHeightScaleMorph",
+    )
+    val rtaAlphaScaleState = animateFloatAsState(
+        targetValue = visualMatrix.rtaAlphaScale,
+        animationSpec = tween(
+            durationMillis = morphDurationMs,
+            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+        ),
+        label = "rtaAlphaScaleMorph",
     )
     var playerRootBottomPx by remember { mutableFloatStateOf(0f) }
     var scrubberRowBottomPx by remember { mutableFloatStateOf(0f) }
@@ -1074,7 +1137,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         density = rtaDensity,
         wide = wide,
     )
-    // 비주얼라이저가 꺼져 있거나 가사·큐 화면이 열려 있을 때도 보컬 연동 가사 및 자동 분위기 이펙트를 끊김 없이 유지
+    // 비주얼라이저가 꺼져 있거나 전체 가사 화면이 열려 있을 때도 보컬 연동 가사 및 자동 분위기 이펙트를 끊김 없이 유지
     val mainHandlesAudio = reactiveState != null && reactiveVisible
     val auxVocalState = rememberReactiveVocalState(
         songId = song.id,
@@ -1441,16 +1504,11 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 )
             }
         }
-        // 라이카 시네마 광학 물리(Optical Physics) VFX 레이어 — 풀블리드 배너 위에 자연스럽게 블렌딩되고 표준 앨범 커버 및 가사·컨트롤 뒤에서 Spatial Masking + Cover-Aware Framing으로 렌더링
-        val moodPanelHideState = animateFloatAsState(
-            if (statsOpen) 1f else 0f,
-            tween(modeDurationMs, easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing),
-            label = "moodPanelHide",
-        )
-        val moodPanelScaleState = animateFloatAsState(
-            if (moodOnPanel && !wide) 0.90f else 1f,
-            tween(modeDurationMs, easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing),
-            label = "moodPanelScale",
+        // 라이카 시네마 광학 물리(Optical Physics) 6종 대기 VFX 레이어 — 9단계 매트릭스(메인 100%, 전체 가사 50%, 통계·MV·대기열·시트>0.3f 즉시 정지) 320ms 연속 모핑
+        val atmosphereAlphaState = animateFloatAsState(
+            targetValue = visualMatrix.atmosphereAlphaScale,
+            animationSpec = tween(morphDurationMs, easing = com.prism.music.ui.theme.obsidian.NoctMotion.NoctSilkEasing),
+            label = "atmosphereAlphaMorph",
         )
         val moodAlbumColors = remember(obsidianMood) {
             listOf(obsidianMood.orb1Color, obsidianMood.orb2Color, obsidianMood.accent)
@@ -1460,11 +1518,11 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 song = song,
                 lyricsLines = lyricsState.lines,
                 isPlaying = isPlaying,
-                // NOCT v2.1 §5.2: Automatically pause optical atmospheres during general YouTube video playback.
-                visible = !covered && !isYouTubeOnly && (!collapsePastHalf || moodOnPanel),
+                // NOCT v3.0 9단계 매트릭스: 음원 메인(100%)·전체 가사(50%)만 활성, 통계·MV·대기열·전체화면·시트(>0.3f) 즉시 정지
+                visible = visualMatrix.atmosphereEngineActive && !visualMatrix.sheetPaused,
                 inkLight = inkLight,
                 reduceMotion = settings.reduceMotion,
-                visibility = { if (wide) 1f else (1f - moodPanelHideState.value).coerceIn(0f, 1f) * moodPanelScaleState.value },
+                visibility = { atmosphereAlphaState.value.coerceIn(0f, 1f) },
                 lyricsLoading = lyricsState.loading,
                 accentColor = obsidianMood.accent,
                 obsidianPalette = obsidianMood,
@@ -1490,13 +1548,19 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
         )
         }
 
-        // NOCT v3.0 Mastering Horizon RTA v2 (20Hz–20kHz 1/14옥타브, 최하단 풀블리드 0.dp ~ OPUS 774 아래 14.dp, 컨트롤러 뒤 zIndex 0.5f)
+        // NOCT v3.0 Mastering Horizon RTA v2 단일 호이스팅 레이어 (PlayerScaffold 루트 하단 1개 고정, 5개 뷰 320ms 연속 모핑, 리컴포지션 0회)
         MasteringHorizonRtaLayer(
             state = rtaState,
             visible = rtaVisible,
             albumTint = obsidianMood.accent,
             ghostPeakEnabled = rtaGhostPeakHold,
             maxHeightDp = rtaMaxHeightDp,
+            heightScaleProvider = { rtaHeightScaleState.value },
+            alphaScaleProvider = { rtaAlphaScaleState.value },
+            dspCompareEnabled = rtaDspCompare,
+            freqScaleEnabled = rtaFreqScale,
+            freqScaleVisible = visualMatrix.showFreqScale,
+            isPlaying = isPlaying,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .zIndex(0.5f),
@@ -1769,9 +1833,52 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 Row(
                                     chipsModifier
                                         .graphicsLayer { alpha = chipsAlpha }
+                                        .then(z1VideoOverlayBarModifier())
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
                                         .testTag("videoChips"),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    val mvInteraction = remember { MutableInteractionSource() }
+                                    Box(
+                                        modifier = Modifier
+                                            .testTag("video_overlay_mv_toggle")
+                                            .minimumInteractiveComponentSize()
+                                            .height(36.dp)
+                                            .then(
+                                                if (!isYouTubeOnly) {
+                                                    Modifier
+                                                        .noctGhostAffordance(interactionSource = mvInteraction)
+                                                        .clickable(
+                                                            interactionSource = mvInteraction,
+                                                            indication = null,
+                                                            onClickLabel = tr(R.string.song),
+                                                        ) {
+                                                            if (chipsShown) {
+                                                                videoChipsTick++
+                                                                pc.setVideoMode(false)
+                                                            }
+                                                        }
+                                                } else Modifier,
+                                            )
+                                            .padding(horizontal = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "MV",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                letterSpacing = 0.6.sp,
+                                            ),
+                                            color = ObsidianColors.PureWhite,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    Box(
+                                        Modifier
+                                            .size(width = 0.5.dp, height = 16.dp)
+                                            .background(Color.White.copy(alpha = 0.16f)),
+                                    )
                                     VideoChip(if (videoFill) VideoFitArrowsIcon else VideoFillArrowsIcon, if (videoFill) tr(R.string.fit_video) else tr(R.string.fill)) {
                                         if (chipsShown) { videoChipsTick++; videoFill = !videoFill }
                                     }
@@ -2064,7 +2171,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                         dimColor = ObsidianColors.TextMetaOnL0,
                                     )
                                 }
-                                if (inHeader(PlayerPart.TITLE)) PlayerMarquee(cleanedBeforeTitle, titleStyle, ObsidianColors.TextPrimary, false)
+                                if (inHeader(PlayerPart.TITLE)) PlayerMarquee(cleanedBeforeTitle, titleStyle, ObsidianColors.TextPrimary, false, Modifier.fillMaxWidth())
                                 if (inHeader(PlayerPart.ARTIST)) {
                                     Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                         PlayerMarquee(before.artistText, artistStyle.copy(textAlign = TextAlign.Start), Color.White.copy(alpha = 0.6f), false, Modifier.weight(1f))
@@ -2089,9 +2196,12 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 com.prism.music.custom.CustomScriptLocale.applyScriptLocale(titleStyle, song.title),
                                 ObsidianColors.TextPrimary,
                                 scrolls,
-                                Modifier.testTag("playerTitle").combinedClickable(enabled = song.album?.id != null || menuHeld != null, onLongClick = menuHeld) {
-                                    song.album?.id?.let { onCollapse(); nav.go(Routes.album(it)) }
-                                },
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("playerTitle")
+                                    .combinedClickable(enabled = song.album?.id != null || menuHeld != null, onLongClick = menuHeld) {
+                                        song.album?.id?.let { onCollapse(); nav.go(Routes.album(it)) }
+                                    },
                             )
                             val translatedTitle = com.prism.music.custom.CustomTitleTranslator.rememberTranslatedTitle(song)
                             // With more than one artist, the name asks which one to open (#42).
@@ -2429,6 +2539,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                                 onChangeSource = { showProviders = true },
                                 vocalEnergy = vocalEnergyReader,
                                 onAnalyze = { showAnalysis = true },
+                                onUserScrollingChanged = { lyricsUserScrolling = it },
                             )
                         } else if (shownKind == 2) {
                             val panelTop = maxOf(HEADER_HEIGHT, headerHeight) + 8.dp

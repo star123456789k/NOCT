@@ -24,24 +24,30 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import com.prism.music.custom.CustomLiquidGlass.extendedGlassRim
 import com.prism.music.custom.LocalExtendedHazeState
+import com.prism.music.ui.theme.obsidian.NoctBareActionTokens
+import com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider
 import com.prism.music.ui.theme.obsidian.ObsidianColors
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
+import com.prism.music.ui.theme.obsidian.noctGhostAffordance
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,11 +81,28 @@ class ActionItem(
 )
 
 /** A tap on [a]: a switch ([ActionItem.toggle]) says its state to a screen reader; anything else is a plain button. */
-private fun Modifier.actionTap(a: ActionItem, onClick: () -> Unit): Modifier {
-    val on = a.toggle ?: return clickable(onClickLabel = a.label, onClick = onClick)
+private fun Modifier.actionTap(
+    a: ActionItem,
+    interactionSource: MutableInteractionSource? = null,
+    onClick: () -> Unit,
+): Modifier {
+    val on = a.toggle ?: return if (interactionSource != null) {
+        clickable(interactionSource = interactionSource, indication = null, onClickLabel = a.label, onClick = onClick)
+    } else {
+        clickable(onClickLabel = a.label, onClick = onClick)
+    }
     val state = com.prism.music.tr(if (on) com.prism.music.R.string.on_2 else com.prism.music.R.string.off)
-    return toggleable(on, role = androidx.compose.ui.semantics.Role.Switch) { onClick() }
-        .semantics { stateDescription = state }
+    val base = if (interactionSource != null) {
+        toggleable(
+            value = on,
+            interactionSource = interactionSource,
+            indication = null,
+            role = androidx.compose.ui.semantics.Role.Switch,
+        ) { onClick() }
+    } else {
+        toggleable(on, role = androidx.compose.ui.semantics.Role.Switch) { onClick() }
+    }
+    return base.semantics { stateDescription = state }
 }
 
 fun SheetItem.toAction() = ActionItem(icon, label, danger = danger, onClick = onClick)
@@ -197,57 +220,75 @@ fun SheetIconButton(icon: ImageVector, description: String, active: Boolean = fa
 }
 
 /**
- * The sheet's main actions in one row, each on a round tile tinted with one of the spectrum's hues (red, yellow, blue,
- * violet for four), its label under it.
+ * Plan 3/4 §3.2 — Open 4-column horizontal quick-action bar framed ONLY by top and bottom `0.5.dp`
+ * hairlines (`white @ 0.06f`), eliminating individual boxed icon tiles while preserving Plan 1
+ * Ghost Surface press feedback and `>= 48.dp` physical touch targets.
  */
 @Composable
-fun QuickActions(items: List<ActionItem>, unifiedTone: Boolean = false, onPick: (ActionItem) -> Unit) {
+fun QuickActions(items: List<ActionItem>, @Suppress("UNUSED_PARAMETER") unifiedTone: Boolean = false, onPick: (ActionItem) -> Unit) {
     if (items.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
-    val settings = LocalAppSettings.current
-    val dark = com.prism.music.ui.theme.LocalIsDark.current
-    val glassOff = !settings.liquidGlass && !settings.frostedGlass
-    val step = if (items.size <= 4) 2 else 1
-    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
-        items.forEachIndexed { i, a ->
-            val hue = if (unifiedTone) scheme.primary else com.prism.music.ui.theme.PrismTokens.hue(i * step)
-            val circleBg = when {
-                glassOff -> if (a.active || (unifiedTone && i == 0)) ObsidianColors.SurfaceLevel3 else ObsidianColors.SurfaceLevel2
-                unifiedTone -> if (i == 0 || a.active) hue.copy(alpha = if (dark) 0.28f else 0.22f)
-                else ObsidianColors.SurfaceLevel2
-                else -> hue.copy(alpha = if (a.active) 0.36f else 0.18f)
-            }
-            val iconTint = when {
-                glassOff && (a.active || (unifiedTone && i == 0)) -> scheme.onSurface
-                glassOff && unifiedTone -> scheme.onSurface
-                unifiedTone -> if (i == 0 || a.active) hue else scheme.onSurface.copy(alpha = 0.88f)
-                else -> if (dark) hue else hue.copy(red = hue.red * 0.75f, green = hue.green * 0.75f, blue = hue.blue * 0.75f)
-            }
-            Column(
-                Modifier.weight(1f).clip(LocalUi.current.tile).actionTap(a) { onPick(a) }
-                    .padding(horizontal = 4.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                val tileShape = RoundedCornerShape(4.dp)
-                Box(
-                    Modifier.size(46.dp).clip(tileShape)
-                        .background(circleBg)
-                        .obsidianSpecularStroke(
-                            tileShape,
-                            if (a.active || (unifiedTone && i == 0)) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
+    val dark = LocalIsDark.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("action_sheet_open_quick_bar"),
+    ) {
+        NoctFlatSheetDivider(modifier = Modifier.padding(horizontal = 20.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items.forEach { a ->
+                val interaction = remember { MutableInteractionSource() }
+                val iconTint = when {
+                    a.danger -> scheme.error
+                    dark && a.active -> ObsidianColors.PureWhite
+                    dark -> NoctBareActionTokens.BareActionInk
+                    a.active -> scheme.onSurface
+                    else -> scheme.onSurfaceVariant
+                }
+                val labelColor = when {
+                    a.danger -> scheme.error
+                    dark && a.active -> ObsidianColors.PureWhite
+                    dark -> NoctBareActionTokens.BareActionInk
+                    a.active -> scheme.onSurface
+                    else -> scheme.onSurfaceVariant
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 64.dp)
+                        .noctGhostAffordance(interactionSource = interaction)
+                        .actionTap(a, interactionSource = interaction) { onPick(a) }
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = a.icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                        tint = iconTint,
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    Text(
+                        text = a.value ?: a.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (a.active) FontWeight.SemiBold else NoctBareActionTokens.BareActionWeight,
                         ),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(a.icon, null, Modifier.size(22.dp), tint = iconTint) }
-                Spacer(Modifier.height(7.dp))
-                Text(
-                    a.value ?: a.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (a.active || (unifiedTone && i == 0)) scheme.onSurface else scheme.onSurfaceVariant,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                )
+                        color = labelColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
+        NoctFlatSheetDivider(modifier = Modifier.padding(horizontal = 20.dp))
     }
 }
 
@@ -279,7 +320,7 @@ fun ActionGroup(title: String?, items: List<ActionItem>, onPick: (ActionItem) ->
 private fun ActionRow(a: ActionItem, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val ink = if (a.danger) scheme.error else scheme.onSurface
-    val rowClick = if (a.toggle != null) Modifier.actionTap(a, onClick) else Modifier.clickable(onClick = onClick)
+    val rowClick = if (a.toggle != null) Modifier.actionTap(a, onClick = onClick) else Modifier.clickable(onClick = onClick)
     Row(
         Modifier.fillMaxWidth().then(rowClick)
             .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),

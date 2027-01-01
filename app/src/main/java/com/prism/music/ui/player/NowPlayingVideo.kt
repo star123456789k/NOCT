@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
+import com.prism.music.ui.theme.obsidian.noctGhostAffordance
+import com.prism.music.ui.theme.obsidian.noctZ1VideoOverlaySurface
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -131,27 +133,17 @@ internal fun AppearanceBackdrop(show: Float) {
 }
 
 @Composable
+internal fun z1VideoOverlayBarModifier(): Modifier =
+    Modifier.noctZ1VideoOverlaySurface()
+
+@Composable
 internal fun VideoChip(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessHigh),
-        label = "videoChipScale",
-    )
-    val fill = if (pressed) Color(0xFF09090B).copy(alpha = 0.88f) else Color(0xFF09090B).copy(alpha = 0.72f)
-    val chipShape = RoundedCornerShape(4.dp)
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .size(36.dp)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(chipShape)
-            .background(fill)
-            .obsidianSpecularStroke(chipShape, ObsidianStrokeTier.Level2)
+            .noctGhostAffordance(interactionSource = interaction)
             .clickable(interactionSource = interaction, indication = null, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -556,8 +548,11 @@ internal fun FullscreenVideo(
                     }
 
                     Row(
+                        modifier = Modifier
+                            .then(z1VideoOverlayBarModifier())
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         if (!song.isEpisode && !song.isLocal) {
                             FullscreenHudIconButton(
@@ -811,15 +806,13 @@ private fun FullscreenHudIconButton(
     loading: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val hudShape = RoundedCornerShape(4.dp)
+    val interaction = remember { MutableInteractionSource() }
     Box(
         Modifier
             .minimumInteractiveComponentSize()
             .size(40.dp)
-            .clip(hudShape)
-            .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.85f))
-            .obsidianSpecularStroke(hudShape, ObsidianStrokeTier.Level2)
-            .clickable(onClick = onClick),
+            .noctGhostAffordance(interactionSource = interaction)
+            .clickable(interactionSource = interaction, indication = null, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         if (loading) {

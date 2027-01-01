@@ -546,9 +546,11 @@ internal fun PlayerCredits(
             }
             if (settings.shows(PlayerPart.TITLE)) PlayerMarquee(
                 cleanedWideTitle, MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp), ObsidianColors.TextPrimary, scrolls,
-                Modifier.combinedClickable(enabled = shown.album?.id != null || menuHeld != null, onLongClick = menuHeld) {
-                    shown.album?.id?.let { onCollapse(); nav.go(Routes.album(it)) }
-                },
+                Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(enabled = shown.album?.id != null || menuHeld != null, onLongClick = menuHeld) {
+                        shown.album?.id?.let { onCollapse(); nav.go(Routes.album(it)) }
+                    },
             )
             val translatedTitle = com.prism.music.custom.CustomTitleTranslator.rememberTranslatedTitle(shown)
             val titleTransScale = com.prism.music.custom.CustomSettings.rememberTitleTranslationScale()

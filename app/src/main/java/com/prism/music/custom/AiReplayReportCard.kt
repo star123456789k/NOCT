@@ -411,14 +411,19 @@ fun AiReplayReportCard(
                         }
 
                         if (currentReport.keywords.isNotEmpty()) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                currentReport.keywords.forEach { kw ->
-                                    GlassTagChip(text = "#$kw", dark = dark, accent = accentTertiary)
-                                }
-                            }
+                            Text(
+                                text = currentReport.keywords.joinToString("  ·  ") { "#$it" },
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = if (dark) {
+                                    com.prism.music.ui.theme.obsidian.NoctBareActionTokens.StaticMetaInk
+                                } else {
+                                    scheme.onSurfaceVariant
+                                },
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
 
@@ -694,39 +699,38 @@ fun AiReplayReportCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuickLocalSignalRow(
     digest: ReplayReportDigest,
-    dark: Boolean,
-    accentPrimary: Color,
-    accentTertiary: Color,
+    @Suppress("UNUSED_PARAMETER") dark: Boolean,
+    @Suppress("UNUSED_PARAMETER") accentPrimary: Color,
+    @Suppress("UNUSED_PARAMETER") accentTertiary: Color,
 ) {
-    val chips = remember(digest) {
+    val metaLine = remember(digest) {
         buildList {
             digest.peakHour?.let { add(trBi("피크 %s", "Peak %s", AiReplayReportEngine.formatHourDisplay(it))) }
             digest.topArtists.firstOrNull()?.let { add(trBi("1위 %s", "#1 %s", it.artistName)) }
-            digest.topMoods.firstOrNull()?.let { add(trBi("무드 %s", "Mood %s", it.first)) }
-            digest.topGenres.firstOrNull()?.let { add(trBi("장르 %s", "Genre %s", it.first)) }
+            digest.topGenres.firstOrNull()?.let { add(it.first) }
+                ?: digest.topMoods.firstOrNull()?.let { add(it.first) }
             if (digest.longestStreakDays >= 2) add(trBi("%d일 연속", "%dd streak", digest.longestStreakDays))
-        }.take(4)
+        }.take(4).joinToString(" · ")
     }
-    if (chips.isEmpty()) return
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        chips.forEachIndexed { idx, label ->
-            GlassTagChip(
-                text = label,
-                dark = dark,
-                accent = if (idx % 2 == 0) accentPrimary else accentTertiary,
-            )
-        }
-    }
+    if (metaLine.isEmpty()) return
+    Text(
+        text = metaLine,
+        style = MaterialTheme.typography.labelMedium.copy(
+            fontWeight = FontWeight.Normal,
+            fontFeatureSettings = "tnum",
+        ),
+        color = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.StaticMetaInk,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("ai_replay_meta_line"),
+    )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RecessedInsightCard(
     icon: ImageVector,
@@ -765,44 +769,22 @@ private fun RecessedInsightCard(
             )
         }
         if (factChips.isNotEmpty()) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                factChips.forEach { chip ->
-                    GlassTagChip(text = chip, dark = dark, accent = accent)
-                }
-            }
+            Text(
+                text = factChips.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Normal,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.StaticMetaInk,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Text(
             text = body,
             style = MaterialTheme.typography.bodySmall,
             lineHeight = 20.sp,
             color = scheme.onSurface.copy(alpha = 0.88f),
-        )
-    }
-}
-
-@Composable
-private fun GlassTagChip(
-    text: String,
-    dark: Boolean,
-    accent: Color,
-) {
-    val chipShape = RoundedCornerShape(3.dp)
-    Box(
-        modifier = Modifier
-            .clip(chipShape)
-            .background(ObsidianColors.SurfaceLevel2)
-            .obsidianSpecularStroke(chipShape, ObsidianStrokeTier.Level2)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = ObsidianColors.TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

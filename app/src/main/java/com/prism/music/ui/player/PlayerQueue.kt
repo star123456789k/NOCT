@@ -228,13 +228,13 @@ fun InlineQueue(onRevealPlayer: () -> Unit, onHidePlayer: () -> Unit, modifier: 
                 modifier = pullToClose,
             )
             Spacer(Modifier.height(8.dp))
-            // 재생 모드 툴바: 셔플 / 반복 / 자동재생 (하단 3탭 고정 유지)
+            // 재생 모드 툴바: 무배경 베어 아이콘+텍스트 (셔플 | 반복 | 자동재생), 활성 항목만 #FFFFFF + 하단 순백 대시(—)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .testTag("queue_mode_toolbar"),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 QueueModeToggleChip(
@@ -244,12 +244,22 @@ fun InlineQueue(onRevealPlayer: () -> Unit, onHidePlayer: () -> Unit, modifier: 
                     onClick = { pc.toggleShuffle() },
                     tag = "queue_shuffle_chip",
                 )
+                Box(
+                    Modifier
+                        .size(width = 0.5.dp, height = 14.dp)
+                        .background(Color.White.copy(alpha = 0.14f)),
+                )
                 QueueModeToggleChip(
                     icon = PrismIcons.Repeat,
                     label = if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) "${tr(R.string.repeat)} 1" else tr(R.string.repeat),
                     active = repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF,
                     onClick = { pc.cycleRepeat() },
                     tag = "queue_repeat_chip",
+                )
+                Box(
+                    Modifier
+                        .size(width = 0.5.dp, height = 14.dp)
+                        .background(Color.White.copy(alpha = 0.14f)),
                 )
                 QueueModeToggleChip(
                     icon = PrismIcons.Autoplay,
@@ -518,53 +528,26 @@ internal fun QueueHeader(
             Text(title, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
+                    com.prism.music.ui.theme.obsidian.NoctBareActionTokens.VisualSpacing,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (dj != null) QueueChip("DJ", selected = dj, onClick = onDj)
                 if (dj != null && djWhy != null) QueueWhy(djWhy)
                 if (onSave != null) QueueChip(tr(R.string.save), onClick = onSave)
                 if (onClear != null) QueueChip(tr(R.string.clear), onClick = onClear)
             }
-            // The lock: the order stays put while you scroll (#159).
-            val lockInteraction = remember { MutableInteractionSource() }
-            val lockPressed by lockInteraction.collectIsPressedAsState()
-            val lockHaptics = com.prism.music.ui.theme.rememberHaptics()
-            val lockShape = RoundedCornerShape(4.dp)
-            Box(Modifier.padding(start = 8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(36.dp)
-                        .liquidGlassPress(lockInteraction, scaleDown = 0.92f)
-                        .clip(lockShape)
-                        .background(
-                            when {
-                                locked -> ObsidianColors.SurfaceLevel3
-                                lockPressed -> ObsidianColors.SurfaceLevel3
-                                else -> ObsidianColors.SurfaceLevel2
-                            },
-                        )
-                        .obsidianSpecularStroke(
-                            lockShape,
-                            if (locked) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
-                        )
-                        .clickable(
-                            interactionSource = lockInteraction,
-                            indication = null,
-                            onClickLabel = if (locked) tr(R.string.unlock_the_order) else tr(R.string.lock_the_order),
-                        ) {
-                            lockHaptics.click()
-                            onLock()
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        PrismIcons.Lock,
-                        if (locked) tr(R.string.order_locked) else tr(R.string.lock_the_order),
-                        tint = if (locked) Color.White else Color.White.copy(alpha = 0.84f),
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
+            // The lock: frameless bare icon button with Plan 1 Ghost Surface on press (#159).
+            Box(Modifier.padding(start = 4.dp)) {
+                com.prism.music.ui.theme.obsidian.NoctBareIconButton(
+                    icon = PrismIcons.Lock,
+                    contentDescription = if (locked) tr(R.string.order_locked) else tr(R.string.lock_the_order),
+                    onClick = onLock,
+                    active = locked,
+                    iconSize = 18.dp,
+                    testTagName = "queue_lock_button",
+                )
             }
         },
         modifier = modifier,
@@ -607,91 +590,36 @@ internal const val QUEUE_DJ_WHY = "queue/dj-why"
 internal const val QUEUE_BARE_ACTION_REST_ALPHA = 0.48f
 internal const val QUEUE_BARE_ACTION_PRESSED_ALPHA = 0.92f
 
-/** The small ⓘ by the DJ chip: [text] opens under it (#493). */
+/** The small ⓘ by the DJ chip: [text] opens under it (#493), frameless bare icon. */
 @Composable
 private fun QueueWhy(text: String) {
     var open by remember { mutableStateOf(false) }
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val whyShape = RoundedCornerShape(4.dp)
     Box {
-        Box(
-            modifier = Modifier
-                .testTag(QUEUE_DJ_WHY)
-                .minimumInteractiveComponentSize()
-                .size(32.dp)
-                .liquidGlassPress(interaction, scaleDown = 0.92f)
-                .clip(whyShape)
-                .background(
-                    if (open || pressed) ObsidianColors.SurfaceLevel3
-                    else ObsidianColors.SurfaceLevel2,
-                )
-                .obsidianSpecularStroke(
-                    whyShape,
-                    if (open) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
-                )
-                .clickable(interaction, indication = null) { open = !open },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                PrismIcons.Info,
-                tr(R.string.mix_why_last_blend),
-                tint = Color.White.copy(alpha = if (open) 1f else 0.80f),
-                modifier = Modifier.size(16.dp),
-            )
-        }
+        com.prism.music.ui.theme.obsidian.NoctBareIconButton(
+            icon = PrismIcons.Info,
+            contentDescription = tr(R.string.mix_why_last_blend),
+            onClick = { open = !open },
+            active = open,
+            iconSize = 16.dp,
+            testTagName = QUEUE_DJ_WHY,
+        )
         com.prism.music.ui.components.PrismDropdownMenu(expanded = open, onDismissRequest = { open = false }, onMedia = true) {
             Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).width(240.dp))
         }
     }
 }
 
-/** A small action pill at the top of the queue ("DJ", "Save", "Clear") — Level 2 + Top-Only Specular. */
+/** Plan 3/4 frameless bare action at the top of the queue ("DJ", "Save", "Clear") with Ghost Surface on press. */
 @Composable
 private fun QueueChip(label: String, selected: Boolean = false, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val haptics = com.prism.music.ui.theme.rememberHaptics()
-    val chipShape = RoundedCornerShape(4.dp)
-    Box(
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .height(34.dp)
-            .liquidGlassPress(interaction, scaleDown = 0.94f)
-            .clip(chipShape)
-            .background(
-                when {
-                    selected -> ObsidianColors.SurfaceLevel3
-                    pressed -> ObsidianColors.SurfaceLevel3
-                    else -> ObsidianColors.SurfaceLevel2
-                },
-            )
-            .obsidianSpecularStroke(
-                chipShape,
-                if (selected) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
-            )
-            .clickable(interaction, indication = null) {
-                haptics.click()
-                onClick()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
-            ),
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.88f),
-            // Never on two lines (#427): in a row too narrow for it, it ends in "…".
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 14.dp),
-        )
-    }
+    com.prism.music.ui.theme.obsidian.NoctBareAction(
+        label = label,
+        onClick = onClick,
+        ink = if (selected) ObsidianColors.PureWhite else com.prism.music.ui.theme.obsidian.NoctBareActionTokens.BareActionInk,
+    )
 }
 
-/** Queue mode toggle pill ("Shuffle", "Repeat", "Autoplay") — Level 2 + Top-Only Specular. */
+/** Plan 3/4 frameless queue mode toggle ("Shuffle", "Repeat", "Autoplay") with pure-white bottom dash when active. */
 @Composable
 private fun QueueModeToggleChip(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -700,52 +628,13 @@ private fun QueueModeToggleChip(
     onClick: () -> Unit,
     tag: String,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val haptics = com.prism.music.ui.theme.rememberHaptics()
-    val tint = if (active) Color.White else Color.White.copy(alpha = 0.82f)
-    val toggleShape = RoundedCornerShape(4.dp)
-    Box(
-        modifier = Modifier
-            .testTag(tag)
-            .minimumInteractiveComponentSize()
-            .height(34.dp)
-            .liquidGlassPress(interaction, scaleDown = 0.94f)
-            .clip(toggleShape)
-            .background(
-                when {
-                    active -> ObsidianColors.SurfaceLevel3
-                    pressed -> ObsidianColors.SurfaceLevel3
-                    else -> ObsidianColors.SurfaceLevel2
-                },
-            )
-            .obsidianSpecularStroke(
-                toggleShape,
-                if (active) ObsidianStrokeTier.FloatingGlass else ObsidianStrokeTier.Level2,
-            )
-            .clickable(interaction, indication = null) {
-                haptics.click()
-                onClick()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(14.dp))
-            Text(
-                label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
-                ),
-                color = tint,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-    }
+    com.prism.music.ui.theme.obsidian.NoctBareModeToggle(
+        icon = icon,
+        label = label,
+        active = active,
+        onClick = onClick,
+        testTagName = tag,
+    )
 }
 
 /** A scanned song's key on the Camelot wheel and its tempo ("8A · 124"), as DJ mode sees them (what's clear of them). */

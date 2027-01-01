@@ -181,12 +181,34 @@ fun ExploreScreen(bottomPadding: Dp) {
                 is Load.Ok -> {
                     val page = s.value
                     item("appleChartsHeader") {
-                        SectionHeader(
-                            com.prism.music.trBi("Apple Music 차트", "Apple Music Charts"),
-                            strapline = com.prism.music.trBi("%s 실시간 인기 순위 · YT Music 재생", "%s live top charts · Plays via YT Music", page.countryName),
-                        )
-                        Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp)) {
-                            PrismChip(false, { picking = true }, page.countryName, icon = PrismIcons.ChevronDown)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = com.prism.music.trBi("Apple Music 차트", "Apple Music Charts"),
+                                    style = com.prism.music.ui.components.sectionTitleStyle(),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = com.prism.music.trBi("%s 실시간 인기 순위 · YT Music 재생", "%s live top charts · Plays via YT Music", page.countryName),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.StaticMetaInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            com.prism.music.ui.theme.obsidian.NoctBareAction(
+                                label = page.countryName,
+                                trailingIcon = PrismIcons.ChevronDown,
+                                onClick = { picking = true },
+                                testTagName = "explore_country_selector",
+                            )
                         }
                     }
 
@@ -210,12 +232,11 @@ fun ExploreScreen(bottomPadding: Dp) {
                         if (appleVisibleCount < page.topSongs.size) {
                             item("appleSongsMore") {
                                 val nextCount = minOf(appleVisibleCount + 25, page.topSongs.size)
-                                Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                    PrismChip(
-                                        selected = false,
-                                        onClick = { appleVisibleCount = nextCount },
+                                Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                    com.prism.music.ui.theme.obsidian.NoctBareAction(
                                         label = com.prism.music.trBi("%d~%d위 더 보기 (총 %d곡)", "Show #%d–#%d (of %d)", appleVisibleCount + 1, nextCount, page.topSongs.size),
-                                        icon = PrismIcons.ChevronDown,
+                                        trailingIcon = PrismIcons.ChevronDown,
+                                        onClick = { appleVisibleCount = nextCount },
                                     )
                                 }
                             }
@@ -259,9 +280,28 @@ fun ExploreScreen(bottomPadding: Dp) {
             is Load.Ok -> {
                 val page = s.value
                 item("chartsHeader") {
-                    SectionHeader(tr(R.string.explore_charts))
-                    if (page.countries.size > 1) Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp)) {
-                        PrismChip(false, { picking = true }, page.selected?.name ?: tr(R.string.explore_pick_country), icon = PrismIcons.ChevronDown)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = tr(R.string.explore_charts),
+                            style = com.prism.music.ui.components.sectionTitleStyle(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (page.countries.size > 1) {
+                            com.prism.music.ui.theme.obsidian.NoctBareAction(
+                                label = page.selected?.name ?: tr(R.string.explore_pick_country),
+                                trailingIcon = PrismIcons.ChevronDown,
+                                onClick = { picking = true },
+                                testTagName = "explore_country_selector",
+                            )
+                        }
                     }
                 }
                 exploreShelves(page.shelves, "chart", open)

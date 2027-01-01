@@ -65,6 +65,8 @@ object CustomSettings {
     private const val KEY_LYRICS_TRANS_BRIGHTNESS = "lyrics_trans_brightness"
     private const val KEY_DISABLE_DRC = "disable_drc"
     private const val KEY_RTA_GHOST_PEAK_HOLD = "rta_ghost_peak_hold"
+    private const val KEY_RTA_DSP_COMPARE = "rta_dsp_compare"
+    private const val KEY_RTA_FREQ_SCALE = "rta_freq_scale"
 
     const val MIN_LYRICS_TRANS_BRIGHTNESS = 0.45f
     const val MAX_LYRICS_TRANS_BRIGHTNESS = 1.00f
@@ -92,6 +94,8 @@ object CustomSettings {
     const val DEFAULT_VOCAL_REACTIVE_LYRICS = false
     const val DEFAULT_SHOW_AUDIO_BITRATE = false
     const val DEFAULT_RTA_GHOST_PEAK_HOLD = true
+    const val DEFAULT_RTA_DSP_COMPARE = false
+    const val DEFAULT_RTA_FREQ_SCALE = false
     const val DEFAULT_MOOD_EFFECT_ENABLED = false
     const val DEFAULT_MOOD_EFFECT_INTENSITY = 1 // Fixed balanced intensity
     const val DEFAULT_MOOD_EFFECT_OVERRIDE = ""
@@ -121,6 +125,8 @@ object CustomSettings {
     private var _bassHapticLevelFlow: MutableStateFlow<Int>? = null
     private var _bassHapticSyncMsFlow: MutableStateFlow<Int>? = null
     private var _rtaGhostPeakHoldFlow: MutableStateFlow<Boolean>? = null
+    private var _rtaDspCompareFlow: MutableStateFlow<Boolean>? = null
+    private var _rtaFreqScaleFlow: MutableStateFlow<Boolean>? = null
     private var _bassHapticBtAutoFlow: MutableStateFlow<Boolean>? = null
     private var _bassHapticBtDelayMsFlow: MutableStateFlow<Int>? = null
     private var _vocalReactiveLyricsFlow: MutableStateFlow<Boolean>? = null
@@ -659,6 +665,8 @@ object CustomSettings {
     fun resetPlayerCustomSettings(context: Context) {
         setShowAudioBitrateEnabled(context, DEFAULT_SHOW_AUDIO_BITRATE)
         setRtaGhostPeakHoldEnabled(context, DEFAULT_RTA_GHOST_PEAK_HOLD)
+        setRtaDspCompareEnabled(context, DEFAULT_RTA_DSP_COMPARE)
+        setRtaFreqScaleEnabled(context, DEFAULT_RTA_FREQ_SCALE)
         setBassHapticLevel(context, DEFAULT_BASS_HAPTIC_LEVEL)
         setBassHapticSyncMs(context, DEFAULT_BASS_HAPTIC_SYNC_MS)
         setBassHapticBtAutoDelayEnabled(context, DEFAULT_BASS_HAPTIC_BT_AUTO)
@@ -684,6 +692,8 @@ object CustomSettings {
         _titleTranslationScaleFlow?.value = getTitleTranslationScale(context)
         _showAudioBitrateFlow?.value = isShowAudioBitrateEnabled(context)
         _rtaGhostPeakHoldFlow?.value = isRtaGhostPeakHoldEnabled(context)
+        _rtaDspCompareFlow?.value = isRtaDspCompareEnabled(context)
+        _rtaFreqScaleFlow?.value = isRtaFreqScaleEnabled(context)
         _bassHapticLevelFlow?.value = getBassHapticLevel(context)
         _bassHapticSyncMsFlow?.value = getBassHapticSyncMs(context)
         _bassHapticBtAutoFlow?.value = isBassHapticBtAutoDelayEnabled(context)
@@ -925,6 +935,60 @@ object CustomSettings {
     fun rememberRtaGhostPeakHoldEnabled(): Boolean {
         val context = LocalContext.current
         val flow = remember(context) { getRtaGhostPeakHoldFlow(context) }
+        val state by flow.collectAsState()
+        return state
+    }
+
+    private fun getRtaDspCompareFlow(context: Context): MutableStateFlow<Boolean> {
+        return _rtaDspCompareFlow ?: synchronized(this) {
+            _rtaDspCompareFlow ?: MutableStateFlow(isRtaDspCompareEnabled(context)).also {
+                _rtaDspCompareFlow = it
+            }
+        }
+    }
+
+    fun isRtaDspCompareEnabled(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_RTA_DSP_COMPARE, DEFAULT_RTA_DSP_COMPARE)
+    }
+
+    fun setRtaDspCompareEnabled(context: Context, enabled: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_RTA_DSP_COMPARE, enabled).apply()
+        getRtaDspCompareFlow(context).value = enabled
+    }
+
+    @Composable
+    fun rememberRtaDspCompareEnabled(): Boolean {
+        val context = LocalContext.current
+        val flow = remember(context) { getRtaDspCompareFlow(context) }
+        val state by flow.collectAsState()
+        return state
+    }
+
+    private fun getRtaFreqScaleFlow(context: Context): MutableStateFlow<Boolean> {
+        return _rtaFreqScaleFlow ?: synchronized(this) {
+            _rtaFreqScaleFlow ?: MutableStateFlow(isRtaFreqScaleEnabled(context)).also {
+                _rtaFreqScaleFlow = it
+            }
+        }
+    }
+
+    fun isRtaFreqScaleEnabled(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_RTA_FREQ_SCALE, DEFAULT_RTA_FREQ_SCALE)
+    }
+
+    fun setRtaFreqScaleEnabled(context: Context, enabled: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_RTA_FREQ_SCALE, enabled).apply()
+        getRtaFreqScaleFlow(context).value = enabled
+    }
+
+    @Composable
+    fun rememberRtaFreqScaleEnabled(): Boolean {
+        val context = LocalContext.current
+        val flow = remember(context) { getRtaFreqScaleFlow(context) }
         val state by flow.collectAsState()
         return state
     }
