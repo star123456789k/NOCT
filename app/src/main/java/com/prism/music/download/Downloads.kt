@@ -110,9 +110,9 @@ class DownloadRepository(private val context: Context, private val c: AppContain
         c.databaseProvider,
         c.downloadCache,
         c.downloadDataSourceFactory(),
-        Executors.newFixedThreadPool(2),
+        Executors.newFixedThreadPool(4),
     ).apply {
-        maxParallelDownloads = 2
+        maxParallelDownloads = 4
         // Media3 tries a failing download 5 times by itself, each with a fresh link; 3 is plenty (#185's log: the same
         // refused songs fetched and refused all day long).
         minRetryCount = 3
@@ -277,10 +277,6 @@ class DownloadRepository(private val context: Context, private val c: AppContain
                     _videoParts.update { it + (download.request.id to download) }
                     publishVideos()
                     applyRequirements()
-                    if (download.state == Download.STATE_FAILED) {
-                        android.util.Log.w("PrismDownload", "video part failed ${download.request.id}", finalException)
-                        com.prism.music.playback.AudioDiagnostics.log("download", "video part failed ${download.request.id}: ${DownloadFailures.describe(finalException)}")
-                    }
                     return
                 }
                 _media.update { it + (download.request.id to download.info()) }
@@ -312,7 +308,6 @@ class DownloadRepository(private val context: Context, private val c: AppContain
             override fun onDownloadRemoved(manager: DownloadManager, download: Download) {
                 if (isVideoPart(download.request.id)) {
                     _videoParts.update { it - download.request.id }
-                    c.forgetDownloadFormat(download.request.id)
                     publishVideos()
                     return
                 }
@@ -672,8 +667,6 @@ class DownloadRepository(private val context: Context, private val c: AppContain
      * For direct YouTube videos ([youtubeOnly] or explicit `song.isVideo`), [asIs] is forced `true`
      * so "Songs, not videos" never swaps the downloaded video into an unrelated album track.
      */
-    private val pendingVideoDownloads = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
-
     fun downloadVideo(
         song: Song,
         maxHeight: Int? = null,
@@ -683,21 +676,13 @@ class DownloadRepository(private val context: Context, private val c: AppContain
         if (song.isLive) return
         if (youtubeOnly) com.prism.music.playback.YouTubeVideoRegistry.markYouTubeOnly(song.id, true)
         val existingState = _videos.value[song.id]?.state
-        val needsReplace = existingState == Download.STATE_COMPLETED ||
-            existingState == Download.STATE_DOWNLOADING ||
-            existingState == Download.STATE_QUEUED
-        if (needsReplace && !replaceExisting) return
+        if (existingState == Download.STATE_COMPLETED || existingState == Download.STATE_DOWNLOADING || existingState == Download.STATE_QUEUED) {
+            if (!replaceExisting) return
+            removeVideo(song.id)
+        }
         val keepVideoAsIs = youtubeOnly || song.isVideo
         download(song, asIs = keepVideoAsIs)
-        pendingVideoDownloads.remove(song.id)?.cancel()
-        val job = c.scope.launch {
-            if (needsReplace && replaceExisting) {
-                kotlinx.coroutines.withContext(Dispatchers.Main) {
-                    removeVideoParts(song.id)
-                }
-                // Let DownloadManager enqueue and commit removal before clearing SimpleCache & re-adding.
-                kotlinx.coroutines.delay(150)
-            }
+        c.scope.launch {
             val videoId = if (song.isVideo || youtubeOnly) song.id else c.queue.counterparts[song.id]
                 ?: runCatching { kotlinx.coroutines.withContext(Dispatchers.IO) { c.ytm.findMusicVideo(song) } }.getOrNull()?.also { c.queue.counterparts[song.id] = it }
             if (videoId == null) { c.player.reportError(tr(R.string.no_music_video_to_download_for)); return@launch }
@@ -709,7 +694,6 @@ class DownloadRepository(private val context: Context, private val c: AppContain
                     runCatching { c.downloadCache.removeResource("video:$videoId") }
                 }
             }
-            com.prism.music.playback.AudioDiagnostics.logMemorySnapshot("video-download:$videoId")
             val data = InnerTube.json.encodeToString(VideoPart.serializer(), VideoPart(song, videoId)).toByteArray()
             val videoUri = if (maxHeight != null && maxHeight > 0) {
                 android.net.Uri.parse("prism://video/$videoId?h=$maxHeight")
@@ -729,18 +713,11 @@ class DownloadRepository(private val context: Context, private val c: AppContain
                 runCatching { com.prism.music.custom.CustomVideoDetails.load(c.innerTube, videoId) }
             }
         }
-        pendingVideoDownloads[song.id] = job
-        job.invokeOnCompletion { pendingVideoDownloads.remove(song.id, job) }
-    }
-
-    private fun removeVideoParts(songId: String) {
-        _videoParts.value.keys.filter { partSongId(it) == songId }.forEach { manager.removeDownload(it) }
     }
 
     /** Takes back a saved video (the song stays downloaded). */
     fun removeVideo(songId: String) {
-        pendingVideoDownloads.remove(songId)?.cancel()
-        mainHandler.post { removeVideoParts(songId) }
+        _videoParts.value.keys.filter { partSongId(it) == songId }.forEach { manager.removeDownload(it) }
     }
 
     /** [byListener]: their choice, so a kept playlist doesn't fetch it back; Smart Downloads tidying up isn't that. */

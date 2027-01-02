@@ -39,28 +39,18 @@ internal enum class GlassPath { LIQUID, FROSTED, SOLID }
 /** Android 12: the first with hardware RenderEffect blur. */
 private const val BLUR_SDK = 31
 
-/**
- * Upper API bound for live Haze 2.0.1 backdrop capture/blur.
- * On Android 16/17+ (API 36/37) Vulkan RenderEngine with strict per-app AnonSwap/LMK limits,
- * repeated full-screen Haze GraphicsLayer captures + RenderEffect blurs rapidly inflate native
- * graphics RSS; fall back cleanly to zero-blur Anodized Smoked Obsidian.
- */
-internal const val MAX_SAFE_LIVE_BLUR_SDK = 35
-
 /** Fixed clean blur radius for floating optical glass surfaces (no user blur/frost sliders). */
 internal const val LEGIBLE_BLUR_DP = 16f
 
-internal fun isLiveBlurSdkSupported(sdk: Int): Boolean = sdk in BLUR_SDK..MAX_SAFE_LIVE_BLUR_SDK
-
 internal fun glassPath(sdk: Int, liquid: Boolean, frosted: Boolean, haze: Boolean, refract: Boolean = true): GlassPath = when {
-    !haze || !isLiveBlurSdkSupported(sdk) -> GlassPath.SOLID
+    !haze || sdk < BLUR_SDK -> GlassPath.SOLID
     liquid && refract -> GlassPath.LIQUID
     liquid || frosted -> GlassPath.FROSTED
     else -> GlassPath.SOLID
 }
 
 internal fun glassSamplesThePage(sdk: Int, liquid: Boolean, frosted: Boolean): Boolean =
-    isLiveBlurSdkSupported(sdk) && (liquid || frosted)
+    sdk >= BLUR_SDK && (liquid || frosted)
 
 internal fun Modifier.glassSource(haze: HazeState, on: Boolean, background: Color): Modifier =
     if (on) hazeSource(haze).background(background) else this
@@ -99,7 +89,7 @@ fun GlassSurface(
     val useLiveBlur = liveBlur &&
         glassOn &&
         haze != null &&
-        isLiveBlurSdkSupported(Build.VERSION.SDK_INT) &&
+        Build.VERSION.SDK_INT >= BLUR_SDK &&
         !settings.performanceMode &&
         !settings.performancePauses(com.prism.music.data.prefs.PerformancePart.GLASS)
 
@@ -153,7 +143,7 @@ fun GlassSurface(
                 .hazeBlur(
                     input = HazeInput.Backdrop(haze),
                     style = blurStyle,
-                    performanceMode = HazePerformanceMode.Performance,
+                    performanceMode = if (refract) HazePerformanceMode.Default else HazePerformanceMode.Performance,
                 )
                 .then(
                     chromeOverlay ?: if (refract) {

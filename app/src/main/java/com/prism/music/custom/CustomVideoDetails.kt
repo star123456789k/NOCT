@@ -3,7 +3,6 @@ package com.prism.music.custom
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,7 +59,6 @@ import com.prism.music.data.innertube.text
 import com.prism.music.trBi
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.PrismIcons
-import com.prism.music.ui.theme.obsidian.noctGhostAffordance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -442,13 +439,12 @@ fun VideoChaptersSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(bottom = 16.dp),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 6.dp),
+                    .padding(horizontal = 18.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -474,101 +470,101 @@ fun VideoChaptersSheet(
                             sheetState.hide()
                             onDismiss()
                         }
-                    },
+                    }
                 ) {
                     Icon(PrismIcons.Close, contentDescription = trBi("닫기", "Close"), modifier = Modifier.size(21.dp))
                 }
             }
 
-            com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider(
-                modifier = Modifier.padding(horizontal = 20.dp),
-            )
+            Spacer(Modifier.height(6.dp))
 
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 460.dp),
-                contentPadding = PaddingValues(vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 itemsIndexed(chapters, key = { i, ch -> "${ch.startMs}_$i" }) { idx, ch ->
                     val isActive = idx == activeIdx
-                    val interaction = remember { MutableInteractionSource() }
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        if (idx > 0) {
-                            com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider(
-                                modifier = Modifier.padding(horizontal = 20.dp),
+                    val rowShape = RoundedCornerShape(4.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(rowShape)
+                            .background(
+                                if (isActive) Color(0xFF24242C)
+                                else com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel1,
+                            )
+                            .clickable {
+                                onSelect(ch)
+                                scope.launch {
+                                    sheetState.hide()
+                                    onDismiss()
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (isActive) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(com.prism.music.ui.theme.obsidian.ObsidianColors.PureWhite),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        }
+
+                        if (!ch.thumbnailUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = ch.thumbnailUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(width = 56.dp, height = 34.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = ch.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isActive) {
+                                    com.prism.music.ui.theme.obsidian.ObsidianColors.PureWhite
+                                } else {
+                                    com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary
+                                },
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Row(
+
+                        Spacer(Modifier.width(10.dp))
+
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .noctGhostAffordance(interactionSource = interaction)
-                                .clickable(
-                                    interactionSource = interaction,
-                                    indication = null,
-                                ) {
-                                    onSelect(ch)
-                                    scope.launch {
-                                        sheetState.hide()
-                                        onDismiss()
-                                    }
-                                }
-                                .padding(horizontal = 20.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    if (isActive) Color.White.copy(alpha = 0.10f)
+                                    else Color.White.copy(alpha = 0.05f),
+                                )
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                         ) {
-                            if (isActive) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(com.prism.music.ui.theme.obsidian.ObsidianColors.PureWhite),
-                                )
-                                Spacer(Modifier.width(10.dp))
-                            }
-
-                            if (!ch.thumbnailUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = ch.thumbnailUrl,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(width = 56.dp, height = 34.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2),
-                                )
-                                Spacer(Modifier.width(12.dp))
-                            }
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = ch.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (isActive) {
-                                        com.prism.music.ui.theme.obsidian.ObsidianColors.PureWhite
-                                    } else {
-                                        com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary
-                                    },
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-
-                            Spacer(Modifier.width(12.dp))
-
                             Text(
                                 text = CustomVideoDetails.formatTimestamp(ch.startMs),
-                                style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.timeCompact.copy(
-                                    fontSize = 12.sp,
-                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                                ),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 color = if (isActive) {
                                     com.prism.music.ui.theme.obsidian.ObsidianColors.PureWhite
                                 } else {
                                     com.prism.music.ui.theme.obsidian.ObsidianColors.TextSecondary
                                 },
-                                maxLines = 1,
                             )
                         }
                     }

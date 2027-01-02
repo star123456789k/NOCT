@@ -713,15 +713,16 @@ private fun HomeTopBar() {
     // A picture behind the greeting (1.7.6): it runs up under the status bar and fades into the page at its foot.
     if (header == com.prism.music.data.prefs.HomeHeader.PICTURE || header == com.prism.music.data.prefs.HomeHeader.NOW_PLAYING) {
         val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val pageBg = MaterialTheme.colorScheme.background
         Box(Modifier.fillMaxWidth().heightIn(min = statusTop + settings.home.headerHeight.dp.dp)) {
             HeaderPicture(
                 header, settings.home.headerPicture,
                 Modifier.matchParentSize()
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
                         drawRect(
-                            Brush.verticalGradient(0.45f to Color.Transparent, 1f to pageBg),
+                            Brush.verticalGradient(0.45f to Color.Black, 1f to Color.Transparent),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
                         )
                     },
             )

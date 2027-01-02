@@ -51,55 +51,8 @@ object AiLyricsTranslator {
         val readingKo: String? = null,
     )
 
-    private val legacyIndex = ConcurrentHashMap<String, Boolean>()
-    private val legacyIndexBuilt = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val legacyIndexBuilding = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val legacyIndexExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
-        Thread(r, "ai-lyrics-cache-index").apply { isDaemon = true }
-    }
-
-    /** Test hook to simulate main-thread detection deterministically in JVM unit tests. */
-    @Volatile
-    internal var mainThreadDetectorOverride: (() -> Boolean)? = null
-
-    internal fun isMainThread(): Boolean {
-        mainThreadDetectorOverride?.let { return it() }
-        return runCatching {
-            val looper = android.os.Looper.getMainLooper()
-            looper != null && looper.thread === Thread.currentThread()
-        }.getOrDefault(false)
-    }
-
-    private fun ensureLegacyIndexAsync(appCtx: Context) {
-        if (legacyIndexBuilt.get() || !legacyIndexBuilding.compareAndSet(false, true)) return
-        legacyIndexExecutor.execute {
-            runCatching {
-                val dir = File(appCtx.filesDir, "ai_lyrics_cache")
-                if (dir.exists()) {
-                    dir.listFiles()?.forEach { f ->
-                        if (f.isFile && f.name.endsWith(".json")) {
-                            // Filename shape: v3_<md5(songId)>_<lang>_<promptHash>.json
-                            val parts = f.name.removeSuffix(".json").split('_')
-                            if (parts.size >= 3) {
-                                legacyIndex["${parts[1]}_${parts[2]}"] = true
-                            }
-                        }
-                    }
-                }
-            }
-            legacyIndexBuilt.set(true)
-            legacyIndexBuilding.set(false)
-        }
-    }
-
     fun clearMemoryCache() {
         synchronized(memCache) { memCache.clear() }
-    }
-
-    internal fun resetLegacyIndexForTest() {
-        legacyIndex.clear()
-        legacyIndexBuilt.set(false)
-        legacyIndexBuilding.set(false)
     }
 
     fun hasCached(
@@ -110,17 +63,6 @@ object AiLyricsTranslator {
         lines: List<String>? = null,
     ): Boolean {
         val appCtx = context.applicationContext
-        val legacyKey = legacyCacheKey(songId, targetLang, config)
-        synchronized(memCache) {
-            if (memCache.containsKey(legacyKey)) return true
-        }
-        val indexKey = "${md5(songId)}_${targetLang}"
-        if (legacyIndex[indexKey] == true) return true
-        if (isMainThread()) {
-            // Never perform File.listFiles() or disk JSON parsing on the UI thread (caused 60-150ms stalls).
-            ensureLegacyIndexAsync(appCtx)
-            return false
-        }
         if (lines != null) {
             val hash = LyricsTranslationPreprocessor.computeLyricsHash(lines)
             val normKey = AiNormalizedCache.CacheKey(
@@ -134,13 +76,9 @@ object AiLyricsTranslator {
         } else if (AiNormalizedCache.hasVideoTask(appCtx, songId, AiTaskType.LYRICS_TRANSLATE, targetLang)) {
             return true
         }
-        if (loadFromLegacyCache(appCtx, legacyKey) != null) {
-            legacyIndex[indexKey] = true
-            return true
-        }
-        val found = findLegacyCacheForSong(appCtx, songId, targetLang) != null
-        if (found) legacyIndex[indexKey] = true
-        return found
+        val legacyKey = legacyCacheKey(songId, targetLang, config)
+        if (loadFromLegacyCache(appCtx, legacyKey) != null) return true
+        return findLegacyCacheForSong(appCtx, songId, targetLang) != null
     }
 
     /** 해당 곡의 캐시가 AI 문학·음악적 번역 개선을 완료한 상태인지 확인합니다. */
@@ -152,10 +90,6 @@ object AiLyricsTranslator {
         lines: List<String>? = null,
     ): Boolean {
         val appCtx = context.applicationContext
-        if (isMainThread()) {
-            ensureLegacyIndexAsync(appCtx)
-            return false
-        }
         if (lines != null) {
             val hash = LyricsTranslationPreprocessor.computeLyricsHash(lines)
             val normKey = AiNormalizedCache.CacheKey(
@@ -185,7 +119,6 @@ object AiLyricsTranslator {
 
         val safeSongId = md5(songId)
         val marker = "_${safeSongId}_"
-        legacyIndex.keys.filter { it.startsWith("${safeSongId}_") }.forEach { legacyIndex.remove(it) }
         synchronized(memCache) {
             val keysToRemove = memCache.keys.filter { it.contains(marker) || it.startsWith("$songId|") }
             keysToRemove.forEach { memCache.remove(it) }
@@ -314,10 +247,6 @@ object AiLyricsTranslator {
         refined: Boolean = false,
     ) {
         synchronized(memCache) { memCache[key] = translation }
-        val parts = key.split('_')
-        if (parts.size >= 3) {
-            legacyIndex["${parts[1]}_${parts[2]}"] = true
-        }
         runCatching {
             val serialized = serializeCachedTranslationJson(translation, refined)
             val file = getLegacyCacheFile(context, key)

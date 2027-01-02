@@ -965,12 +965,12 @@ class YouTubeIntegrationAndVideoSyncTest {
         val design = File(root, "app/src/main/java/com/prism/music/ui/components/Design.kt").readText()
         assertTrue("SubPage must support showLargeTitle parameter", design.contains("showLargeTitle: Boolean = true"))
 
-        // 3. Dedicated chapter trigger in NowPlaying & frameless flat hairline rows in VideoChaptersSheet
+        // 3. Inline MV chapter trigger in NowPlaying & borderless #24242C active row in VideoChaptersSheet
         val nowPlaying = File(root, "app/src/main/java/com/prism/music/ui/player/NowPlaying.kt").readText()
         assertTrue("NowPlaying must render inline chapter trigger", nowPlaying.contains("player_inline_chapter"))
         val videoDetails = File(root, "app/src/main/java/com/prism/music/custom/CustomVideoDetails.kt").readText()
         val chaptersSheetBody = videoDetails.substringAfter("fun VideoChaptersSheet(")
-        assertTrue("VideoChaptersSheet must use NOCT flat hairline rows and navBar padding", chaptersSheetBody.contains("NoctFlatSheetDivider") && chaptersSheetBody.contains("navigationBarsPadding()"))
+        assertTrue("VideoChaptersSheet active row must use #24242C surface", chaptersSheetBody.contains("Color(0xFF24242C)"))
         assertFalse("VideoChaptersSheet must not draw 4-sided .border on chapter rows", chaptersSheetBody.contains(".border("))
 
         // 4. OPUS 774 dot + luminance & VideoCaptionSheet pure-white checkmark for Auto/Track states

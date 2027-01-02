@@ -1206,7 +1206,7 @@ private fun TopSong(s: ReplayStory, modifier: Modifier) {
     val song = s.songs.first()
     val pulse = drift(1f, 1.035f, 520)
     Box(Modifier.fillMaxSize()) {
-        AsyncImage(hiRes(song.thumbnail, 160), null, Modifier.fillMaxSize().blur(20.dp).graphicsLayer { alpha = 0.55f }, contentScale = ContentScale.Crop)
+        AsyncImage(hiRes(song.thumbnail, 300), null, Modifier.fillMaxSize().blur(60.dp).graphicsLayer { alpha = 0.55f }, contentScale = ContentScale.Crop)
         // Keeps white text readable over light covers.
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
         Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {

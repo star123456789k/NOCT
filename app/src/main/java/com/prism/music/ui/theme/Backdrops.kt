@@ -484,13 +484,13 @@ fun BackdropLayer(style: Backdrop, photo: String?, dim: Float, motion: Boolean, 
                 val song by LocalContainer.current.player.currentSong.collectAsState()
                 Box(Modifier.fillMaxSize().background(bg))
                 val s = LocalAppSettings.current
-                val url = hiRes(song?.thumbnail, 160)
+                val url = hiRes(song?.thumbnail, 300)
                 val fadeMs = nowPlayingFadeMs(s)
                 if (fadeMs == null) AsyncImage(
                     url, null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().blur(20.dp).graphicsLayer { alpha = if (black) 0.5f else 0.85f },
+                    modifier = Modifier.fillMaxSize().blur(70.dp).graphicsLayer { alpha = if (black) 0.5f else 0.85f },
                 )
-                else FadingCover(url, fadeMs, Modifier.fillMaxSize().blur(20.dp).graphicsLayer {
+                else FadingCover(url, fadeMs, Modifier.fillMaxSize().blur(70.dp).graphicsLayer {
                     alpha = if (black) 0.5f else 0.85f
                     // The two covers mix as one layer, so the background's own see-through stays the same through a fade.
                     compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen

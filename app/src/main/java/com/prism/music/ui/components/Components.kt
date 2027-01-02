@@ -1,6 +1,5 @@
 package com.prism.music.ui.components
 
-import coil3.request.allowRgb565
 import com.prism.music.R
 import com.prism.music.tr
 import com.prism.music.download.forRow
@@ -131,14 +130,6 @@ import com.prism.music.ui.theme.obsidian.NoctOverlayTokens
 import com.prism.music.ui.theme.obsidian.obsidianDropShadow
 import kotlinx.coroutines.launch
 
-private val ARTWORK_SPECULAR_RIM = Brush.verticalGradient(
-    0.00f to Color.White.copy(alpha = 0.14f),
-    0.40f to Color.White.copy(alpha = 0.03f),
-    1.00f to Color.Transparent,
-)
-
-internal fun artworkDecodePx(requestedSize: Int): Int = requestedSize.coerceIn(96, 640)
-
 @Composable
 fun Artwork(
     url: String?,
@@ -149,18 +140,7 @@ fun Artwork(
 ) {
     val scheme = MaterialTheme.colorScheme
     val glassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val decodePx = artworkDecodePx(size)
-    val model = remember(url, decodePx, context) {
-        url?.let {
-            coil3.request.ImageRequest.Builder(context)
-                .data(hiRes(it, size))
-                .size(decodePx)
-                .precision(coil3.size.Precision.INEXACT)
-                .allowRgb565(true)
-                .build()
-        }
-    }
+    val glassScale = com.prism.music.custom.CustomLiquidGlass.intensityScale()
     Box(
         modifier
             .clip(shape)
@@ -168,8 +148,8 @@ fun Artwork(
         contentAlignment = Alignment.Center,
     ) {
         Icon(placeholderIcon, null, tint = scheme.onSurface.copy(alpha = 0.28f), modifier = Modifier.fillMaxSize(0.36f))
-        if (model != null) AsyncImage(
-            model = model,
+        if (url != null) AsyncImage(
+            model = hiRes(url, size),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -178,7 +158,7 @@ fun Artwork(
             Box(
                 Modifier.matchParentSize().border(
                     0.75.dp,
-                    ARTWORK_SPECULAR_RIM,
+                    com.prism.music.custom.CustomLiquidGlass.specularRimBrush(intensity = glassScale * 0.55f),
                     shape,
                 ),
             )

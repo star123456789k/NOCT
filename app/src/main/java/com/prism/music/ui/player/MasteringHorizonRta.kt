@@ -5,7 +5,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -771,31 +770,29 @@ internal fun MasteringHorizonRtaLayer(
     val density = LocalDensity.current
     val view = LocalView.current
     val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    BoxWithConstraints(
+    val cornerSafePadDp = remember(view, navBottomDp, density.density) {
+        val navBottomPx = with(density) { navBottomDp.toPx() }
+        val (blRadiusPx, brRadiusPx) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val insets = view.rootWindowInsets
+            val bl = insets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius?.toFloat() ?: 0f
+            val br = insets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius?.toFloat() ?: 0f
+            bl to br
+        } else {
+            0f to 0f
+        }
+        RtaConfig.computeBottomCornerSafeHorizontalPaddingDp(
+            bottomLeftRadiusPx = blRadiusPx,
+            bottomRightRadiusPx = brRadiusPx,
+            navBarBottomPx = navBottomPx,
+            density = density.density,
+        ).dp
+    }
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(safeHeight),
     ) {
-        val containerWidthDp = maxWidth.value
-        val cornerSafePadDp = remember(view, navBottomDp, density.density, containerWidthDp) {
-            val navBottomPx = with(density) { navBottomDp.toPx() }
-            val (blRadiusPx, brRadiusPx) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val insets = view.rootWindowInsets
-                val bl = insets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius?.toFloat() ?: 0f
-                val br = insets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius?.toFloat() ?: 0f
-                bl to br
-            } else {
-                0f to 0f
-            }
-            RtaConfig.computeBottomCornerSafeHorizontalPaddingDp(
-                bottomLeftRadiusPx = blRadiusPx,
-                bottomRightRadiusPx = brRadiusPx,
-                navBarBottomPx = navBottomPx,
-                density = density.density,
-                screenWidthDp = containerWidthDp,
-            ).dp
-        }
-
         Spacer(
             modifier = Modifier
                 .fillMaxSize()
@@ -831,55 +828,20 @@ internal fun MasteringHorizonRtaLayer(
                         cap = StrokeCap.Round,
                         join = StrokeJoin.Round,
                     )
-                    // 바닥선(y = size.height) 위 잔여 수평 가로실·틴트 글로우를 100% 소거하는 사전 캐시 수직 알파 페이드
-                    val floorFadePx = RtaConfig.RTA_FLOOR_FADE_DP.dp.toPx()
-                    val floorZeroPx = RtaConfig.RTA_FLOOR_ZERO_DP.dp.toPx()
-                    val fadeStartFrac = ((size.height - floorFadePx) / size.height.coerceAtLeast(1f))
-                        .coerceIn(0.70f, 0.98f)
-                    val fadeZeroFrac = ((size.height - floorZeroPx) / size.height.coerceAtLeast(1f))
-                        .coerceIn(fadeStartFrac + 0.005f, 0.995f)
-                    val strokeFadeBrush = Brush.verticalGradient(
-                        0.0f to Color.White,
-                        fadeStartFrac to Color.White,
-                        fadeZeroFrac to Color.Transparent,
-                        1.0f to Color.Transparent,
-                        startY = 0f,
-                        endY = size.height,
-                    )
                     val fillBrush = Brush.verticalGradient(
                         0.0f to smoothTint.copy(alpha = RtaConfig.FILL_TOP_ALPHA),
-                        fadeStartFrac to smoothTint.copy(alpha = RtaConfig.FILL_TOP_ALPHA * 0.14f),
-                        fadeZeroFrac to Color.Transparent,
-                        1.0f to Color.Transparent,
+                        1.0f to smoothTint.copy(alpha = RtaConfig.FILL_BOTTOM_ALPHA),
                         startY = topInsetPx,
                         endY = size.height,
                     )
                     val postSmokeBrush = Brush.verticalGradient(
                         0.0f to Color.White.copy(alpha = RtaConfig.POST_FILL_TOP_ALPHA),
-                        fadeStartFrac to Color.White.copy(alpha = RtaConfig.POST_FILL_TOP_ALPHA * 0.14f),
-                        fadeZeroFrac to Color.Transparent,
-                        1.0f to Color.Transparent,
+                        1.0f to Color.White.copy(alpha = RtaConfig.POST_FILL_BOTTOM_ALPHA),
                         startY = topInsetPx,
                         endY = size.height,
                     )
                     val boostDeltaColor = Color(RtaConfig.BOOST_DELTA_COLOR_ARGB)
                     val cutDeltaColor = Color(RtaConfig.CUT_DELTA_COLOR_ARGB)
-                    val boostDeltaBrush = Brush.verticalGradient(
-                        0.0f to boostDeltaColor.copy(alpha = RtaConfig.BOOST_DELTA_ALPHA),
-                        fadeStartFrac to boostDeltaColor.copy(alpha = RtaConfig.BOOST_DELTA_ALPHA),
-                        fadeZeroFrac to Color.Transparent,
-                        1.0f to Color.Transparent,
-                        startY = 0f,
-                        endY = size.height,
-                    )
-                    val cutDeltaBrush = Brush.verticalGradient(
-                        0.0f to cutDeltaColor.copy(alpha = RtaConfig.CUT_DELTA_ALPHA),
-                        fadeStartFrac to cutDeltaColor.copy(alpha = RtaConfig.CUT_DELTA_ALPHA),
-                        fadeZeroFrac to Color.Transparent,
-                        1.0f to Color.Transparent,
-                        startY = 0f,
-                        endY = size.height,
-                    )
 
                     onDrawBehind {
                         @Suppress("UNUSED_VARIABLE")
@@ -917,7 +879,7 @@ internal fun MasteringHorizonRtaLayer(
                                 upperClipPath = postUpperClipPath,
                             )
 
-                            // 1. Post-DSP 하단 스모크 채움 (white @ 0.09f -> 바닥선 전 0.00f 완전 소거)
+                            // 1. Post-DSP 하단 스모크 채움 (white @ 0.09f -> 0.01f)
                             drawPath(
                                 path = postFillPath,
                                 brush = postSmokeBrush,
@@ -928,8 +890,7 @@ internal fun MasteringHorizonRtaLayer(
                             clipPath(preUpperClipPath) {
                                 drawPath(
                                     path = postFillPath,
-                                    brush = boostDeltaBrush,
-                                    alpha = vis,
+                                    color = boostDeltaColor.copy(alpha = RtaConfig.BOOST_DELTA_ALPHA * vis),
                                 )
                             }
 
@@ -937,27 +898,24 @@ internal fun MasteringHorizonRtaLayer(
                             clipPath(postUpperClipPath) {
                                 drawPath(
                                     path = fillPath,
-                                    brush = cutDeltaBrush,
-                                    alpha = vis,
+                                    color = cutDeltaColor.copy(alpha = RtaConfig.CUT_DELTA_ALPHA * vis),
                                 )
                             }
 
-                            // 4. Pre-DSP (원음 레퍼런스): 채움 없음 · 0.75.dp 극세사 고스트 실선 (바닥선 잔류 0)
+                            // 4. Pre-DSP (원음 레퍼런스): 채움 없음 · 0.75.dp 극세사 고스트 실선 (white @ 0.20f)
                             drawPath(
                                 path = strokePath,
-                                brush = strokeFadeBrush,
-                                alpha = (RtaConfig.PRE_TRACE_ALPHA * vis).coerceIn(0f, 1f),
+                                color = Color.White.copy(alpha = RtaConfig.PRE_TRACE_ALPHA * vis),
                                 style = preRefStroke,
                             )
 
-                            // 5. Post-DSP (메인 출력): 1.15.dp 선명한 실버-화이트 곡선 (바닥선 잔류 0)
+                            // 5. Post-DSP (메인 출력): 1.15.dp 선명한 실버-화이트 곡선 (#FFFFFF @ 0.42..0.50f)
                             val postPeakBoost = (RtaConfig.POST_TRACE_PEAK_ALPHA - RtaConfig.POST_TRACE_BASE_ALPHA) *
                                 rtaState.postFrame.peakEnergy.coerceIn(0f, 1f)
-                            val postAlpha = ((RtaConfig.POST_TRACE_BASE_ALPHA + postPeakBoost) * vis).coerceIn(0f, 1f)
+                            val postAlpha = (RtaConfig.POST_TRACE_BASE_ALPHA + postPeakBoost) * vis
                             drawPath(
                                 path = postStrokePath,
-                                brush = strokeFadeBrush,
-                                alpha = postAlpha,
+                                color = Color.White.copy(alpha = postAlpha),
                                 style = postMainStroke,
                             )
                         } else {
@@ -978,11 +936,10 @@ internal fun MasteringHorizonRtaLayer(
                                 )
                                 val peakBoost = (RtaConfig.STROKE_PEAK_ALPHA - RtaConfig.STROKE_BASE_ALPHA) *
                                     rtaState.activeFrame.peakEnergy.coerceIn(0f, 1f)
-                                val strokeAlpha = ((RtaConfig.STROKE_BASE_ALPHA + peakBoost) * vis).coerceIn(0f, 1f)
+                                val strokeAlpha = (RtaConfig.STROKE_BASE_ALPHA + peakBoost) * vis
                                 drawPath(
                                     path = strokePath,
-                                    brush = strokeFadeBrush,
-                                    alpha = strokeAlpha,
+                                    color = Color.White.copy(alpha = strokeAlpha),
                                     style = mainStroke,
                                 )
                             }
@@ -999,8 +956,7 @@ internal fun MasteringHorizonRtaLayer(
                                 )
                                 drawPath(
                                     path = ghostPath,
-                                    brush = strokeFadeBrush,
-                                    alpha = (RtaConfig.GHOST_PEAK_ALPHA * vis).coerceIn(0f, 1f),
+                                    color = Color.White.copy(alpha = RtaConfig.GHOST_PEAK_ALPHA * vis),
                                     style = ghostStroke,
                                 )
                             }

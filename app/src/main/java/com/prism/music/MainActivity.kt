@@ -190,8 +190,9 @@ open class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
-        // Keep default 8-bit sRGB (RGBA_8888) color mode instead of COLOR_MODE_WIDE_COLOR_GAMUT (RGBA_F16),
-        // which doubles window and Vulkan offscreen layer memory on high-density displays.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+        }
         super.onCreate(savedInstanceState)
         // Prism TV (1.8.0): on a TV, Prism's screens are TvActivity's (made for a remote); whatever opened this one (a
         // link, the media notification, an old shortcut) opens that instead.
@@ -743,11 +744,17 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 if (settings.hideStatusBarPlayer) bars.apply(rootView, bars.hidden(c.settings.current))
             }
             val modalOverlayOpen by com.prism.music.custom.CustomMoodEffects.overlayPausedFlow.collectAsState()
-            LaunchedEffect(modalOverlayOpen) {
-                if (modalOverlayOpen) {
-                    com.prism.music.playback.AudioDiagnostics.logMemorySnapshot("modal-open")
-                }
-            }
+            val modalGlassEnabled = com.prism.music.custom.CustomLiquidGlass.isEnabled()
+            val modalBackdropBlurEnabled = modalOverlayOpen &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                modalGlassEnabled
+            val modalBackdropBlur by androidx.compose.animation.core.animateDpAsState(
+                targetValue = if (modalBackdropBlurEnabled) {
+                    com.prism.music.custom.CustomLiquidGlass.MODAL_BACKDROP_BLUR_DP.dp
+                } else 0.dp,
+                animationSpec = tween(220),
+                label = "modalBackdropBlur",
+            )
             // Z-axis Cinematic Lift fraction for the main app host behind the Full Player:
             // tracks CoverFlight live during finger drag/morph, tracks live vertical swipe-down dismiss
             // without snap-back, and settles cleanly with NoctMotion.playerModalSpring().
@@ -772,13 +779,15 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 }
             }
             var tour by remember { mutableStateOf<com.prism.music.ui.tour.TourPlan?>(null) }
-            // Full-screen animated Modifier.blur(40.dp) on the app root allocated dozens of full-res
-            // Vulkan RenderEffect surfaces per modal interaction on Android 17 (driving 2.5-3.0 GB RSS LMK kills).
-            // Modals now rely on crisp Obsidian scrims without blurring the root view tree.
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black),
+                    .background(Color.Black)
+                    .then(
+                        if (modalBackdropBlur > 0.5.dp) {
+                            Modifier.blur(modalBackdropBlur, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle)
+                        } else Modifier,
+                    ),
             ) {
                 // Copy the full page into a Haze offscreen layer only when an overlay above NavHost
                 // actually samples LocalHazeState (NavRail, TogetherPill, or SelectionBar with glassEverywhere).
@@ -802,6 +811,16 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     Modifier.fillMaxSize().then(underPlayer).nestedScroll(barScroll)
                         // The page is copied only when glass will sample it (#343), on the background behind it (1.8.7).
                         .glassSource(haze, samplePage, MaterialTheme.colorScheme.background)
+                        .then(
+                            if (samplePage) {
+                                Modifier.drawBehind {
+                                    @Suppress("UNUSED_VARIABLE")
+                                    val sync = com.prism.music.custom.CustomMoodEffects.globalBackdropTick.longValue
+                                }
+                            } else {
+                                Modifier
+                            },
+                        )
                         .then(if (settings.swipeTabs && !useRail) swipeBetweenTabs(tabs, route, selectTab) else Modifier),
                 ) {
                   // Prevent in-page overlays (e.g., Library's HistoryUndoBar) from self-sampling the root HazeSource.

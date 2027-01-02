@@ -236,7 +236,7 @@ class NoctMasteringInstrumentTest {
         assertEquals(0.42f, RtaConfig.POST_TRACE_BASE_ALPHA, 0.001f)
         assertEquals(0.50f, RtaConfig.POST_TRACE_PEAK_ALPHA, 0.001f)
         assertEquals(0.09f, RtaConfig.POST_FILL_TOP_ALPHA, 0.001f)
-        assertEquals(0.00f, RtaConfig.POST_FILL_BOTTOM_ALPHA, 0.001f)
+        assertEquals(0.01f, RtaConfig.POST_FILL_BOTTOM_ALPHA, 0.001f)
         assertEquals(0xFFDCE3ECL, RtaConfig.BOOST_DELTA_COLOR_ARGB)
         assertEquals(0.16f, RtaConfig.BOOST_DELTA_ALPHA, 0.001f)
         assertEquals(0xFFD49A5AL, RtaConfig.CUT_DELTA_COLOR_ARGB)
@@ -331,7 +331,7 @@ class NoctMasteringInstrumentTest {
 
     @Test
     fun bottomCornerSafePadding_clearsCurvedScreenBezelFor16kLabel() {
-        // Flat screen (radius = 0) uses minimal 4dp wide-span floor so 20Hz-20kHz stretches nearly edge-to-edge
+        // Flat screen (radius = 0) still enforces comfortable 22dp minimum safe pad
         assertEquals(
             RtaConfig.RTA_MIN_CORNER_SAFE_PAD_DP,
             RtaConfig.computeBottomCornerSafeHorizontalPaddingDp(
@@ -339,34 +339,28 @@ class NoctMasteringInstrumentTest {
                 bottomRightRadiusPx = 0f,
                 navBarBottomPx = 24f,
                 density = 3f,
-                screenWidthDp = 390f,
             ),
             0.01f,
         )
 
-        // Curved flagship phone (radius = 54dp = 162px @ 3x, navBar = 16dp = 48px, width = 390dp):
-        // y = 16 + 2 = 18dp -> dy = 54 - 18 = 36dp -> cornerInset = 54 - sqrt(54^2 - 36^2) ≈ 13.75dp
-        // 16K already sits 3.23% (~12.6dp) inside the right edge, so required pad ≈ 11.9dp (much wider than legacy 24dp)
+        // Curved flagship phone (radius = 54dp = 162px @ 3x, navBar = 16dp = 48px):
+        // y = 16 + 2 = 18dp -> dy = 54 - 18 = 36dp -> dx = 54 - sqrt(54^2 - 36^2) ≈ 13.75dp
+        // + 10dp clearance -> ~23.75dp (> 22dp, <= 38dp)
         val flagshipPad = RtaConfig.computeBottomCornerSafeHorizontalPaddingDp(
             bottomLeftRadiusPx = 162f,
             bottomRightRadiusPx = 162f,
             navBarBottomPx = 48f,
             density = 3f,
-            screenWidthDp = 390f,
         )
-        assertTrue("Flagship curved bezel pad should widen below 16dp (was $flagshipPad)", flagshipPad in 8f..16f)
-        // Verify 16K label center + 10dp half-width clearance stays strictly inside cornerInsetDp (13.75dp)
-        val norm16k = RtaConfig.logFreqNormalizedX(16_000f)
-        val label16kCenterFromRight = flagshipPad + (390f - 2f * flagshipPad) * (1f - norm16k)
-        assertTrue("16K label must clear curved corner bezel ($label16kCenterFromRight >= 23.7dp)", label16kCenterFromRight >= 23.7f)
+        assertTrue("Flagship curved bezel pad should exceed 23dp (was $flagshipPad)", flagshipPad > 23f)
+        assertTrue("Flagship curved bezel pad should cap at 38dp (was $flagshipPad)", flagshipPad <= RtaConfig.RTA_MAX_CORNER_SAFE_PAD_DP)
 
-        // Extreme rounded corner clamps cleanly at max 20dp
+        // Extreme rounded corner clamps cleanly at max 38dp
         val extremePad = RtaConfig.computeBottomCornerSafeHorizontalPaddingDp(
             bottomLeftRadiusPx = 300f,
             bottomRightRadiusPx = 300f,
             navBarBottomPx = 0f,
             density = 3f,
-            screenWidthDp = 390f,
         )
         assertEquals(RtaConfig.RTA_MAX_CORNER_SAFE_PAD_DP, extremePad, 0.01f)
     }
