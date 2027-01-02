@@ -149,6 +149,45 @@ object AudioDiagnostics {
         writer.execute { append(line) }
     }
 
+    @Volatile private var lastMemSnapshotAt = 0L
+
+    /**
+     * Logs a lightweight process RSS, native heap, and Java heap snapshot off the main thread
+     * whenever high-memory lifecycle events happen (modal open, video download, onTrimMemory).
+     */
+    fun logMemorySnapshot(reason: String) {
+        if (!enabled) return
+        val now = System.currentTimeMillis()
+        val urgent = reason.startsWith("trim-") || reason == "low-memory"
+        if (!urgent && now - lastMemSnapshotAt < 1_500L) return
+        lastMemSnapshotAt = now
+        writer.execute {
+            runCatching {
+                val rt = Runtime.getRuntime()
+                val javaUsedMb = (rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L)
+                val javaMaxMb = rt.maxMemory() / (1024L * 1024L)
+                val nativeMb = android.os.Debug.getNativeHeapAllocatedSize() / (1024L * 1024L)
+                val rssMb = readProcessRssMb()
+                val msg = buildString {
+                    append(reason)
+                    if (rssMb >= 0L) append(" rss=").append(rssMb).append("MB")
+                    append(" native=").append(nativeMb).append("MB")
+                    append(" java=").append(javaUsedMb).append('/').append(javaMaxMb).append("MB")
+                }
+                val line = "${synchronized(stamp) { stamp.format(Date()) }} [mem] $msg\n"
+                append(line)
+            }
+        }
+    }
+
+    internal fun readProcessRssMb(): Long = runCatching {
+        val status = File("/proc/self/status")
+        if (!status.canRead()) return@runCatching -1L
+        val rssLine = status.useLines { seq -> seq.firstOrNull { it.startsWith("VmRSS:") } } ?: return@runCatching -1L
+        val kb = rssLine.substringAfter("VmRSS:").trim().substringBefore(' ').toLongOrNull() ?: return@runCatching -1L
+        kb / 1024L
+    }.getOrDefault(-1L)
+
     private fun append(line: String) {
         val f = file ?: return
         runCatching {

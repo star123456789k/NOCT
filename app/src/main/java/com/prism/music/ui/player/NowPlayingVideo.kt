@@ -278,25 +278,21 @@ fun MusicVideoSurface(modifier: Modifier, fill: Boolean, bottomFade: Float = 0f,
 
     val fadeModifier = if (bottomFade > 0.001f) {
         Modifier
-            .graphicsLayer {
-                this.alpha = alpha()
-                compositingStrategy = CompositingStrategy.Offscreen
-            }
+            .graphicsLayer { this.alpha = alpha() }
             .drawWithCache {
                 val fadeStart = (size.height * (1f - bottomFade.coerceIn(0f, 1f))).coerceIn(0f, size.height)
-                val brush = Brush.verticalGradient(
-                    0f to Color.Black,
-                    1f to Color.Transparent,
+                val scrimBrush = Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    1f to ObsidianColors.Canvas,
                     startY = fadeStart,
                     endY = size.height,
                 )
                 onDrawWithContent {
                     drawContent()
                     drawRect(
-                        brush = brush,
+                        brush = scrimBrush,
                         topLeft = Offset(0f, fadeStart),
                         size = Size(size.width, (size.height - fadeStart).coerceAtLeast(0f)),
-                        blendMode = BlendMode.DstIn,
                     )
                 }
             }

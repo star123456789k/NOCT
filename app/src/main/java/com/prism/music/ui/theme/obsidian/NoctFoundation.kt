@@ -227,34 +227,12 @@ object NoctContinuousHeaderTokens {
 @Composable
 fun Modifier.noctZ1VideoOverlaySurface(
     shape: Shape = RoundedCornerShape(NoctOverlayTokens.Z1CornerRadius),
-    hazeState: HazeState? = LocalHazeState.current,
+    @Suppress("UNUSED_PARAMETER") hazeState: HazeState? = LocalHazeState.current,
 ): Modifier {
-    val settings = LocalAppSettings.current
-    val allowLiveBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-        hazeState != null &&
-        !settings.performanceMode &&
-        !settings.performancePauses(PerformancePart.GLASS)
-
-    val base = if (allowLiveBlur && hazeState != null) {
-        val blurStyle = remember {
-            HazeBlurStyle {
-                blurRadius(NoctOverlayTokens.Z1BlurRadius)
-                noiseFactor(0f)
-                colorEffects(listOf(HazeColorEffect.tint(NoctOverlayTokens.Z1Background)))
-            }
-        }
-        this
-            .clip(shape)
-            .hazeBlur(
-                input = HazeInput.Backdrop(hazeState),
-                style = blurStyle,
-                performanceMode = HazePerformanceMode.Performance,
-            )
-    } else {
-        this
-            .clip(shape)
-            .background(NoctOverlayTokens.Z1Background, shape)
-    }
+    // Avoid sampling live hardware video TextureViews via Haze backdrop capture on Android 17 Vulkan.
+    val base = this
+        .clip(shape)
+        .background(NoctOverlayTokens.Z1BaseColor.copy(alpha = 0.74f), shape)
 
     return base.drawWithContent {
         drawContent()

@@ -594,8 +594,18 @@ object CustomLiquidGlass {
             .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.Level2)
     }
 
-    /** 시트 등 Z축 상위 레이어 뒤쪽 배경에 적용하는 광학 가우시안 블러 반경(dp) */
+    /** 시트 등 Z축 상위 레이어 뒤쪽 배경에 적용하는 광학 가우시안 블러 기준 토큰(dp) */
     internal const val MODAL_BACKDROP_BLUR_DP = 40f
+
+    /** 실시간 GPU/Vulkan 블러에 허용하는 최대 안전 반경(dp) — Android 17 Vulkan RSS 폭증 방지 */
+    internal const val MAX_SAFE_LIVE_BLUR_DP = 18f
+
+    /** 모달 다이얼로그 윈도우 뒤쪽 시스템 블러(FLAG_BLUR_BEHIND) 비활성화 — 불투명 Z2 시트와 중복 블러 방지 */
+    internal const val MODAL_WINDOW_BLUR_ENABLED = false
+
+    /** 실시간 블러 반경을 안전한 GPU 메모리 상한([MAX_SAFE_LIVE_BLUR_DP]) 이내로 클램핑합니다. */
+    fun clampedLiveBlurRadiusDp(requestedDp: Float): Float =
+        requestedDp.coerceIn(0f, MAX_SAFE_LIVE_BLUR_DP)
 
     /** 바텀시트 상단 드래그 핸들 표준 불투명도 (테두리 없는 단색 white @ 0.22f) */
     internal const val OBSIDIAN_DRAG_HANDLE_ALPHA = 0.25f
@@ -612,6 +622,7 @@ object CustomLiquidGlass {
     /** API 31+에서 현재 ModalBottomSheet 다이얼로그 윈도우에 실시간 블러 사용 가능 여부 */
     @Composable
     fun supportsModalWindowBlur(): Boolean {
+        if (!MODAL_WINDOW_BLUR_ENABLED) return false
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !isEnabled()) return false
         val settings = LocalAppSettings.current
         if (settings.performanceMode || settings.performancePauses(PerformancePart.GLASS)) return false
@@ -625,8 +636,8 @@ object CustomLiquidGlass {
     }
 
     /**
-     * API 31+ ModalBottomSheet 다이얼로그 윈도우 뒤에 실시간 광학 블러를 적용합니다.
-     * API < 31 또는 저사양·성능 모드 기기에서는 안전하게 생략되며, 시트 본체는 아노다이징 스모크드 옵시디언으로 자동 폴백됩니다.
+     * ModalBottomSheet 다이얼로그 윈도우의 스크롤바를 정리하고, 중복 SurfaceFlinger 블러(`FLAG_BLUR_BEHIND`)가
+     * 활성화되지 않도록 안전하게 해제합니다. (Z2 옵시디언 시트는 다크 스크림 + 스모크드 표면 단일 패스로 렌더링)
      */
     @Composable
     fun ApplyModalWindowBlur(
@@ -634,9 +645,14 @@ object CustomLiquidGlass {
         radiusDp: Dp = MODAL_BACKDROP_BLUR_DP.dp,
     ) {
         val settings = LocalAppSettings.current
-        val active = enabled && isEnabled() && !settings.performanceMode && !settings.performancePauses(PerformancePart.GLASS)
+        val active = MODAL_WINDOW_BLUR_ENABLED &&
+            enabled &&
+            isEnabled() &&
+            !settings.performanceMode &&
+            !settings.performancePauses(PerformancePart.GLASS)
         val view = LocalView.current
-        val radiusPx = with(LocalDensity.current) { radiusDp.roundToPx().coerceIn(0, 120) }
+        val safeRadiusDp = clampedLiveBlurRadiusDp(radiusDp.value).dp
+        val radiusPx = with(LocalDensity.current) { safeRadiusDp.roundToPx().coerceIn(0, 64) }
         SideEffect {
             runCatching {
                 view.isVerticalScrollBarEnabled = false
@@ -727,65 +743,23 @@ object CustomLiquidGlass {
 
     /**
      * 모달 바텀시트 & 도킹 오버레이 외곽 표면 물성:
-     * - API 31+ 실시간 블러([hazeState] 제공 시 Haze 40dp 블러, 또는 다이얼로그 윈도우 블러) + 어두운 스모크 틴트 + `0.75.dp` Top-Only Specular(`FloatingGlass`).
-     * - API < 31 / 저사양 / 블러 비활성 시 **아노다이징 스모크드 옵시디언**(`#1E1E24 @ 0.94f` → `#111115 @ 0.96f`, 고밀도 텍스트 오버레이는 `#15151A @ 0.96f` → `#0C0C0F @ 0.98f`) 자동 폴백.
+     * - Z2 스모크드 옵시디언(`#09090B @ 94%` ~ `#101014 @ 98%`) + `0.75.dp` Top-Only Specular(`SheetTopGlow`) 단일 패스.
+     * - 이미 94~98% 불투명한 시트 뒤에서 중복 Vulkan 백드롭 블러(Haze/FLAG_BLUR_BEHIND)를 수행하지 않아
+     *   Android 17 Vulkan 기기의 상호작용 시 그래픽 RSS 폭증을 원천 차단합니다.
      */
     @Composable
     fun Modifier.obsidianModalSheetSurface(
         shape: Shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
         denseTextOverlay: Boolean = false,
-        hazeState: HazeState? = null,
+        @Suppress("UNUSED_PARAMETER") hazeState: HazeState? = null,
     ): Modifier {
-        val settings = LocalAppSettings.current
-        val allowLiveBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            isEnabled() &&
-            !settings.performanceMode &&
-            !settings.performancePauses(PerformancePart.GLASS)
-
-        if (allowLiveBlur && hazeState != null) {
-            val veil = remember(denseTextOverlay) {
-                if (denseTextOverlay) {
-                    com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2SheetBackground
-                } else {
-                    com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2DeckBackground
-                }
-            }
-            val blurStyle = remember(veil) {
-                HazeBlurStyle {
-                    blurRadius(MODAL_BACKDROP_BLUR_DP.dp)
-                    noiseFactor(0f)
-                    colorEffects(listOf(HazeColorEffect.tint(veil)))
-                }
-            }
-            return this
-                .clip(shape)
-                .hazeBlur(
-                    input = HazeInput.Backdrop(hazeState),
-                    style = blurStyle,
-                    performanceMode = HazePerformanceMode.Default,
-                )
-                .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.SheetTopGlow)
-        }
-
-        val windowBlurActive = allowLiveBlur && supportsModalWindowBlur()
-        if (windowBlurActive) {
-            val fill = if (denseTextOverlay) {
-                com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2SheetBackground
-            } else {
-                com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2DeckBackground
-            }
-            return this
-                .clip(shape)
-                .background(fill, shape)
-                .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.SheetTopGlow)
-        }
-
-        // API < 31 / 저사양 / non-blur 폴백: Z2 스모크드 시트 (#09090B @ 94% ~ #101014 @ 98%)
         return if (denseTextOverlay) {
             val denseGradient = remember {
                 Brush.verticalGradient(
                     0f to com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2SheetBackground,
-                    1f to com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2DeckBaseColor.copy(alpha = com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2SheetAlpha),
+                    1f to com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2DeckBaseColor.copy(
+                        alpha = com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2SheetAlpha,
+                    ),
                 )
             }
             this

@@ -44,7 +44,7 @@ object ObsidianFonts {
     val PrimarySans: FontFamily = FontFamily(
         primaryWeights.map { w ->
             Font(
-                R.font.pretendard_jp,
+                R.font.plus_jakarta_sans,
                 FontWeight(w),
                 FontStyle.Normal,
                 variationSettings = FontVariation.Settings(FontVariation.weight(w)),
@@ -57,7 +57,7 @@ object ObsidianFonts {
         FontFamily(
             (200..700 step 20).map { w ->
                 Font(
-                    R.font.pretendard_jp,
+                    R.font.plus_jakarta_sans,
                     FontWeight(w),
                     FontStyle.Normal,
                     variationSettings = FontVariation.Settings(FontVariation.weight(w)),

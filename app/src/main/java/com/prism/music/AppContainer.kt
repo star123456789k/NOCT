@@ -74,6 +74,16 @@ class PrismApp : Application(), coil3.SingletonImageLoader.Factory {
                 add(com.prism.music.data.local.LocalFullArtInterceptor { if (::container.isInitialized) container.localMusic else null })
                 add(com.prism.music.data.DataSaverInterceptor { ::container.isInitialized && container.dataSaving() })
             }
+            .memoryCache {
+                val capBytes = minOf(
+                    (Runtime.getRuntime().maxMemory() * 0.14).toLong().coerceAtLeast(16L * 1024 * 1024),
+                    48L * 1024 * 1024,
+                )
+                coil3.memory.MemoryCache.Builder()
+                    .maxSizeBytes(capBytes)
+                    .weakReferencesEnabled(false)
+                    .build()
+            }
             .diskCache {
                 coil3.disk.DiskCache.Builder()
                     .directory(File(context.cacheDir, "image_cache").absolutePath.toPath())
@@ -128,6 +138,29 @@ class PrismApp : Application(), coil3.SingletonImageLoader.Factory {
             runCatching { container.db.close() }
         }
         super.onTerminate()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        com.prism.music.playback.AudioDiagnostics.logMemorySnapshot("trim-$level")
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+        ) {
+            trimTransientCaches()
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        com.prism.music.playback.AudioDiagnostics.logMemorySnapshot("low-memory")
+        trimTransientCaches()
+    }
+
+    private fun trimTransientCaches() {
+        runCatching { coil3.SingletonImageLoader.get(this).memoryCache?.clear() }
+        runCatching { com.prism.music.ui.components.clearFrostCaches() }
+        runCatching { com.prism.music.custom.AiLyricsTranslator.clearMemoryCache() }
     }
 
     override fun onCreate() {

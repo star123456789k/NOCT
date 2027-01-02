@@ -143,7 +143,7 @@ fun GlassSurface(
                 .hazeBlur(
                     input = HazeInput.Backdrop(haze),
                     style = blurStyle,
-                    performanceMode = if (refract) HazePerformanceMode.Default else HazePerformanceMode.Performance,
+                    performanceMode = HazePerformanceMode.Performance,
                 )
                 .then(
                     chromeOverlay ?: if (refract) {
