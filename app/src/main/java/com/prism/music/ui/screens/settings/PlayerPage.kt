@@ -383,33 +383,13 @@ internal fun PlayerVisualizerRows() {
         ) { on ->
             com.prism.music.custom.CustomSettings.setRtaGhostPeakHoldEnabled(context, on)
         }
-        val postCaptureStatus by com.prism.music.playback.PostDspCaptureTelemetry.statusFlow.collectAsState()
-        val dspInfoText = when {
-            !dspCompareOn -> trBi(
-                "원음(Pre-DSP 0.75dp)과 전역 출력 믹스 후단(Post-DSP 1.15dp)을 RMS 정규화·BT 지연 싱크 정렬로 겹쳐 부스트(플래티넘)·컷(앰버) 변화를 실시간 표시합니다.",
-                "Overlays Pre-DSP reference (0.75dp) and global mix Post-DSP output (1.15dp) with RMS normalization and BT sync alignment to reveal boost (platinum) and cut (amber).",
-            )
-            postCaptureStatus == com.prism.music.playback.PostDspCaptureStatus.CAPTURING_GLOBAL_MIX -> trBi(
-                "전역 출력 믹스(세션 0) 실시간 비교 중 · 블루투스 지연 동기화 활성.",
-                "Live global output mix (session 0) compare active with Bluetooth sync alignment.",
-            )
-            postCaptureStatus == com.prism.music.playback.PostDspCaptureStatus.CAPTURING_APP_SESSION -> trBi(
-                "플레이어 세션 실시간 비교 중 (전역 믹스 제한 기기 자동 폴백).",
-                "Live player session compare active (automatic fallback from restricted session 0).",
-            )
-            postCaptureStatus == com.prism.music.playback.PostDspCaptureStatus.PERMISSION_REQUIRED -> trBi(
-                "전역 출력 캡처를 위해 마이크(오디오) 권한이 필요합니다.",
-                "Audio permission is required for Post-DSP capture.",
-            )
-            else -> trBi(
-                "재생 시 전역 출력 믹스(세션 0)에 자동 연결되며, 기기 제한 시 플레이어 세션으로 자동 폴백합니다.",
-                "Connects to global mix (session 0) on playback and automatically falls back to the player session if restricted.",
-            )
-        }
         SwitchRow(
             trBi("DSP 전·후 비교 (2-Trace)", "Pre/Post-DSP Compare (2-Trace)"),
             dspCompareOn,
-            info = dspInfoText,
+            info = trBi(
+                "원음(Pre-DSP 0.75dp)과 전역 출력 믹스 후단(Post-DSP 1.15dp)을 RMS 정규화·싱크 정렬로 겹쳐 부스트(플래티넘)·컷(앰버) 변화를 실시간 표시합니다.",
+                "Overlays Pre-DSP reference (0.75dp) and global mix Post-DSP output (1.15dp) with RMS normalization and sync alignment to reveal boost (platinum) and cut (amber).",
+            ),
             changed = dspCompareOn != com.prism.music.custom.CustomSettings.DEFAULT_RTA_DSP_COMPARE,
         ) { on ->
             if (!on) {
@@ -512,14 +492,11 @@ internal fun PlayerVisualizerRows() {
         trBi("자동 분위기 이펙트", "Auto mood effects"),
         moodEffectOn,
         info = trBi(
-            "곡 분위기에 맞춰 플레이어 배경에 은은한 분위기 이펙트를 자동으로 적용합니다. 보관함의 '분위기별 모음'은 이 설정과 관계없이 유지됩니다.",
-            "Automatically matches a subtle ambient mood effect to each song. Library Mood Collections remain available either way.",
+            "곡 분위기에 맞춰 플레이어 배경에 은은한 분위기 이펙트를 더합니다. 보관함의 '분위기별 모음'은 이 설정과 관계없이 유지됩니다.",
+            "Adds a subtle ambient mood effect to the player background matched to each song. Library Mood Collections remain available either way.",
         ),
         changed = moodEffectOn != com.prism.music.custom.CustomSettings.DEFAULT_MOOD_EFFECT_ENABLED,
-    ) { on ->
-        if (on) com.prism.music.custom.CustomSettings.setMoodEffectOverride(context, "")
-        com.prism.music.custom.CustomSettings.setMoodEffectEnabled(context, on)
-    }
+    ) { com.prism.music.custom.CustomSettings.setMoodEffectEnabled(context, it) }
 }
 
 @Composable

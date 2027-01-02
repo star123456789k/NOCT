@@ -148,12 +148,6 @@ private val frostCache = object : LinkedHashMap<String, FrostImage>(0, 0.75f, tr
     override fun removeEldestEntry(eldest: Map.Entry<String, FrostImage>) = size > 12
 }
 
-/** Releases cached palette & blurred frost bitmaps under memory pressure ([PrismApp.onTrimMemory]). */
-fun clearFrostCaches() {
-    synchronized(paletteCache) { paletteCache.clear() }
-    synchronized(frostCache) { frostCache.clear() }
-}
-
 private suspend fun decodeSmall(context: android.content.Context, url: String, px: Int): Bitmap? {
     val req = ImageRequest.Builder(context).data(hiRes(url, 544)).size(px).allowHardware(false).build()
     return (SingletonImageLoader.get(context).execute(req) as? SuccessResult)?.image?.toBitmap()

@@ -983,17 +983,15 @@ internal fun computePrimaryTabIndicatorTarget(
     railPaddingPx: Float,
     spacingPx: Float,
     widthOf: (Int) -> Float,
-    slotWidthOf: (Int) -> Float = widthOf,
-    textOffsetOf: (Int) -> Float = { 0f },
 ): Pair<Float, Float> {
     if (tabCount <= 0) return railPaddingPx to 0f
     val clampedPage = currentPage.coerceIn(0, tabCount - 1)
     fun leftOf(index: Int): Float {
         var x = railPaddingPx
         for (i in 0 until index) {
-            x += slotWidthOf(i).coerceAtLeast(0f) + spacingPx
+            x += widthOf(i).coerceAtLeast(0f) + spacingPx
         }
-        return x + textOffsetOf(index).coerceAtLeast(0f)
+        return x
     }
     val baseLeft = leftOf(clampedPage)
     val baseWidth = widthOf(clampedPage).coerceAtLeast(0f)

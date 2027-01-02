@@ -4,15 +4,12 @@ import com.prism.music.custom.CustomSettings
 import com.prism.music.playback.GlobalMixPostDspCapture
 import com.prism.music.playback.MasteringHorizonRtaAnalyzer
 import com.prism.music.playback.MasteringRtaFrame
-import com.prism.music.playback.PostDspCaptureStatus
 import com.prism.music.playback.PostDspSpectrumProcessor
 import com.prism.music.playback.RtaConfig
-import com.prism.music.playback.TimedPostFftRing
 import com.prism.music.playback.TimestampedRtaRingBuffer
 import com.prism.music.ui.player.PlayerVisualMode
 import com.prism.music.ui.player.resolveEffectiveGhostPeakEnabled
 import com.prism.music.ui.player.resolvePlayerRtaAtmosphereMatrix
-import com.prism.music.ui.theme.obsidian.computePrimaryTabIndicatorTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -236,7 +233,7 @@ class NoctMasteringInstrumentTest {
         assertEquals(0.42f, RtaConfig.POST_TRACE_BASE_ALPHA, 0.001f)
         assertEquals(0.50f, RtaConfig.POST_TRACE_PEAK_ALPHA, 0.001f)
         assertEquals(0.09f, RtaConfig.POST_FILL_TOP_ALPHA, 0.001f)
-        assertEquals(0.00f, RtaConfig.POST_FILL_BOTTOM_ALPHA, 0.001f)
+        assertEquals(0.01f, RtaConfig.POST_FILL_BOTTOM_ALPHA, 0.001f)
         assertEquals(0xFFDCE3ECL, RtaConfig.BOOST_DELTA_COLOR_ARGB)
         assertEquals(0.16f, RtaConfig.BOOST_DELTA_ALPHA, 0.001f)
         assertEquals(0xFFD49A5AL, RtaConfig.CUT_DELTA_COLOR_ARGB)
@@ -272,9 +269,8 @@ class NoctMasteringInstrumentTest {
 
         // Architectural source wiring contracts
         val rtaSrc = readSrc("ui/player/MasteringHorizonRta.kt")
-        assertFalse("Dual-Trace must avoid concave clipPath Vulkan allocations", rtaSrc.contains("clipPath("))
-        assertTrue("Dual-Trace must build geometric Boost/Cut delta polygons in place", rtaSrc.contains("populateDualTraceDeltaPaths("))
-        assertTrue("RTA strokes must render via batched drawLines without 60fps SkPath tessellation", rtaSrc.contains("drawLines("))
+        assertTrue("Dual-Trace must use GPU Dual-Clip boost fill", rtaSrc.contains("clipPath(preUpperClipPath)"))
+        assertTrue("Dual-Trace must use GPU Dual-Clip cut fill", rtaSrc.contains("clipPath(postUpperClipPath)"))
         assertTrue("Hz ruler must use Geist Mono (ObsidianFonts.TechnicalMono)", rtaSrc.contains("ObsidianFonts.TechnicalMono"))
         assertTrue("Hz ruler must respect WindowInsets.navigationBars", rtaSrc.contains("WindowInsets.navigationBars"))
         assertTrue("Hz ruler must tag noct_rta_freq_scale", rtaSrc.contains("noct_rta_freq_scale"))
@@ -290,213 +286,5 @@ class NoctMasteringInstrumentTest {
 
         val nowPlayingSrc = readSrc("ui/player/NowPlaying.kt")
         assertTrue("NowPlaying must wire dspCompareEnabled and freqScaleVisible", nowPlayingSrc.contains("dspCompareEnabled = rtaDspCompare") && nowPlayingSrc.contains("freqScaleVisible = visualMatrix.showFreqScale"))
-    }
-
-    @Test
-    fun primaryTabIndicator_alignsExactlyWithCenteredNarrowTextInside48dpSlots() {
-        // Tab 0: "재생목록" (slot=80, text=80, offset=0)
-        // Tab 1: "기록" (slot=48 due to minimumInteractiveComponentSize, text=28, centered offset=10)
-        // Tab 2: "Replay" (slot=54, text=54, offset=0)
-        val slotWidths = listOf(80f, 48f, 54f)
-        val textWidths = listOf(80f, 28f, 54f)
-        val textOffsets = listOf(0f, 10f, 0f)
-
-        // Tab 1 ("기록") slot starts at 20 + 80 + 24 = 124; text starts at 124 + 10 = 134 with exact width 28
-        val (left1, width1) = computePrimaryTabIndicatorTarget(
-            tabCount = 3,
-            currentPage = 1,
-            pageOffsetFraction = 0f,
-            railPaddingPx = 20f,
-            spacingPx = 24f,
-            widthOf = { textWidths[it] },
-            slotWidthOf = { slotWidths[it] },
-            textOffsetOf = { textOffsets[it] },
-        )
-        assertEquals(134f, left1, 0.01f)
-        assertEquals(28f, width1, 0.01f)
-
-        // Tab 2 ("Replay") slot starts at 20 + 80 + 24 + 48 + 24 = 196 (uses full 48dp slot width, NOT 28dp text width!)
-        val (left2, width2) = computePrimaryTabIndicatorTarget(
-            tabCount = 3,
-            currentPage = 2,
-            pageOffsetFraction = 0f,
-            railPaddingPx = 20f,
-            spacingPx = 24f,
-            widthOf = { textWidths[it] },
-            slotWidthOf = { slotWidths[it] },
-            textOffsetOf = { textOffsets[it] },
-        )
-        assertEquals(196f, left2, 0.01f)
-        assertEquals(54f, width2, 0.01f)
-    }
-
-    @Test
-    fun bottomCornerSafePadding_clearsCurvedScreenBezelFor16kLabel() {
-        // Flat screen (radius = 0) uses minimal 4dp wide-span floor so 20Hz-20kHz stretches nearly edge-to-edge
-        assertEquals(
-            RtaConfig.RTA_MIN_CORNER_SAFE_PAD_DP,
-            RtaConfig.computeBottomCornerSafeHorizontalPaddingDp(
-                bottomLeftRadiusPx = 0f,
-                bottomRightRadiusPx = 0f,
-                navBarBottomPx = 24f,
-                density = 3f,
-                screenWidthDp = 390f,
-            ),
-            0.01f,
-        )
-
-        // Curved flagship phone (radius = 54dp = 162px @ 3x, navBar = 16dp = 48px, width = 390dp):
-        // y = 16 + 2 = 18dp -> dy = 54 - 18 = 36dp -> cornerInset = 54 - sqrt(54^2 - 36^2) ≈ 13.75dp
-        // 16K already sits 3.23% (~12.6dp) inside the right edge, so required pad ≈ 11.9dp (much wider than legacy 24dp)
-        val flagshipPad = RtaConfig.computeBottomCornerSafeHorizontalPaddingDp(
-            bottomLeftRadiusPx = 162f,
-            bottomRightRadiusPx = 162f,
-            navBarBottomPx = 48f,
-            density = 3f,
-            screenWidthDp = 390f,
-        )
-        assertTrue("Flagship curved bezel pad should widen below 16dp (was $flagshipPad)", flagshipPad in 8f..16f)
-        // Verify 16K label center + 10dp half-width clearance stays strictly inside cornerInsetDp (13.75dp)
-        val norm16k = RtaConfig.logFreqNormalizedX(16_000f)
-        val label16kCenterFromRight = flagshipPad + (390f - 2f * flagshipPad) * (1f - norm16k)
-        assertTrue("16K label must clear curved corner bezel ($label16kCenterFromRight >= 23.7dp)", label16kCenterFromRight >= 23.7f)
-
-        // Extreme rounded corner clamps cleanly at max 20dp
-        val extremePad = RtaConfig.computeBottomCornerSafeHorizontalPaddingDp(
-            bottomLeftRadiusPx = 300f,
-            bottomRightRadiusPx = 300f,
-            navBarBottomPx = 0f,
-            density = 3f,
-            screenWidthDp = 390f,
-        )
-        assertEquals(RtaConfig.RTA_MAX_CORNER_SAFE_PAD_DP, extremePad, 0.01f)
-    }
-
-    @Test
-    fun timedPostFftRing_delaysPostDspFramesByBluetoothOffsetZeroDrift() {
-        val ring = TimedPostFftRing(capacity = 32, maxBytes = 64)
-        val out = ByteArray(64)
-
-        // Push 10 realistic 64-byte frames spaced by 50ms from t=1000ms..1450ms, stamped with index in byte[0]
-        for (i in 0 until 10) {
-            val fft = ByteArray(64) { (i + 1).toByte() }
-            ring.push(
-                uptimeMs = 1000L + i * 50L,
-                fft = fft,
-                byteCount = 64,
-                sampleRateHz = 48_000,
-                hasEnergy = true,
-            )
-        }
-
-        // Zero BT delay -> returns latest frame (#10 at 1450ms)
-        var gotLen = 0
-        var gotSr = 0
-        var gotFresh = false
-        ring.pollAtUptimeMs(
-            targetUptimeMs = 1450L,
-            nowUptimeMs = 1450L,
-            lastConsumedSeq = 0L,
-            dst = out,
-        ) { _, byteCount, sr, isFresh ->
-            gotLen = byteCount
-            gotSr = sr
-            gotFresh = isFresh
-        }
-        assertTrue(gotFresh)
-        assertEquals(64, gotLen)
-        assertEquals(10, out[0].toInt())
-        assertEquals(48_000, gotSr)
-
-        // 200ms BT delay at now=1450ms -> target=1250ms -> returns exact frame #6 (timestamp 1250ms)
-        ring.pollAtUptimeMs(
-            targetUptimeMs = 1250L,
-            nowUptimeMs = 1450L,
-            lastConsumedSeq = 0L,
-            dst = out,
-        ) { _, byteCount, _, isFresh ->
-            gotLen = byteCount
-            gotFresh = isFresh
-        }
-        assertTrue(gotFresh)
-        assertEquals(64, gotLen)
-        assertEquals(6, out[0].toInt())
-
-        // clear() resets ring cleanly
-        ring.clear()
-        ring.pollAtUptimeMs(
-            targetUptimeMs = 1450L,
-            nowUptimeMs = 1450L,
-            lastConsumedSeq = 0L,
-            dst = out,
-        ) { _, byteCount, _, isFresh ->
-            gotLen = byteCount
-            gotFresh = isFresh
-        }
-        assertFalse(gotFresh)
-        assertEquals(0, gotLen)
-    }
-
-    @Test
-    fun nineDevicePolishFixes_preserveArchitecturalContractsAcrossPlayerAndLibrary() {
-        // 1. PagerChips measures slotWidths & textOffsets via onGloballyPositioned
-        val componentsSrc = readSrc("ui/components/Components.kt")
-        val pagerBody = componentsSrc.substringAfter("fun PagerChips(").substringBefore("fun PrismDropdownMenu(")
-        assertTrue("PagerChips must measure slotWidths and textOffsets", pagerBody.contains("slotWidths") && pagerBody.contains("textOffsets") && pagerBody.contains("localPositionOf"))
-
-        // 2. RTA curve & Hz ruler share identical symmetric cornerSafePadDp
-        val rtaSrc = readSrc("ui/player/MasteringHorizonRta.kt")
-        assertTrue("MasteringHorizonRta must compute cornerSafePadDp via RoundedCorner", rtaSrc.contains("computeBottomCornerSafeHorizontalPaddingDp(") && rtaSrc.contains("RoundedCorner.POSITION_BOTTOM_LEFT"))
-        assertTrue("MasteringHorizonRta must pass symmetric horizontalSafePadding to Hz ruler and RTA Spacer", rtaSrc.contains("horizontalSafePadding = cornerSafePadDp") && rtaSrc.contains(".padding(horizontal = cornerSafePadDp)"))
-
-        // 3. Auto mood effects simplified to ON/OFF without manual chip row
-        val optionsSrc = readSrc("ui/player/PlayerOptions.kt")
-        assertFalse("Display & Effects sheet must not render mood_effects_chip_row", optionsSrc.contains("mood_effects_chip_row"))
-        assertTrue("Auto mood toggle clears manual override when turned ON", optionsSrc.contains("onSelectMoodOverride(\"\")"))
-
-        // 4. OPUS 774 dot removed, Lossless dot retained
-        val controlsSrc = readSrc("ui/player/PlayerControls.kt")
-        assertFalse("QualityLabel must not render dot before OPUS 774", controlsSrc.contains("noct_scrubber_premium_opus_dot"))
-        assertTrue("QualityLabel must keep Lossless champagne-gold dot", controlsSrc.contains("noct_scrubber_lossless_dot"))
-
-        // 5. Post-DSP capture uses SCALING_MODE_AS_PLAYED, session fallback, BT delay, and live telemetry
-        val postDspSrc = readSrc("playback/PostDspVisualizerEngine.kt")
-        assertTrue("Post-DSP capture must use SCALING_MODE_AS_PLAYED", postDspSrc.contains("Visualizer.SCALING_MODE_AS_PLAYED"))
-        assertTrue("Post-DSP capture must support silence-triggered player session fallback", postDspSrc.contains("checkSilenceFallback(") && postDspSrc.contains("PostDspCaptureStatus.CAPTURING_APP_SESSION"))
-        assertTrue("Post-DSP capture must publish PostDspCaptureTelemetry.statusFlow", postDspSrc.contains("object PostDspCaptureTelemetry") && postDspSrc.contains("statusFlow"))
-        assertEquals(800L, RtaConfig.POST_DSP_SILENCE_FALLBACK_MS)
-        assertEquals(24L, RtaConfig.POST_DSP_OUTPUT_LATENCY_MS)
-        assertTrue("Display & Effects sheet must render live DSP compare status", optionsSrc.contains("PostDspCaptureTelemetry.statusFlow"))
-        val playerPageSrc = readSrc("ui/screens/settings/PlayerPage.kt")
-        assertTrue("Settings Player page must render live DSP compare status", playerPageSrc.contains("PostDspCaptureTelemetry.statusFlow"))
-
-        // 6. Library top-right Settings shortcut removed
-        val librarySrc = readSrc("ui/screens/LibraryScreen.kt")
-        val libHeader = librarySrc.substringAfter("ScreenHeader(").substringBefore("PagerChips(")
-        assertFalse("Library header must not show top-right Settings shortcut", libHeader.contains("PrismIcons.SettingsFilled"))
-
-        // 7 & 8. Portrait MV popup & Fullscreen MV transport/4-option buttons are frameless
-        val nowPlayingSrc = readSrc("ui/player/NowPlaying.kt")
-        val portraitOverlay = nowPlayingSrc.substringAfter("val renderOverlayChips:").substringBefore("val videoSlotHeight =")
-        assertFalse("Portrait MV overlay must not use boxed z1VideoOverlayBarModifier", portraitOverlay.contains("z1VideoOverlayBarModifier()"))
-        assertTrue("Portrait MV overlay uses frameless optical halo", portraitOverlay.contains("noctOpticalControlHalo("))
-
-        val videoSrc = readSrc("ui/player/NowPlayingVideo.kt")
-        val fullscreenHud = videoSrc.substringAfter("AnimatedVisibility(").substringBefore("private fun FullscreenHudIconButton(")
-        assertTrue("Fullscreen top-right 4 options row must be tagged and frameless", fullscreenHud.contains("fullscreen_hud_options_row") && !fullscreenHud.contains("z1VideoOverlayBarModifier()"))
-        val centerTransport = fullscreenHud.substringAfter("Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp))")
-            .substringBefore("Column(Modifier.align(Alignment.BottomCenter)")
-        assertFalse("Fullscreen center -10/Play/+10 buttons must not render SurfaceLevel2 boxes", centerTransport.contains("ObsidianColors.SurfaceLevel2"))
-        assertFalse("Fullscreen center -10/Play/+10 buttons must not render obsidianSpecularStroke boxes", centerTransport.contains("obsidianSpecularStroke("))
-        assertTrue("Fullscreen center buttons keep testTags", centerTransport.contains("fullscreen_seek_back_10") && centerTransport.contains("fullscreen_play_pause") && centerTransport.contains("fullscreen_seek_forward_10"))
-
-        // 9. Portrait MV options -> 현재 곡 tab exposes offline video download row
-        assertTrue(
-            "Portrait MV 현재 곡 tab must expose offline video download row",
-            optionsSrc.contains("videoOfflineSaveRow") &&
-                optionsSrc.contains("오프라인 동영상 저장") &&
-                optionsSrc.contains("pickVideoQuality = true") &&
-                optionsSrc.contains("it != MenuAction.VIDEO_DOWNLOAD"),
-        )
     }
 }

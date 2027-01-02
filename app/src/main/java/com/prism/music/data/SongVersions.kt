@@ -646,25 +646,16 @@ class VideoCoverInterceptor(private val active: () -> Boolean) : Interceptor {
 
 /** Trims a video frame's black bars, then cuts its middle square when it's to fill a square (or an unknown) size. */
 object VideoFrameCrop : Transformation() {
-    override val cacheKey: String = "prism.videoFrameCrop.2"
+    override val cacheKey: String = "prism.videoFrameCrop.1"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val w = input.width
         val h = input.height
         if (w < 8 || h < 8) return input
-        val copied = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
-            input.config == Bitmap.Config.HARDWARE
-        val readable = if (copied) input.copy(Bitmap.Config.ARGB_8888, false) ?: return input else input
-        return try {
-            val (l, t, r, b) = Letterbox.content(readable).let { if (wantsSquare(size)) Letterbox.square(it) else it }
-            if (l == 0 && t == 0 && r == w && b == h) {
-                input
-            } else {
-                Bitmap.createBitmap(readable, l, t, r - l, b - t)
-            }
-        } finally {
-            if (copied) readable.recycle()
-        }
+        val pixels = IntArray(w * h).also { input.getPixels(it, 0, w, 0, 0, w, h) }
+        val (l, t, r, b) = Letterbox.content(pixels, w, h).let { if (wantsSquare(size)) Letterbox.square(it) else it }
+        if (l == 0 && t == 0 && r == w && b == h) return input
+        return Bitmap.createBitmap(input, l, t, r - l, b - t)
     }
 
     /** A square slot, or one Coil doesn't know the shape of (Prism's covers are square unless shown as a video). */
@@ -681,73 +672,22 @@ internal object Letterbox {
     /** Below this in every channel a pixel counts as black (JPEG leaves bars a little above 0). */
     private const val DARK = 30
 
-    private fun isDark(p: Int): Boolean =
-        (p shr 16 and 255) < DARK && (p shr 8 and 255) < DARK && (p and 255) < DARK
-
-    /**
-     * Scanline-based letterbox detection directly on [bitmap]: allocates only a single row (`IntArray(w)`)
-     * and column (`IntArray(h)`) buffer instead of an entire `w * h` pixel array on the Large Object Space.
-     */
-    fun content(bitmap: Bitmap): IntArray {
-        val w = bitmap.width
-        val h = bitmap.height
-        val rowBuf = IntArray(w)
-        fun rowDark(y: Int): Boolean {
-            bitmap.getPixels(rowBuf, 0, w, 0, y, w, 1)
-            var lit = 0
-            val maxLit = w / 50
-            for (x in 0 until w) {
-                if (!isDark(rowBuf[x])) {
-                    lit++
-                    if (lit > maxLit) return false
-                }
-            }
-            return true
-        }
-        var top = 0
-        while (top < h / 3 && rowDark(top)) top++
-        var bottom = 0
-        while (bottom < h / 3 && rowDark(h - 1 - bottom)) bottom++
-        val bar = minOf(top, bottom)
-        val t = bar
-        val b = h - bar
-        val spanH = (b - t).coerceAtLeast(1)
-        val colBuf = IntArray(spanH)
-        fun colDark(x: Int): Boolean {
-            bitmap.getPixels(colBuf, 0, 1, x, t, 1, spanH)
-            var lit = 0
-            val maxLit = spanH / 50
-            for (i in 0 until spanH) {
-                if (!isDark(colBuf[i])) {
-                    lit++
-                    if (lit > maxLit) return false
-                }
-            }
-            return true
-        }
-        var left = 0
-        while (left < w / 3 && colDark(left)) left++
-        var right = 0
-        while (right < w / 3 && colDark(w - 1 - right)) right++
-        val side = minOf(left, right)
-        return intArrayOf(side, t, w - side, b)
-    }
-
     /**
      * The picture inside [w]×[h] ARGB [pixels]: left, top, right, bottom (right and bottom exclusive). Bars are taken off
      * evenly (a letterbox is), each side by the smaller of what's black at either edge, so a dark sky at the top of a
      * picture isn't mistaken for a bar; at most a third of the frame each way.
      */
     fun content(pixels: IntArray, w: Int, h: Int): IntArray {
+        fun dark(p: Int) = (p shr 16 and 255) < DARK && (p shr 8 and 255) < DARK && (p and 255) < DARK
         // A line is a bar when nearly all of it (98%) is black.
         fun rowDark(y: Int): Boolean {
             var lit = 0
-            for (x in 0 until w) if (!isDark(pixels[y * w + x])) lit++
+            for (x in 0 until w) if (!dark(pixels[y * w + x])) lit++
             return lit <= w / 50
         }
         fun colDark(x: Int, top: Int, bottom: Int): Boolean {
             var lit = 0
-            for (y in top until bottom) if (!isDark(pixels[y * w + x])) lit++
+            for (y in top until bottom) if (!dark(pixels[y * w + x])) lit++
             return lit <= (bottom - top) / 50
         }
         var top = 0

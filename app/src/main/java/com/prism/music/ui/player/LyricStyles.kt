@@ -288,9 +288,7 @@ fun SungLine(
     // the letters thickened by an outline and only lightly blurred, so the light hugs each letter's shape instead of
     // clouding the space round the words (a 10 dp blur did that before 1.7.5's release). Below Android 12 there's no blur,
     // so no glow copy.
-    // Below Android 12 there's no blur, and on Android 16/17 (API 36+) unbounded live RenderEffect blurs
-    // behind 60fps word-swept sung lines leak Vulkan scratch surfaces, so skip the blurred glow copy there.
-    if (!plan.halo || android.os.Build.VERSION.SDK_INT !in 31..35) { drawn(modifier); return }
+    if (!plan.halo || android.os.Build.VERSION.SDK_INT < 31) { drawn(modifier); return }
     val glowFill = SolidColor(look.sungSolid.copy(alpha = 0.85f))
     val bright = if (plan.kind == SungKind.GROW) st.copy(fontWeight = FontWeight(look.sungWeight)) else set
     val density = androidx.compose.ui.platform.LocalDensity.current

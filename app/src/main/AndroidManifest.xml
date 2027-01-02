@@ -81,6 +81,7 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
+            android:colorMode="wideColorGamut"
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize"
@@ -209,6 +210,7 @@
             android:screenOrientation="userPortrait"
             android:showWhenLocked="true"
             android:taskAffinity=""
+            android:colorMode="wideColorGamut"
             android:theme="@style/Theme.Prism.LockScreen"
             tools:targetApi="27" />
 

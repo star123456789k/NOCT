@@ -96,7 +96,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -542,7 +541,7 @@ class FloatingLyricsOverlayView(
 
     companion object {
         const val NOCT_PILL_CORNER_RADIUS_DP: Float = 6f
-        const val NOCT_PILL_MAX_WIDTH_FRACTION: Float = 0.92f
+        const val NOCT_PILL_MAX_WIDTH_FRACTION: Float = 0.86f
         const val NOCT_PILL_BLUR_ALPHA: Float = 0.86f
         const val NOCT_PILL_FALLBACK_ALPHA: Float = 0.90f
         val NOCT_PILL_FALLBACK_TOP_COLOR: Color = Color(0xFF1E1E24)
@@ -754,37 +753,31 @@ internal fun OpticalLyricsPillSurface(
                     edgeAlpha = 0.04f,
                 )
 
-                // Soft layered shadow (zero BlurMaskFilter to avoid Skia/Vulkan alpha-mask churn in overlay windows)
+                // Soft shadow (fallback path when native cross-window blur is inactive; 14dp blur fits cleanly in 18dp/16dp gutter)
                 val shadowPaint = if (!useNativeBlurSurface) {
                     AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
                         style = AndroidPaint.Style.FILL
                         color = android.graphics.Color.argb(122, 0, 0, 0)
+                        maskFilter = BlurMaskFilter(14.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
                     }
                 } else {
                     null
                 }
-                val shadowRings = floatArrayOf(8.dp.toPx(), 4.dp.toPx(), 1.5.dp.toPx())
-                val shadowRingWeights = floatArrayOf(0.22f, 0.34f, 0.44f)
-                val shadowOffsetY = 4.dp.toPx()
 
                 onDrawBehind {
                     if (shadowPaint != null) {
                         val sAlpha = if (locked) 76 else 128
+                        shadowPaint.alpha = sAlpha
                         drawIntoCanvas { canvas ->
-                            val nc = canvas.nativeCanvas
-                            for (i in 0..2) {
-                                val pad = shadowRings[i]
-                                shadowPaint.alpha = (sAlpha * shadowRingWeights[i]).toInt().coerceIn(0, 255)
-                                nc.drawRoundRect(
-                                    -pad,
-                                    shadowOffsetY - pad * 0.4f,
-                                    size.width + pad,
-                                    size.height + shadowOffsetY + pad,
-                                    rPx + pad * 0.6f,
-                                    rPx + pad * 0.6f,
-                                    shadowPaint,
-                                )
-                            }
+                            canvas.nativeCanvas.drawRoundRect(
+                                0f,
+                                4.dp.toPx(),
+                                size.width,
+                                size.height + 4.dp.toPx(),
+                                rPx,
+                                rPx,
+                                shadowPaint,
+                            )
                         }
                     }
 
@@ -908,7 +901,6 @@ internal fun OpticalLyricsPillSurface(
 
                 AnimatedContent(
                     targetState = lyricBundle,
-                    modifier = Modifier.weight(1f, fill = false),
                     transitionSpec = {
                         (slideInVertically(
                             animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
@@ -941,9 +933,8 @@ internal fun OpticalLyricsPillSurface(
                                 fontWeight = FontWeight.SemiBold,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                             ),
-                            softWrap = true,
-                            maxLines = Int.MAX_VALUE,
-                            overflow = TextOverflow.Clip,
+                            maxLines = if (pair.translation != null) 1 else 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         if (pair.translation != null) {
                             Text(
@@ -955,9 +946,8 @@ internal fun OpticalLyricsPillSurface(
                                     fontWeight = FontWeight.Normal,
                                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                                 ),
-                                softWrap = true,
-                                maxLines = Int.MAX_VALUE,
-                                overflow = TextOverflow.Clip,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -1048,7 +1038,7 @@ internal fun CinemaFloatingSubtitleHud(
                     )
                 }
             }
-            .padding(horizontal = 24.dp, vertical = 18.dp)
+            .padding(horizontal = 32.dp, vertical = 18.dp)
             .testTag("noct_cinema_hud"),
         contentAlignment = Alignment.Center,
     ) {
@@ -1088,7 +1078,7 @@ internal fun CinemaFloatingSubtitleHud(
                     fontSize = origSp,
                     lineHeight = (15.0f * config.fontScale * 1.26f).sp,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = Int.MAX_VALUE,
+                    maxLines = if (pair.translation != null) 1 else 2,
                 )
                 if (pair.translation != null) {
                     CinemaDualShadowText(
@@ -1097,7 +1087,7 @@ internal fun CinemaFloatingSubtitleHud(
                         lineHeight = (12.0f * config.fontScale * 1.22f).sp,
                         fontWeight = FontWeight.Normal,
                         baseColor = Color(0xFFE0E0EA),
-                        maxLines = Int.MAX_VALUE,
+                        maxLines = 1,
                     )
                 }
             }
@@ -1111,11 +1101,11 @@ private fun CinemaDualShadowText(
     fontSize: androidx.compose.ui.unit.TextUnit,
     lineHeight: androidx.compose.ui.unit.TextUnit,
     fontWeight: FontWeight,
-    maxLines: Int = Int.MAX_VALUE,
+    maxLines: Int,
     baseColor: Color = Color.White,
 ) {
     Box(contentAlignment = Alignment.Center) {
-        // Layer 1: Wide soft ambient drop shadow (zero stroke, balanced lineBreak synced 1:1 with foreground)
+        // Layer 1: Wide soft ambient drop shadow (zero stroke)
         Text(
             text = text.text,
             style = TextStyle(
@@ -1124,7 +1114,6 @@ private fun CinemaDualShadowText(
                 lineHeight = lineHeight,
                 fontWeight = fontWeight,
                 textAlign = TextAlign.Center,
-                lineBreak = LineBreak.Heading,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                 shadow = Shadow(
                     color = Color.Black.copy(alpha = 0.58f),
@@ -1132,9 +1121,8 @@ private fun CinemaDualShadowText(
                     blurRadius = 18f,
                 ),
             ),
-            softWrap = true,
             maxLines = maxLines,
-            overflow = TextOverflow.Clip,
+            overflow = TextOverflow.Ellipsis,
         )
         // Layer 2: Crisp primary typography with tight secondary soft drop shadow
         Text(
@@ -1145,7 +1133,6 @@ private fun CinemaDualShadowText(
                 lineHeight = lineHeight,
                 fontWeight = fontWeight,
                 textAlign = TextAlign.Center,
-                lineBreak = LineBreak.Heading,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                 shadow = Shadow(
                     color = Color.Black.copy(alpha = 0.80f),
@@ -1153,9 +1140,8 @@ private fun CinemaDualShadowText(
                     blurRadius = 6f,
                 ),
             ),
-            softWrap = true,
             maxLines = maxLines,
-            overflow = TextOverflow.Clip,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

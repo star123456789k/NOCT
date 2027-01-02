@@ -129,11 +129,10 @@ class NoctPlan1FoundationTest {
     fun globalWrappersAndExistingHeaders_usePlan1FoundationWithoutForbiddenPatterns() {
         val root = srcRoot()
 
-        // Portrait MV overlay uses frameless optical halo controls (no Z1 border/box), while NowPlayingVideo retains foundation modifiers
+        // Z1 MV integrated overlay bar
         val nowPlayingSrc = File(root, "ui/player/NowPlaying.kt").readText()
         val nowPlayingVideoSrc = File(root, "ui/player/NowPlayingVideo.kt").readText()
-        assertFalse(nowPlayingSrc.contains("z1VideoOverlayBarModifier()"))
-        assertTrue(nowPlayingSrc.contains("noctOpticalControlHalo("))
+        assertTrue(nowPlayingSrc.contains("z1VideoOverlayBarModifier()"))
         assertTrue(nowPlayingVideoSrc.contains("noctZ1VideoOverlaySurface()"))
         assertTrue(nowPlayingVideoSrc.contains("noctGhostAffordance("))
 

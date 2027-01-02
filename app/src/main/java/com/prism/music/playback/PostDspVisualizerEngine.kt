@@ -6,8 +6,6 @@ import android.content.pm.PackageManager
 import android.media.audiofx.Visualizer
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.ln
@@ -362,406 +360,131 @@ class PostDspSpectrumProcessor(
 }
 
 /**
- * Post-DSP 실시간 캡처 연결 상태 (디스플레이 및 효과 시트 / 설정 상태 안내용).
- */
-enum class PostDspCaptureStatus {
-    IDLE,
-    PERMISSION_REQUIRED,
-    CAPTURING_GLOBAL_MIX,
-    CAPTURING_APP_SESSION,
-    UNAVAILABLE_FALLBACK,
-}
-
-/**
- * 현재 활성 Post-DSP 캡처 상태를 UI 시트에 실시간 브로드캐스트하는 경량 상태 홀더.
- */
-object PostDspCaptureTelemetry {
-    private val _status = kotlinx.coroutines.flow.MutableStateFlow(PostDspCaptureStatus.IDLE)
-    val statusFlow: kotlinx.coroutines.flow.StateFlow<PostDspCaptureStatus> = _status
-
-    fun update(status: PostDspCaptureStatus) {
-        if (_status.value != status) _status.value = status
-    }
-}
-
-/**
- * 제로-GC Post-DSP 타임스탬프 지연 링 버퍼 (블루투스 오디오 싱크 지연 `0..1200ms` 완벽 동기화용).
- * - Visualizer 콜백 시점(`uptimeMs`)의 FFT 바이트 스냅샷을 사전 할당 슬롯에 보관합니다.
- * - 블루투스 싱크 보정이 켜져 있을 때 Pre-DSP와 정확히 동일한 지연(`targetUptimeMs = nowMs - btOffsetMs`)
- *   시점의 스냅샷을 독출해 두 곡선 간 시간차(최대 200ms+ 드리프트)를 0에 가깝게 정렬합니다.
- */
-internal class TimedPostFftRing(
-    val capacity: Int = 64,
-    val maxBytes: Int = 1024,
-) {
-    private class Slot(maxBytes: Int) {
-        var seq: Long = 0L
-        var uptimeMs: Long = 0L
-        var byteCount: Int = 0
-        var sampleRateHz: Int = 48_000
-        var hasEnergy: Boolean = false
-        val fft: ByteArray = ByteArray(maxBytes)
-    }
-
-    private val slots = Array(capacity) { Slot(maxBytes) }
-    private var writeCursor: Int = 0
-    private var count: Int = 0
-    private var seqCounter: Long = 0L
-    @Volatile
-    var latestPushUptimeMs: Long = 0L
-        private set
-    @Volatile
-    var latestEnergyUptimeMs: Long = 0L
-        private set
-
-    fun clear() {
-        writeCursor = 0
-        count = 0
-        latestPushUptimeMs = 0L
-        latestEnergyUptimeMs = 0L
-    }
-
-    fun push(
-        uptimeMs: Long,
-        fft: ByteArray,
-        byteCount: Int,
-        sampleRateHz: Int,
-        hasEnergy: Boolean,
-    ): Long {
-        val len = min(byteCount, min(fft.size, maxBytes))
-        val slot = slots[writeCursor]
-        seqCounter++
-        slot.seq = seqCounter
-        slot.uptimeMs = uptimeMs
-        slot.byteCount = len
-        slot.sampleRateHz = sampleRateHz
-        slot.hasEnergy = hasEnergy
-        if (len > 0) System.arraycopy(fft, 0, slot.fft, 0, len)
-        writeCursor = (writeCursor + 1) % capacity
-        if (count < capacity) count++
-        latestPushUptimeMs = uptimeMs
-        if (hasEnergy) latestEnergyUptimeMs = uptimeMs
-        return seqCounter
-    }
-
-    fun pollAtUptimeMs(
-        targetUptimeMs: Long,
-        nowUptimeMs: Long,
-        lastConsumedSeq: Long,
-        dst: ByteArray,
-        staleTimeoutMs: Long = RtaConfig.POST_DSP_STALE_TIMEOUT_MS,
-        onSnapshot: (seq: Long, byteCount: Int, sampleRateHz: Int, isFresh: Boolean) -> Unit,
-    ) {
-        val fresh = count > 0 && latestPushUptimeMs > 0L && (nowUptimeMs - latestPushUptimeMs) <= staleTimeoutMs
-        if (!fresh) {
-            onSnapshot(lastConsumedSeq, 0, 48_000, false)
-            return
-        }
-        // 가장 최근이면서 uptimeMs <= targetUptimeMs 인 슬롯을 탐색 (워밍업 초반에는 가장 오래된 유효 슬롯 사용)
-        var chosen: Slot? = null
-        var earliest: Slot? = null
-        for (i in 0 until count) {
-            val idx = (writeCursor - 1 - i + capacity) % capacity
-            val s = slots[idx]
-            if (s.byteCount < 64) continue
-            if (earliest == null || s.uptimeMs < earliest.uptimeMs) earliest = s
-            if (s.uptimeMs <= targetUptimeMs) {
-                chosen = s
-                break
-            }
-        }
-        val selected = chosen ?: earliest
-        if (selected == null) {
-            onSnapshot(lastConsumedSeq, 0, 48_000, false)
-            return
-        }
-        if (selected.seq != lastConsumedSeq) {
-            val copyLen = min(selected.byteCount, dst.size)
-            System.arraycopy(selected.fft, 0, dst, 0, copyLen)
-            onSnapshot(selected.seq, copyLen, selected.sampleRateHz, true)
-        } else {
-            onSnapshot(selected.seq, 0, selected.sampleRateHz, true)
-        }
-    }
-}
-
-/**
- * Android 전역 출력 믹스(세션 `0`) 우선 + 플레이어 세션 자동 폴백 Post-DSP 캡처 브리지.
- * - `RECORD_AUDIO` 권한이 허용되고 플레이어 RTA가 실제 활성(재생·표시)일 때만 `Visualizer`를 켭니다.
- * - `SCALING_MODE_AS_PLAYED`를 사용해 프레임별 강제 AGC 출렁임(Flat EQ 가짜 부스트/컷)을 원천 방지하고,
- *   볼륨 오프셋은 `PostDspSpectrumProcessor`의 절사 중앙값 정규화가 안정적으로 상쇄합니다.
- * - `TimedPostFftRing`을 통해 블루투스 오디오 싱크 지연(`0..1200ms`)을 Pre-DSP와 동일하게 동기화합니다.
- * - 기기·OEM 정책으로 세션 `0` 생성이 실패하거나, Pre-DSP 재생 중 `800ms` 이상 무음 프레임만 지속 수신되면
- *   플레이어 `audioSessionId`로 자동 폴백해 Session-attached DSP(`Wavelet`·`Poweramp EQ`·`Equalizer314`)까지 캡처합니다.
+ * Android 전역 출력 믹스(세션 `0`) 기반 Post-DSP 캡처 브리지.
+ * - `RECORD_AUDIO` 권한이 허용되고 플레이어 RTA가 실제 활성(재생·표시)일 때만 `Visualizer(0)`를 켭니다.
+ * - `SCALING_MODE_NORMALIZED`로 낮은 볼륨에서도 8-bit 양자화 SNR을 보호합니다.
+ * - 콜백 스레드에서 락-프리 스냅샷으로 FFT 바이트를 전달해 GC 할당 0을 유지합니다.
+ * - 일부 기기 정책으로 세션 `0` 생성이 실패해도 크래시 없이 안전하게 `false`를 반환(단일 RTA 폴백)합니다.
  */
 internal class GlobalMixPostDspCapture {
     private val lock = Any()
-    private val lifecycleGen = AtomicLong(0L)
     private var visualizer: Visualizer? = null
-    private val ring = TimedPostFftRing(capacity = 64, maxBytes = 1024)
-    @Volatile
-    private var startedUptimeMs: Long = 0L
-    @Volatile
-    private var triedAppSessionFallback: Boolean = false
-    @Volatile
-    private var cachedPermissionGranted: Boolean = false
-    @Volatile
-    private var fallbackPending: Boolean = false
+    private var latestFft: ByteArray = ByteArray(1024)
+    private var latestLen: Int = 0
+    private var latestSampleRateHz: Int = 48_000
+    private var latestCaptureUptimeMs: Long = 0L
+    private var latestSeq: Long = 0L
 
     @Volatile
     var isRunning: Boolean = false
         private set
 
-    @Volatile
-    var activeSessionId: Int = -1
-        private set
-
-    /**
-     * 메인 스레드 블로킹(Binder 권한 IPC 및 AudioFlinger `Visualizer` 동기 생성)을 피하기 위해
-     * 전용 백그라운드 데몬 스레드에서 Post-DSP 캡처를 비동기 시작합니다.
-     */
-    fun startAsync(
-        context: Context,
-        fallbackSessionId: Int = 0,
-    ) {
-        val appCtx = context.applicationContext ?: context
-        val gen = lifecycleGen.incrementAndGet()
-        ioExecutor.execute {
-            if (lifecycleGen.get() != gen) return@execute
-            val granted = hasRecordAudioPermission(appCtx)
-            cachedPermissionGranted = granted
-            if (!granted) {
-                synchronized(lock) {
-                    if (lifecycleGen.get() == gen) {
-                        stopLocked(PostDspCaptureStatus.PERMISSION_REQUIRED)
-                    }
-                }
-                return@execute
-            }
-            synchronized(lock) {
-                if (lifecycleGen.get() != gen) return@execute
-                if (isRunning && visualizer != null) return@execute
-                stopLocked(PostDspCaptureStatus.IDLE)
-                triedAppSessionFallback = false
-                fallbackPending = false
-                if (startSessionLocked(GLOBAL_OUTPUT_MIX_SESSION_ID)) {
-                    PostDspCaptureTelemetry.update(PostDspCaptureStatus.CAPTURING_GLOBAL_MIX)
-                    return@execute
-                }
-                if (fallbackSessionId > 0) {
-                    triedAppSessionFallback = true
-                    if (startSessionLocked(fallbackSessionId)) {
-                        PostDspCaptureTelemetry.update(PostDspCaptureStatus.CAPTURING_APP_SESSION)
-                        return@execute
-                    }
-                }
-                PostDspCaptureTelemetry.update(PostDspCaptureStatus.UNAVAILABLE_FALLBACK)
-            }
-        }
-    }
-
-    /**
-     * 메인 스레드 블로킹 없이 Post-DSP 캡처를 즉시 비활성화하고 백그라운드 스레드에서 `Visualizer`를 해제합니다.
-     */
-    fun stopAsync(status: PostDspCaptureStatus = PostDspCaptureStatus.IDLE) {
-        val gen = lifecycleGen.incrementAndGet()
-        isRunning = false
-        fallbackPending = false
-        ioExecutor.execute {
-            synchronized(lock) {
-                if (lifecycleGen.get() != gen) return@execute
-                stopLocked(status)
-            }
-        }
-    }
-
-    fun start(
-        context: Context,
-        fallbackSessionId: Int = 0,
-    ): Boolean {
-        lifecycleGen.incrementAndGet()
-        val granted = hasRecordAudioPermission(context)
-        cachedPermissionGranted = granted
-        if (!granted) {
-            stop(PostDspCaptureStatus.PERMISSION_REQUIRED)
+    fun start(context: Context): Boolean {
+        if (!hasRecordAudioPermission(context)) {
+            stop()
             return false
         }
         synchronized(lock) {
             if (isRunning && visualizer != null) return true
-            stopLocked(PostDspCaptureStatus.IDLE)
-            triedAppSessionFallback = false
-            fallbackPending = false
-            if (startSessionLocked(GLOBAL_OUTPUT_MIX_SESSION_ID)) {
-                PostDspCaptureTelemetry.update(PostDspCaptureStatus.CAPTURING_GLOBAL_MIX)
-                return true
-            }
-            if (fallbackSessionId > 0) {
-                triedAppSessionFallback = true
-                if (startSessionLocked(fallbackSessionId)) {
-                    PostDspCaptureTelemetry.update(PostDspCaptureStatus.CAPTURING_APP_SESSION)
-                    return true
-                }
-            }
-            PostDspCaptureTelemetry.update(PostDspCaptureStatus.UNAVAILABLE_FALLBACK)
-            return false
-        }
-    }
+            stopLocked()
+            return try {
+                // Global output mix session 0 captures RootlessJamesDSP, Equalizer314, Wavelet, Samsung Dolby, etc.
+                val viz = Visualizer(GLOBAL_OUTPUT_MIX_SESSION_ID)
+                val range = Visualizer.getCaptureSizeRange()
+                val captureSize = range[1].coerceIn(range[0], 1024)
+                viz.captureSize = captureSize
+                runCatching { viz.scalingMode = Visualizer.SCALING_MODE_NORMALIZED }
+                val rateMilliHz = Visualizer.getMaxCaptureRate()
+                viz.setDataCaptureListener(
+                    object : Visualizer.OnDataCaptureListener {
+                        override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, samplingRate: Int) = Unit
 
-    /**
-     * 전역 믹스(세션 `0`)가 열렸지만 OEM/출력 경로 특성으로 Pre-DSP 활성 재생 중에도
-     * `POST_DSP_SILENCE_FALLBACK_MS`(800ms) 이상 연속 무음 FFT만 반환할 경우 플레이어 세션으로 1회 자동 전환합니다.
-     *
-     * 60fps 렌더 프레임 루프에서 호출되므로 Binder 권한 IPC나 동기 `Visualizer` I/O를 절대 수행하지 않으며,
-     * 락 없는 빠른 검사 후 조건 충족 시에만 백그라운드 스레드에서 세션을 전환합니다.
-     */
-    fun checkSilenceFallback(
-        fallbackSessionId: Int,
-        preSignalActive: Boolean,
-        nowUptimeMs: Long = SystemClock.uptimeMillis(),
-    ) {
-        if (!preSignalActive || fallbackSessionId <= 0 || !isRunning || !cachedPermissionGranted) return
-        if (activeSessionId != GLOBAL_OUTPUT_MIX_SESSION_ID || triedAppSessionFallback || fallbackPending) return
-        val energyMs = ring.latestEnergyUptimeMs
-        val refMs = if (energyMs > 0L) energyMs else startedUptimeMs
-        if (refMs <= 0L || (nowUptimeMs - refMs) < RtaConfig.POST_DSP_SILENCE_FALLBACK_MS) return
-
-        val gen = lifecycleGen.get()
-        fallbackPending = true
-        ioExecutor.execute {
-            synchronized(lock) {
-                try {
-                    if (lifecycleGen.get() != gen) return@execute
-                    if (!isRunning || activeSessionId != GLOBAL_OUTPUT_MIX_SESSION_ID || triedAppSessionFallback) {
-                        return@execute
-                    }
-                    val curEnergyMs = ring.latestEnergyUptimeMs
-                    val curRefMs = if (curEnergyMs > 0L) curEnergyMs else startedUptimeMs
-                    val curNowMs = SystemClock.uptimeMillis()
-                    if (curRefMs <= 0L || (curNowMs - curRefMs) < RtaConfig.POST_DSP_SILENCE_FALLBACK_MS) {
-                        return@execute
-                    }
-                    triedAppSessionFallback = true
-                    stopLocked(PostDspCaptureStatus.IDLE)
-                    if (startSessionLocked(fallbackSessionId)) {
-                        PostDspCaptureTelemetry.update(PostDspCaptureStatus.CAPTURING_APP_SESSION)
-                    } else {
-                        PostDspCaptureTelemetry.update(PostDspCaptureStatus.UNAVAILABLE_FALLBACK)
-                    }
-                } finally {
-                    fallbackPending = false
-                }
-            }
-        }
-    }
-
-    private fun startSessionLocked(sessionId: Int): Boolean {
-        return try {
-            val viz = Visualizer(sessionId)
-            val range = Visualizer.getCaptureSizeRange()
-            val captureSize = range[1].coerceIn(range[0], 1024)
-            viz.captureSize = captureSize
-            // SCALING_MODE_AS_PLAYED prevents 0ms per-frame AGC pumping on beats (flat EQ stays locked)
-            runCatching { viz.scalingMode = Visualizer.SCALING_MODE_AS_PLAYED }
-            val rateMilliHz = Visualizer.getMaxCaptureRate()
-            ring.clear()
-            startedUptimeMs = SystemClock.uptimeMillis()
-            viz.setDataCaptureListener(
-                object : Visualizer.OnDataCaptureListener {
-                    override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, samplingRate: Int) = Unit
-
-                    override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, samplingRate: Int) {
-                        if (fft == null || fft.isEmpty()) return
-                        val srHz = (samplingRate / 1000).coerceIn(8_000, 192_000)
-                        val nowMs = SystemClock.uptimeMillis()
-                        val hasEnergy = hasNonZeroFftEnergy(fft, fft.size)
-                        synchronized(lock) {
-                            ring.push(nowMs, fft, fft.size, srHz, hasEnergy)
+                        override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, samplingRate: Int) {
+                            if (fft == null || fft.isEmpty()) return
+                            val srHz = (samplingRate / 1000).coerceIn(8_000, 192_000)
+                            val nowMs = SystemClock.uptimeMillis()
+                            synchronized(lock) {
+                                if (latestFft.size < fft.size) {
+                                    latestFft = ByteArray(fft.size)
+                                }
+                                System.arraycopy(fft, 0, latestFft, 0, fft.size)
+                                latestLen = fft.size
+                                latestSampleRateHz = srHz
+                                latestCaptureUptimeMs = nowMs
+                                latestSeq++
+                            }
                         }
-                    }
-                },
-                rateMilliHz,
-                /* waveform = */ false,
-                /* fft = */ true,
-            )
-            viz.enabled = true
-            visualizer = viz
-            activeSessionId = sessionId
-            isRunning = true
-            true
-        } catch (_: Throwable) {
-            stopLocked(PostDspCaptureStatus.IDLE)
-            false
+                    },
+                    rateMilliHz,
+                    /* waveform = */ false,
+                    /* fft = */ true,
+                )
+                viz.enabled = true
+                visualizer = viz
+                isRunning = true
+                true
+            } catch (_: Throwable) {
+                stopLocked()
+                false
+            }
         }
     }
 
-    fun stop(status: PostDspCaptureStatus = PostDspCaptureStatus.IDLE) {
-        lifecycleGen.incrementAndGet()
-        fallbackPending = false
+    fun stop() {
         synchronized(lock) {
-            stopLocked(status)
+            stopLocked()
         }
     }
 
-    private fun stopLocked(status: PostDspCaptureStatus) {
+    private fun stopLocked() {
         isRunning = false
-        activeSessionId = -1
-        startedUptimeMs = 0L
         val viz = visualizer
         visualizer = null
-        ring.clear()
+        latestLen = 0
+        latestCaptureUptimeMs = 0L
         if (viz != null) {
             runCatching { viz.setDataCaptureListener(null, 0, false, false) }
             runCatching { viz.enabled = false }
             runCatching { viz.release() }
         }
-        PostDspCaptureTelemetry.update(status)
     }
 
     /**
-     * 블루투스 오디오 싱크 지연([btDelayMs])만큼 과거 시점의 Post-DSP FFT 스냅샷을 조회합니다 (GC 할당 0).
+     * 가장 최근 캡처된 전역 믹스 FFT가 [lastConsumedSeq]보다 새로운 경우 [dst]에 복사하고
+     * 패킹된 메타(`sampleRateHz`, `seq`, `fresh`)를 [onSnapshot]에 전달합니다 (GC 할당 0).
      */
-    fun pollLatestDelayed(
-        btDelayMs: Long,
+    fun pollLatest(
         lastConsumedSeq: Long,
         dst: ByteArray,
         staleTimeoutMs: Long = RtaConfig.POST_DSP_STALE_TIMEOUT_MS,
         onSnapshot: (seq: Long, byteCount: Int, sampleRateHz: Int, isFresh: Boolean) -> Unit,
     ) {
         val nowMs = SystemClock.uptimeMillis()
-        val targetMs = (nowMs - btDelayMs.coerceAtLeast(0L)).coerceAtLeast(0L)
+        var seq: Long
+        var len: Int
+        var sr: Int
+        var fresh: Boolean
         synchronized(lock) {
-            if (!isRunning) {
-                onSnapshot(lastConsumedSeq, 0, 48_000, false)
-                return
+            seq = latestSeq
+            val ageMs = if (latestCaptureUptimeMs > 0L) nowMs - latestCaptureUptimeMs else Long.MAX_VALUE
+            fresh = isRunning && latestLen >= 64 && ageMs <= staleTimeoutMs
+            if (fresh && seq != lastConsumedSeq) {
+                len = min(latestLen, dst.size)
+                System.arraycopy(latestFft, 0, dst, 0, len)
+                sr = latestSampleRateHz
+            } else {
+                len = 0
+                sr = latestSampleRateHz
             }
-            ring.pollAtUptimeMs(
-                targetUptimeMs = targetMs,
-                nowUptimeMs = nowMs,
-                lastConsumedSeq = lastConsumedSeq,
-                dst = dst,
-                staleTimeoutMs = staleTimeoutMs,
-                onSnapshot = onSnapshot,
-            )
         }
+        onSnapshot(seq, len, sr, fresh)
     }
 
     companion object {
         const val GLOBAL_OUTPUT_MIX_SESSION_ID: Int = 0
 
-        private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "noct-post-dsp-viz").apply { isDaemon = true }
-        }
-
         fun hasRecordAudioPermission(context: Context): Boolean =
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
-
-        internal fun hasNonZeroFftEnergy(fft: ByteArray, byteCount: Int): Boolean {
-            val len = min(byteCount, fft.size)
-            for (i in 2 until len) {
-                if (fft[i].toInt() != 0) return true
-            }
-            return false
-        }
     }
 }
