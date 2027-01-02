@@ -149,6 +149,15 @@ object AudioDiagnostics {
         writer.execute { append(line) }
     }
 
+    /** Synchronously flushes a high-priority diagnostic entry (e.g. pre-OOM/LMK memory probe) to disk. */
+    fun logImmediate(kind: String, message: String) {
+        if (!enabled) return
+        val line = "${synchronized(stamp) { stamp.format(Date()) }} [$kind] $message\n"
+        runCatching { writer.submit { append(line) }.get(1_500, TimeUnit.MILLISECONDS) }
+            .onFailure { append(line) }
+    }
+
+    @Synchronized
     private fun append(line: String) {
         val f = file ?: return
         runCatching {

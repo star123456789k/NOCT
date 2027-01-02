@@ -243,13 +243,21 @@ class PrismApp : Application(), coil3.SingletonImageLoader.Factory {
         container.scope.launch {
             container.settings.flow.map { it.audioDiagnostics }.distinctUntilChanged().collectLatest { on ->
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { com.prism.music.playback.MainThreadWatch.setEnabled(on) }
-                // And what Prism's memory is made of, every half minute (#103/#134: the phone closed Prism with gigabytes
-                // in use, and the kind that grew says where to look).
-                if (on) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    while (true) {
-                        runCatching { com.prism.music.playback.AudioDiagnostics.log("memory", MemoryLine.now()) }
-                        kotlinx.coroutines.delay(30_000)
+                // And what Prism's memory is made of, every 5 s + high-frequency native spike probe.
+                if (on) {
+                    MemoryLine.startProbe()
+                    try {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            while (true) {
+                                runCatching { com.prism.music.playback.AudioDiagnostics.log("memory", MemoryLine.now()) }
+                                kotlinx.coroutines.delay(5_000)
+                            }
+                        }
+                    } finally {
+                        MemoryLine.stopProbe()
                     }
+                } else {
+                    MemoryLine.stopProbe()
                 }
             }
         }
@@ -302,6 +310,340 @@ internal object MemoryLine {
         val share = if (wallAt > 0 && wall > wallAt) "${(cpu - cpuAt) * 100 / (wall - wallAt)}% of a core" else "not known yet"
         cpuAt = cpu; wallAt = wall
         return share
+    }
+
+    // ------------------------------------------------------------------ 1-time native-heap spike probe
+
+    @Volatile private var probeRunning = false
+    @Volatile private var probeThread: Thread? = null
+
+    @Synchronized fun startProbe() {
+        if (probeRunning) return
+        probeRunning = true
+        probeThread = Thread({ runProbeLoop() }, "PrismMemProbe").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    @Synchronized fun stopProbe() {
+        probeRunning = false
+        probeThread?.interrupt()
+        probeThread = null
+    }
+
+    private class ProcStatus(
+        val rssKb: Long = 0L,
+        val anonKb: Long = 0L,
+        val fileKb: Long = 0L,
+        val shmemKb: Long = 0L,
+        val swapKb: Long = 0L,
+        val threads: Int = 0,
+    )
+
+    private class SmapAcc(
+        var rssKb: Long = 0L,
+        var pssKb: Long = 0L,
+        var privDirtyKb: Long = 0L,
+        var swapKb: Long = 0L,
+        var vmas: Int = 0,
+    )
+
+    private class TaskCpu(val tid: Int, val comm: String, val ticks: Long)
+
+    private fun runProbeLoop() {
+        val thresholds = longArrayOf(180L, 400L, 800L, 1400L, 2200L)
+        var nextStep = 0
+        var lastHighDumpMb = 0L
+        var lastCpu = readTaskCpu()
+        while (probeRunning) {
+            try {
+                Thread.sleep(500L)
+            } catch (_: InterruptedException) {
+                break
+            }
+            if (!probeRunning) break
+            if (!com.prism.music.playback.AudioDiagnostics.enabled) continue
+            runCatching {
+                val nativeAllocMb = android.os.Debug.getNativeHeapAllocatedSize() / 1_048_576L
+                val st = readProcStatus()
+                val anonSwapMb = (st.anonKb + st.swapKb) / 1024L
+                val totalSwapMb = (st.rssKb + st.swapKb) / 1024L
+                val metricMb = maxOf(
+                    nativeAllocMb,
+                    (anonSwapMb - 140L).coerceAtLeast(0L),
+                    (totalSwapMb - 320L).coerceAtLeast(0L),
+                )
+                val hitThreshold = nextStep < thresholds.size && metricMb >= thresholds[nextStep]
+                val hitClimb = nextStep >= thresholds.size && metricMb >= lastHighDumpMb + 400L
+                if (hitThreshold || hitClimb) {
+                    val label = if (hitThreshold) ">=${thresholds[nextStep]}MB" else "+400MB(${metricMb}MB)"
+                    while (nextStep < thresholds.size && metricMb >= thresholds[nextStep]) nextStep++
+                    lastHighDumpMb = metricMb
+                    val nowCpu = readTaskCpu()
+                    val dump = buildProbeDump(label, st, nativeAllocMb, lastCpu, nowCpu)
+                    lastCpu = nowCpu
+                    com.prism.music.playback.AudioDiagnostics.logImmediate("memprobe", dump)
+                    android.util.Log.w("PrismMemProbe", dump.take(900))
+                }
+            }
+        }
+    }
+
+    private fun parseLeadingNumber(line: String, start: Int): Long {
+        var i = start
+        val n = line.length
+        while (i < n && (line[i] == ' ' || line[i] == '\t' || line[i] == ':')) i++
+        var v = 0L
+        while (i < n) {
+            val ch = line[i]
+            if (ch !in '0'..'9') break
+            v = v * 10L + (ch - '0')
+            i++
+        }
+        return v
+    }
+
+    private fun readProcStatus(): ProcStatus {
+        var rss = 0L; var anon = 0L; var file = 0L; var shmem = 0L; var swap = 0L; var threads = 0
+        runCatching {
+            java.io.BufferedReader(java.io.FileReader("/proc/self/status")).use { br ->
+                while (true) {
+                    val line = br.readLine() ?: break
+                    when {
+                        line.startsWith("VmRSS:") -> rss = parseLeadingNumber(line, 6)
+                        line.startsWith("RssAnon:") -> anon = parseLeadingNumber(line, 8)
+                        line.startsWith("RssFile:") -> file = parseLeadingNumber(line, 8)
+                        line.startsWith("RssShmem:") -> shmem = parseLeadingNumber(line, 9)
+                        line.startsWith("VmSwap:") -> swap = parseLeadingNumber(line, 7)
+                        line.startsWith("Threads:") -> threads = parseLeadingNumber(line, 8).toInt()
+                    }
+                }
+            }
+        }
+        return ProcStatus(rss, anon, file, shmem, swap, threads)
+    }
+
+    private fun extractVmaName(line: String): String {
+        var i = 0
+        val n = line.length
+        var fields = 0
+        while (i < n && fields < 5) {
+            while (i < n && line[i] != ' ' && line[i] != '\t') i++
+            while (i < n && (line[i] == ' ' || line[i] == '\t')) i++
+            fields++
+        }
+        val name = if (i < n) line.substring(i).trim() else ""
+        return if (name.isEmpty()) "[anon]" else name
+    }
+
+    private fun readSmapsSummary(): String {
+        val groups = java.util.HashMap<String, SmapAcc>(256)
+        var curName = "[anon]"
+        var curSizeKb = 0L
+        var curRssKb = 0L
+        var curSwapKb = 0L
+        var maxVmaName = ""
+        var maxVmaRssSwapKb = 0L
+        var maxVmaSizeKb = 0L
+        fun finishVma() {
+            val tot = curRssKb + curSwapKb
+            if (tot > maxVmaRssSwapKb) {
+                maxVmaRssSwapKb = tot
+                maxVmaSizeKb = curSizeKb
+                maxVmaName = curName
+            }
+        }
+        val ok = runCatching {
+            java.io.BufferedReader(java.io.FileReader("/proc/self/smaps"), 16_384).use { br ->
+                var hasVma = false
+                while (true) {
+                    val line = br.readLine() ?: break
+                    if (line.isEmpty()) continue
+                    val c0 = line[0]
+                    if ((c0 in '0'..'9' || c0 in 'a'..'f') && line.indexOf('-') in 1..20) {
+                        if (hasVma) finishVma()
+                        hasVma = true
+                        curName = extractVmaName(line)
+                        curSizeKb = 0L; curRssKb = 0L; curSwapKb = 0L
+                        groups.getOrPut(curName) { SmapAcc() }.vmas++
+                    } else if (hasVma) {
+                        when {
+                            line.startsWith("Size:") -> curSizeKb = parseLeadingNumber(line, 5)
+                            line.startsWith("Rss:") -> {
+                                val v = parseLeadingNumber(line, 4)
+                                curRssKb = v
+                                groups[curName]?.let { it.rssKb += v }
+                            }
+                            line.startsWith("Pss:") -> {
+                                val v = parseLeadingNumber(line, 4)
+                                groups[curName]?.let { it.pssKb += v }
+                            }
+                            line.startsWith("Private_Dirty:") -> {
+                                val v = parseLeadingNumber(line, 14)
+                                groups[curName]?.let { it.privDirtyKb += v }
+                            }
+                            line.startsWith("Swap:") -> {
+                                val v = parseLeadingNumber(line, 5)
+                                curSwapKb = v
+                                groups[curName]?.let { it.swapKb += v }
+                            }
+                        }
+                    }
+                }
+                if (hasVma) finishVma()
+            }
+        }
+        if (ok.isFailure) return "  smaps: unreadable (${ok.exceptionOrNull()?.javaClass?.simpleName})"
+        val sorted = groups.entries.sortedByDescending { it.value.rssKb + it.value.swapKb }
+        return buildString {
+            append("  largestVMA: ").append(maxVmaName)
+                .append(" (rss+swap=").append(maxVmaRssSwapKb / 1024).append("MB, size=").append(maxVmaSizeKb / 1024).append("MB)\n")
+            append("  smapsTop:")
+            var shown = 0
+            for ((name, acc) in sorted) {
+                val totKb = acc.rssKb + acc.swapKb
+                if (shown >= 15 || (shown >= 5 && totKb < 1024L)) break
+                append("\n    ").append(name)
+                    .append(": ").append(totKb / 1024).append("MB (rss=").append(acc.rssKb / 1024)
+                    .append(", pss=").append(acc.pssKb / 1024)
+                    .append(", privDirty=").append(acc.privDirtyKb / 1024)
+                    .append(", swap=").append(acc.swapKb / 1024)
+                    .append(", vmas=").append(acc.vmas).append(')')
+                shown++
+            }
+        }
+    }
+
+    private fun readFdSummary(): String {
+        val dir = java.io.File("/proc/self/fd")
+        val list = dir.listFiles() ?: return "  fds: unreadable"
+        val buckets = java.util.HashMap<String, Int>(64)
+        for (f in list) {
+            val target = runCatching { android.system.Os.readlink(f.path) }.getOrNull() ?: continue
+            val key = when {
+                target.contains("dmabuf") -> "dmabuf"
+                target.startsWith("socket:") -> "socket"
+                target.startsWith("pipe:") -> "pipe"
+                target.startsWith("anon_inode:") -> target.take(40)
+                target.startsWith("/memfd:") -> target.substringBefore(' ').take(40)
+                target.startsWith("/dev/ashmem") -> target.take(40)
+                target.contains("/artwork/") -> ".../artwork/*.jpg"
+                target.contains("/cache/") -> ".../cache/*"
+                target.startsWith("/") -> {
+                    val slash = target.lastIndexOf('/')
+                    val prev = if (slash > 0) target.lastIndexOf('/', slash - 1) else -1
+                    if (prev >= 0) "..." + target.substring(prev).take(44) else target.take(44)
+                }
+                else -> target.take(40)
+            }
+            buckets[key] = (buckets[key] ?: 0) + 1
+        }
+        val top = buckets.entries.sortedByDescending { it.value }.take(8).joinToString(", ") { "${it.key}=${it.value}" }
+        return "  fds: total=${list.size} | $top"
+    }
+
+    private fun readTaskCpu(): Map<Int, TaskCpu> {
+        val out = java.util.HashMap<Int, TaskCpu>(128)
+        val tasks = java.io.File("/proc/self/task").listFiles() ?: return out
+        for (t in tasks) {
+            val tid = t.name.toIntOrNull() ?: continue
+            runCatching {
+                val stat = java.io.File(t, "stat").readText()
+                val close = stat.lastIndexOf(')')
+                if (close < 0 || close + 2 >= stat.length) return@runCatching
+                val open = stat.indexOf('(')
+                val comm = if (open in 0 until close) stat.substring(open + 1, close) else "?"
+                val parts = stat.substring(close + 2).trim().split(' ')
+                if (parts.size > 12) {
+                    val ticks = (parts[11].toLongOrNull() ?: 0L) + (parts[12].toLongOrNull() ?: 0L)
+                    out[tid] = TaskCpu(tid, comm, ticks)
+                }
+            }
+        }
+        return out
+    }
+
+    private fun formatHotTasks(prev: Map<Int, TaskCpu>, curr: Map<Int, TaskCpu>): String {
+        val list = curr.values.map { t ->
+            val delta = (t.ticks - (prev[t.tid]?.ticks ?: 0L)).coerceAtLeast(0L)
+            Triple(t, delta, t.ticks)
+        }.sortedWith(compareByDescending<Triple<TaskCpu, Long, Long>> { it.second }.thenByDescending { it.third }).take(12)
+        return "  hotThreads(ticks): " + list.joinToString(", ") { (t, d, tot) -> "${t.comm}#${t.tid}=+$d($tot)" }
+    }
+
+    private fun formatActiveStacks(): String {
+        val all = Thread.getAllStackTraces()
+        val alwaysNames = setOf("main", "ReferenceQueueDaemon", "FinalizerDaemon", "HeapTaskDaemon")
+        val interestingPrefixes = arrayOf(
+            "com.prism.music.", "coil3.", "androidx.media3.", "okhttp3.",
+            "android.graphics.", "android.media.", "android.database.",
+            "java.util.regex.", "androidx.work.", "android.webkit.",
+        )
+        val idleTops = setOf(
+            "jdk.internal.misc.Unsafe.park", "sun.misc.Unsafe.park",
+            "java.lang.Object.wait", "android.os.MessageQueue.nativePollOnce",
+            "java.lang.Thread.sleep",
+        )
+        val picked = java.util.ArrayList<Pair<Int, Pair<Thread, Array<StackTraceElement>>>>()
+        for ((t, st) in all) {
+            if (t.name == "PrismMemProbe" || st.isEmpty()) continue
+            val isAlways = t.name in alwaysNames
+            val topSig = "${st[0].className}.${st[0].methodName}"
+            val isIdleTop = topSig in idleTops
+            val hasApp = st.any { it.className.startsWith("com.prism.music.") }
+            val hasInteresting = hasApp || st.any { e -> interestingPrefixes.any { e.className.startsWith(it) } }
+            val activeState = t.state == Thread.State.RUNNABLE || t.state == Thread.State.BLOCKED
+            val prio = when {
+                isAlways -> 4
+                hasApp && activeState -> 3
+                activeState && !isIdleTop -> 2
+                hasApp && !isIdleTop -> 2
+                hasApp -> 1
+                hasInteresting && !isIdleTop -> 1
+                else -> 0
+            }
+            if (prio > 0) picked += prio to (t to st)
+        }
+        picked.sortByDescending { it.first }
+        return buildString {
+            append("  stacks(${picked.size}/${all.size}):")
+            for ((_, pair) in picked.take(24)) {
+                val (t, st) = pair
+                val frames = st.take(16).joinToString(" < ") { e ->
+                    val cls = e.className.substringAfterLast('.')
+                    if (e.lineNumber > 0) "$cls.${e.methodName}:${e.lineNumber}" else "$cls.${e.methodName}"
+                }
+                append("\n    T[").append(t.name).append('|').append(t.state).append("]: ").append(frames)
+            }
+        }
+    }
+
+    private fun buildProbeDump(
+        label: String,
+        st: ProcStatus,
+        nativeAllocMb: Long,
+        prevCpu: Map<Int, TaskCpu>,
+        currCpu: Map<Int, TaskCpu>,
+    ): String {
+        val nativeSizeMb = android.os.Debug.getNativeHeapSize() / 1_048_576L
+        val nativeFreeMb = android.os.Debug.getNativeHeapFreeSize() / 1_048_576L
+        return buildString(8_192) {
+            append("SPIKE[").append(label).append("] ")
+                .append("nativeAlloc=").append(nativeAllocMb).append("MB (size=").append(nativeSizeMb)
+                .append("MB, free=").append(nativeFreeMb).append("MB) | ")
+                .append("status(MB): VmRSS=").append(st.rssKb / 1024)
+                .append(" RssAnon=").append(st.anonKb / 1024)
+                .append(" RssFile=").append(st.fileKb / 1024)
+                .append(" RssShmem=").append(st.shmemKb / 1024)
+                .append(" VmSwap=").append(st.swapKb / 1024)
+                .append(" Threads=").append(st.threads).append('\n')
+            append("  meminfo: ").append(now()).append('\n')
+            append(readSmapsSummary()).append('\n')
+            append(readFdSummary()).append('\n')
+            append(formatHotTasks(prevCpu, currCpu)).append('\n')
+            append(formatActiveStacks())
+        }
     }
 }
 
