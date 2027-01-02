@@ -16,6 +16,7 @@ import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import coil3.request.allowRgb565
 import com.prism.music.data.LibraryRepository
 import com.prism.music.data.db.PrismDatabase
 import com.prism.music.data.innertube.InnerTube
@@ -84,6 +85,7 @@ class PrismApp : Application(), coil3.SingletonImageLoader.Factory {
                     .weakReferencesEnabled(false)
                     .build()
             }
+            .allowRgb565(true)
             .diskCache {
                 coil3.disk.DiskCache.Builder()
                     .directory(File(context.cacheDir, "image_cache").absolutePath.toPath())
@@ -1146,6 +1148,13 @@ class AppContainer(val app: Application) {
             if (length <= 0 || !cache.isCached(id, 0, length)) return
             runCatching { cache.applyContentMetadataMutations(id, ContentMetadataMutations().also { ContentMetadataMutations.setContentLength(it, length) }) }
         }
+
+        /** Extracts a video stream's identity (itag, content length, lmt) from its googlevideo URL so resumed downloads never stitch different files. */
+        internal fun videoFormatOf(uri: android.net.Uri): CachedFormat? {
+            val itag = uri.getQueryParameter("itag")?.toIntOrNull()?.takeIf { it > 0 } ?: return null
+            val clen = uri.getQueryParameter("clen")?.toLongOrNull()?.takeIf { it > 0 } ?: -1L
+            return CachedFormat.of(itag, clen, uri.toString())
+        }
     }
 
     /** Songs whose first seconds [warmUp] saved into the song cache, and the file they came from. */
@@ -1321,7 +1330,10 @@ class AppContainer(val app: Application) {
             if (spec.uri.scheme == "prism" && spec.uri.authority == "video" && id != null) {
                 val requestedH = spec.uri.getQueryParameter("h")?.toIntOrNull()?.takeIf { it > 0 }
                     ?: com.prism.music.playback.YouTubeVideoRegistry.downloadMaxHeightOf(id)
-                spec.buildUpon().setUri(resolveVideoUrl(id, maxHeightOverride = requestedH)).setKey("video:$id").build()
+                val videoUri = resolveVideoUrl(id, maxHeightOverride = requestedH)
+                val key = "video:$id"
+                videoFormatOf(videoUri)?.let { fmt -> downloadFormat(key, fmt, spec.position) }
+                spec.buildUpon().setUri(videoUri).setKey(key).build()
             } else resolveAudio(spec, false)
         }
     }
@@ -1391,11 +1403,14 @@ class AppContainer(val app: Application) {
      */
     val caches by lazy {
         val share = File(app.cacheDir, "share")
-        fun images() = runCatching { coil3.SingletonImageLoader.get(app).diskCache }.getOrNull()
+        fun images() = runCatching { coil3.SingletonImageLoader.get(app) }.getOrNull()
         com.prism.music.data.AppCaches(
             listOf(
                 com.prism.music.data.AppCaches.Part("songs", ::songCacheBytes, ::clearSongCache),
-                com.prism.music.data.AppCaches.Part("pictures", { images()?.size ?: 0L }, { images()?.clear() }),
+                com.prism.music.data.AppCaches.Part("pictures", { images()?.diskCache?.size ?: 0L }, {
+                    images()?.diskCache?.clear()
+                    images()?.memoryCache?.clear()
+                }),
                 com.prism.music.data.AppCaches.Part("animated covers", { canvasStore.recentBytes }, { canvasStore.clearRecent() }),
                 com.prism.music.data.AppCaches.Part("loops", { clipFiles.recentBytes }, { clipFiles.clearRecent() }),
                 com.prism.music.data.AppCaches.Part("shared pictures", { com.prism.music.data.AppCaches.dirBytes(share) }, { com.prism.music.data.AppCaches.emptyDir(share) }),

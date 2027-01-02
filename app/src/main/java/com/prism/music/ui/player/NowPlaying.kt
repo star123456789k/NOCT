@@ -1380,10 +1380,6 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         Modifier
                             .hazeSource(playerHaze)
                             .background(PlayerFallbackBackdrop)
-                            .drawBehind {
-                                @Suppress("UNUSED_VARIABLE")
-                                val sync = com.prism.music.custom.CustomMoodEffects.playerBackdropTick.longValue
-                            }
                     } else {
                         Modifier
                     },
@@ -1463,13 +1459,18 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         scaleX = s
                         scaleY = s
                         alpha = if (CoverFlight.flying) 0f else heroVisible() * (1f - canvasCover) * coverOverCanvas(canvasBehind, canvasBehindShown, p())
-                        compositingStrategy = CompositingStrategy.Offscreen
                     }
                     .drawWithContent {
                         drawContent()
+                        val fadeTo = if (PlayerInk.light) PlayerWhiteBackdrop else ObsidianColors.Canvas
                         drawRect(
-                            Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height * (1f - heroFade), endY = size.height),
-                            blendMode = BlendMode.DstIn,
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.55f to fadeTo.copy(alpha = 0.55f),
+                                1f to fadeTo,
+                                startY = size.height * (1f - heroFade),
+                                endY = size.height,
+                            ),
                         )
                     }
                     .obsidianHeroTopPinRim(

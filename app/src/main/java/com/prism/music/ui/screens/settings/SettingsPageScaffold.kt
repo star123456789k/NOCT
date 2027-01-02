@@ -286,17 +286,7 @@ fun SettingsPageScaffold(
     }
     var menuOpen by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
-    val dark = LocalIsDark.current
     val hasBackdrop = LocalPageBackdrop.current != null
-    val listHaze = rememberHazeState()
-    val blurWash = if (dark) scheme.surface.copy(alpha = 0.22f) else scheme.surface.copy(alpha = 0.34f)
-    val topBlurStyle = remember(blurWash) {
-        HazeBlurStyle {
-            blurRadius(18.dp)
-            noiseFactor(0.06f)
-            colorEffects(listOf(HazeColorEffect.tint(blurWash)))
-        }
-    }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         // On a wide window the page keeps a readable width in the middle; flat groups run edge-to-edge on compact phones.
@@ -304,7 +294,7 @@ fun SettingsPageScaffold(
         val side = SettingsEditorialTokens.RowHorizontalPadding + centerMargin
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().hazeSource(listHaze).testTag(SettingsTags.PAGE_LIST),
+            modifier = Modifier.fillMaxSize().testTag(SettingsTags.PAGE_LIST),
             contentPadding = PaddingValues(start = centerMargin, end = centerMargin, top = statusTop + BAR, bottom = bottomPadding + 28.dp),
         ) {
             item(key = TITLE_KEY) {

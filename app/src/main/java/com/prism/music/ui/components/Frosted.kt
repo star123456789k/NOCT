@@ -402,64 +402,60 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFrostedBackdro
             val sy = ((img.height - sh) / 2).roundToInt()
             val srcSize = IntSize(sw.roundToInt().coerceAtLeast(1), sh.roundToInt().coerceAtLeast(1))
             if (ambient) {
-                // 앱 앰비언트 배경: 미러 반전선이나 1px 세로 줄무늬 없이 커버 블러가 하단 그라디언트로 매끄럽게 용해
+                // 앱 앰비언트 배경: 오프스크린 saveLayer 없이 커버 블러가 하단 그라디언트로 매끄럽게 용해
                 val dissolveH = (heroPx * 1.35f).coerceAtMost(size.height).coerceAtLeast(1f)
-                val area = androidx.compose.ui.geometry.Rect(0f, 0f, kotlin.math.ceil(w), kotlin.math.ceil(dissolveH))
-                drawContext.canvas.saveLayer(area, androidx.compose.ui.graphics.Paint())
-                drawImage(
-                    img,
-                    IntOffset(sx, sy),
-                    srcSize,
-                    IntOffset(0, 0),
-                    IntSize(w.roundToInt(), dissolveH.roundToInt()),
-                    alpha = shown,
-                    colorFilter = filter,
-                    filterQuality = FilterQuality.Medium,
-                )
-                drawRect(
-                    Brush.verticalGradient(
-                        0.0f to Color.Black,
-                        0.32f to Color.Black.copy(alpha = 0.84f),
-                        0.68f to Color.Black.copy(alpha = 0.28f),
-                        1.0f to Color.Transparent,
-                        startY = 0f,
-                        endY = dissolveH,
-                    ),
-                    topLeft = Offset.Zero,
-                    size = androidx.compose.ui.geometry.Size(w, dissolveH),
-                    blendMode = BlendMode.DstIn,
-                )
-                drawContext.canvas.restore()
+                clipRect(0f, 0f, w, dissolveH) {
+                    drawImage(
+                        img,
+                        IntOffset(sx, sy),
+                        srcSize,
+                        IntOffset(0, 0),
+                        IntSize(w.roundToInt(), dissolveH.roundToInt()),
+                        alpha = shown,
+                        colorFilter = filter,
+                        filterQuality = FilterQuality.Medium,
+                    )
+                    drawRect(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.32f to settle.copy(alpha = 0.16f),
+                            0.68f to settle.copy(alpha = 0.72f),
+                            1.0f to settle,
+                            startY = 0f,
+                            endY = dissolveH,
+                        ),
+                        topLeft = Offset.Zero,
+                        size = androidx.compose.ui.geometry.Size(w, dissolveH),
+                    )
+                }
             } else if (field == null && heroBottom > 0f) {
                 // Single-layer fallback when palette field is unavailable (e.g., pureBlack / bleed off):
-                // smoothly dissolve the blurred artwork completely to transparent before heroBottom with zero seam.
+                // smoothly dissolve the blurred artwork completely into settle before heroBottom with zero saveLayer.
                 val drawH = heroBottom.coerceAtMost(heroPx).coerceAtLeast(1f)
-                val area = androidx.compose.ui.geometry.Rect(0f, 0f, kotlin.math.ceil(w), kotlin.math.ceil(drawH))
-                drawContext.canvas.saveLayer(area, androidx.compose.ui.graphics.Paint())
-                drawImage(
-                    img,
-                    IntOffset(sx, sy),
-                    srcSize,
-                    IntOffset(0, imgTop.roundToInt()),
-                    IntSize(w.roundToInt(), heroPx.roundToInt()),
-                    alpha = shown * 0.55f,
-                    colorFilter = toned,
-                    filterQuality = FilterQuality.Medium,
-                )
-                drawRect(
-                    Brush.verticalGradient(
-                        0.0f to Color.Black,
-                        0.45f to Color.Black.copy(alpha = 0.65f),
-                        0.82f to Color.Black.copy(alpha = 0.14f),
-                        1.0f to Color.Transparent,
-                        startY = 0f,
-                        endY = drawH,
-                    ),
-                    topLeft = Offset.Zero,
-                    size = androidx.compose.ui.geometry.Size(w, drawH),
-                    blendMode = BlendMode.DstIn,
-                )
-                drawContext.canvas.restore()
+                clipRect(0f, 0f, w, drawH) {
+                    drawImage(
+                        img,
+                        IntOffset(sx, sy),
+                        srcSize,
+                        IntOffset(0, imgTop.roundToInt()),
+                        IntSize(w.roundToInt(), heroPx.roundToInt()),
+                        alpha = shown * 0.55f,
+                        colorFilter = toned,
+                        filterQuality = FilterQuality.Medium,
+                    )
+                    drawRect(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.45f to settle.copy(alpha = 0.35f),
+                            0.82f to settle.copy(alpha = 0.86f),
+                            1.0f to settle,
+                            startY = 0f,
+                            endY = drawH,
+                        ),
+                        topLeft = Offset.Zero,
+                        size = androidx.compose.ui.geometry.Size(w, drawH),
+                    )
+                }
             }
         }
         // Keeps text readable: darker (or lighter) toward the bottom of the screen. Lighter-handed over the picture's

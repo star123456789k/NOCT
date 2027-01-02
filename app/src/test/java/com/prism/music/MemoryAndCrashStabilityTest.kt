@@ -192,4 +192,45 @@ class MemoryAndCrashStabilityTest {
         assertTrue(rss >= -1L)
         AudioDiagnostics.logMemorySnapshot("test-modal-open")
     }
+
+    @Test
+    fun liveHazeBlurDisabledOnAndroid16And17ToPreventVulkanRssSpike() {
+        assertFalse(com.prism.music.ui.theme.glassSamplesThePage(30, liquid = true, frosted = true))
+        assertTrue(com.prism.music.ui.theme.glassSamplesThePage(34, liquid = true, frosted = false))
+        assertTrue(com.prism.music.ui.theme.glassSamplesThePage(35, liquid = false, frosted = true))
+        assertFalse(
+            "API 36 must fall back to zero-blur Anodized Smoked Obsidian",
+            com.prism.music.ui.theme.glassSamplesThePage(36, liquid = true, frosted = true),
+        )
+        assertFalse(
+            "API 37 (Android 17) must fall back to zero-blur Anodized Smoked Obsidian",
+            com.prism.music.ui.theme.glassSamplesThePage(37, liquid = true, frosted = true),
+        )
+        assertEquals(
+            com.prism.music.ui.theme.GlassPath.SOLID,
+            com.prism.music.ui.theme.glassPath(37, liquid = true, frosted = true, haze = true),
+        )
+    }
+
+    @Test
+    fun artworkDecodePxBoundsThumbnailAndHeroSizes() {
+        assertEquals(96, com.prism.music.ui.components.artworkDecodePx(32))
+        assertEquals(226, com.prism.music.ui.components.artworkDecodePx(226))
+        assertEquals(544, com.prism.music.ui.components.artworkDecodePx(544))
+        assertEquals(640, com.prism.music.ui.components.artworkDecodePx(1440))
+    }
+
+    @Test
+    fun videoFormatOfExtractsItagLengthAndLmtForResumedDownloadConsistency() {
+        val u1 = android.net.Uri.parse("https://rr1---sn.googlevideo.com/videoplayback?itag=137&clen=48291000&lmt=1710000000000000")
+        val u2 = android.net.Uri.parse("https://rr2---sn.googlevideo.com/videoplayback?itag=137&clen=48291000&lmt=1710000000000000")
+        val u3 = android.net.Uri.parse("https://rr3---sn.googlevideo.com/videoplayback?itag=136&clen=21000000&lmt=1710000000000000")
+        val f1 = AppContainer.videoFormatOf(u1)!!
+        val f2 = AppContainer.videoFormatOf(u2)!!
+        val f3 = AppContainer.videoFormatOf(u3)!!
+        assertEquals(137, f1.itag)
+        assertEquals(48291000L, f1.length)
+        assertTrue(f1.sameFile(f2))
+        assertFalse(f1.sameFile(f3))
+    }
 }

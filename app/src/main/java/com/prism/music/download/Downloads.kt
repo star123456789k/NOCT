@@ -277,6 +277,10 @@ class DownloadRepository(private val context: Context, private val c: AppContain
                     _videoParts.update { it + (download.request.id to download) }
                     publishVideos()
                     applyRequirements()
+                    if (download.state == Download.STATE_FAILED) {
+                        android.util.Log.w("PrismDownload", "video part failed ${download.request.id}", finalException)
+                        com.prism.music.playback.AudioDiagnostics.log("download", "video part failed ${download.request.id}: ${DownloadFailures.describe(finalException)}")
+                    }
                     return
                 }
                 _media.update { it + (download.request.id to download.info()) }
@@ -308,6 +312,7 @@ class DownloadRepository(private val context: Context, private val c: AppContain
             override fun onDownloadRemoved(manager: DownloadManager, download: Download) {
                 if (isVideoPart(download.request.id)) {
                     _videoParts.update { it - download.request.id }
+                    c.forgetDownloadFormat(download.request.id)
                     publishVideos()
                     return
                 }

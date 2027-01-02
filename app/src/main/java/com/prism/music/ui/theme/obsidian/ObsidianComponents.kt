@@ -494,12 +494,11 @@ fun Modifier.obsidianHeroTopPinRim(
 }
 
 /**
- * Drop shadow drawn outside the container using cached [BlurMaskFilter] (`#000000 @ 0.65f`,
- * blur `24.dp`, offsetY `8.dp` by default) without Material 3 tonal elevation side-effects.
+ * Lightweight multi-ring soft drop shadow drawn outside the container without [BlurMaskFilter]
+ * or Material 3 tonal elevation side-effects.
  *
- * [intensityProvider] (`0f..1f`) is read strictly inside `onDrawBehind` (0 recompositions,
- * 0 `BlurMaskFilter` reallocations) so pause/play weight transitions can contract and bloom
- * the shadow spread and depth at 120fps.
+ * Avoids native Skia/Vulkan alpha-mask blur cache churn on high-density displays (especially during
+ * scrolling or animated play/pause weight transitions) while preserving a deep obsidian shadow.
  */
 fun Modifier.obsidianDropShadow(
     shape: Shape,
@@ -508,13 +507,13 @@ fun Modifier.obsidianDropShadow(
     offsetY: Dp = 8.dp,
     intensityProvider: () -> Float = { 1f },
 ): Modifier = drawWithCache {
-    val blurPx = blurRadius.toPx().coerceAtLeast(1f)
+    val blurPx = blurRadius.toPx().coerceIn(2f, 48f)
     val dyPx = offsetY.toPx()
     val baseAlpha = color.alpha.coerceIn(0f, 1f)
     val outline = shape.createOutline(size, layoutDirection, this)
     val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        style = AndroidPaint.Style.FILL
         this.color = color.toArgb()
-        maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
     }
     val cachedAndroidPath = when (outline) {
         is Outline.Rounded -> {
@@ -539,49 +538,61 @@ fun Modifier.obsidianDropShadow(
     }
     val cx = size.width * 0.5f
     val cy = size.height * 0.5f
+    val ringExpands = floatArrayOf(blurPx * 0.45f, blurPx * 0.22f, blurPx * 0.06f)
+    val ringWeights = floatArrayOf(0.14f, 0.24f, 0.34f)
+    val ringDyScale = floatArrayOf(1.15f, 0.85f, 0.55f)
     onDrawBehind {
         val intensity = intensityProvider().coerceIn(0f, 1f)
         if (intensity <= 0.005f) return@onDrawBehind
-        // Smoothly tighten shadow radius/spread, drop distance, and alpha when paused (0 allocations)
-        paint.alpha = (baseAlpha * (0.48f + 0.52f * intensity) * 255f).toInt().coerceIn(0, 255)
+        val scaledBaseAlpha = baseAlpha * (0.48f + 0.52f * intensity)
         val spreadScale = 0.90f + 0.10f * intensity
         val dynamicDy = dyPx * (0.55f + 0.45f * intensity)
         drawIntoCanvas { canvas ->
             val native = canvas.nativeCanvas
-            native.save()
-            native.translate(0f, dynamicDy)
-            if (spreadScale < 0.999f) {
-                native.scale(spreadScale, spreadScale, cx, cy)
-            }
-            when (outline) {
-                is Outline.Rectangle -> native.drawRect(
-                    outline.rect.left,
-                    outline.rect.top,
-                    outline.rect.right,
-                    outline.rect.bottom,
-                    paint,
-                )
-                is Outline.Rounded -> {
-                    val rr = outline.roundRect
-                    if (cachedAndroidPath == null) {
-                        native.drawRoundRect(
-                            rr.left,
-                            rr.top,
-                            rr.right,
-                            rr.bottom,
-                            rr.topLeftCornerRadius.x,
-                            rr.topLeftCornerRadius.y,
-                            paint,
-                        )
-                    } else {
-                        native.drawPath(cachedAndroidPath, paint)
+            for (i in 0..2) {
+                val ringAlpha = (scaledBaseAlpha * ringWeights[i] * 255f).toInt().coerceIn(0, 255)
+                if (ringAlpha <= 0) continue
+                val pad = ringExpands[i] * spreadScale
+                paint.alpha = ringAlpha
+                native.save()
+                native.translate(0f, dynamicDy * ringDyScale[i])
+                if (spreadScale < 0.999f) {
+                    native.scale(spreadScale, spreadScale, cx, cy)
+                }
+                when (outline) {
+                    is Outline.Rectangle -> native.drawRect(
+                        outline.rect.left - pad,
+                        outline.rect.top - pad * 0.45f,
+                        outline.rect.right + pad,
+                        outline.rect.bottom + pad,
+                        paint,
+                    )
+                    is Outline.Rounded -> {
+                        val rr = outline.roundRect
+                        if (cachedAndroidPath == null) {
+                            val r = (rr.topLeftCornerRadius.x + pad * 0.65f).coerceAtLeast(0f)
+                            native.drawRoundRect(
+                                rr.left - pad,
+                                rr.top - pad * 0.45f,
+                                rr.right + pad,
+                                rr.bottom + pad,
+                                r,
+                                r,
+                                paint,
+                            )
+                        } else {
+                            val sx = if (size.width > 1f) (size.width + pad * 2f) / size.width else 1f
+                            val sy = if (size.height > 1f) (size.height + pad * 1.45f) / size.height else 1f
+                            native.scale(sx, sy, cx, cy)
+                            native.drawPath(cachedAndroidPath, paint)
+                        }
+                    }
+                    is Outline.Generic -> {
+                        native.drawRect(-pad, -pad * 0.45f, size.width + pad, size.height + pad, paint)
                     }
                 }
-                is Outline.Generic -> {
-                    native.drawRect(0f, 0f, size.width, size.height, paint)
-                }
+                native.restore()
             }
-            native.restore()
         }
     }
 }

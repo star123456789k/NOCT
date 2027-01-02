@@ -2276,28 +2276,7 @@ fun MoodEffectOverlayLayer(
     Box(
         modifier
             .fillMaxSize()
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithCache {
-                val w = size.width.coerceAtLeast(1f)
-                val h = size.height.coerceAtLeast(1f)
-                val cx = w * 0.50f
-                val cy = h * 0.54f
-                val rx = (w * 0.42f).coerceAtLeast(1f)
-                val ry = (h * 0.44f).coerceAtLeast(1f)
-                val scaleY = (ry / rx).coerceAtLeast(0.1f)
-                val invScaleY = 1f / scaleY
-                val maskTop = cy - cy * invScaleY
-                val maskHeight = h * invScaleY
-                // NOCT v2.1 §5.2 Guardrail 2: Cached outer-15% sanctuary DstIn mask (0 allocations/frame).
-                // Central artwork/lyrics/controls stay <= 0.20f alpha while outer 15% rails & top crown breathe at 1.0f.
-                val sanctuaryMaskBrush = Brush.radialGradient(
-                    0.00f to Color.Black.copy(alpha = 0.16f),
-                    0.56f to Color.Black.copy(alpha = OpticalSpatialMask.PLAYER_SANCTUARY_CENTER_MAX_ALPHA),
-                    0.82f to Color.Black.copy(alpha = 0.72f),
-                    1.00f to Color.Black,
-                    center = Offset(cx, cy),
-                    radius = rx,
-                )
                 onDrawBehind {
                     @Suppress("UNUSED_VARIABLE")
                     val tick = frameTick.longValue
@@ -2305,7 +2284,7 @@ fun MoodEffectOverlayLayer(
                     val eGlow = if (playingNow) (emotionTrackerRef.value?.glowLuminanceMultiplier() ?: 1f).coerceIn(0.82f, 1.0f) else 1f
                     val eAmp = if (playingNow) (emotionTrackerRef.value?.auraAmplitudeMultiplier() ?: 1f) else 0f
                     val pEase = MoodTransitionPhysics.smoothEase(anim.presence)
-                    val vis = (visibility().coerceIn(0f, 1f) * pEase * anim.pauseAlphaScale * intensityMul * eGlow).coerceIn(0f, 1.0f)
+                    val vis = (visibility().coerceIn(0f, 1f) * pEase * anim.pauseAlphaScale * intensityMul * eGlow).coerceIn(0f, 1f)
                     if (vis <= 0.005f) return@onDrawBehind
 
                     val pT = anim.transitionProgress.coerceIn(0f, 1f)
@@ -2353,19 +2332,6 @@ fun MoodEffectOverlayLayer(
                             )
                         }
                     }
-
-                    // Enforce outer-15% + top-crown sanctuary mask via single cached elliptical DstIn pass
-                    drawContext.canvas.save()
-                    drawContext.canvas.translate(cx, cy)
-                    drawContext.canvas.scale(1f, scaleY)
-                    drawContext.canvas.translate(-cx, -cy)
-                    drawRect(
-                        brush = sanctuaryMaskBrush,
-                        topLeft = Offset(0f, maskTop),
-                        size = Size(w, maskHeight),
-                        blendMode = BlendMode.DstIn,
-                    )
-                    drawContext.canvas.restore()
                 }
             },
     )

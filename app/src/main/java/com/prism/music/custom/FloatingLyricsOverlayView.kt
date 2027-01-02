@@ -754,31 +754,37 @@ internal fun OpticalLyricsPillSurface(
                     edgeAlpha = 0.04f,
                 )
 
-                // Soft shadow (fallback path when native cross-window blur is inactive; 14dp blur fits cleanly in 18dp/16dp gutter)
+                // Soft layered shadow (zero BlurMaskFilter to avoid Skia/Vulkan alpha-mask churn in overlay windows)
                 val shadowPaint = if (!useNativeBlurSurface) {
                     AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
                         style = AndroidPaint.Style.FILL
                         color = android.graphics.Color.argb(122, 0, 0, 0)
-                        maskFilter = BlurMaskFilter(14.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
                     }
                 } else {
                     null
                 }
+                val shadowRings = floatArrayOf(8.dp.toPx(), 4.dp.toPx(), 1.5.dp.toPx())
+                val shadowRingWeights = floatArrayOf(0.22f, 0.34f, 0.44f)
+                val shadowOffsetY = 4.dp.toPx()
 
                 onDrawBehind {
                     if (shadowPaint != null) {
                         val sAlpha = if (locked) 76 else 128
-                        shadowPaint.alpha = sAlpha
                         drawIntoCanvas { canvas ->
-                            canvas.nativeCanvas.drawRoundRect(
-                                0f,
-                                4.dp.toPx(),
-                                size.width,
-                                size.height + 4.dp.toPx(),
-                                rPx,
-                                rPx,
-                                shadowPaint,
-                            )
+                            val nc = canvas.nativeCanvas
+                            for (i in 0..2) {
+                                val pad = shadowRings[i]
+                                shadowPaint.alpha = (sAlpha * shadowRingWeights[i]).toInt().coerceIn(0, 255)
+                                nc.drawRoundRect(
+                                    -pad,
+                                    shadowOffsetY - pad * 0.4f,
+                                    size.width + pad,
+                                    size.height + shadowOffsetY + pad,
+                                    rPx + pad * 0.6f,
+                                    rPx + pad * 0.6f,
+                                    shadowPaint,
+                                )
+                            }
                         }
                     }
 

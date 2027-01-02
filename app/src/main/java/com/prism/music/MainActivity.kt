@@ -190,9 +190,8 @@ open class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
-        }
+        // Keep default 8-bit sRGB (RGBA_8888) color mode instead of COLOR_MODE_WIDE_COLOR_GAMUT (RGBA_F16),
+        // which doubles window and Vulkan offscreen layer memory on high-density displays.
         super.onCreate(savedInstanceState)
         // Prism TV (1.8.0): on a TV, Prism's screens are TvActivity's (made for a remote); whatever opened this one (a
         // link, the media notification, an old shortcut) opens that instead.
@@ -803,16 +802,6 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     Modifier.fillMaxSize().then(underPlayer).nestedScroll(barScroll)
                         // The page is copied only when glass will sample it (#343), on the background behind it (1.8.7).
                         .glassSource(haze, samplePage, MaterialTheme.colorScheme.background)
-                        .then(
-                            if (samplePage) {
-                                Modifier.drawBehind {
-                                    @Suppress("UNUSED_VARIABLE")
-                                    val sync = com.prism.music.custom.CustomMoodEffects.globalBackdropTick.longValue
-                                }
-                            } else {
-                                Modifier
-                            },
-                        )
                         .then(if (settings.swipeTabs && !useRail) swipeBetweenTabs(tabs, route, selectTab) else Modifier),
                 ) {
                   // Prevent in-page overlays (e.g., Library's HistoryUndoBar) from self-sampling the root HazeSource.
