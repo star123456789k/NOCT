@@ -130,6 +130,8 @@ import com.prism.music.ui.theme.obsidian.NoctOverlayTokens
 import com.prism.music.ui.theme.obsidian.obsidianDropShadow
 import kotlinx.coroutines.launch
 
+internal fun artworkDecodePx(requestedSize: Int): Int = requestedSize.coerceIn(96, 640)
+
 @Composable
 fun Artwork(
     url: String?,
@@ -141,6 +143,17 @@ fun Artwork(
     val scheme = MaterialTheme.colorScheme
     val glassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
     val glassScale = com.prism.music.custom.CustomLiquidGlass.intensityScale()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val decodePx = artworkDecodePx(size)
+    val model = remember(url, decodePx, context) {
+        url?.let {
+            coil3.request.ImageRequest.Builder(context)
+                .data(hiRes(it, size))
+                .size(decodePx)
+                .precision(coil3.size.Precision.INEXACT)
+                .build()
+        }
+    }
     Box(
         modifier
             .clip(shape)
@@ -148,8 +161,8 @@ fun Artwork(
         contentAlignment = Alignment.Center,
     ) {
         Icon(placeholderIcon, null, tint = scheme.onSurface.copy(alpha = 0.28f), modifier = Modifier.fillMaxSize(0.36f))
-        if (url != null) AsyncImage(
-            model = hiRes(url, size),
+        if (model != null) AsyncImage(
+            model = model,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),

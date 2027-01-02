@@ -29,15 +29,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import android.graphics.Paint as AndroidPaint
+import android.os.Build
+import android.view.RoundedCorner
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import android.os.Build
-import android.view.RoundedCorner
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -332,9 +333,9 @@ internal fun populateMasteringHorizonPaths(
     heightScale: Float = 1f,
     upperClipPath: Path? = null,
 ) {
-    strokePath.reset()
-    fillPath?.reset()
-    upperClipPath?.reset()
+    strokePath.rewind()
+    fillPath?.rewind()
+    upperClipPath?.rewind()
     val n = vertices.size
     val safeScale = heightScale.coerceIn(0f, 1f)
     if (n < 2 || width <= 0f || height <= 0f || safeScale <= 0f) return
@@ -369,6 +370,181 @@ internal fun populateMasteringHorizonPaths(
         upperClipPath.lineTo(0f, 0f)
         upperClipPath.close()
     }
+}
+
+/**
+ * Vulkan-safe linear fill polygon builder (`Path.rewind()` + straight `lineTo`, zero cubic tessellation).
+ * Across 148 smoothed vertices (~2.6dp/segment), linear fill polygons are visually indistinguishable from
+ * cubic splines while reusing native vertex storage in place and eliminating 60fps `SkPath` cache churn.
+ */
+internal fun populateLinearFillPath(
+    vertices: FloatArray,
+    width: Float,
+    height: Float,
+    topInsetPx: Float,
+    fillPath: Path,
+    heightScale: Float = 1f,
+) {
+    fillPath.rewind()
+    val n = vertices.size
+    val safeScale = heightScale.coerceIn(0f, 1f)
+    if (n < 2 || width <= 0f || height <= 0f || safeScale <= 0f) return
+    val usableHeight = (height - topInsetPx).coerceAtLeast(0f) * safeScale
+    val dx = width / (n - 1).toFloat()
+
+    fillPath.moveTo(0f, height - vertices[0].coerceIn(0f, 1f) * usableHeight)
+    for (i in 1 until n) {
+        val x = if (i == n - 1) width else i * dx
+        val y = height - vertices[i].coerceIn(0f, 1f) * usableHeight
+        fillPath.lineTo(x, y)
+    }
+    fillPath.lineTo(width, height)
+    fillPath.lineTo(0f, height)
+    fillPath.close()
+}
+
+private fun emitPositiveDeltaRuns(
+    top: FloatArray,
+    bot: FloatArray,
+    n: Int,
+    width: Float,
+    height: Float,
+    usableHeight: Float,
+    outPath: Path,
+): Int {
+    outPath.rewind()
+    if (n < 2 || width <= 0f || usableHeight <= 0f) return 0
+    val dx = width / (n - 1).toFloat()
+    val eps = 1e-4f
+    fun xAt(idx: Int): Float = if (idx == n - 1) width else idx * dx
+    fun yTopAt(idx: Int): Float = height - top[idx].coerceIn(0f, 1f) * usableHeight
+    fun yBotAt(idx: Int): Float = height - bot[idx].coerceIn(0f, 1f) * usableHeight
+    fun diffAt(idx: Int): Float = top[idx].coerceIn(0f, 1f) - bot[idx].coerceIn(0f, 1f)
+
+    var runCount = 0
+    var i = 0
+    while (i < n) {
+        while (i < n && diffAt(i) <= eps) i++
+        if (i >= n) break
+
+        val runStart = i
+        while (i + 1 < n && diffAt(i + 1) > eps) i++
+        val runEnd = i
+
+        val hasLeftCross = runStart > 0 && diffAt(runStart - 1) < 0f
+        if (hasLeftCross) {
+            val dPrev = diffAt(runStart - 1)
+            val dCur = diffAt(runStart)
+            val t = (-dPrev / (dCur - dPrev)).coerceIn(0f, 1f)
+            val xPrev = xAt(runStart - 1)
+            val xCur = xAt(runStart)
+            val yPrev = yBotAt(runStart - 1)
+            val yCur = yBotAt(runStart)
+            outPath.moveTo(xPrev + (xCur - xPrev) * t, yPrev + (yCur - yPrev) * t)
+            outPath.lineTo(xCur, yTopAt(runStart))
+        } else if (runStart > 0) {
+            outPath.moveTo(xAt(runStart - 1), yTopAt(runStart - 1))
+            outPath.lineTo(xAt(runStart), yTopAt(runStart))
+        } else {
+            outPath.moveTo(xAt(runStart), yTopAt(runStart))
+        }
+
+        for (k in (runStart + 1)..runEnd) {
+            outPath.lineTo(xAt(k), yTopAt(k))
+        }
+
+        val hasRightCross = runEnd + 1 < n && diffAt(runEnd + 1) < 0f
+        if (hasRightCross) {
+            val dCur = diffAt(runEnd)
+            val dNext = diffAt(runEnd + 1)
+            val t = (dCur / (dCur - dNext)).coerceIn(0f, 1f)
+            val xCur = xAt(runEnd)
+            val xNext = xAt(runEnd + 1)
+            val yCur = yBotAt(runEnd)
+            val yNext = yBotAt(runEnd + 1)
+            outPath.lineTo(xCur + (xNext - xCur) * t, yCur + (yNext - yCur) * t)
+        } else if (runEnd + 1 < n) {
+            outPath.lineTo(xAt(runEnd + 1), yBotAt(runEnd + 1))
+        }
+
+        for (k in runEnd downTo runStart) {
+            outPath.lineTo(xAt(k), yBotAt(k))
+        }
+        if (!hasLeftCross && runStart > 0) {
+            outPath.lineTo(xAt(runStart - 1), yBotAt(runStart - 1))
+        }
+        outPath.close()
+        runCount++
+        i = runEnd + 1
+    }
+    return runCount
+}
+
+/**
+ * Zero-`clipPath` geometric Pre/Post-DSP delta polygon builder.
+ * Computes exact segment-crossing polygons for Boost (`Post > Pre`) and Cut (`Post < Pre`) in place
+ * using `Path.rewind()`, avoiding concave `clipPath` Vulkan stencil-mask allocations on Android 17.
+ *
+ * Returns bitmask: bit 0 (`1`) = boost regions emitted, bit 1 (`2`) = cut regions emitted.
+ */
+internal fun populateDualTraceDeltaPaths(
+    preVertices: FloatArray,
+    postVertices: FloatArray,
+    width: Float,
+    height: Float,
+    topInsetPx: Float,
+    heightScale: Float,
+    boostPath: Path,
+    cutPath: Path,
+): Int {
+    val n = min(preVertices.size, postVertices.size)
+    val safeScale = heightScale.coerceIn(0f, 1f)
+    val usableHeight = (height - topInsetPx).coerceAtLeast(0f) * safeScale
+    val boostRuns = emitPositiveDeltaRuns(postVertices, preVertices, n, width, height, usableHeight, boostPath)
+    val cutRuns = emitPositiveDeltaRuns(preVertices, postVertices, n, width, height, usableHeight, cutPath)
+    return (if (boostRuns > 0) 1 else 0) or (if (cutRuns > 0) 2 else 0)
+}
+
+/**
+ * Builds connected `drawLines` vertex segments `[x0, y0, x1, y1, ...]` into pre-allocated [outLines]
+ * without touching `SkPath`, skipping silent floor segments (`v0 <= floorSkipThreshold && v1 <= floorSkipThreshold`)
+ * so zero baseline wire is emitted. Returns float count written (multiple of 4).
+ */
+internal fun populateHorizonLineSegments(
+    vertices: FloatArray,
+    width: Float,
+    height: Float,
+    topInsetPx: Float,
+    heightScale: Float,
+    outLines: FloatArray,
+    floorSkipThreshold: Float = 0.004f,
+): Int {
+    val n = vertices.size
+    val safeScale = heightScale.coerceIn(0f, 1f)
+    if (n < 2 || width <= 0f || height <= 0f || safeScale <= 0f) return 0
+    val usableHeight = (height - topInsetPx).coerceAtLeast(0f) * safeScale
+    if (usableHeight <= 0f) return 0
+    val dx = width / (n - 1).toFloat()
+    val maxFloats = outLines.size and 3.inv()
+    var cursor = 0
+    var x0 = 0f
+    var v0 = vertices[0].coerceIn(0f, 1f)
+    var y0 = height - v0 * usableHeight
+    for (i in 1 until n) {
+        val x1 = if (i == n - 1) width else i * dx
+        val v1 = vertices[i].coerceIn(0f, 1f)
+        val y1 = height - v1 * usableHeight
+        if ((v0 > floorSkipThreshold || v1 > floorSkipThreshold) && cursor + 4 <= maxFloats) {
+            outLines[cursor++] = x0
+            outLines[cursor++] = y0
+            outLines[cursor++] = x1
+            outLines[cursor++] = y1
+        }
+        x0 = x1
+        v0 = v1
+        y0 = y1
+    }
+    return cursor
 }
 
 /**
@@ -529,18 +705,18 @@ internal fun rememberMasteringHorizonRtaState(
         }
     }
 
-    // 전역 출력 믹스(세션 0) 우선 + 플레이어 세션 자동 폴백 Post-DSP Visualizer 라이프사이클
+    // 전역 출력 믹스(세션 0) 우선 + 플레이어 세션 자동 폴백 Post-DSP Visualizer 비동기 라이프사이클
     DisposableEffect(audioActive, dspCompareEnabled, resolvedSessionId) {
         if (audioActive && dspCompareEnabled) {
             postProcessor.reset()
-            postCapture.start(context, fallbackSessionId = resolvedSessionId)
+            postCapture.startAsync(context, fallbackSessionId = resolvedSessionId)
             onDispose {
-                postCapture.stop()
+                postCapture.stopAsync()
                 postProcessor.reset()
                 state.postSignalActive = false
             }
         } else {
-            postCapture.stop()
+            postCapture.stopAsync()
             postProcessor.reset()
             state.postSignalActive = false
             onDispose { }
@@ -549,7 +725,7 @@ internal fun rememberMasteringHorizonRtaState(
 
     DisposableEffect(renderEligible) {
         if (!renderEligible) {
-            postCapture.stop()
+            postCapture.stopAsync()
             postProcessor.reset()
             state.resetToSilence()
         }
@@ -615,7 +791,6 @@ internal fun rememberMasteringHorizonRtaState(
                 if (compareOn && isPlaying && postCapture.isRunning) {
                     val preHasSignal = !state.activeFrame.isZero() && !state.activeFrame.isBelowSilenceGate()
                     postCapture.checkSilenceFallback(
-                        context = context,
                         fallbackSessionId = audioSessionIdRef.value,
                         preSignalActive = preHasSignal,
                     )
@@ -769,8 +944,9 @@ internal fun MasteringHorizonRtaLayer(
     val effectiveGhost = resolveEffectiveGhostPeakEnabled(ghostPeakEnabled, dspCompareEnabled)
     val density = LocalDensity.current
     val view = LocalView.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp.toFloat().coerceAtLeast(240f)
     val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val cornerSafePadDp = remember(view, navBottomDp, density.density) {
+    val cornerSafePadDp = remember(view, navBottomDp, density.density, screenWidthDp) {
         val navBottomPx = with(density) { navBottomDp.toPx() }
         val (blRadiusPx, brRadiusPx) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val insets = view.rootWindowInsets
@@ -785,6 +961,7 @@ internal fun MasteringHorizonRtaLayer(
             bottomRightRadiusPx = brRadiusPx,
             navBarBottomPx = navBottomPx,
             density = density.density,
+            screenWidthDp = screenWidthDp,
         ).dp
     }
 
@@ -799,46 +976,54 @@ internal fun MasteringHorizonRtaLayer(
                 .padding(horizontal = cornerSafePadDp)
                 .testTag("mastering_horizon_rta")
                 .drawWithCache {
-                    val strokePath = Path()
                     val fillPath = Path()
-                    val ghostPath = Path()
-                    val postStrokePath = Path()
                     val postFillPath = Path()
-                    val preUpperClipPath = Path()
-                    val postUpperClipPath = Path()
+                    val boostDeltaPath = Path()
+                    val cutDeltaPath = Path()
+                    val lineSegments = FloatArray((RtaConfig.VERTEX_COUNT - 1).coerceAtLeast(1) * 4)
 
                     val topInsetPx = 1.5.dp.toPx()
-                    val mainStroke = Stroke(
-                        width = RtaConfig.STROKE_WIDTH_DP.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    )
-                    val ghostStroke = Stroke(
-                        width = RtaConfig.GHOST_PEAK_STROKE_DP.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    )
-                    val preRefStroke = Stroke(
-                        width = RtaConfig.PRE_TRACE_STROKE_DP.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    )
-                    val postMainStroke = Stroke(
-                        width = RtaConfig.POST_TRACE_STROKE_DP.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    )
+                    val floorZeroPx = RtaConfig.RTA_FLOOR_ZERO_DP.dp.toPx()
+                    val floorY = (size.height - floorZeroPx).coerceAtLeast(topInsetPx + 1f)
+
+                    val mainLinePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                        style = AndroidPaint.Style.STROKE
+                        strokeCap = AndroidPaint.Cap.ROUND
+                        strokeWidth = RtaConfig.STROKE_WIDTH_DP.dp.toPx()
+                        color = android.graphics.Color.WHITE
+                    }
+                    val ghostLinePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                        style = AndroidPaint.Style.STROKE
+                        strokeCap = AndroidPaint.Cap.ROUND
+                        strokeWidth = RtaConfig.GHOST_PEAK_STROKE_DP.dp.toPx()
+                        color = android.graphics.Color.WHITE
+                    }
+                    val preRefLinePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                        style = AndroidPaint.Style.STROKE
+                        strokeCap = AndroidPaint.Cap.ROUND
+                        strokeWidth = RtaConfig.PRE_TRACE_STROKE_DP.dp.toPx()
+                        color = android.graphics.Color.WHITE
+                    }
+                    val postMainLinePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                        style = AndroidPaint.Style.STROKE
+                        strokeCap = AndroidPaint.Cap.ROUND
+                        strokeWidth = RtaConfig.POST_TRACE_STROKE_DP.dp.toPx()
+                        color = android.graphics.Color.WHITE
+                    }
+
+                    // 2-stop analytic vertical gradients (zero 1D color-table texture uploads on Vulkan)
+                    // fading cleanly to 0 alpha at floorY so the bottom edge never leaves a seam or wire.
                     val fillBrush = Brush.verticalGradient(
                         0.0f to smoothTint.copy(alpha = RtaConfig.FILL_TOP_ALPHA),
-                        1.0f to smoothTint.copy(alpha = RtaConfig.FILL_BOTTOM_ALPHA),
+                        1.0f to Color.Transparent,
                         startY = topInsetPx,
-                        endY = size.height,
+                        endY = floorY,
                     )
                     val postSmokeBrush = Brush.verticalGradient(
                         0.0f to Color.White.copy(alpha = RtaConfig.POST_FILL_TOP_ALPHA),
-                        1.0f to Color.White.copy(alpha = RtaConfig.POST_FILL_BOTTOM_ALPHA),
+                        1.0f to Color.Transparent,
                         startY = topInsetPx,
-                        endY = size.height,
+                        endY = floorY,
                     )
                     val boostDeltaColor = Color(RtaConfig.BOOST_DELTA_COLOR_ARGB)
                     val cutDeltaColor = Color(RtaConfig.CUT_DELTA_COLOR_ARGB)
@@ -849,7 +1034,7 @@ internal fun MasteringHorizonRtaLayer(
                         val morphHeight = heightScaleProvider().coerceIn(0f, 1f)
                         val morphAlpha = alphaScaleProvider().coerceIn(0f, 1f)
                         val gateAlpha = rtaState.silenceGateAlpha.coerceIn(0f, 1f)
-                        val vis = visAlphaState.value * morphAlpha * gateAlpha
+                        val vis = (visAlphaState.value * morphAlpha * gateAlpha).coerceIn(0f, 1f)
                         if (vis <= 0.002f || morphHeight <= 0.002f || rtaState.isAtRest()) return@onDrawBehind
 
                         val dualTraceActive = dspCompareEnabled &&
@@ -857,108 +1042,135 @@ internal fun MasteringHorizonRtaLayer(
                             !rtaState.postFrame.isZero() &&
                             !rtaState.activeFrame.isZero()
 
-                        if (dualTraceActive) {
-                            populateMasteringHorizonPaths(
-                                vertices = rtaState.activeFrame.vertices,
-                                width = size.width,
-                                height = size.height,
-                                topInsetPx = topInsetPx,
-                                strokePath = strokePath,
-                                fillPath = fillPath,
-                                heightScale = morphHeight,
-                                upperClipPath = preUpperClipPath,
-                            )
-                            populateMasteringHorizonPaths(
-                                vertices = rtaState.postFrame.vertices,
-                                width = size.width,
-                                height = size.height,
-                                topInsetPx = topInsetPx,
-                                strokePath = postStrokePath,
-                                fillPath = postFillPath,
-                                heightScale = morphHeight,
-                                upperClipPath = postUpperClipPath,
-                            )
+                        // Single hardware scissor clip at floorY suppresses any baseline wire without multi-stop shaders.
+                        clipRect(left = 0f, top = 0f, right = size.width, bottom = floorY) {
+                            if (dualTraceActive) {
+                                populateLinearFillPath(
+                                    vertices = rtaState.postFrame.vertices,
+                                    width = size.width,
+                                    height = size.height,
+                                    topInsetPx = topInsetPx,
+                                    fillPath = postFillPath,
+                                    heightScale = morphHeight,
+                                )
+                                val deltaMask = populateDualTraceDeltaPaths(
+                                    preVertices = rtaState.activeFrame.vertices,
+                                    postVertices = rtaState.postFrame.vertices,
+                                    width = size.width,
+                                    height = size.height,
+                                    topInsetPx = topInsetPx,
+                                    heightScale = morphHeight,
+                                    boostPath = boostDeltaPath,
+                                    cutPath = cutDeltaPath,
+                                )
 
-                            // 1. Post-DSP 하단 스모크 채움 (white @ 0.09f -> 0.01f)
-                            drawPath(
-                                path = postFillPath,
-                                brush = postSmokeBrush,
-                                alpha = vis,
-                            )
-
-                            // 2. Boost Delta Fill (Post > Pre): Above(Pre) ∩ PostFill -> 쿨 플래티넘 (#DCE3EC @ 0.16f)
-                            clipPath(preUpperClipPath) {
+                                // 1. Post-DSP 하단 스모크 채움 (2-stop analytic gradient -> 0 alpha at floorY)
                                 drawPath(
                                     path = postFillPath,
-                                    color = boostDeltaColor.copy(alpha = RtaConfig.BOOST_DELTA_ALPHA * vis),
+                                    brush = postSmokeBrush,
+                                    alpha = vis,
                                 )
-                            }
 
-                            // 3. Cut Delta Fill (Post < Pre): Above(Post) ∩ PreFill -> 웜 앰버 (#D49A5A @ 0.09f)
-                            clipPath(postUpperClipPath) {
-                                drawPath(
-                                    path = fillPath,
-                                    color = cutDeltaColor.copy(alpha = RtaConfig.CUT_DELTA_ALPHA * vis),
-                                )
-                            }
+                                // 2. Boost Delta Fill (Post > Pre): 쿨 플래티넘 (#DCE3EC @ 0.16f, zero clipPath)
+                                if ((deltaMask and 1) != 0) {
+                                    drawPath(
+                                        path = boostDeltaPath,
+                                        color = boostDeltaColor.copy(alpha = (RtaConfig.BOOST_DELTA_ALPHA * vis).coerceIn(0f, 1f)),
+                                    )
+                                }
 
-                            // 4. Pre-DSP (원음 레퍼런스): 채움 없음 · 0.75.dp 극세사 고스트 실선 (white @ 0.20f)
-                            drawPath(
-                                path = strokePath,
-                                color = Color.White.copy(alpha = RtaConfig.PRE_TRACE_ALPHA * vis),
-                                style = preRefStroke,
-                            )
+                                // 3. Cut Delta Fill (Post < Pre): 웜 앰버 (#D49A5A @ 0.09f, zero clipPath)
+                                if ((deltaMask and 2) != 0) {
+                                    drawPath(
+                                        path = cutDeltaPath,
+                                        color = cutDeltaColor.copy(alpha = (RtaConfig.CUT_DELTA_ALPHA * vis).coerceIn(0f, 1f)),
+                                    )
+                                }
 
-                            // 5. Post-DSP (메인 출력): 1.15.dp 선명한 실버-화이트 곡선 (#FFFFFF @ 0.42..0.50f)
-                            val postPeakBoost = (RtaConfig.POST_TRACE_PEAK_ALPHA - RtaConfig.POST_TRACE_BASE_ALPHA) *
-                                rtaState.postFrame.peakEnergy.coerceIn(0f, 1f)
-                            val postAlpha = (RtaConfig.POST_TRACE_BASE_ALPHA + postPeakBoost) * vis
-                            drawPath(
-                                path = postStrokePath,
-                                color = Color.White.copy(alpha = postAlpha),
-                                style = postMainStroke,
-                            )
-                        } else {
-                            if (!rtaState.activeFrame.isZero()) {
-                                populateMasteringHorizonPaths(
+                                // 4. Pre-DSP (원음 레퍼런스): 0.75.dp 고스트 실선 via batched drawLines (zero SkPath stroke)
+                                val preLineFloats = populateHorizonLineSegments(
                                     vertices = rtaState.activeFrame.vertices,
                                     width = size.width,
                                     height = size.height,
                                     topInsetPx = topInsetPx,
-                                    strokePath = strokePath,
-                                    fillPath = fillPath,
                                     heightScale = morphHeight,
+                                    outLines = lineSegments,
                                 )
-                                drawPath(
-                                    path = fillPath,
-                                    brush = fillBrush,
-                                    alpha = vis,
-                                )
-                                val peakBoost = (RtaConfig.STROKE_PEAK_ALPHA - RtaConfig.STROKE_BASE_ALPHA) *
-                                    rtaState.activeFrame.peakEnergy.coerceIn(0f, 1f)
-                                val strokeAlpha = (RtaConfig.STROKE_BASE_ALPHA + peakBoost) * vis
-                                drawPath(
-                                    path = strokePath,
-                                    color = Color.White.copy(alpha = strokeAlpha),
-                                    style = mainStroke,
-                                )
-                            }
+                                if (preLineFloats > 0) {
+                                    preRefLinePaint.alpha = ((RtaConfig.PRE_TRACE_ALPHA * vis).coerceIn(0f, 1f) * 255f).toInt()
+                                    drawIntoCanvas { canvas ->
+                                        canvas.nativeCanvas.drawLines(lineSegments, 0, preLineFloats, preRefLinePaint)
+                                    }
+                                }
 
-                            if (effectiveGhost && rtaState.ghostPeakMax >= RtaConfig.PAUSE_ZERO_EPSILON) {
-                                populateMasteringHorizonPaths(
-                                    vertices = rtaState.ghostPeaks,
+                                // 5. Post-DSP (메인 출력): 1.15.dp 실버-화이트 곡선 via batched drawLines
+                                val postLineFloats = populateHorizonLineSegments(
+                                    vertices = rtaState.postFrame.vertices,
                                     width = size.width,
                                     height = size.height,
                                     topInsetPx = topInsetPx,
-                                    strokePath = ghostPath,
-                                    fillPath = null,
                                     heightScale = morphHeight,
+                                    outLines = lineSegments,
                                 )
-                                drawPath(
-                                    path = ghostPath,
-                                    color = Color.White.copy(alpha = RtaConfig.GHOST_PEAK_ALPHA * vis),
-                                    style = ghostStroke,
-                                )
+                                if (postLineFloats > 0) {
+                                    val postPeakBoost = (RtaConfig.POST_TRACE_PEAK_ALPHA - RtaConfig.POST_TRACE_BASE_ALPHA) *
+                                        rtaState.postFrame.peakEnergy.coerceIn(0f, 1f)
+                                    val postAlpha = ((RtaConfig.POST_TRACE_BASE_ALPHA + postPeakBoost) * vis).coerceIn(0f, 1f)
+                                    postMainLinePaint.alpha = (postAlpha * 255f).toInt()
+                                    drawIntoCanvas { canvas ->
+                                        canvas.nativeCanvas.drawLines(lineSegments, 0, postLineFloats, postMainLinePaint)
+                                    }
+                                }
+                            } else {
+                                if (!rtaState.activeFrame.isZero()) {
+                                    populateLinearFillPath(
+                                        vertices = rtaState.activeFrame.vertices,
+                                        width = size.width,
+                                        height = size.height,
+                                        topInsetPx = topInsetPx,
+                                        fillPath = fillPath,
+                                        heightScale = morphHeight,
+                                    )
+                                    drawPath(
+                                        path = fillPath,
+                                        brush = fillBrush,
+                                        alpha = vis,
+                                    )
+                                    val mainLineFloats = populateHorizonLineSegments(
+                                        vertices = rtaState.activeFrame.vertices,
+                                        width = size.width,
+                                        height = size.height,
+                                        topInsetPx = topInsetPx,
+                                        heightScale = morphHeight,
+                                        outLines = lineSegments,
+                                    )
+                                    if (mainLineFloats > 0) {
+                                        val peakBoost = (RtaConfig.STROKE_PEAK_ALPHA - RtaConfig.STROKE_BASE_ALPHA) *
+                                            rtaState.activeFrame.peakEnergy.coerceIn(0f, 1f)
+                                        val strokeAlpha = ((RtaConfig.STROKE_BASE_ALPHA + peakBoost) * vis).coerceIn(0f, 1f)
+                                        mainLinePaint.alpha = (strokeAlpha * 255f).toInt()
+                                        drawIntoCanvas { canvas ->
+                                            canvas.nativeCanvas.drawLines(lineSegments, 0, mainLineFloats, mainLinePaint)
+                                        }
+                                    }
+                                }
+
+                                if (effectiveGhost && rtaState.ghostPeakMax >= RtaConfig.PAUSE_ZERO_EPSILON) {
+                                    val ghostLineFloats = populateHorizonLineSegments(
+                                        vertices = rtaState.ghostPeaks,
+                                        width = size.width,
+                                        height = size.height,
+                                        topInsetPx = topInsetPx,
+                                        heightScale = morphHeight,
+                                        outLines = lineSegments,
+                                    )
+                                    if (ghostLineFloats > 0) {
+                                        ghostLinePaint.alpha = ((RtaConfig.GHOST_PEAK_ALPHA * vis).coerceIn(0f, 1f) * 255f).toInt()
+                                        drawIntoCanvas { canvas ->
+                                            canvas.nativeCanvas.drawLines(lineSegments, 0, ghostLineFloats, ghostLinePaint)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -998,12 +1210,11 @@ internal fun NoctLogFreqScaleOverlay(
         isPlaying -> RtaConfig.FREQ_SCALE_ACTIVE_ALPHA
         else -> RtaConfig.FREQ_SCALE_PAUSED_ALPHA
     }
-    val labelAlpha by animateFloatAsState(
+    val labelAlphaState = animateFloatAsState(
         targetValue = targetLabelAlpha,
         animationSpec = tween(durationMillis = RtaConfig.MORPH_DURATION_MS, easing = FastOutSlowInEasing),
         label = "noctFreqScaleAlpha",
     )
-    if (labelAlpha <= 0.002f) return
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val textMeasurer = rememberTextMeasurer()
@@ -1039,7 +1250,7 @@ internal fun NoctLogFreqScaleOverlay(
                 val minorTickH = RtaConfig.FREQ_SCALE_MINOR_TICK_HEIGHT_DP.dp.toPx()
                 val labelTopY = majorTickH + 1.5.dp.toPx()
                 onDrawBehind {
-                    val alpha = labelAlpha.coerceIn(0f, RtaConfig.FREQ_SCALE_ACTIVE_ALPHA)
+                    val alpha = labelAlphaState.value.coerceIn(0f, RtaConfig.FREQ_SCALE_ACTIVE_ALPHA)
                     if (alpha <= 0.002f) return@onDrawBehind
                     val breathRatio = (alpha / RtaConfig.FREQ_SCALE_ACTIVE_ALPHA).coerceIn(0f, 1f)
                     val majorTickColor = Color.White.copy(alpha = RtaConfig.FREQ_SCALE_MAJOR_TICK_ALPHA * breathRatio)

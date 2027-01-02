@@ -190,9 +190,8 @@ open class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
-        }
+        // Keep default 8-bit sRGB (RGBA_8888) color mode instead of COLOR_MODE_WIDE_COLOR_GAMUT (RGBA_F16),
+        // which doubles window and Vulkan offscreen layer memory on high-density displays.
         super.onCreate(savedInstanceState)
         // Prism TV (1.8.0): on a TV, Prism's screens are TvActivity's (made for a remote); whatever opened this one (a
         // link, the media notification, an old shortcut) opens that instead.
@@ -744,6 +743,11 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 if (settings.hideStatusBarPlayer) bars.apply(rootView, bars.hidden(c.settings.current))
             }
             val modalOverlayOpen by com.prism.music.custom.CustomMoodEffects.overlayPausedFlow.collectAsState()
+            LaunchedEffect(modalOverlayOpen) {
+                if (modalOverlayOpen) {
+                    com.prism.music.playback.AudioDiagnostics.logMemorySnapshot("modal-open")
+                }
+            }
             val modalGlassEnabled = com.prism.music.custom.CustomLiquidGlass.isEnabled()
             val modalBackdropBlurEnabled = modalOverlayOpen &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&

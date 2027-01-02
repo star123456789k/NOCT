@@ -2257,8 +2257,10 @@ fun LyricsPanel(
         return
     }
 
-    // Focus blur at the strength picked (Settings → Lyrics; 1 is 1.7's), on Android 12 and later.
-    val canBlur = Build.VERSION.SDK_INT >= 31 && look.blur > 0f
+    // Focus blur at the strength picked (Settings → Lyrics; 1 is 1.7's), on Android 12..15.
+    // On Android 16/17 (API 36+) animated unbounded Modifier.blur on every LazyColumn lyric row allocates
+    // Vulkan RenderEffect offscreen surfaces per scroll/line tick, so stay sharp there.
+    val canBlur = Build.VERSION.SDK_INT in 31..35 && look.blur > 0f
     val scale = settings.lyrics.scale * look.sizeScale
     // The sung word's weight moves along the lyrics' typeface's axis: any font Prism ships (not System or an imported one).
     val lyricsChoice = if (settings.lyrics.font.isEmpty()) settings.fontChoice
@@ -2411,7 +2413,7 @@ fun LyricsPanel(
                             when { centred && !line.alignEnd -> 0.5f; line.alignEnd != rtl -> 1f; else -> 0f }, 0.5f,
                         )
                     }
-                    .blur(blur, BlurredEdgeTreatment.Unbounded)
+                    .then(if (blur > 0.dp) Modifier.blur(blur, BlurredEdgeTreatment.Unbounded) else Modifier)
                     // The line being sung reads as selected (TalkBack, and the tests: #308).
                     .semantics { selected = isActive }
                     .clickable(press, indication = null, enabled = synced && !hidden) { haptics.lyricMicroTap(); c.player.seekToLyric(line.timeMs); browsing = false },

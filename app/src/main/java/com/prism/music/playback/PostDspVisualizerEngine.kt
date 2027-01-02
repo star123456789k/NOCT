@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.media.audiofx.Visualizer
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.ln
@@ -405,8 +407,10 @@ internal class TimedPostFftRing(
     private var writeCursor: Int = 0
     private var count: Int = 0
     private var seqCounter: Long = 0L
+    @Volatile
     var latestPushUptimeMs: Long = 0L
         private set
+    @Volatile
     var latestEnergyUptimeMs: Long = 0L
         private set
 
@@ -492,10 +496,17 @@ internal class TimedPostFftRing(
  */
 internal class GlobalMixPostDspCapture {
     private val lock = Any()
+    private val lifecycleGen = AtomicLong(0L)
     private var visualizer: Visualizer? = null
     private val ring = TimedPostFftRing(capacity = 64, maxBytes = 1024)
+    @Volatile
     private var startedUptimeMs: Long = 0L
+    @Volatile
     private var triedAppSessionFallback: Boolean = false
+    @Volatile
+    private var cachedPermissionGranted: Boolean = false
+    @Volatile
+    private var fallbackPending: Boolean = false
 
     @Volatile
     var isRunning: Boolean = false
@@ -505,11 +516,73 @@ internal class GlobalMixPostDspCapture {
     var activeSessionId: Int = -1
         private set
 
+    /**
+     * 메인 스레드 블로킹(Binder 권한 IPC 및 AudioFlinger `Visualizer` 동기 생성)을 피하기 위해
+     * 전용 백그라운드 데몬 스레드에서 Post-DSP 캡처를 비동기 시작합니다.
+     */
+    fun startAsync(
+        context: Context,
+        fallbackSessionId: Int = 0,
+    ) {
+        val appCtx = context.applicationContext ?: context
+        val gen = lifecycleGen.incrementAndGet()
+        ioExecutor.execute {
+            if (lifecycleGen.get() != gen) return@execute
+            val granted = hasRecordAudioPermission(appCtx)
+            cachedPermissionGranted = granted
+            if (!granted) {
+                synchronized(lock) {
+                    if (lifecycleGen.get() == gen) {
+                        stopLocked(PostDspCaptureStatus.PERMISSION_REQUIRED)
+                    }
+                }
+                return@execute
+            }
+            synchronized(lock) {
+                if (lifecycleGen.get() != gen) return@execute
+                if (isRunning && visualizer != null) return@execute
+                stopLocked(PostDspCaptureStatus.IDLE)
+                triedAppSessionFallback = false
+                fallbackPending = false
+                if (startSessionLocked(GLOBAL_OUTPUT_MIX_SESSION_ID)) {
+                    PostDspCaptureTelemetry.update(PostDspCaptureStatus.CAPTURING_GLOBAL_MIX)
+                    return@execute
+                }
+                if (fallbackSessionId > 0) {
+                    triedAppSessionFallback = true
+                    if (startSessionLocked(fallbackSessionId)) {
+                        PostDspCaptureTelemetry.update(PostDspCaptureStatus.CAPTURING_APP_SESSION)
+                        return@execute
+                    }
+                }
+                PostDspCaptureTelemetry.update(PostDspCaptureStatus.UNAVAILABLE_FALLBACK)
+            }
+        }
+    }
+
+    /**
+     * 메인 스레드 블로킹 없이 Post-DSP 캡처를 즉시 비활성화하고 백그라운드 스레드에서 `Visualizer`를 해제합니다.
+     */
+    fun stopAsync(status: PostDspCaptureStatus = PostDspCaptureStatus.IDLE) {
+        val gen = lifecycleGen.incrementAndGet()
+        isRunning = false
+        fallbackPending = false
+        ioExecutor.execute {
+            synchronized(lock) {
+                if (lifecycleGen.get() != gen) return@execute
+                stopLocked(status)
+            }
+        }
+    }
+
     fun start(
         context: Context,
         fallbackSessionId: Int = 0,
     ): Boolean {
-        if (!hasRecordAudioPermission(context)) {
+        lifecycleGen.incrementAndGet()
+        val granted = hasRecordAudioPermission(context)
+        cachedPermissionGranted = granted
+        if (!granted) {
             stop(PostDspCaptureStatus.PERMISSION_REQUIRED)
             return false
         }
@@ -517,6 +590,7 @@ internal class GlobalMixPostDspCapture {
             if (isRunning && visualizer != null) return true
             stopLocked(PostDspCaptureStatus.IDLE)
             triedAppSessionFallback = false
+            fallbackPending = false
             if (startSessionLocked(GLOBAL_OUTPUT_MIX_SESSION_ID)) {
                 PostDspCaptureTelemetry.update(PostDspCaptureStatus.CAPTURING_GLOBAL_MIX)
                 return true
@@ -536,25 +610,45 @@ internal class GlobalMixPostDspCapture {
     /**
      * 전역 믹스(세션 `0`)가 열렸지만 OEM/출력 경로 특성으로 Pre-DSP 활성 재생 중에도
      * `POST_DSP_SILENCE_FALLBACK_MS`(800ms) 이상 연속 무음 FFT만 반환할 경우 플레이어 세션으로 1회 자동 전환합니다.
+     *
+     * 60fps 렌더 프레임 루프에서 호출되므로 Binder 권한 IPC나 동기 `Visualizer` I/O를 절대 수행하지 않으며,
+     * 락 없는 빠른 검사 후 조건 충족 시에만 백그라운드 스레드에서 세션을 전환합니다.
      */
     fun checkSilenceFallback(
-        context: Context,
         fallbackSessionId: Int,
         preSignalActive: Boolean,
         nowUptimeMs: Long = SystemClock.uptimeMillis(),
     ) {
-        if (!preSignalActive || fallbackSessionId <= 0) return
-        if (!hasRecordAudioPermission(context)) return
-        synchronized(lock) {
-            if (!isRunning || activeSessionId != GLOBAL_OUTPUT_MIX_SESSION_ID || triedAppSessionFallback) return
-            val refMs = if (ring.latestEnergyUptimeMs > 0L) ring.latestEnergyUptimeMs else startedUptimeMs
-            if (refMs > 0L && (nowUptimeMs - refMs) >= RtaConfig.POST_DSP_SILENCE_FALLBACK_MS) {
-                triedAppSessionFallback = true
-                stopLocked(PostDspCaptureStatus.IDLE)
-                if (startSessionLocked(fallbackSessionId)) {
-                    PostDspCaptureTelemetry.update(PostDspCaptureStatus.CAPTURING_APP_SESSION)
-                } else {
-                    PostDspCaptureTelemetry.update(PostDspCaptureStatus.UNAVAILABLE_FALLBACK)
+        if (!preSignalActive || fallbackSessionId <= 0 || !isRunning || !cachedPermissionGranted) return
+        if (activeSessionId != GLOBAL_OUTPUT_MIX_SESSION_ID || triedAppSessionFallback || fallbackPending) return
+        val energyMs = ring.latestEnergyUptimeMs
+        val refMs = if (energyMs > 0L) energyMs else startedUptimeMs
+        if (refMs <= 0L || (nowUptimeMs - refMs) < RtaConfig.POST_DSP_SILENCE_FALLBACK_MS) return
+
+        val gen = lifecycleGen.get()
+        fallbackPending = true
+        ioExecutor.execute {
+            synchronized(lock) {
+                try {
+                    if (lifecycleGen.get() != gen) return@execute
+                    if (!isRunning || activeSessionId != GLOBAL_OUTPUT_MIX_SESSION_ID || triedAppSessionFallback) {
+                        return@execute
+                    }
+                    val curEnergyMs = ring.latestEnergyUptimeMs
+                    val curRefMs = if (curEnergyMs > 0L) curEnergyMs else startedUptimeMs
+                    val curNowMs = SystemClock.uptimeMillis()
+                    if (curRefMs <= 0L || (curNowMs - curRefMs) < RtaConfig.POST_DSP_SILENCE_FALLBACK_MS) {
+                        return@execute
+                    }
+                    triedAppSessionFallback = true
+                    stopLocked(PostDspCaptureStatus.IDLE)
+                    if (startSessionLocked(fallbackSessionId)) {
+                        PostDspCaptureTelemetry.update(PostDspCaptureStatus.CAPTURING_APP_SESSION)
+                    } else {
+                        PostDspCaptureTelemetry.update(PostDspCaptureStatus.UNAVAILABLE_FALLBACK)
+                    }
+                } finally {
+                    fallbackPending = false
                 }
             }
         }
@@ -601,6 +695,8 @@ internal class GlobalMixPostDspCapture {
     }
 
     fun stop(status: PostDspCaptureStatus = PostDspCaptureStatus.IDLE) {
+        lifecycleGen.incrementAndGet()
+        fallbackPending = false
         synchronized(lock) {
             stopLocked(status)
         }
@@ -651,6 +747,10 @@ internal class GlobalMixPostDspCapture {
 
     companion object {
         const val GLOBAL_OUTPUT_MIX_SESSION_ID: Int = 0
+
+        private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "noct-post-dsp-viz").apply { isDaemon = true }
+        }
 
         fun hasRecordAudioPermission(context: Context): Boolean =
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==

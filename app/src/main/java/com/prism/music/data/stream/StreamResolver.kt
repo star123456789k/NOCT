@@ -118,8 +118,8 @@ class YouTubeStreamInterceptor(
     companion object {
         /** #514 (1.8.7.5): a 5xx is asked again twice, quickly; a third in a row gives the link up ([StreamResolver.fetched]). */
         val BUSY_PAUSES_MS = listOf(300L, 900L)
-        /** Larger chunk size for video streams to avoid stalling on frequent 1 MB range requests. */
-        private const val VIDEO_CHUNK_SIZE = 3L shl 20
+        /** Balanced chunk size (1.5 MB) for video streams: avoids throttling while keeping concurrent buffer memory bounded. */
+        internal const val VIDEO_CHUNK_SIZE = 1536L shl 10
         /** Streams above 12 MB or with a video MIME type use [VIDEO_CHUNK_SIZE]. */
         private const val VIDEO_CLEN_THRESHOLD = 12L shl 20
     }
@@ -179,6 +179,7 @@ class YouTubeStreamInterceptor(
             if (!serverBusy(resp.code) || stop()) return resp
             resp.close()
             pauseFor(pause)
+            if (stop()) throw java.io.InterruptedIOException("cancelled while retrying busy stream chunk")
             resp = again()
         }
         return resp
@@ -269,24 +270,58 @@ class YouTubeStreamInterceptor(
         private var current: Response? = first
         private var currentEnd = minOf(end, start + bodyChunkSize - 1)
         private var next: Pair<Long, Future<Response>>? = null
+        @Volatile private var closed = false
+        @Volatile private var prefetchCall: Call? = null
 
         private fun fetch(from: Long): Future<Response> {
             val to = minOf(end, from + bodyChunkSize - 1)
             val f = CompletableFuture<Response>()
+            if (closed) {
+                f.cancel(false)
+                return f
+            }
             val call = chunkClient.newCall(streamRequest(base, from, to, true))
-            f.whenComplete { _, _ -> if (f.isCancelled) call.cancel() }
+            prefetchCall = call
+            f.whenComplete { _, _ -> if (f.isCancelled || closed) call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) { f.completeExceptionally(e) }
                 override fun onResponse(call: Call, response: Response) {
+                    if (closed || f.isCancelled) {
+                        response.close()
+                        return
+                    }
                     if (response.code == 403) {
                         response.close()
-                        runCatching { chunkClient.newCall(streamRequest(base, from, to, true)).execute() }
-                            .onSuccess { if (!f.complete(it)) it.close() }.onFailure { f.completeExceptionally(it) }
+                        if (closed || f.isCancelled) return
+                        runCatching {
+                            val retryCall = chunkClient.newCall(streamRequest(base, from, to, true))
+                            prefetchCall = retryCall
+                            if (closed || f.isCancelled) {
+                                retryCall.cancel()
+                                throw java.io.InterruptedIOException("stream closed before 403 retry")
+                            }
+                            retryCall.execute()
+                        }.onSuccess {
+                            if (closed || !f.complete(it)) it.close()
+                        }.onFailure { f.completeExceptionally(it) }
                     } else if (serverBusy(response.code)) {
                         // #514: a later chunk's 5xx is asked again quickly too, as the first chunk's is.
-                        runCatching { whileBusy(response, { f.isDone }) { chunkClient.newCall(streamRequest(base, from, to, true)).execute() } }
-                            .onSuccess { if (!f.complete(it)) it.close() }.onFailure { f.completeExceptionally(it) }
-                    } else if (!f.complete(response)) response.close()
+                        runCatching {
+                            whileBusy(response, { closed || f.isDone || f.isCancelled }) {
+                                val retryCall = chunkClient.newCall(streamRequest(base, from, to, true))
+                                prefetchCall = retryCall
+                                if (closed || f.isCancelled) {
+                                    retryCall.cancel()
+                                    throw java.io.InterruptedIOException("stream closed before 5xx retry")
+                                }
+                                retryCall.execute()
+                            }
+                        }.onSuccess {
+                            if (closed || !f.complete(it)) it.close()
+                        }.onFailure { f.completeExceptionally(it) }
+                    } else if (closed || !f.complete(response)) {
+                        response.close()
+                    }
                 }
             })
             return f
@@ -306,11 +341,13 @@ class YouTubeStreamInterceptor(
         }.getOrElse { IOException(message) }
 
         private fun prefetch() {
+            if (closed) return
             val from = currentEnd + 1
             if (from <= end && next == null) next = from to fetch(from)
         }
 
         private fun open() {
+            if (closed) throw java.io.InterruptedIOException("stream closed")
             current?.close()
             current = null
             val pending = next?.takeIf { it.first == pos }
@@ -329,6 +366,10 @@ class YouTubeStreamInterceptor(
                 Thread.currentThread().interrupt()
                 throw java.io.InterruptedIOException()
             }
+            if (closed) {
+                resp.close()
+                throw java.io.InterruptedIOException("stream closed")
+            }
             if (!resp.isSuccessful) {
                 tell(base.url, resp)
                 resp.close()
@@ -346,7 +387,7 @@ class YouTubeStreamInterceptor(
 
         private val source = object : okio.Source {
             override fun read(sink: Buffer, byteCount: Long): Long {
-                if (pos > end) return -1
+                if (closed || pos > end) return -1
                 while (true) {
                     val openedFresh = current == null
                     val resp = current ?: run { open(); current!! }
@@ -367,8 +408,15 @@ class YouTubeStreamInterceptor(
 
             override fun timeout() = Timeout.NONE
             override fun close() {
+                closed = true
+                prefetchCall?.cancel()
+                prefetchCall = null
                 current?.close()
-                next?.second?.let { f -> f.cancel(true); if (f.isDone && !f.isCancelled) runCatching { f.get().close() } }
+                current = null
+                next?.second?.let { f ->
+                    f.cancel(true)
+                    if (f.isDone && !f.isCancelled) runCatching { f.get().close() }
+                }
                 next = null
             }
         }.buffer()

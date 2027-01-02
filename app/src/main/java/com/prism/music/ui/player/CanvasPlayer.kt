@@ -590,10 +590,16 @@ internal fun cropTransform(viewW: Float, viewH: Float, aspect: Float, bars: com.
     return floatArrayOf(frameW / viewW, frameH / viewH, -(left * frameW + spareX * cropX.coerceIn(0f, 1f)), -(top * frameH + spareY / 2f))
 }
 
+private val lastBottomFadeKey = java.util.WeakHashMap<android.view.View, Long>()
+
 /** Dissolve the bottom edge on the view's own node (a Compose mask can't reach video frames). */
 @RequiresApi(31)
 internal fun android.view.View.bottomFade(fraction: Float) {
-    if (fraction <= 0.001f || height <= 0) { setRenderEffect(null); return }
+    val key = if (fraction <= 0.001f || height <= 0) 0L
+    else (height.toLong() shl 16) or (fraction.coerceIn(0f, 1f) * 1000f).toInt().toLong()
+    if (lastBottomFadeKey[this] == key) return
+    lastBottomFadeKey[this] = key
+    if (key == 0L) { setRenderEffect(null); return }
     val h = height.toFloat()
     val gradient = LinearGradient(0f, h * (1f - fraction), 0f, h, android.graphics.Color.BLACK, android.graphics.Color.TRANSPARENT, Shader.TileMode.CLAMP)
     setRenderEffect(RenderEffect.createBlendModeEffect(RenderEffect.createOffsetEffect(0f, 0f), RenderEffect.createShaderEffect(gradient), BlendMode.DST_IN))
