@@ -263,10 +263,8 @@ fun SettingsPageScaffold(
     val mayGlow = remember(find) { !landed }
     if (found != null && !landed) LaunchedEffect(find) { listState.scrollToItem(first + found, landing); landed = true }
 
-    val scrollProgress = com.prism.music.ui.theme.obsidian.rememberContinuousScrollProgress(
-        listState = listState,
-        transitionRange = com.prism.music.ui.theme.obsidian.NoctContinuousHeaderTokens.TransitionRange,
-    )
+    val scrolled by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 60 } }
+    val bar by animateFloatAsState(if (scrolled) 1f else 0f, if (ui.reduceMotion) snap() else tween(220), label = "bar")
     // The preview's room in the list: how far below the bar's foot it starts (below 0: passing under the bar); null
     // until the list is laid out.
     val previewOffset = remember(listState, hasPreview) {
@@ -352,45 +350,45 @@ fun SettingsPageScaffold(
             }
         }
         if (preview != null) PinnedPreview(previewOffset, listState, full, statusTop + BAR, side, pinned, preview)
-        if (!pinned && hasBackdrop) TopScrollEdge(scrollProgress, BAR)
-        com.prism.music.ui.theme.obsidian.NoctContinuousSmokedHeader(
-            scrollProgress = scrollProgress,
-            barHeight = BAR,
-            showTopScrim = false,
-            forceSolid = pinned,
+        val barColor = if (com.prism.music.ui.theme.LocalIsDark.current) com.prism.music.ui.theme.obsidian.ObsidianColors.Canvas else scheme.surface
+        if (!pinned && hasBackdrop) TopScrollEdge({ bar }, BAR)
+        if (!pinned && !hasBackdrop) {
+            val anyScrolled by remember(listState) {
+                derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 4 }
+            }
+            val topScrimAlpha by animateFloatAsState(
+                if (anyScrolled) 1f else 0f,
+                if (ui.reduceMotion) snap() else tween(120),
+                label = "settingsTopScrim",
+            )
+            com.prism.music.ui.theme.obsidian.ObsidianTopFadeScrim(
+                height = statusTop + BAR + 64.dp,
+                color = barColor,
+                alphaProvider = { topScrimAlpha },
+            )
+        }
+        Box(
+            Modifier.fillMaxWidth()
+                .drawBehind {
+                    if (pinned) drawRect(barColor)
+                }
+                .statusBarsPadding().height(BAR),
         ) {
-            if (showBack) {
-                com.prism.music.ui.theme.obsidian.NoctHeaderIconButton(
-                    icon = PrismIcons.ArrowBack,
-                    contentDescription = tr(R.string.back),
-                    onClick = { if (onBack != null) onBack() else nav?.back() },
-                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp),
-                )
+            if (showBack) RoundAction(PrismIcons.ArrowBack, tr(R.string.back), Modifier.align(Alignment.CenterStart).padding(start = 12.dp), bare = true) {
+                if (onBack != null) onBack() else nav?.back()
             }
             // The small title gets all the room the bar's buttons leave (not twice the wider side's).
             val buttons = (if (onSearch != null) 1 else 0) + (if (reset != null || menu.isNotEmpty()) 1 else 0)
             BarTitle(
                 title, this@BoxWithConstraints.maxWidth,
-                start = if (showBack) 12.dp + 48.dp + 6.dp else 16.dp,
-                end = if (buttons == 0) 16.dp else 12.dp + 48.dp * buttons + 6.dp * buttons,
-                modifier = Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = if (pinned) 1f else scrollProgress() },
+                start = if (showBack) 12.dp + 42.dp + 8.dp else 16.dp,
+                end = if (buttons == 0) 16.dp else 12.dp + 42.dp * buttons + 8.dp * buttons,
+                modifier = Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = bar },
             )
-            Row(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (onSearch != null) {
-                    com.prism.music.ui.theme.obsidian.NoctHeaderIconButton(
-                        icon = PrismIcons.Search,
-                        contentDescription = tr(R.string.search_settings),
-                        onClick = onSearch,
-                        modifier = Modifier.testTag(SettingsTags.PAGE_SEARCH),
-                    )
-                }
+            Row(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (onSearch != null) RoundAction(PrismIcons.Search, tr(R.string.search_settings), Modifier.testTag(SettingsTags.PAGE_SEARCH), bare = true, onClick = onSearch)
                 if (reset != null || menu.isNotEmpty()) Box {
-                    com.prism.music.ui.theme.obsidian.NoctHeaderIconButton(
-                        icon = PrismIcons.More,
-                        contentDescription = tr(R.string.more),
-                        onClick = { menuOpen = true },
-                        modifier = Modifier.testTag(SettingsTags.PAGE_MORE),
-                    )
+                    RoundAction(PrismIcons.More, tr(R.string.more), Modifier.testTag(SettingsTags.PAGE_MORE), bare = true) { menuOpen = true }
                     com.prism.music.ui.components.PrismDropdownMenu(menuOpen, { menuOpen = false }) {
                         if (reset != null) DropdownMenuItem(
                             text = { Text(tr(R.string.reset_this_page)) }, enabled = reset.changes.isNotEmpty(),

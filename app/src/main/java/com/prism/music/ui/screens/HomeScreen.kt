@@ -476,8 +476,9 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
     // Whether Smart Downloads was ever answered (#339): its card shows until it is, and no other offer shows beside it.
     var smartAnswered by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(Unit) { smartAnswered = c.settings.smartDownloadsChosen() }
-    // Continuous 48.dp elevation under the status bar (0f -> 1f) with zero binary jump.
-    val scrollProgress = com.prism.music.ui.theme.obsidian.rememberContinuousScrollProgress(listState = list)
+    // Content melts away under the status bar once the greeting has scrolled off.
+    val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 24 } }
+    val edge by animateFloatAsState(if (scrolled) 1f else 0f, tween(220), label = "edge")
     Box(Modifier.fillMaxSize()) {
     PullToRefreshBox(
         isRefreshing = home.refreshing,
@@ -623,11 +624,7 @@ fun HomeScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
             }
         }
     }
-    if (com.prism.music.ui.components.LocalPageBackdrop.current != null) {
-        TopScrollEdge(scrollProgress)
-    } else {
-        com.prism.music.ui.theme.obsidian.NoctContinuousStatusBarScrim(scrollProgress = scrollProgress)
-    }
+    TopScrollEdge({ edge })
     }
 }
 

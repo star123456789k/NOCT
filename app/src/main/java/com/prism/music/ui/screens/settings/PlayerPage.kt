@@ -346,19 +346,12 @@ internal fun PlayerVisualizerRows() {
     val context = LocalContext.current
     val visualizerOn = s.visualizer != VisualizerStyle.OFF
     val ghostPeakHold = com.prism.music.custom.CustomSettings.rememberRtaGhostPeakHoldEnabled()
-    val dspCompareOn = com.prism.music.custom.CustomSettings.rememberRtaDspCompareEnabled()
-    val freqScaleOn = com.prism.music.custom.CustomSettings.rememberRtaFreqScaleEnabled()
-    val dspAudioPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        com.prism.music.custom.CustomSettings.setRtaDspCompareEnabled(context, granted)
-    }
     SwitchRow(
         trBi("마스터링 호라이즌 RTA", "Mastering Horizon RTA"),
         visualizerOn,
         info = trBi(
-            "20Hz–20kHz 1/14옥타브 60fps 연속 곡선 스펙트럼을 플레이어 최하단 풀블리드에 표시합니다(기본 꺼짐으로 하드웨어 오디오 오프로드 보호).",
-            "Renders a 20Hz–20kHz 1/14-octave 60fps continuous spline RTA along the bottom edge of the player (off by default to preserve hardware audio offload).",
+            "20Hz–20kHz 1/12옥타브 60fps 연속 곡선 스펙트럼을 플레이어 최하단 풀블리드에 표시합니다(기본 꺼짐으로 하드웨어 오디오 오프로드 보호).",
+            "Renders a 20Hz–20kHz 1/12-octave 60fps continuous spline RTA along the bottom edge of the player (off by default to preserve hardware audio offload).",
         ),
         changed = ch("visualizer"),
     ) { on ->
@@ -368,48 +361,13 @@ internal fun PlayerVisualizerRows() {
         SwitchRow(
             trBi("고스트 피크 홀드", "Ghost Peak Hold"),
             ghostPeakHold,
-            info = if (dspCompareOn) {
-                trBi(
-                    "DSP 전·후 비교가 켜져 있는 동안 곡선 과밀 방지를 위해 고스트 피크 선을 자동으로 숨깁니다(화면 최대 2곡선 유지).",
-                    "Automatically hidden while Pre/Post-DSP compare is active to keep at most 2 curves on screen.",
-                )
-            } else {
-                trBi(
-                    "메인 RTA 곡선 위로 순간 피크를 잠시 붙잡았다가 천천히 내려오는 0.5dp 극세선 보조선을 표시합니다.",
-                    "Displays a subtle 0.5dp slow-falling peak-hold trace above the main RTA curve.",
-                )
-            },
+            info = trBi(
+                "메인 RTA 곡선 위로 순간 피크를 잠시 붙잡았다가 천천히 내려오는 0.5dp 극세선 보조선을 표시합니다.",
+                "Displays a subtle 0.5dp slow-falling peak-hold trace above the main RTA curve.",
+            ),
             changed = ghostPeakHold != com.prism.music.custom.CustomSettings.DEFAULT_RTA_GHOST_PEAK_HOLD,
         ) { on ->
             com.prism.music.custom.CustomSettings.setRtaGhostPeakHoldEnabled(context, on)
-        }
-        SwitchRow(
-            trBi("DSP 전·후 비교 (2-Trace)", "Pre/Post-DSP Compare (2-Trace)"),
-            dspCompareOn,
-            info = trBi(
-                "원음(Pre-DSP 0.75dp)과 전역 출력 믹스 후단(Post-DSP 1.15dp)을 RMS 정규화·싱크 정렬로 겹쳐 부스트(플래티넘)·컷(앰버) 변화를 실시간 표시합니다.",
-                "Overlays Pre-DSP reference (0.75dp) and global mix Post-DSP output (1.15dp) with RMS normalization and sync alignment to reveal boost (platinum) and cut (amber).",
-            ),
-            changed = dspCompareOn != com.prism.music.custom.CustomSettings.DEFAULT_RTA_DSP_COMPARE,
-        ) { on ->
-            if (!on) {
-                com.prism.music.custom.CustomSettings.setRtaDspCompareEnabled(context, false)
-            } else if (com.prism.music.playback.GlobalMixPostDspCapture.hasRecordAudioPermission(context)) {
-                com.prism.music.custom.CustomSettings.setRtaDspCompareEnabled(context, true)
-            } else {
-                dspAudioPermLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-            }
-        }
-        SwitchRow(
-            trBi("하단 주파수 눈금 (Hz)", "Bottom Frequency Scale (Hz)"),
-            freqScaleOn,
-            info = trBi(
-                "음원 메인·전문가용 통계·세로 MV 바닥선에 1옥타브 10밴드(31Hz–16kHz)와 반옥타브 미세 눈금을 Geist Mono로 표시하며 일시정지 시 부드럽게 감광합니다.",
-                "Displays an ISO 10-band 1-octave (31Hz–16kHz) plus half-octave vernier scale in Geist Mono on main audio, stats, and portrait MV views, dimming softly when paused.",
-            ),
-            changed = freqScaleOn != com.prism.music.custom.CustomSettings.DEFAULT_RTA_FREQ_SCALE,
-        ) { on ->
-            com.prism.music.custom.CustomSettings.setRtaFreqScaleEnabled(context, on)
         }
     }
     val hapticLevel = com.prism.music.custom.CustomSettings.rememberBassHapticLevel()

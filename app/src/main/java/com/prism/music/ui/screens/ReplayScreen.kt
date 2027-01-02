@@ -435,7 +435,8 @@ internal fun ReplayContent(
     if (pickingDates) ReplayDatesSheet(onPick = { periodKey = it.key; pickingDates = false }) { pickingDates = false }
 
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    val scrollProgress = com.prism.music.ui.theme.obsidian.rememberContinuousScrollProgress(listState = list)
+    val scrolled by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 24 } }
+    val edge by androidx.compose.animation.core.animateFloatAsState(if (scrolled) 1f else 0f, tween(220), label = "edge")
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = if (embedded) 4.dp else 0.dp, bottom = bottomPadding + 44.dp)) {
         if (!embedded) {
@@ -758,16 +759,16 @@ internal fun ReplayContent(
         }
     }
     if (embedded) {
-        com.prism.music.ui.theme.obsidian.ObsidianTopFadeScrim(
-            height = 20.dp,
-            modifier = Modifier.align(Alignment.TopCenter),
-            color = if (com.prism.music.ui.theme.LocalIsDark.current) ObsidianColors.Canvas else MaterialTheme.colorScheme.surface,
-            alphaProvider = scrollProgress,
-        )
-    } else if (com.prism.music.ui.components.LocalPageBackdrop.current != null) {
-        com.prism.music.ui.components.TopScrollEdge(scrollProgress)
+        if (edge > 0.01f) {
+            com.prism.music.ui.theme.obsidian.ObsidianTopFadeScrim(
+                height = 20.dp,
+                modifier = Modifier.align(Alignment.TopCenter),
+                color = if (com.prism.music.ui.theme.LocalIsDark.current) ObsidianColors.Canvas else MaterialTheme.colorScheme.surface,
+                alphaProvider = { edge },
+            )
+        }
     } else {
-        com.prism.music.ui.theme.obsidian.NoctContinuousStatusBarScrim(scrollProgress = scrollProgress)
+        com.prism.music.ui.components.TopScrollEdge({ edge })
     }
     }
 }
@@ -1069,14 +1070,9 @@ fun listenTime(ms: Long, hours: Boolean): String {
     }
 }
 
-/** "8h 20m" / "8시간 20분", or "8h" / "8시간" on the exact hour. */
+/** "8h 20m", or "8h" on the hour. */
 fun hoursAndMinutes(totalMinutes: Long): String =
-    if (totalMinutes % 60 == 0L) {
-        val hours = totalMinutes / 60
-        com.prism.music.trBi("%,d시간".format(hours), "%,dh".format(hours))
-    } else {
-        tr(R.string.dh_dm).format(totalMinutes / 60, totalMinutes % 60)
-    }
+    if (totalMinutes % 60 == 0L) "%,dh".format(totalMinutes / 60) else tr(R.string.dh_dm).format(totalMinutes / 60, totalMinutes % 60)
 
 @Composable
 @ReadOnlyComposable
@@ -1093,37 +1089,20 @@ fun Modifier.toggleListenUnit(): Modifier {
 }
 
 /**
- * The big headline time: [value] whole minutes, printed by [text] as localized `"27분"` / `"27 min"`
- * or, with hours on (`>= 1h`), as `"62시간 23분"` / `"20h 4m"` (with empty [unit] so `listened_2`
- * renders cleanly as `"들음"` / `"listened"` without mixing English `"minutes"` into Korean copy).
+ * The big headline time: [value] whole minutes, printed by [text] as "1,204" (with [unit] "minutes")
+ * or, with hours on, as "20h 4m" (no unit). Animate [value] and print it with [text].
  */
 class ListenTotal(val value: Long, val unit: String, val text: (Long) -> String) {
-    /** The whole thing on one line: `"27분"` / `"62시간 23분"` / `"20h 4m"`. */
+    /** The whole thing on one line: "1,204 minutes" / "20h 4m". */
     val full: String get() = (text(value) + " " + if (value == 1L && unit == "minutes") "minute" else unit).trim()
 }
 
-/** Pure, locale-injectable builder for [ListenTotal] (Plan 4/4 §2.4). */
-internal fun listenTotalFor(
-    ms: Long,
-    replayHours: Boolean,
-    formatHoursMinutes: (Long) -> String,
-    formatMinutesOnly: (Long) -> String,
-): ListenTotal =
-    // Under an hour stays in minutes, so the hours view never shows "0h".
-    if (replayHours && ms >= 3_600_000) ListenTotal(ms / 60_000, "", formatHoursMinutes)
-    else ListenTotal(ms / 60_000, "", formatMinutesOnly)
-
 @Composable
 @ReadOnlyComposable
-fun listenTotal(ms: Long): ListenTotal {
-    val minFmt = tr(R.string.d_min)
-    return listenTotalFor(
-        ms = ms,
-        replayHours = LocalAppSettings.current.replayHours,
-        formatHoursMinutes = ::hoursAndMinutes,
-        formatMinutesOnly = { m -> minFmt.format(m) },
-    )
-}
+fun listenTotal(ms: Long): ListenTotal =
+    // Under an hour stays in minutes, so the hours view never shows "0h".
+    if (LocalAppSettings.current.replayHours && ms >= 3_600_000) ListenTotal(ms / 60_000, "", ::hoursAndMinutes)
+    else ListenTotal(ms / 60_000, "minutes") { "%,d".format(it) }
 
 /** Replay's own colors, or the theme's when "Use theme colors" is on — always dark enough for white text. */
 @Composable

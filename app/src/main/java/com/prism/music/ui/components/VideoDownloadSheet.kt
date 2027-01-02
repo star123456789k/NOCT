@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,7 +42,6 @@ import com.prism.music.ui.theme.PrismIcons
 import com.prism.music.ui.theme.obsidian.ObsidianColors
 import com.prism.music.ui.theme.obsidian.ObsidianFonts
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
-import com.prism.music.ui.theme.obsidian.noctGhostAffordance
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import com.prism.music.ui.theme.obsidian.rememberNoctHaptics
 
@@ -461,27 +457,37 @@ fun VideoCaptionSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp)
-                .testTag("video_caption_flat_list"),
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (pickingAutoTranslate && baseTrack != null) {
-                // ---- Sub-view: Auto-translate language selector (flat list + 0.5.dp hairlines)
+                // ---- Sub-view: Auto-translate language selector (opened only when tapping "자동 번역")
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 6.dp),
+                        .padding(bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    com.prism.music.ui.theme.obsidian.NoctBareIconButton(
-                        icon = PrismIcons.ArrowBack,
-                        contentDescription = tr(R.string.back),
-                        onClick = {
-                            haptics.lyricMicroTap()
-                            pickingAutoTranslate = false
-                        },
-                        iconSize = 20.dp,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(ObsidianColors.SurfaceLevel2)
+                            .obsidianSpecularStroke(CircleShape, ObsidianStrokeTier.Level2)
+                            .clickable {
+                                haptics.lyricMicroTap()
+                                pickingAutoTranslate = false
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            PrismIcons.ArrowBack,
+                            contentDescription = tr(R.string.back),
+                            tint = ObsidianColors.TextPrimary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                     Text(
                         text = trBi("자동 번역", "Auto-translate"),
                         style = MaterialTheme.typography.titleMedium,
@@ -489,10 +495,8 @@ fun VideoCaptionSheet(
                         color = ObsidianColors.TextPrimary,
                     )
                 }
-                com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider()
 
-                allTranslateLangs.forEachIndexed { idx, lang ->
-                    if (idx > 0) com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider()
+                allTranslateLangs.forEach { lang ->
                     val picked = showVideoLyrics &&
                         currentAutoTrans?.targetLangCode.equals(lang.code, ignoreCase = true)
                     CaptionSimpleRow(
@@ -514,23 +518,22 @@ fun VideoCaptionSheet(
                     )
                 }
             } else {
-                // ---- Main flat caption selector (zero individual boxes, 0.5.dp hairline rows)
+                // ---- Main compact caption selector
                 Text(
                     text = trBi("자막", "Captions"),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = ObsidianColors.TextPrimary,
-                    modifier = Modifier.padding(bottom = 6.dp),
+                    modifier = Modifier.padding(bottom = 2.dp),
                 )
 
-                // Frameless 3-mode secondary dot-tab strip shown when captions are active
+                // Compact 3-mode display toggle shown only when captions are active (and not single-track YT auto-translate)
                 if (showVideoLyrics && currentAutoTrans == null) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         val modes = listOf(
                             Triple(trBi("원문+번역", "Dual"), showVideoTranslation && !videoTranslationOnly) {
@@ -547,19 +550,31 @@ fun VideoCaptionSheet(
                             },
                         )
                         modes.forEach { (label, active, action) ->
-                            com.prism.music.ui.theme.obsidian.NoctDotTabItem(
-                                label = label,
-                                selected = active,
-                                onClick = {
-                                    haptics.lyricMicroTap()
-                                    action()
-                                },
-                            )
+                            val pillShape = RoundedCornerShape(10.dp)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(pillShape)
+                                    .background(if (active) ObsidianColors.AnchorFill else ObsidianColors.SurfaceLevel2)
+                                    .obsidianSpecularStroke(pillShape, ObsidianStrokeTier.Level2)
+                                    .clickable {
+                                        haptics.lyricMicroTap()
+                                        action()
+                                    }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (active) ObsidianColors.AnchorInk else ObsidianColors.TextPrimary,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
-
-                com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider()
 
                 if (loadingCatalog) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
@@ -580,7 +595,6 @@ fun VideoCaptionSheet(
                     )
 
                     if (cat.tracks.isEmpty()) {
-                        com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider()
                         CaptionSimpleRow(
                             title = trBi("기본 자막", "Default captions"),
                             selected = !isOff,
@@ -592,10 +606,8 @@ fun VideoCaptionSheet(
                             },
                         )
                     } else {
-                        val defaultTrackVssId = (cat.manualTracks.firstOrNull() ?: cat.asrTracks.firstOrNull())?.vssId
                         cat.manualTracks.forEach { track ->
-                            com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider()
-                            val picked = isCaptionTrackSelected(isOff, currentChoice, activeCaptionInfo, track, defaultTrackVssId)
+                            val picked = isCaptionTrackSelected(isOff, currentChoice, activeCaptionInfo, track)
                             CaptionSimpleRow(
                                 title = track.name,
                                 selected = picked,
@@ -616,8 +628,7 @@ fun VideoCaptionSheet(
                         }
 
                         cat.asrTracks.forEach { track ->
-                            com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider()
-                            val picked = isCaptionTrackSelected(isOff, currentChoice, activeCaptionInfo, track, defaultTrackVssId)
+                            val picked = isCaptionTrackSelected(isOff, currentChoice, activeCaptionInfo, track)
                             val hasAutoLabel = track.name.contains("자동") || track.name.contains("auto", ignoreCase = true)
                             CaptionSimpleRow(
                                 title = track.name,
@@ -640,7 +651,6 @@ fun VideoCaptionSheet(
                         }
 
                         if (baseTrack != null) {
-                            com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider()
                             CaptionSimpleRow(
                                 title = trBi("자동 번역", "Auto-translate"),
                                 leadingIcon = PrismIcons.Translate,
@@ -669,20 +679,15 @@ private fun CaptionSimpleRow(
     showChevron: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val shape = RoundedCornerShape(13.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .heightIn(min = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.MinTouchHeight)
-            .noctGhostAffordance(interactionSource = interaction)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClickLabel = title,
-                onClick = onClick,
-            )
-            .padding(horizontal = 4.dp, vertical = 12.dp),
+            .clip(shape)
+            .background(if (selected) ObsidianColors.SurfaceLevel3 else ObsidianColors.SurfaceLevel2)
+            .obsidianSpecularStroke(shape, ObsidianStrokeTier.Level2)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -690,7 +695,7 @@ private fun CaptionSimpleRow(
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
-                tint = if (selected) ObsidianColors.PureWhite else com.prism.music.ui.theme.obsidian.NoctBareActionTokens.BareActionInk,
+                tint = if (selected) ObsidianColors.PureWhite else ObsidianColors.TextPrimary,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -707,27 +712,24 @@ private fun CaptionSimpleRow(
             Text(
                 text = trailing,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (selected) ObsidianColors.TextPrimary else com.prism.music.ui.theme.obsidian.NoctBareActionTokens.StaticMetaInk,
+                color = if (selected) ObsidianColors.TextPrimary else ObsidianColors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (selected) {
-            Icon(
-                imageVector = PrismIcons.Check,
-                contentDescription = trBi("선택됨", "Selected"),
-                tint = ObsidianColors.PureWhite,
-                modifier = Modifier
-                    .size(18.dp)
-                    .testTag("caption_row_check"),
             )
         }
         if (showChevron) {
             Icon(
                 imageVector = PrismIcons.ChevronRight,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.34f),
+                tint = Color.White.copy(alpha = 0.30f),
                 modifier = Modifier.size(16.dp),
+            )
+        } else if (selected) {
+            Icon(
+                imageVector = PrismIcons.Check,
+                contentDescription = trBi("선택됨", "Selected"),
+                tint = ObsidianColors.PureWhite,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -738,26 +740,15 @@ internal fun isCaptionTrackSelected(
     choice: com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice,
     activeInfo: com.prism.music.data.lyrics.YouTubeCaptions.ActiveCaptionInfo?,
     track: com.prism.music.data.lyrics.YouTubeCaptions.CaptionTrack,
-    defaultTrackVssId: String? = null,
 ): Boolean {
     if (isOff) return false
-    fun sameLang(a: String, b: String): Boolean {
-        if (a.equals(b, ignoreCase = true)) return true
-        val baseA = a.substringBefore('-').substringBefore('_')
-        val baseB = b.substringBefore('-').substringBefore('_')
-        return baseA.isNotBlank() && baseA.equals(baseB, ignoreCase = true)
-    }
     return when (choice) {
         is com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Track ->
-            choice.vssId == track.vssId ||
-                (sameLang(choice.languageCode, track.languageCode) && choice.isAsr == track.isAsr)
+            choice.vssId == track.vssId
         is com.prism.music.data.lyrics.YouTubeCaptions.CaptionChoice.Auto -> {
-            when {
-                activeInfo == null -> !defaultTrackVssId.isNullOrBlank() && defaultTrackVssId == track.vssId
-                activeInfo.isAutoTranslated -> false
-                !activeInfo.vssId.isNullOrBlank() -> activeInfo.vssId == track.vssId
-                else -> sameLang(activeInfo.languageCode, track.languageCode) && activeInfo.isAsr == track.isAsr
-            }
+            if (activeInfo == null || activeInfo.isAutoTranslated) false
+            else if (!activeInfo.vssId.isNullOrBlank()) activeInfo.vssId == track.vssId
+            else activeInfo.languageCode.equals(track.languageCode, ignoreCase = true) && activeInfo.isAsr == track.isAsr
         }
         else -> false
     }

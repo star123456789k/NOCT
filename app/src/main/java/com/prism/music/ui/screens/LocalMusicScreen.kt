@@ -442,25 +442,18 @@ fun LocalFoldersSheet(onDismiss: () -> Unit) {
     }
 }
 
-/** NOCT v3.0 — Primary 20.dp optical-rail elastic underline tabs + frameless Edit bare action. */
+/** The section chips, then an Edit chip that opens [SectionsEditor]. */
 @Composable
 private fun SectionChips(sections: List<LocalSection>, pager: androidx.compose.foundation.pager.PagerState, onEdit: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+    val scope = rememberCoroutineScope()
+    androidx.compose.foundation.lazy.LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        PagerChips(
-            labels = sections.map { it.label },
-            pager = pager,
-            modifier = Modifier.weight(1f),
-        )
-        com.prism.music.ui.theme.obsidian.NoctBareAction(
-            label = tr(R.string.edit),
-            onClick = onEdit,
-            leadingIcon = PrismIcons.Customize,
-            modifier = Modifier.padding(end = 14.dp),
-            testTagName = "local_sections_edit_action",
-        )
+        items(sections.size) { i ->
+            PrismChip(pager.currentPage == i, { scope.launch { pager.animateScrollToPage(i) } }, sections[i].label)
+        }
+        item { PrismChip(false, onEdit, tr(R.string.edit), icon = PrismIcons.Customize) }
     }
 }
 

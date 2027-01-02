@@ -2129,8 +2129,6 @@ fun LyricsPanel(
     vocalEnergy: (() -> Float)? = null,
     /** 전체화면 가사 모드 우하단 AI 가사 해석 단축 버튼 콜백 */
     onAnalyze: (() -> Unit)? = null,
-    /** 사용자가 전체 가사를 직접 스크롤 중인지 알림 (스크롤 중 RTA 페이드아웃 -> 1.5초 정지 시 복귀). */
-    onUserScrollingChanged: ((Boolean) -> Unit)? = null,
 ) {
     val c = LocalContainer.current
     val settings by c.settings.flow.collectAsState()
@@ -2149,20 +2147,6 @@ fun LyricsPanel(
     var placed by remember(state.song.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
-    val onUserScrollingRef = rememberUpdatedState(onUserScrollingChanged)
-    val userActivelyScrolling = browsing && listState.isScrollInProgress
-
-    LaunchedEffect(userActivelyScrolling, state.song.id) {
-        if (userActivelyScrolling) {
-            onUserScrollingRef.value?.invoke(true)
-        } else {
-            delay(com.prism.music.playback.RtaConfig.LYRICS_SCROLL_RESTORE_MS)
-            onUserScrollingRef.value?.invoke(false)
-        }
-    }
-    DisposableEffect(state.song.id) {
-        onDispose { onUserScrollingRef.value?.invoke(false) }
-    }
 
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) browsing = true }

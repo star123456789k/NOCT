@@ -70,7 +70,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -261,10 +260,13 @@ fun SubPage(
             }
         }
     }
-    val scrollProgress = com.prism.music.ui.theme.obsidian.rememberContinuousScrollProgress(
-        listState = state,
-        transitionRange = com.prism.music.ui.theme.obsidian.NoctContinuousHeaderTokens.TransitionRange,
-    )
+    val scrolled by remember(state, showLargeTitle) {
+        derivedStateOf {
+            val thresholdPx = if (showLargeTitle) 60 else 180
+            state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > thresholdPx
+        }
+    }
+    val bar by animateFloatAsState(if (scrolled) 1f else 0f, tween(220), label = "bar")
     val melts = LocalFrosted.current && LocalPageBackdrop.current != null
     BoxWithConstraints(modifier.fillMaxSize()) {
         val gutter = ((maxWidth - SUBPAGE_MAX_WIDTH) / 2).coerceAtLeast(0.dp)
@@ -288,8 +290,8 @@ fun SubPage(
             }
             content()
         }
-        if (melts) TopScrollEdge(scrollProgress, 60.dp)
-        val pinnedBg = com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2DeckBackground
+        if (melts) TopScrollEdge({ bar }, 60.dp)
+        val pinnedBg = ObsidianColors.SurfaceLevel0.copy(alpha = 0.94f)
         if (pinned != null) androidx.compose.animation.AnimatedVisibility(
             showPinned,
             Modifier.padding(top = statusTop + 60.dp).fillMaxWidth(),
@@ -298,35 +300,28 @@ fun SubPage(
         ) {
             Box(Modifier.fillMaxWidth().background(pinnedBg).padding(start = horizontalPadding + gutter, end = horizontalPadding + gutter, bottom = 6.dp)) { pinned() }
         }
-        com.prism.music.ui.theme.obsidian.NoctContinuousSmokedHeader(
-            scrollProgress = scrollProgress,
-            barHeight = 60.dp,
-            showTopScrim = false,
-            forceSolid = showPinned,
+        if (!showPinned && !melts) {
+            val topScrimAlpha = if (bar > 0.02f) 1f else 0f
+            com.prism.music.ui.theme.obsidian.ObsidianTopFadeScrim(
+                height = statusTop + 60.dp + 56.dp,
+                color = if (LocalIsDark.current) ObsidianColors.Canvas else scheme.surface,
+                alphaProvider = { topScrimAlpha },
+            )
+        }
+        Box(
+            Modifier.fillMaxWidth()
+                .background(if (showPinned) pinnedBg else Color.Transparent)
+                .statusBarsPadding()
+                .height(60.dp),
         ) {
-            if (showBack) {
-                com.prism.music.ui.theme.obsidian.NoctHeaderIconButton(
-                    icon = PrismIcons.ArrowBack,
-                    contentDescription = tr(R.string.back),
-                    onClick = { nav.back() },
-                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp),
-                )
-            }
+            if (showBack) RoundAction(PrismIcons.ArrowBack, tr(R.string.back), Modifier.align(Alignment.CenterStart).padding(start = 12.dp), glass = true) { nav.back() }
             Text(
-                title,
-                Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 72.dp)
-                    .graphicsLayer { alpha = if (showPinned) 1f else scrollProgress() },
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                title, Modifier.align(Alignment.Center).padding(horizontal = 72.dp).graphicsLayer { alpha = bar },
+                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Row(
                 Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                content = actions,
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions,
             )
         }
     }
@@ -476,10 +471,8 @@ fun <T> ChipRow(
 }
 
 /**
- * NOCT v3.0 Plan 4/4 §2.2 — Unified Secondary Dot Tab Sort Row (`• 최신순  인기순  오래된순`).
- * Delegates directly to [com.prism.music.ui.theme.obsidian.NoctDotTabItem] so every secondary
- * sort list (Artist videos, YouTube channel videos, discography, comments) shares the exact
- * `4.dp` pure-white leading dot `•`, Plan 1 Ghost Surface press affordance, and `48.dp` min touch height.
+ * NOCT v3.0 Secondary Typographic Sort Tabs (`12.5.sp`, zero underline, `3.dp` pure-white leading dot
+ * + luminance contrast `#FFFFFF` vs `#686874`). Guaranteed `48.dp` touch target height.
  */
 @Composable
 fun <T> SecondarySortRow(
@@ -491,20 +484,51 @@ fun <T> SecondarySortRow(
     onSelect: (T) -> Unit,
 ) {
     LazyRow(
-        modifier = modifier.testTag("secondary_dot_sort_row"),
+        modifier = modifier,
         contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items(options.size) { i ->
             val o = options[i]
-            com.prism.music.ui.theme.obsidian.NoctDotTabItem(
-                label = label(o),
-                selected = o == selected,
-                onClick = { onSelect(o) },
-                testTagName = "secondary_sort_tab_$i",
-                horizontalPadding = 0.dp,
+            val isSelected = o == selected
+            val fg by animateColorAsState(
+                targetValue = if (isSelected) Color.White else Color(0xFF686874),
+                animationSpec = tween(150),
+                label = "sortFg",
             )
+            val interaction = remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            Row(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (pressed) Color.White.copy(alpha = 0.08f) else Color.Transparent)
+                    .semantics { this.selected = isSelected }
+                    .clickable(interactionSource = interaction, indication = null) { onSelect(o) }
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (isSelected) {
+                    Box(
+                        Modifier
+                            .size(3.dp)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                    )
+                }
+                Text(
+                    text = label(o),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 12.5.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    color = fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

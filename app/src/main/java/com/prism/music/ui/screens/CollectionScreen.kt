@@ -925,14 +925,13 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
     val heroPx = with(LocalDensity.current) { heroHeight.toPx() }
     val heroScroll = { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else heroPx }
     val shown = page.copy(title = title, description = description)
-    // Continuous 48.dp elevation across the hero/header boundary (0f at top -> 1f once scrolled past).
-    val headerTransitionPx = with(LocalDensity.current) { com.prism.music.ui.theme.obsidian.NoctContinuousHeaderTokens.TransitionRange.toPx() }
-    val headerBoundaryPx = if (hero && !sideBySide) (heroPx - headerTransitionPx).coerceAtLeast(0f) else 0f
-    val solidProgress = com.prism.music.ui.theme.obsidian.rememberContinuousScrollProgress(
-        listState = listState,
-        transitionRange = com.prism.music.ui.theme.obsidian.NoctContinuousHeaderTokens.TransitionRange,
-        boundaryOffsetPx = headerBoundaryPx,
-    )
+    // How far the bar has taken over from the header (0 at the top, 1 once the cover has scrolled away).
+    val solid by remember(heroPx) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else ((listState.firstVisibleItemScrollOffset - heroPx * 0.62f) / (heroPx * 0.18f)).coerceIn(0f, 1f)
+        }
+    }
     val density = LocalDensity.current
     var pageHeight by remember { mutableStateOf(0.dp) }
     val glassOff = !settings.liquidGlass && !settings.frostedGlass
@@ -1064,47 +1063,21 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                     }
                 }
                 if (kindChips) item(key = "downloadKinds") {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((kind, label) in listOf(
                             DownloadKind.ALL to tr(R.string.all),
                             DownloadKind.SONGS to tr(R.string.songs),
                             DownloadKind.VIDEOS to com.prism.music.trBi("유튜브 영상", "YouTube Videos"),
                         )) {
-                            com.prism.music.ui.theme.obsidian.NoctDotTabItem(
-                                label = label,
-                                selected = downloadKind == kind,
-                                onClick = { downloadKind = kind },
-                                testTagName = "downloadKind:${kind.name}",
-                                horizontalPadding = 0.dp,
-                            )
+                            com.prism.music.ui.components.PrismChip(downloadKind == kind, { downloadKind = kind }, label, Modifier.testTag("downloadKind:${kind.name}"), idle = frosted)
                         }
                     }
                 }
                 if (showGenres && genreCounts.isNotEmpty()) item(key = "genres") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        item {
-                            com.prism.music.ui.theme.obsidian.NoctDotTabItem(
-                                label = tr(R.string.all),
-                                selected = genreFilter == null,
-                                onClick = { genreFilter = null },
-                                horizontalPadding = 0.dp,
-                            )
-                        }
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { com.prism.music.ui.components.PrismChip(genreFilter == null, { genreFilter = null }, tr(R.string.all), idle = frosted) }
                         items(genreCounts) { (g, n) ->
-                            com.prism.music.ui.theme.obsidian.NoctDotTabItem(
-                                label = "${com.prism.music.data.meta.Genres.shown(g)} · $n",
-                                selected = genreFilter == g,
-                                onClick = { genreFilter = if (genreFilter == g) null else g },
-                                horizontalPadding = 0.dp,
-                            )
+                            com.prism.music.ui.components.PrismChip(genreFilter == g, { genreFilter = if (genreFilter == g) null else g }, "${com.prism.music.data.meta.Genres.shown(g)} · $n", idle = frosted)
                         }
                     }
                 }
@@ -1228,12 +1201,11 @@ internal fun CollectionContent(type: CollectionType, live: LiveCollection, initi
                 bottomPadding = bottomPadding, topInset = statusTop + 60.dp,
             ) { songRows.of(playingRowId, playingAt) }
 
-            ScrollEdge(solidProgress, statusTop + 60.dp + 34.dp, pageHeight) { m ->
+            ScrollEdge({ solid }, statusTop + 60.dp + 34.dp, pageHeight) { m ->
                 scrollEdgeBackdrop(m)
             }
             CollectionTopBar(
-                title, solidProgress,
-                showTopScrim = hero && !sideBySide,
+                title, { solid },
                 downloadIcon = when {
                     type == CollectionType.DOWNLOADS -> null
                     allDownloaded -> PrismIcons.DownloadDone
@@ -1505,12 +1477,11 @@ private fun Pill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: S
     }
 }
 
-/** The bar over the page: continuous smoked header (0 -> 1 across 48.dp) with frameless pure-white bare icons. */
+/** The bar over the page: back, then the title once scrolled ([solid] goes 0 → 1); download, share and ⋯ on the right. */
 @Composable
 private fun CollectionTopBar(
     title: String,
     solid: () -> Float,
-    showTopScrim: Boolean,
     downloadIcon: androidx.compose.ui.graphics.vector.ImageVector?,
     downloading: Boolean,
     onDownload: () -> Unit,
@@ -1518,65 +1489,24 @@ private fun CollectionTopBar(
     onMore: () -> Unit,
 ) {
     val nav = LocalNavigator.current
-    val iconTint = if (showTopScrim || LocalIsDark.current) {
-        com.prism.music.ui.theme.obsidian.NoctContinuousHeaderTokens.PureWhiteIconTint
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    com.prism.music.ui.theme.obsidian.NoctContinuousSmokedHeader(
-        scrollProgress = solid,
-        barHeight = 60.dp,
-        showTopScrim = showTopScrim,
-    ) {
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            com.prism.music.ui.theme.obsidian.NoctHeaderIconButton(
-                icon = PrismIcons.ArrowBack,
-                contentDescription = tr(R.string.back),
-                onClick = { nav.back() },
-                tint = iconTint,
-            )
+    Box(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.prism.music.ui.components.RoundAction(PrismIcons.ArrowBack, tr(R.string.back), glass = true) { nav.back() }
             Text(
-                title,
-                Modifier.weight(1f).padding(horizontal = 8.dp).graphicsLayer { alpha = solid() },
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                title, Modifier.weight(1f).padding(horizontal = 12.dp).graphicsLayer { alpha = solid() },
+                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (downloadIcon != null) {
-                    if (downloading) {
-                        Box(
-                            Modifier
-                                .size(com.prism.music.ui.theme.obsidian.NoctBareActionTokens.MinIconTouchSize)
-                                .clickable(onClickLabel = tr(R.string.downloading_2), onClick = onDownload),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            com.prism.music.ui.theme.obsidian.NoctLoadingRing(Modifier.size(20.dp), color = iconTint)
+                    if (downloading) com.prism.music.ui.components.FloatingDisc { ink ->
+                        Box(Modifier.fillMaxSize().clickable(onClickLabel = tr(R.string.downloading_2), onClick = onDownload), contentAlignment = Alignment.Center) {
+                            com.prism.music.ui.theme.obsidian.NoctLoadingRing(Modifier.size(20.dp), color = ink)
                         }
-                    } else {
-                        com.prism.music.ui.theme.obsidian.NoctHeaderIconButton(
-                            icon = downloadIcon,
-                            contentDescription = if (downloadIcon == PrismIcons.DownloadDone) tr(R.string.remove_downloads) else tr(R.string.download_all),
-                            onClick = onDownload,
-                            tint = iconTint,
-                        )
-                    }
+                    // Named for what a tap does (it removes once everything's downloaded, #212), not for the state it shows.
+                    } else com.prism.music.ui.components.RoundAction(downloadIcon, if (downloadIcon == PrismIcons.DownloadDone) tr(R.string.remove_downloads) else tr(R.string.download_all), glass = true, onClick = onDownload)
                 }
-                com.prism.music.ui.theme.obsidian.NoctHeaderIconButton(
-                    icon = PrismIcons.Share,
-                    contentDescription = tr(R.string.share),
-                    onClick = onShare,
-                    tint = iconTint,
-                )
-                com.prism.music.ui.theme.obsidian.NoctHeaderIconButton(
-                    icon = PrismIcons.More,
-                    contentDescription = tr(R.string.more),
-                    onClick = onMore,
-                    tint = iconTint,
-                )
+                com.prism.music.ui.components.RoundAction(PrismIcons.Share, tr(R.string.share), glass = true, onClick = onShare)
+                com.prism.music.ui.components.RoundAction(PrismIcons.More, tr(R.string.more), glass = true, onClick = onMore)
             }
         }
     }

@@ -63,7 +63,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
@@ -502,14 +501,13 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
     val heroHeight = minOf(pageWidth * 1.1f, config.screenHeightDp.dp * 0.6f)
     val heroPx = with(density) { heroHeight.toPx() }
     val heroScroll = { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else heroPx }
-    // Continuous 48.dp elevation across the hero boundary (0f at top -> 1f once hero scrolls past).
-    val headerTransitionPx = with(density) { com.prism.music.ui.theme.obsidian.NoctContinuousHeaderTokens.TransitionRange.toPx() }
-    val heroBoundaryPx = (heroPx - headerTransitionPx).coerceAtLeast(0f)
-    val solidProgress = com.prism.music.ui.theme.obsidian.rememberContinuousScrollProgress(
-        listState = list,
-        transitionRange = com.prism.music.ui.theme.obsidian.NoctContinuousHeaderTokens.TransitionRange,
-        boundaryOffsetPx = heroBoundaryPx,
-    )
+    // How far the bar has taken over from the hero (0 at the top of the page, 1 once the photo has gone).
+    val solid by remember {
+        derivedStateOf {
+            if (list.firstVisibleItemIndex > 0) 1f
+            else ((list.firstVisibleItemScrollOffset - heroPx * 0.72f) / (heroPx * 0.16f)).coerceIn(0f, 1f)
+        }
+    }
     var pageHeight by remember { mutableStateOf(0.dp) }
     val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
@@ -646,8 +644,8 @@ private fun ArtistContent(opened: ArtistOpened, bottomPadding: Dp) {
                 item("about") { AboutCard(page, genre) { showInfo = true } }
             }
 
-            ScrollEdge(solidProgress, statusTop + 60.dp + 34.dp, pageHeight) { m -> scrollEdgeBackdrop(m) }
-            ArtistTopBar(page, solidProgress, hasMix = page.radioPlaylistId != null && !offline, favorite = favorite,
+            ScrollEdge({ solid }, statusTop + 60.dp + 34.dp, pageHeight) { m -> scrollEdgeBackdrop(m) }
+            ArtistTopBar(page, { solid }, hasMix = page.radioPlaylistId != null && !offline, favorite = favorite,
                 onMix = mix, onShare = { sharing = true }, onSignature = { showSignature = true }, onFavorite = toggleFavorite,
                 onColor = { pageColor = true },
                 onYouTubeChannel = if (!offline && ytChannelId != null) ({ nav.go(Routes.artistYouTube(ytChannelId, page.name, page.id)) }) else null,
@@ -855,10 +853,8 @@ private fun Hero(
         }
         Spacer(Modifier.height(16.dp))
         Row(
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .testTag("artist_action_row"),
-            horizontalArrangement = Arrangement.spacedBy(com.prism.music.ui.theme.obsidian.NoctBareActionTokens.VisualSpacing),
+            modifier = Modifier.padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HeroButton(PrismIcons.Info, tr(R.string.about, page.name), onClick = onInfo)
@@ -870,43 +866,68 @@ private fun Hero(
     }
 }
 
-/** Plan 3/4 frameless bare Follow / Following action replacing the boxed pill. */
+/** Clear '팔로우' / '팔로우 중' pill replacing the ambiguous star button. */
 @Composable
 private fun HeroFollowPill(following: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     val dark = LocalIsDark.current
     val label = if (following) com.prism.music.trBi("팔로우 중", "Following") else com.prism.music.trBi("팔로우", "Follow")
-    val ink = when {
-        dark && following -> com.prism.music.ui.theme.obsidian.ObsidianColors.PureWhite
-        dark -> com.prism.music.ui.theme.obsidian.NoctBareActionTokens.BareActionInk
-        following -> MaterialTheme.colorScheme.onSurface
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    val bg = when {
+        dark && following -> com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorFill
+        dark -> com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2
+        following -> scheme.onSurface
+        else -> scheme.surfaceContainerHigh
     }
-    com.prism.music.ui.theme.obsidian.NoctBareAction(
-        label = label,
-        onClick = onClick,
-        leadingIcon = if (following) PrismIcons.Check else PrismIcons.Add,
-        ink = ink,
-        testTagName = "artist_follow_action",
-    )
+    val fg = when {
+        dark && following -> com.prism.music.ui.theme.obsidian.ObsidianColors.AnchorInk
+        dark -> com.prism.music.ui.theme.obsidian.ObsidianColors.TextPrimary
+        following -> scheme.surface
+        else -> scheme.onSurface
+    }
+    val pillShape = RoundedCornerShape(4.dp)
+    Row(
+        modifier = Modifier
+            .height(50.dp)
+            .clip(pillShape)
+            .background(bg)
+            .then(
+                if (following || !dark) Modifier
+                else Modifier.obsidianSpecularStroke(pillShape, ObsidianStrokeTier.Level2),
+            )
+            .clickable(onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(
+            if (following) PrismIcons.Check else PrismIcons.Add,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = fg,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+            maxLines = 1,
+        )
+    }
 }
 
-/** Plan 3/4 frameless bare icon button for secondary Artist hero actions (`ⓘ`, `🔀`). */
+/** Architectural 4.dp frosted square button for the hero row. */
 @Composable
-private fun HeroButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color = Color.Unspecified, onClick: () -> Unit) {
-    val resolvedTint = if (tint != Color.Unspecified) {
-        tint
-    } else if (LocalIsDark.current) {
-        com.prism.music.ui.theme.obsidian.NoctBareActionTokens.BareActionInk
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    com.prism.music.ui.theme.obsidian.NoctBareIconButton(
-        icon = icon,
-        contentDescription = description,
-        onClick = onClick,
-        tint = resolvedTint,
-        iconSize = 20.dp,
-    )
+private fun HeroButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) {
+    val dark = LocalIsDark.current
+    val bg = if (dark) com.prism.music.ui.theme.obsidian.ObsidianColors.SurfaceLevel2 else MaterialTheme.colorScheme.surfaceContainerHigh
+    val btnShape = RoundedCornerShape(4.dp)
+    Box(
+        Modifier.size(48.dp).clip(btnShape)
+            .background(bg)
+            .then(if (dark) Modifier.obsidianSpecularStroke(btnShape, ObsidianStrokeTier.Level2) else Modifier)
+            .clickable(onClickLabel = description, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, description, Modifier.size(22.dp), tint = tint) }
 }
 
 /** Primary Play block (`4.dp`): pure white on dark pages, ink on light ones. */
@@ -954,64 +975,47 @@ internal fun ArtistTopBar(
             if (!c.covers.usePhoto(photoKey, uri)) com.prism.music.ui.components.NoctToast.show(context, tr(R.string.couldn_t_use_that_picture))
         }
     }
-    com.prism.music.ui.theme.obsidian.NoctContinuousSmokedHeader(
-        scrollProgress = solid,
-        barHeight = 60.dp,
-        showTopScrim = true,
-    ) {
-        Text(
-            page.name,
-            Modifier.align(Alignment.Center).padding(horizontal = 112.dp).graphicsLayer { alpha = solid() },
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        com.prism.music.ui.theme.obsidian.NoctHeaderIconButton(
-            icon = PrismIcons.ArrowBack,
-            contentDescription = tr(R.string.back),
-            onClick = { nav.back() },
-            tint = com.prism.music.ui.theme.obsidian.NoctContinuousHeaderTokens.PureWhiteIconTint,
-            modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp),
-        )
-        Row(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Box {
-                com.prism.music.ui.theme.obsidian.NoctHeaderIconButton(
-                    icon = PrismIcons.More,
-                    contentDescription = tr(R.string.more),
-                    onClick = { menu = true },
-                    tint = com.prism.music.ui.theme.obsidian.NoctContinuousHeaderTokens.PureWhiteIconTint,
-                )
-                com.prism.music.ui.components.PrismDropdownMenu(menu, { menu = false }) {
-                    if (onYouTubeChannel != null) DropdownMenuItem(
-                        { Text(com.prism.music.trBi("YouTube 채널 전체보기", "Open YouTube Channel")) },
-                        { menu = false; onYouTubeChannel() },
-                        leadingIcon = { Icon(PrismIcons.Video, null) },
-                    )
-                    if (shareable) DropdownMenuItem({ Text(tr(R.string.share_artist)) }, { menu = false; onShare() }, leadingIcon = { Icon(PrismIcons.Share, null) })
-                    DropdownMenuItem(
-                        { Text(if (favorite) tr(R.string.remove_from_favorites) else tr(R.string.add_to_favorites)) }, { menu = false; onFavorite() },
-                        leadingIcon = { Icon(if (favorite) PrismIcons.StarFilled else PrismIcons.Star, null) },
-                    )
-                    DropdownMenuItem({ Text(tr(R.string.signature_style)) }, { menu = false; onSignature() }, leadingIcon = { Icon(PrismIcons.Signature, null) })
-                    DropdownMenuItem({ Text(tr(R.string.page_color)) }, { menu = false; onColor() }, leadingIcon = { Icon(PrismIcons.Palette, null) })
-                    // Never in radios, autoplay, Smart Shuffle, mixes or Smart Downloads (Settings → Library & Replay → Exclusions).
-                    DropdownMenuItem(
-                        { Text(tr(R.string.use_your_own_photo)) },
-                        { menu = false; picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                        leadingIcon = { Icon(PrismIcons.Photo, null) },
-                    )
-                    if (ownPhoto) DropdownMenuItem(
-                        { Text(tr(R.string.use_youtube_s_photo)) }, { menu = false; c.covers.reset(photoKey) },
-                        leadingIcon = { Icon(PrismIcons.History, null) },
-                    )
-                    val excluded by c.exclusions.artists.collectAsState()
-                    val out = excluded.any { it.id == page.id || it.name.equals(page.name, true) }
-                    DropdownMenuItem(
-                        { Text(if (out) tr(R.string.play_this_artist_again) else tr(R.string.don_t_play_this_artist)) },
-                        { menu = false; c.exclusions.setArtist(com.prism.music.data.foryou.Excluded(page.id, page.name, page.thumbnail), !out) },
-                        leadingIcon = { Icon(PrismIcons.Block, null) },
-                    )
+    Box(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp)) {
+            Text(
+                page.name, Modifier.align(Alignment.Center).padding(horizontal = 112.dp).graphicsLayer { alpha = solid() },
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            com.prism.music.ui.components.RoundAction(PrismIcons.ArrowBack, tr(R.string.back), Modifier.align(Alignment.CenterStart).padding(start = 12.dp), glass = true) { nav.back() }
+            Row(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box {
+                    com.prism.music.ui.components.RoundAction(PrismIcons.More, tr(R.string.more), glass = true) { menu = true }
+                    com.prism.music.ui.components.PrismDropdownMenu(menu, { menu = false }) {
+                        if (onYouTubeChannel != null) DropdownMenuItem(
+                            { Text(com.prism.music.trBi("YouTube 채널 전체보기", "Open YouTube Channel")) },
+                            { menu = false; onYouTubeChannel() },
+                            leadingIcon = { Icon(PrismIcons.Video, null) },
+                        )
+                        if (shareable) DropdownMenuItem({ Text(tr(R.string.share_artist)) }, { menu = false; onShare() }, leadingIcon = { Icon(PrismIcons.Share, null) })
+                        DropdownMenuItem(
+                            { Text(if (favorite) tr(R.string.remove_from_favorites) else tr(R.string.add_to_favorites)) }, { menu = false; onFavorite() },
+                            leadingIcon = { Icon(if (favorite) PrismIcons.StarFilled else PrismIcons.Star, null) },
+                        )
+                        DropdownMenuItem({ Text(tr(R.string.signature_style)) }, { menu = false; onSignature() }, leadingIcon = { Icon(PrismIcons.Signature, null) })
+                        DropdownMenuItem({ Text(tr(R.string.page_color)) }, { menu = false; onColor() }, leadingIcon = { Icon(PrismIcons.Palette, null) })
+                        // Never in radios, autoplay, Smart Shuffle, mixes or Smart Downloads (Settings → Library & Replay → Exclusions).
+                        DropdownMenuItem(
+                            { Text(tr(R.string.use_your_own_photo)) },
+                            { menu = false; picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            leadingIcon = { Icon(PrismIcons.Photo, null) },
+                        )
+                        if (ownPhoto) DropdownMenuItem(
+                            { Text(tr(R.string.use_youtube_s_photo)) }, { menu = false; c.covers.reset(photoKey) },
+                            leadingIcon = { Icon(PrismIcons.History, null) },
+                        )
+                        val excluded by c.exclusions.artists.collectAsState()
+                        val out = excluded.any { it.id == page.id || it.name.equals(page.name, true) }
+                        DropdownMenuItem(
+                            { Text(if (out) tr(R.string.play_this_artist_again) else tr(R.string.don_t_play_this_artist)) },
+                            { menu = false; c.exclusions.setArtist(com.prism.music.data.foryou.Excluded(page.id, page.name, page.thumbnail), !out) },
+                            leadingIcon = { Icon(PrismIcons.Block, null) },
+                        )
+                    }
                 }
             }
         }
@@ -1553,10 +1557,10 @@ fun BrowseScreen(id: String, params: String?, title: String, bottomPadding: Dp) 
                         if (rawVideoItems.size > 1 && place == 0) {
                             item(key = "bvsort:$place") {
                                 ArtistTrackSortChipRow(
-                                    selected = trackSort ?: com.prism.music.custom.ArtistTrackSort.POPULAR,
+                                    selected = trackSort,
                                     loading = resolvingBrowseDates,
                                     onSelect = { order -> trackSort = if (trackSort == order) null else order },
-                                    horizontalPadding = 20.dp,
+                                    horizontalPadding = 16.dp,
                                 )
                             }
                         }
@@ -1786,22 +1790,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.releaseGrid(
     val showArtist = !hideArtist && shelf.items.mapNotNull { releaseArtist(it) }.distinct().size > 1
     item(key = "sort:$place:" + shelf.title) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically,
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            ReleaseSort.entries.forEach { s ->
-                com.prism.music.ui.theme.obsidian.NoctDotTabItem(
-                    label = s.label,
-                    selected = sort == s,
-                    onClick = { onSort(s) },
-                    horizontalPadding = 0.dp,
-                )
-            }
+            ReleaseSort.entries.forEach { s -> com.prism.music.ui.components.PrismChip(sort == s, { onSort(s) }, s.label) }
             Spacer(Modifier.weight(1f))
             Text(
                 trp(R.plurals.n_releases, items.size),
-                style = MaterialTheme.typography.labelMedium,
-                color = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.StaticMetaInk,
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

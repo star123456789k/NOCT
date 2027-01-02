@@ -614,7 +614,7 @@ class ObsidianDesignSystemTest {
         assertEquals(155f, com.prism.music.playback.RtaConfig.MAX_HEIGHT_DP, 0.001f)
         assertEquals(1.1f, com.prism.music.playback.RtaConfig.STROKE_WIDTH_DP, 0.001f)
         assertEquals(0.5f, com.prism.music.playback.RtaConfig.GHOST_PEAK_STROKE_DP, 0.001f)
-        assertEquals(0.14f, com.prism.music.playback.RtaConfig.GHOST_PEAK_ALPHA, 0.001f)
+        assertEquals(0.12f, com.prism.music.playback.RtaConfig.GHOST_PEAK_ALPHA, 0.001f)
         assertEquals(com.prism.music.data.prefs.ScrubberStyle.HAIRLINE, com.prism.music.data.prefs.AppSettings().scrubberStyle)
         assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_ALPHA in 0.35f..0.55f)
         assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE > com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_IDLE)

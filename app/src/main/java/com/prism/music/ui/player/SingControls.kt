@@ -35,15 +35,14 @@ import com.prism.music.ui.theme.LocalAppSettings
 import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.LocalUi
 import com.prism.music.ui.theme.PrismIcons
-import com.prism.music.ui.theme.obsidian.NoctOverlayTokens
 import com.prism.music.ui.theme.obsidian.ObsidianStrokeTier
-import com.prism.music.ui.theme.obsidian.noctZ3PopoverSurface
 import com.prism.music.ui.theme.obsidian.obsidianSpecularStroke
 import com.prism.music.ui.theme.rememberHaptics
 
 private val SING_BUTTON = 48.dp
+private val NOCT_POPUP_BG = Color(0xFF18181E)
 private val NOCT_POPUP_ACTIVE_BG = Color(0xFF26262F)
-private val NOCT_LYRICS_ACTION_INK = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.BareActionInk
+private val NOCT_LYRICS_ACTION_INK = Color(0xFFC8C8D2)
 
 /**
  * The buttons under the open lyrics: borderless architectural typographic actions separated by
@@ -205,13 +204,15 @@ private fun LyricsDisplayMenuButton(
                 onDismissRequest = { menuOpen = false },
                 properties = androidx.compose.ui.window.PopupProperties(focusable = true),
             ) {
-                val popupShape = RoundedCornerShape(NoctOverlayTokens.Z3CornerRadius)
+                val popupShape = RoundedCornerShape(6.dp)
                 val itemShape = RoundedCornerShape(4.dp)
                 val itemRipple = androidx.compose.foundation.LocalIndication.current
                 Column(
                     modifier = Modifier
                         .widthIn(min = 216.dp)
-                        .noctZ3PopoverSurface(shape = popupShape, dark = true)
+                        .clip(popupShape)
+                        .background(NOCT_POPUP_BG, popupShape)
+                        .obsidianSpecularStroke(popupShape, ObsidianStrokeTier.Level2)
                         .padding(2.dp)
                         .testTag("lyrics_display_glass_menu"),
                 ) {
@@ -340,13 +341,15 @@ private fun LyricsTranslateMenuButton(
                 onDismissRequest = { menuOpen = false },
                 properties = androidx.compose.ui.window.PopupProperties(focusable = true),
             ) {
-                val popupShape = RoundedCornerShape(NoctOverlayTokens.Z3CornerRadius)
+                val popupShape = RoundedCornerShape(6.dp)
                 val itemShape = RoundedCornerShape(4.dp)
                 val itemRipple = androidx.compose.foundation.LocalIndication.current
                 Column(
                     modifier = Modifier
                         .widthIn(min = 192.dp)
-                        .noctZ3PopoverSurface(shape = popupShape, dark = true)
+                        .clip(popupShape)
+                        .background(NOCT_POPUP_BG, popupShape)
+                        .obsidianSpecularStroke(popupShape, ObsidianStrokeTier.Level2)
                         .padding(2.dp)
                         .testTag("lyrics_translate_glass_menu"),
                 ) {
