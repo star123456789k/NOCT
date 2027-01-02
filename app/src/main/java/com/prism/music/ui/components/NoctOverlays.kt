@@ -268,7 +268,7 @@ fun NoctBottomSheet(
             Modifier
                 .fillMaxWidth()
                 .clip(sheetShape)
-                .background(Color(0xFF101014))
+                .background(com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2SheetBackground)
                 .obsidianSpecularStroke(sheetShape, strokeTier)
         } else {
             with(CustomLiquidGlass) {
@@ -284,11 +284,12 @@ fun NoctBottomSheet(
             modifier = modifier
                 .then(surfaceModifier)
                 .drawBehind {
+                    val hairlinePx = com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2HairlineWidth.toPx()
                     drawLine(
-                        color = Color.White.copy(alpha = 0.16f),
-                        start = Offset(0f, 0.375.dp.toPx()),
-                        end = Offset(size.width, 0.375.dp.toPx()),
-                        strokeWidth = 0.75.dp.toPx(),
+                        color = com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2HairlineColor,
+                        start = Offset(0f, hairlinePx * 0.5f),
+                        end = Offset(size.width, hairlinePx * 0.5f),
+                        strokeWidth = hairlinePx,
                     )
                 },
         ) {

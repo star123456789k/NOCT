@@ -431,6 +431,7 @@ fun LibraryScreen(bottomPadding: Dp) {
                 com.prism.music.ui.components.PrismDropdownMenu(
                     expanded = headerMenuOpen,
                     onDismissRequest = { headerMenuOpen = false },
+                    modifier = Modifier.testTag("library_header_more_menu"),
                 ) {
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text(tr(R.string.edit_tiles)) },
@@ -462,7 +463,6 @@ fun LibraryScreen(bottomPadding: Dp) {
                     }
                 }
             }
-            if (com.prism.music.data.prefs.NavTab.SETTINGS !in settings.navTabs) com.prism.music.ui.components.RoundAction(PrismIcons.SettingsFilled, tr(R.string.settings), bare = true) { nav.go(Routes.SETTINGS) }
         }
         PagerChips(tabs.map { it.label }, pager)
 
@@ -606,16 +606,7 @@ fun LibraryScreen(bottomPadding: Dp) {
                 }
             }
             com.prism.music.ui.components.SelectableSongs(pickList, remover = null, resetKey = pager.settledPage) {
-            val topScrolled by remember {
-                androidx.compose.runtime.derivedStateOf {
-                    gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 4
-                }
-            }
-            val topFadeAlpha by androidx.compose.animation.core.animateFloatAsState(
-                if (topScrolled) 1f else 0f,
-                androidx.compose.animation.core.tween(180),
-                label = "libTopFade",
-            )
+            val topScrollProgress = com.prism.music.ui.theme.obsidian.rememberContinuousScrollProgress(gridState = gridState)
             LazyVerticalGrid(
                 when {
                     asList || tab == LibTab.HISTORY || tab == LibTab.DOWNLOADS -> GridCells.Fixed(1)
@@ -809,28 +800,47 @@ fun LibraryScreen(bottomPadding: Dp) {
                                 }
                             }
                             if (rearranging || onlyMoods || folders.isNotEmpty() || hiddenCount > 0) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp)) {
-                                    if (rearranging) com.prism.music.ui.components.PrismChip(
-                                        true,
-                                        { rearranging = false },
-                                        tr(R.string.done),
-                                        icon = PrismIcons.Check,
+                                val prominentInk = if (com.prism.music.ui.theme.LocalIsDark.current) {
+                                    com.prism.music.ui.theme.obsidian.ObsidianColors.PureWhite
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    modifier = Modifier
+                                        .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+                                        .padding(start = if (asList) 20.dp else 8.dp, end = 12.dp),
+                                ) {
+                                    if (rearranging) com.prism.music.ui.theme.obsidian.NoctBareAction(
+                                        label = tr(R.string.done),
+                                        onClick = { rearranging = false },
+                                        leadingIcon = PrismIcons.Check,
+                                        ink = prominentInk,
+                                        testTagName = "library_rearrange_done",
                                     )
-                                    if (!rearranging && onlyMoods) com.prism.music.ui.components.PrismChip(
-                                        true,
-                                        { showingMoods = false },
-                                        tr(R.string.all),
-                                        icon = PrismIcons.ArrowBack,
+                                    if (!rearranging && onlyMoods) com.prism.music.ui.theme.obsidian.NoctBareAction(
+                                        label = tr(R.string.all),
+                                        onClick = { showingMoods = false },
+                                        leadingIcon = PrismIcons.ArrowBack,
+                                        ink = prominentInk,
+                                        testTagName = "library_moods_all",
                                     )
                                     // L4: only the folders.
-                                    if (!rearranging && folders.isNotEmpty()) com.prism.music.ui.components.PrismChip(
-                                        onlyFolders, { showingFolders = !onlyFolders; showingMoods = false; showingHidden = false }, tr(R.string.folders),
-                                        Modifier.testTag("onlyFolders"), icon = PrismIcons.Folder,
+                                    if (!rearranging && folders.isNotEmpty()) com.prism.music.ui.theme.obsidian.NoctDotTabItem(
+                                        label = tr(R.string.folders),
+                                        selected = onlyFolders,
+                                        onClick = { showingFolders = !onlyFolders; showingMoods = false; showingHidden = false },
+                                        testTagName = "onlyFolders",
+                                        horizontalPadding = 0.dp,
                                     )
                                     // L7: last, and only while something is hidden.
-                                    if (!rearranging && hiddenCount > 0) com.prism.music.ui.components.PrismChip(
-                                        onlyHidden, { showingHidden = !onlyHidden; showingMoods = false; showingFolders = false }, tr(R.string.hidden_n, hiddenCount),
-                                        Modifier.testTag("hiddenPlaylists"), icon = PrismIcons.Hidden,
+                                    if (!rearranging && hiddenCount > 0) com.prism.music.ui.theme.obsidian.NoctDotTabItem(
+                                        label = tr(R.string.hidden_n, hiddenCount),
+                                        selected = onlyHidden,
+                                        onClick = { showingHidden = !onlyHidden; showingMoods = false; showingFolders = false },
+                                        testTagName = "hiddenPlaylists",
+                                        horizontalPadding = 0.dp,
                                     )
                                 }
                             }
@@ -924,30 +934,34 @@ fun LibraryScreen(bottomPadding: Dp) {
                     LibTab.REPLAY -> Unit
                     LibTab.DOWNLOADS -> {
                         item(key = "dl-kind-chips", span = { GridItemSpan(maxLineSpan) }) {
+                            val songsLabel = if (downloadedSongs.isNotEmpty()) {
+                                "${tr(R.string.songs)} ${String.format(java.util.Locale.getDefault(), "%,d", downloadedSongs.size)}"
+                            } else {
+                                tr(R.string.songs)
+                            }
+                            val videosLabel = if (downloadedVideos.isNotEmpty()) {
+                                "${com.prism.music.trBi("유튜브 영상", "YouTube Videos")} ${String.format(java.util.Locale.getDefault(), "%,d", downloadedVideos.size)}"
+                            } else {
+                                com.prism.music.trBi("유튜브 영상", "YouTube Videos")
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                com.prism.music.ui.components.PrismChip(
+                                com.prism.music.ui.theme.obsidian.NoctDotTabItem(
+                                    label = songsLabel,
                                     selected = downloadTab == DownloadKind.SONGS,
                                     onClick = { downloadTab = DownloadKind.SONGS },
-                                    label = if (downloadedSongs.isNotEmpty()) "${tr(R.string.songs)} · ${downloadedSongs.size}" else tr(R.string.songs),
-                                    modifier = Modifier.testTag("library_downloads_songs"),
-                                    icon = PrismIcons.Song,
+                                    testTagName = "library_downloads_songs",
                                 )
-                                com.prism.music.ui.components.PrismChip(
+                                com.prism.music.ui.theme.obsidian.NoctDotTabItem(
+                                    label = videosLabel,
                                     selected = downloadTab == DownloadKind.VIDEOS,
                                     onClick = { downloadTab = DownloadKind.VIDEOS },
-                                    label = if (downloadedVideos.isNotEmpty()) {
-                                        "${com.prism.music.trBi("유튜브 영상", "YouTube Videos")} · ${downloadedVideos.size}"
-                                    } else {
-                                        com.prism.music.trBi("유튜브 영상", "YouTube Videos")
-                                    },
-                                    modifier = Modifier.testTag("library_downloads_videos"),
-                                    icon = PrismIcons.Video,
+                                    testTagName = "library_downloads_videos",
                                 )
                             }
                         }
@@ -1079,14 +1093,12 @@ fun LibraryScreen(bottomPadding: Dp) {
                     }
                 }
             }
-            if (topFadeAlpha > 0.01f) {
-                com.prism.music.ui.theme.obsidian.ObsidianTopFadeScrim(
-                    height = 20.dp,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    color = if (com.prism.music.ui.theme.LocalIsDark.current) ObsidianColors.Canvas else MaterialTheme.colorScheme.surface,
-                    alphaProvider = { topFadeAlpha },
-                )
-            }
+            com.prism.music.ui.theme.obsidian.ObsidianTopFadeScrim(
+                height = 20.dp,
+                modifier = Modifier.align(Alignment.TopCenter),
+                color = if (com.prism.music.ui.theme.LocalIsDark.current) ObsidianColors.Canvas else MaterialTheme.colorScheme.surface,
+                alphaProvider = topScrollProgress,
+            )
             }
             // #376: a thumb a finger can hold on Library's long lists. Only its own grip takes touches, and only while it's
             // showing, so it needs no switch: the rows along the edge and the swipes between tabs are all still there.

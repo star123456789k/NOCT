@@ -16,19 +16,33 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.withStyle
 import com.prism.music.ui.theme.PrismIcons
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import com.prism.music.ui.theme.obsidian.NoctBareActionTokens
+import com.prism.music.ui.theme.obsidian.NoctPrimaryTabTokens
+import com.prism.music.ui.theme.obsidian.computePrimaryTabIndicatorTarget
+import com.prism.music.ui.theme.obsidian.noctGhostAffordance
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import com.prism.music.ui.theme.obsidian.ObsidianOffsetMarqueeTrack
 import com.prism.music.ui.theme.obsidian.obsidianMarqueeEdgeFade
 import com.prism.music.ui.theme.obsidian.rememberMarqueeLeadingFadeAlpha
+import com.prism.music.ui.theme.obsidian.rememberObsidianOffsetMarqueeState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -103,6 +117,7 @@ import com.prism.music.data.model.MoodItem
 import com.prism.music.data.model.PlaylistItem
 import com.prism.music.data.model.Song
 import com.prism.music.data.model.SongItem
+import com.prism.music.ui.theme.obsidian.noctEllipticalTopCatchlight
 import com.prism.music.data.model.formatDuration
 import com.prism.music.data.model.hiRes
 import com.prism.music.ui.LocalNavigator
@@ -111,7 +126,11 @@ import com.prism.music.ui.theme.LocalContainer
 import com.prism.music.ui.theme.hairline
 import com.prism.music.ui.theme.ink3
 import androidx.compose.foundation.border
+import com.prism.music.ui.theme.obsidian.NoctOverlayTokens
+import com.prism.music.ui.theme.obsidian.obsidianDropShadow
 import kotlinx.coroutines.launch
+
+internal fun artworkDecodePx(requestedSize: Int): Int = requestedSize.coerceIn(96, 640)
 
 @Composable
 fun Artwork(
@@ -124,6 +143,17 @@ fun Artwork(
     val scheme = MaterialTheme.colorScheme
     val glassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
     val glassScale = com.prism.music.custom.CustomLiquidGlass.intensityScale()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val decodePx = artworkDecodePx(size)
+    val model = remember(url, decodePx, context) {
+        url?.let {
+            coil3.request.ImageRequest.Builder(context)
+                .data(hiRes(it, size))
+                .size(decodePx)
+                .precision(coil3.size.Precision.INEXACT)
+                .build()
+        }
+    }
     Box(
         modifier
             .clip(shape)
@@ -131,8 +161,8 @@ fun Artwork(
         contentAlignment = Alignment.Center,
     ) {
         Icon(placeholderIcon, null, tint = scheme.onSurface.copy(alpha = 0.28f), modifier = Modifier.fillMaxSize(0.36f))
-        if (url != null) AsyncImage(
-            model = hiRes(url, size),
+        if (model != null) AsyncImage(
+            model = model,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -678,9 +708,7 @@ fun MoodTile(item: MoodItem, modifier: Modifier = Modifier, onClick: () -> Unit)
     val color = Color(item.color or 0xFF000000).lit()
     val ui = com.prism.music.ui.theme.LocalUi.current
     val glassOn = com.prism.music.custom.CustomLiquidGlass.isEnabled()
-    val glassScale = com.prism.music.custom.CustomLiquidGlass.intensityScale()
     val tileInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val pressed by tileInteraction.collectIsPressedAsState()
     val tileMod = if (glassOn) {
         with(com.prism.music.custom.CustomLiquidGlass) { modifier.liquidGlassPress(tileInteraction, scaleDown = 0.96f) }
     } else modifier
@@ -688,20 +716,7 @@ fun MoodTile(item: MoodItem, modifier: Modifier = Modifier, onClick: () -> Unit)
         tileMod
             .clip(ui.tile)
             .background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.55f).compositeOverBlack())))
-            .let { m ->
-                if (glassOn) {
-                    with(com.prism.music.custom.CustomLiquidGlass) {
-                        m.liquidGlassChrome(
-                            shape = ui.tile,
-                            dark = true,
-                            pressed = pressed,
-                            accentTint = color,
-                            intensity = glassScale * 0.80f,
-                            borderWidth = 0.75.dp,
-                        )
-                    }
-                } else m
-            }
+            .noctEllipticalTopCatchlight()
             .clickable(interactionSource = tileInteraction, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick),
     ) {
         Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.18f), Color.Transparent), radius = 260f, center = androidx.compose.ui.geometry.Offset(0f, 0f))))
@@ -802,47 +817,35 @@ fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifie
 
 @Composable
 fun MarqueeText(text: String, modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle, color: Color = Color.Unspecified) {
-    var viewportWidthPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    var textWidthPx by remember(text) { androidx.compose.runtime.mutableIntStateOf(0) }
-    var layoutOverflow by remember(text) { mutableStateOf(false) }
-    val isOverflowing = layoutOverflow || (viewportWidthPx > 0 && textWidthPx > viewportWidthPx)
     val initialDelayMs = 2500
     val repeatDelayMs = 2500
     val velocity = 30.dp
-    val leadingFadeProvider = rememberMarqueeLeadingFadeAlpha(
+    val marqueeState = rememberObsidianOffsetMarqueeState(
         contentKey = text,
         enabled = true,
-        overflowing = isOverflowing,
-        viewportWidthPx = viewportWidthPx,
-        contentWidthPx = textWidthPx,
         initialDelayMillis = initialDelayMs,
         repeatDelayMillis = repeatDelayMs,
         velocity = velocity,
     )
-    Text(
-        text,
-        modifier
-            .onSizeChanged { viewportWidthPx = it.width }
-            .obsidianMarqueeEdgeFade(
-                overflowing = isOverflowing,
-                marqueeEnabled = true,
-                leadingFadeProvider = leadingFadeProvider,
-            )
-            .basicMarquee(
-                iterations = Int.MAX_VALUE,
-                initialDelayMillis = initialDelayMs,
-                repeatDelayMillis = repeatDelayMs,
-                spacing = MarqueeSpacing.fractionOfContainer(1f / 3f),
-                velocity = velocity,
-            ),
-        style = style,
-        color = color,
-        maxLines = 1,
-        onTextLayout = {
-            textWidthPx = it.size.width
-            layoutOverflow = it.hasVisualOverflow
-        },
-    )
+    ObsidianOffsetMarqueeTrack(
+        state = marqueeState,
+        enabled = true,
+        textAlign = style.textAlign,
+        modifier = modifier.obsidianMarqueeEdgeFade(
+            overflowing = marqueeState.isOverflowing,
+            marqueeEnabled = true,
+            leadingFadeProvider = marqueeState.leadingFadeProvider,
+        ),
+    ) { overflowMode ->
+        Text(
+            text = text,
+            style = style,
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            overflow = overflowMode,
+        )
+    }
 }
 
 /** NOCT v3.0 6.dp recessed obsidian search slot (`#16161B`) with idle bottom hairline and pure-white focus line. */
@@ -1597,27 +1600,173 @@ fun NewPlaylistDialog(onDismiss: () -> Unit, local: Boolean = false, onCreate: (
     )
 }
 
-/** Chips that follow a pager: tap to jump, or swipe the pages and the chip moves along. */
+/**
+ * Plan 4/4 §2.1 — Primary editorial underline tabs (`재생목록 · 기록 · Replay · 다운로드` and Uploads):
+ * - Zero box/chip fill; strict 1px `20.dp` left vertical optical rail (`contentPadding = 20.dp`,
+ *   `spacedBy(24.dp)`, zero horizontal item padding so the first glyph aligns with `LIBRARY`,
+ *   `보관함`, and thumbnail left edges).
+ * - Elastic `1.5.dp` pure-white underline morphing to each selected label's measured text width
+ *   with `spring(dampingRatio = 0.82f, stiffness = 380f)`.
+ */
 @Composable
 fun PagerChips(labels: List<String>, pager: androidx.compose.foundation.pager.PagerState, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
+    val dark = LocalIsDark.current
+    val haptics = com.prism.music.ui.theme.rememberHaptics()
+    val density = LocalDensity.current
     val row = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(pager.currentPage) { row.animateScrollToItem((pager.currentPage - 1).coerceAtLeast(0)) }
+    val slotWidths = remember(labels) { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
+    val textWidths = remember(labels) { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
+    val textOffsets = remember(labels) { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
+    val railPaddingPx = with(density) { NoctPrimaryTabTokens.RailHorizontalPadding.toPx() }
+    val spacingPx = with(density) { NoctPrimaryTabTokens.ItemSpacing.toPx() }
+    val underlineHeightPx = with(density) { NoctPrimaryTabTokens.UnderlineHeight.toPx() }
+    val underlineColor = if (dark) ObsidianColors.PureWhite else MaterialTheme.colorScheme.onSurface
+    val activeInk = if (dark) ObsidianColors.PureWhite else MaterialTheme.colorScheme.onSurface
+    val idleInk = if (dark) NoctBareActionTokens.BareActionInk.copy(alpha = 0.62f) else MaterialTheme.colorScheme.onSurfaceVariant
+
+    val indicatorLeft = remember(labels) { Animatable(railPaddingPx) }
+    val indicatorWidth = remember(labels) { Animatable(0f) }
+    var indicatorInitialized by remember(labels) { mutableStateOf(false) }
+
+    val targetIndicator by remember(labels, railPaddingPx, spacingPx) {
+        derivedStateOf {
+            computePrimaryTabIndicatorTarget(
+                tabCount = labels.size,
+                currentPage = pager.currentPage,
+                pageOffsetFraction = pager.currentPageOffsetFraction,
+                railPaddingPx = railPaddingPx,
+                spacingPx = spacingPx,
+                widthOf = { idx -> textWidths[idx] ?: 0f },
+                slotWidthOf = { idx -> slotWidths[idx] ?: textWidths[idx] ?: 0f },
+                textOffsetOf = { idx -> textOffsets[idx] ?: 0f },
+            )
+        }
+    }
+
+    LaunchedEffect(pager.currentPage) {
+        row.animateScrollToItem((pager.currentPage - 1).coerceAtLeast(0))
+    }
+
+    LaunchedEffect(targetIndicator, pager.isScrollInProgress) {
+        val (targetLeft, targetWidth) = targetIndicator
+        if (targetWidth <= 0f) return@LaunchedEffect
+        if (!indicatorInitialized) {
+            indicatorLeft.snapTo(targetLeft)
+            indicatorWidth.snapTo(targetWidth)
+            indicatorInitialized = true
+        } else if (pager.isScrollInProgress) {
+            indicatorLeft.snapTo(targetLeft)
+            indicatorWidth.snapTo(targetWidth)
+        } else {
+            val elasticSpring = spring<Float>(
+                dampingRatio = NoctPrimaryTabTokens.SpringDampingRatio,
+                stiffness = NoctPrimaryTabTokens.SpringStiffness,
+            )
+            launch { indicatorLeft.animateTo(targetLeft, elasticSpring) }
+            launch { indicatorWidth.animateTo(targetWidth, elasticSpring) }
+        }
+    }
+
     androidx.compose.foundation.lazy.LazyRow(
-        modifier, state = row,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("pager_primary_tabs")
+            .drawWithContent {
+                drawContent()
+                val w = indicatorWidth.value
+                if (w > 0.5f) {
+                    val visible = row.layoutInfo.visibleItemsInfo.firstOrNull()
+                    val viewportShiftPx = if (visible != null) {
+                        var contentSlotX = railPaddingPx
+                        for (i in 0 until visible.index) {
+                            contentSlotX += (slotWidths[i] ?: textWidths[i] ?: 0f) + spacingPx
+                        }
+                        (row.layoutInfo.beforeContentPadding + visible.offset) - contentSlotX
+                    } else 0f
+                    val drawLeft = indicatorLeft.value + viewportShiftPx
+                    val underlineY = size.height - 6.dp.toPx() - underlineHeightPx * 0.5f
+                    drawLine(
+                        color = underlineColor,
+                        start = Offset(drawLeft, underlineY),
+                        end = Offset(drawLeft + w, underlineY),
+                        strokeWidth = underlineHeightPx,
+                    )
+                }
+            },
+        state = row,
+        contentPadding = PaddingValues(horizontal = NoctPrimaryTabTokens.RailHorizontalPadding),
+        horizontalArrangement = Arrangement.spacedBy(NoctPrimaryTabTokens.ItemSpacing),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         items(labels.size) { i ->
-            PrismChip(pager.currentPage == i, { scope.launch { pager.animateScrollToPage(i) } }, labels[i])
+            val isSelected = pager.currentPage == i
+            val interaction = remember { MutableInteractionSource() }
+            val coordsPair = remember(labels, i) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
+            fun syncTextOffset() {
+                val sc = coordsPair[0]
+                val tc = coordsPair[1]
+                if (sc != null && tc != null && sc.isAttached && tc.isAttached) {
+                    val localX = sc.localPositionOf(tc, Offset.Zero).x.coerceAtLeast(0f)
+                    val prev = textOffsets[i]
+                    if (prev == null || kotlin.math.abs(prev - localX) > 0.25f) {
+                        textOffsets[i] = localX
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .onGloballyPositioned { coords ->
+                        coordsPair[0] = coords
+                        val sw = coords.size.width.toFloat()
+                        if (sw > 0f && slotWidths[i] != sw) slotWidths[i] = sw
+                        syncTextOffset()
+                    }
+                    .testTag("pager_tab_$i")
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = NoctBareActionTokens.MinTouchHeight)
+                    .noctGhostAffordance(interactionSource = interaction)
+                    .semantics {
+                        this.role = Role.Tab
+                        this.selected = isSelected
+                    }
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Tab,
+                        onClickLabel = labels[i],
+                    ) {
+                        haptics.lyricMicroTap()
+                        scope.launch { pager.animateScrollToPage(i) }
+                    },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = labels[i],
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 15.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        letterSpacing = (-0.01).sp,
+                    ),
+                    color = if (isSelected) activeInk else idleInk,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.onGloballyPositioned { textCoords ->
+                        coordsPair[1] = textCoords
+                        val tw = textCoords.size.width.toFloat()
+                        if (tw > 0f && textWidths[i] != tw) textWidths[i] = tw
+                        syncTextOffset()
+                    },
+                )
+            }
         }
     }
 }
 /**
- * Unified theme-aware dropdown menu popup:
- * - PRISM SYNTH: dark translucent obsidian / crystal-cut glass with prismatic rim
- * - Liquid Glass / Frosted: translucent tinted glass with directional specular border
- * - Glass Off: 100% opaque surface with subtle solid border
+ * Unified Z3 theme-aware dropdown menu popup (Plan 1/4 §2.1 & Plan 4/4 §2.3):
+ * - Dark / media surfaces: `#16161C @ 98%` (`NoctOverlayTokens.Z3Background`) with unclipped
+ *   outer pure-black shadow (`#000000 @ 0.72f`, `blur 24.dp`) and flush top `0.75.dp` specular
+ *   catchlight border so underlying page copy (`다운로드`, `내 순서`) has 0.0% bleed-through.
  *
  * @param onMedia true when anchored over dark player media/artwork so the popup stays dark and legible in all themes.
  */
@@ -1634,17 +1783,26 @@ fun PrismDropdownMenu(
     val scheme = MaterialTheme.colorScheme
     val glassOff = !settings.liquidGlass && !settings.frostedGlass
     val useDarkMenu = onMedia || dark
-    val menuShape = RoundedCornerShape(6.dp)
+    val menuShape = RoundedCornerShape(com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z3CornerRadius)
 
     val containerColor = when {
-        useDarkMenu -> Color(0xFF18181E)
-        else -> Color(0xFFF6F8FC).copy(alpha = 0.96f)
+        useDarkMenu -> com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z3Background
+        else -> Color(0xFFF6F8FC).copy(alpha = 0.98f)
     }
     val borderStroke = if (useDarkMenu) {
-        androidx.compose.foundation.BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f))
+        // Vertical gradient border puts the 0.75.dp Z3 top catchlight flush on the exact top rim
+        // of the popup Surface while keeping side/bottom hairlines quiet (white @ 0.08f).
+        androidx.compose.foundation.BorderStroke(
+            width = com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z3TopCatchlightWidth,
+            brush = Brush.verticalGradient(
+                0.00f to com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z3TopCatchlightColor,
+                0.10f to com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z3BorderColor,
+                1.00f to com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z3BorderColor,
+            ),
+        )
     } else {
         androidx.compose.foundation.BorderStroke(
-            0.75.dp,
+            com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z3TopCatchlightWidth,
             com.prism.music.custom.CustomLiquidGlass.specularGlassBorderBrush(dark = false, elevated = true),
         )
     }
@@ -1652,20 +1810,25 @@ fun PrismDropdownMenu(
     androidx.compose.material3.DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = modifier.drawBehind {
-            if (useDarkMenu) {
-                drawLine(
-                    color = Color.White.copy(alpha = 0.16f),
-                    start = Offset(0f, 0.375.dp.toPx()),
-                    end = Offset(size.width, 0.375.dp.toPx()),
-                    strokeWidth = 0.75.dp.toPx(),
-                )
-            }
-        },
+        modifier = modifier
+            .testTag("noct_z3_dropdown_menu")
+            .background(containerColor)
+            .then(
+                if (useDarkMenu) {
+                    Modifier.obsidianDropShadow(
+                        shape = menuShape,
+                        blurRadius = NoctOverlayTokens.Z3ShadowBlurRadius,
+                        offsetY = 8.dp,
+                        color = NoctOverlayTokens.Z3ShadowColor,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         shape = menuShape,
         containerColor = containerColor,
         tonalElevation = 0.dp,
-        shadowElevation = if (glassOff) 6.dp else 10.dp,
+        shadowElevation = if (useDarkMenu) NoctOverlayTokens.Z3ShadowBlurRadius else if (glassOff) 6.dp else 10.dp,
         border = borderStroke,
     ) {
         if (onMedia) {
@@ -1683,25 +1846,63 @@ fun PrismDropdownMenu(
     }
 }
 
-/** "⇅ Title" — opens a menu of sort orders; the current one is ticked. */
+/** "⇅ Title" — opens a Z3 menu of sort orders; upgraded to Plan 1 Intangible Affordance (`48.dp` min touch height, Ghost Surface, `#D8D8E2`). */
 @Composable
 fun <T> SortButton(options: List<T>, selected: T, label: (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val dark = LocalIsDark.current
+    val interaction = remember { MutableInteractionSource() }
+    val ink = if (dark) NoctBareActionTokens.BareActionInk else MaterialTheme.colorScheme.onSurface
     Box(modifier) {
         Row(
-            Modifier.clip(RoundedCornerShape(4.dp)).clickable { open = true }.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier
+                .testTag("sort_bare_action")
+                .minimumInteractiveComponentSize()
+                .heightIn(min = NoctBareActionTokens.MinTouchHeight)
+                .noctGhostAffordance(interactionSource = interaction)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = label(selected),
+                ) { open = true }
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(PrismIcons.Sort, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(6.dp))
-            Text(label(selected), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+            Icon(
+                imageVector = PrismIcons.Sort,
+                contentDescription = null,
+                modifier = Modifier.size(NoctBareActionTokens.BareActionIconSize),
+                tint = ink,
+            )
+            Text(
+                text = label(selected),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = NoctBareActionTokens.BareActionWeight),
+                color = ink,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
         PrismDropdownMenu(open, { open = false }) {
             options.forEach { o ->
+                val isSelected = o == selected
                 androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(label(o), fontWeight = if (o == selected) FontWeight.Medium else FontWeight.Normal) },
+                    text = {
+                        Text(
+                            label(o),
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (dark && isSelected) ObsidianColors.PureWhite else Color.Unspecified,
+                        )
+                    },
                     onClick = { onSelect(o); open = false },
-                    trailingIcon = if (o == selected) ({ Icon(PrismIcons.Check, null, tint = MaterialTheme.colorScheme.primary) }) else null,
+                    trailingIcon = if (isSelected) ({
+                        Icon(
+                            PrismIcons.Check,
+                            null,
+                            tint = if (dark) ObsidianColors.PureWhite else MaterialTheme.colorScheme.primary,
+                        )
+                    }) else null,
                 )
             }
         }

@@ -2129,6 +2129,8 @@ fun LyricsPanel(
     vocalEnergy: (() -> Float)? = null,
     /** 전체화면 가사 모드 우하단 AI 가사 해석 단축 버튼 콜백 */
     onAnalyze: (() -> Unit)? = null,
+    /** 사용자가 전체 가사를 직접 스크롤 중인지 알림 (스크롤 중 RTA 페이드아웃 -> 1.5초 정지 시 복귀). */
+    onUserScrollingChanged: ((Boolean) -> Unit)? = null,
 ) {
     val c = LocalContainer.current
     val settings by c.settings.flow.collectAsState()
@@ -2147,6 +2149,20 @@ fun LyricsPanel(
     var placed by remember(state.song.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
+    val onUserScrollingRef = rememberUpdatedState(onUserScrollingChanged)
+    val userActivelyScrolling = browsing && listState.isScrollInProgress
+
+    LaunchedEffect(userActivelyScrolling, state.song.id) {
+        if (userActivelyScrolling) {
+            onUserScrollingRef.value?.invoke(true)
+        } else {
+            delay(com.prism.music.playback.RtaConfig.LYRICS_SCROLL_RESTORE_MS)
+            onUserScrollingRef.value?.invoke(false)
+        }
+    }
+    DisposableEffect(state.song.id) {
+        onDispose { onUserScrollingRef.value?.invoke(false) }
+    }
 
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) browsing = true }
@@ -2241,8 +2257,10 @@ fun LyricsPanel(
         return
     }
 
-    // Focus blur at the strength picked (Settings → Lyrics; 1 is 1.7's), on Android 12 and later.
-    val canBlur = Build.VERSION.SDK_INT >= 31 && look.blur > 0f
+    // Focus blur at the strength picked (Settings → Lyrics; 1 is 1.7's), on Android 12..15.
+    // On Android 16/17 (API 36+) animated unbounded Modifier.blur on every LazyColumn lyric row allocates
+    // Vulkan RenderEffect offscreen surfaces per scroll/line tick, so stay sharp there.
+    val canBlur = Build.VERSION.SDK_INT in 31..35 && look.blur > 0f
     val scale = settings.lyrics.scale * look.sizeScale
     // The sung word's weight moves along the lyrics' typeface's axis: any font Prism ships (not System or an imported one).
     val lyricsChoice = if (settings.lyrics.font.isEmpty()) settings.fontChoice
@@ -2395,7 +2413,7 @@ fun LyricsPanel(
                             when { centred && !line.alignEnd -> 0.5f; line.alignEnd != rtl -> 1f; else -> 0f }, 0.5f,
                         )
                     }
-                    .blur(blur, BlurredEdgeTreatment.Unbounded)
+                    .then(if (blur > 0.dp) Modifier.blur(blur, BlurredEdgeTreatment.Unbounded) else Modifier)
                     // The line being sung reads as selected (TalkBack, and the tests: #308).
                     .semantics { selected = isActive }
                     .clickable(press, indication = null, enabled = synced && !hidden) { haptics.lyricMicroTap(); c.player.seekToLyric(line.timeMs); browsing = false },

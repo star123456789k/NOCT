@@ -165,6 +165,54 @@ class CaptionsAndLoudnessTest {
     }
 
     @Test
+    fun ttmlAndXmlParsers_handleLargeLongFormCaptionsLinearlyAndPreserveDuetAndBackground() {
+        // Simulates a ~1 hour YouTube ASR auto-caption transcript (2,500 cues + word spans ≈ 1+ MB)
+        // which previously triggered O(N * L) ICU MatcherNative copies via Kotlin Regex.findAll().toList().
+        val cueCount = 2_500
+        val ttmlSb = StringBuilder(cueCount * 320)
+        ttmlSb.append("""<tt xmlns="http://www.w3.org/ns/ttml" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" itunes:timing="Word"><body><div>""")
+        for (i in 0 until cueCount) {
+            val s0 = i * 2
+            val s1 = s0 + 1
+            val s2 = s0 + 2
+            val agent = if (i % 2 == 0) "v1" else "v2"
+            ttmlSb.append("<p begin=\"").append(s0).append(".000s\" end=\"").append(s2)
+                .append(".000s\" ttm:agent=\"").append(agent).append("\">")
+                .append("<span begin=\"").append(s0).append(".000s\" end=\"").append(s1).append(".000s\">사회초년생</span> ")
+                .append("<span begin=\"").append(s1).append(".000s\" end=\"").append(s2).append(".000s\">매너#").append(i).append("</span>")
+            if (i == 0) {
+                ttmlSb.append("<span ttm:role=\"x-bg\"><span begin=\"0.500s\" end=\"1.500s\">(배경)</span></span>")
+            }
+            ttmlSb.append("</p>\n")
+        }
+        ttmlSb.append("</div></body></tt>")
+
+        val parsed = Ttml.parse(ttmlSb.toString())
+        val lines = parsed.filter { !it.isGap }
+        assertEquals(cueCount, lines.size)
+        assertEquals("사회초년생 매너#0", lines[0].text)
+        assertEquals(false, lines[0].alignEnd)
+        assertEquals(true, lines[1].alignEnd)
+        assertEquals(2, lines[0].words.size)
+        assertEquals(1, lines[0].background.size)
+        assertEquals("(배경)", lines[0].background[0].text)
+        assertEquals("사회초년생 매너#${cueCount - 1}", lines.last().text)
+
+        // Also verify srv3 XML parser handles large transcripts cleanly.
+        val srv3Sb = StringBuilder(cueCount * 120)
+        srv3Sb.append("<timedtext format=\"3\"><body>")
+        for (i in 0 until 1_500) {
+            srv3Sb.append("<p t=\"").append(i * 2000).append("\" d=\"1800\">")
+                .append("<s t=\"0\">단어A</s><s t=\"600\"> 단어B").append(i).append("</s></p>")
+        }
+        srv3Sb.append("</body></timedtext>")
+        val srv3Ttml = YouTubeCaptions.parseXmlToTtml(srv3Sb.toString(), minLines = 1, keepNonLyricCues = true)
+        assertNotNull(srv3Ttml)
+        val srv3Lines = Ttml.parse(srv3Ttml!!).filter { !it.isGap }
+        assertEquals(1_500, srv3Lines.size)
+    }
+
+    @Test
     fun liveLoudnessMeter_measuresBs1770StereoSineAndCheckpointsAccurately() {
         val sampleRate = 48_000
         val meter = NormalizerProcessor.LiveLoudnessMeter()

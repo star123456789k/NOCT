@@ -190,9 +190,8 @@ open class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
-        }
+        // Keep default 8-bit sRGB (RGBA_8888) color mode instead of COLOR_MODE_WIDE_COLOR_GAMUT (RGBA_F16),
+        // which doubles window and Vulkan offscreen layer memory on high-density displays.
         super.onCreate(savedInstanceState)
         // Prism TV (1.8.0): on a TV, Prism's screens are TvActivity's (made for a remote); whatever opened this one (a
         // link, the media notification, an old shortcut) opens that instead.
@@ -744,6 +743,11 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                 if (settings.hideStatusBarPlayer) bars.apply(rootView, bars.hidden(c.settings.current))
             }
             val modalOverlayOpen by com.prism.music.custom.CustomMoodEffects.overlayPausedFlow.collectAsState()
+            LaunchedEffect(modalOverlayOpen) {
+                if (modalOverlayOpen) {
+                    com.prism.music.playback.AudioDiagnostics.logMemorySnapshot("modal-open")
+                }
+            }
             val modalGlassEnabled = com.prism.music.custom.CustomLiquidGlass.isEnabled()
             val modalBackdropBlurEnabled = modalOverlayOpen &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -1229,21 +1233,10 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                     } else {
                         Modifier
                     }
-                    val deckBrush = if (dark) {
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFF121216).copy(alpha = 0.94f),
-                                Color(0xFF09090B).copy(alpha = 0.98f),
-                            ),
-                        )
-                    } else {
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.99f),
-                            ),
-                        )
-                    }
+                    val deckBrush = com.prism.music.ui.theme.obsidian.NoctOverlayTokens.z2BottomDeckBrush(
+                        dark = dark,
+                        lightSurface = MaterialTheme.colorScheme.surface,
+                    )
                     val showDeck = showMiniPlayer || !hideBottomTabBar
                     Column(
                         Modifier
@@ -1272,14 +1265,14 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                         .fillMaxWidth()
                                         .navigationBarsPadding(),
                                 ) {
-                                    // Top hairline when MiniPlayer isn't drawing the 1.5.dp progress horizon.
+                                    // Top hairline symmetric with top continuous smoked header (`0.5.dp`, `white @ 0.06f`).
                                     if (!showMiniPlayer) {
                                         Box(
                                             Modifier
                                                 .fillMaxWidth()
-                                                .height(0.5.dp)
+                                                .height(com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2HairlineWidth)
                                                 .background(
-                                                    if (dark) Color.White.copy(alpha = 0.08f)
+                                                    if (dark) com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2HairlineColor
                                                     else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                                                 ),
                                         )
@@ -1301,9 +1294,9 @@ private fun PrismRoot(deepLink: MutableStateFlow<Uri?>) {
                                             Box(
                                                 Modifier
                                                     .fillMaxWidth()
-                                                    .height(0.5.dp)
+                                                    .height(com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2HairlineWidth)
                                                     .background(
-                                                        if (dark) Color.White.copy(alpha = 0.06f)
+                                                        if (dark) com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2HairlineColor
                                                         else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
                                                     ),
                                             )

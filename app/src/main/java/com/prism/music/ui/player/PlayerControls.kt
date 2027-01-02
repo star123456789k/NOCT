@@ -38,8 +38,10 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import com.prism.music.ui.theme.obsidian.ObsidianOffsetMarqueeTrack
 import com.prism.music.ui.theme.obsidian.obsidianMarqueeEdgeFade
 import com.prism.music.ui.theme.obsidian.rememberMarqueeLeadingFadeAlpha
+import com.prism.music.ui.theme.obsidian.rememberObsidianOffsetMarqueeState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -2256,54 +2258,41 @@ fun artistLinkText(
     }
 }
 
-/** [PlayerMarquee] for words that carry links (#289: each artist's name opens their page). */
+/**
+ * [PlayerMarquee] for both Line 1 (song/video title) and Line 2 (artist · translated title with
+ * clickable artist links). Plan 4/4 §2.5 drives scrolling from an explicit pixel offset so the
+ * left `16.dp` alpha fade stays 100% OFF at `offset == 0` and engages smoothly on scroll start.
+ */
 @Composable
 fun PlayerMarquee(text: androidx.compose.ui.text.AnnotatedString, style: TextStyle, color: Color, enabled: Boolean, modifier: Modifier = Modifier, delayMs: Int = 2500) {
-    var viewportWidthPx by remember { mutableIntStateOf(0) }
-    var textWidthPx by remember(text.text) { mutableIntStateOf(0) }
-    var layoutOverflow by remember(text.text) { mutableStateOf(false) }
-    val isOverflowing = layoutOverflow || (viewportWidthPx > 0 && textWidthPx > viewportWidthPx)
     val velocity = 26.dp
     val repeatDelayMs = 5000
-    val leadingFadeProvider = rememberMarqueeLeadingFadeAlpha(
+    val marqueeState = rememberObsidianOffsetMarqueeState(
         contentKey = text.text,
         enabled = enabled,
-        overflowing = isOverflowing,
-        viewportWidthPx = viewportWidthPx,
-        contentWidthPx = textWidthPx,
         initialDelayMillis = delayMs,
         repeatDelayMillis = repeatDelayMs,
         velocity = velocity,
     )
-    Text(
-        text,
-        style = style,
-        color = color,
-        maxLines = 1,
-        onTextLayout = {
-            textWidthPx = it.size.width
-            layoutOverflow = it.hasVisualOverflow
-        },
-        modifier = modifier
-            .onSizeChanged { viewportWidthPx = it.width }
-            .obsidianMarqueeEdgeFade(
-                overflowing = isOverflowing,
-                marqueeEnabled = enabled,
-                leadingFadeProvider = leadingFadeProvider,
-            )
-            .then(
-                if (enabled) {
-                    Modifier.basicMarquee(
-                        iterations = Int.MAX_VALUE,
-                        initialDelayMillis = delayMs,
-                        repeatDelayMillis = repeatDelayMs,
-                        spacing = MarqueeSpacing.fractionOfContainer(1f / 3f),
-                        velocity = velocity,
-                    )
-                } else Modifier,
-            ),
-        overflow = if (enabled) TextOverflow.Clip else TextOverflow.Ellipsis,
-    )
+    ObsidianOffsetMarqueeTrack(
+        state = marqueeState,
+        enabled = enabled,
+        textAlign = style.textAlign,
+        modifier = modifier.obsidianMarqueeEdgeFade(
+            overflowing = marqueeState.isOverflowing,
+            marqueeEnabled = enabled,
+            leadingFadeProvider = marqueeState.leadingFadeProvider,
+        ),
+    ) { overflowMode ->
+        Text(
+            text = text,
+            style = style,
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            overflow = overflowMode,
+        )
+    }
 }
 
 /**
@@ -2597,7 +2586,7 @@ fun QualityLabel(
         }
     }
 
-    val hasLeading = info.isLosslessOrHiRes || info.isPremiumOpus
+    val hasLeading = info.isLosslessOrHiRes
     val leadingGapDp = 5.dp
 
     Box(
@@ -2638,12 +2627,12 @@ fun QualityLabel(
                     },
                 )
                 if (hasLeading) {
-                    val dotTag = if (info.isLosslessOrHiRes) "noct_scrubber_lossless_dot" else "noct_scrubber_premium_opus_dot"
-                    val dotSize = if (info.isLosslessOrHiRes) NOCT_QUALITY_LOSSLESS_DOT_SIZE else NOCT_QUALITY_PREMIUM_OPUS_DOT_SIZE
-                    val dotColor = if (info.isLosslessOrHiRes) NOCT_QUALITY_LOSSLESS_DOT_COLOR else NOCT_QUALITY_PREMIUM_OPUS_DOT_COLOR
-                    val glowRadius = if (info.isLosslessOrHiRes) NOCT_QUALITY_LOSSLESS_GLOW_RADIUS else NOCT_QUALITY_PREMIUM_OPUS_GLOW_RADIUS
-                    val glowPeak = if (info.isLosslessOrHiRes) 0.42f else 0.34f
-                    val glowMid = if (info.isLosslessOrHiRes) 0.16f else 0.12f
+                    val dotTag = "noct_scrubber_lossless_dot"
+                    val dotSize = NOCT_QUALITY_LOSSLESS_DOT_SIZE
+                    val dotColor = NOCT_QUALITY_LOSSLESS_DOT_COLOR
+                    val glowRadius = NOCT_QUALITY_LOSSLESS_GLOW_RADIUS
+                    val glowPeak = 0.42f
+                    val glowMid = 0.16f
                     Box(
                         modifier = Modifier
                             .testTag(dotTag)

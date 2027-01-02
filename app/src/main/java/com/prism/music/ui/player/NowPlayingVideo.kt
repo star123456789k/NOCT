@@ -58,10 +58,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
+import com.prism.music.ui.theme.obsidian.noctGhostAffordance
+import com.prism.music.ui.theme.obsidian.noctZ1VideoOverlaySurface
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -131,27 +134,18 @@ internal fun AppearanceBackdrop(show: Float) {
 }
 
 @Composable
+internal fun z1VideoOverlayBarModifier(): Modifier =
+    Modifier.noctZ1VideoOverlaySurface()
+
+@Composable
 internal fun VideoChip(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessHigh),
-        label = "videoChipScale",
-    )
-    val fill = if (pressed) Color(0xFF09090B).copy(alpha = 0.88f) else Color(0xFF09090B).copy(alpha = 0.72f)
-    val chipShape = RoundedCornerShape(4.dp)
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .size(36.dp)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(chipShape)
-            .background(fill)
-            .obsidianSpecularStroke(chipShape, ObsidianStrokeTier.Level2)
+            .noctOpticalControlHalo(blurPadding = 6.dp, haloAlpha = 0.42f)
+            .noctGhostAffordance(interactionSource = interaction)
             .clickable(interactionSource = interaction, indication = null, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -556,8 +550,10 @@ internal fun FullscreenVideo(
                     }
 
                     Row(
+                        modifier = Modifier
+                            .testTag("fullscreen_hud_options_row"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         if (!song.isEpisode && !song.isLocal) {
                             FullscreenHudIconButton(
@@ -594,27 +590,32 @@ internal fun FullscreenVideo(
                     }
                 }
 
-                // ---- Center cinema transport controls (-10s · Play/Pause · +10s)
-                val transportShape = RoundedCornerShape(4.dp)
+                // ---- Center cinema transport controls (-10s · Play/Pause · +10s) — frameless pure-white glyphs
                 Row(
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .testTag("fullscreen_center_transport_row"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(28.dp),
                 ) {
                     if (!song.isLive) {
+                        val backInteraction = remember { MutableInteractionSource() }
                         Box(
                             Modifier
+                                .testTag("fullscreen_seek_back_10")
                                 .minimumInteractiveComponentSize()
                                 .size(52.dp)
-                                .clip(transportShape)
-                                .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.80f))
-                                .obsidianSpecularStroke(transportShape, ObsidianStrokeTier.Level2)
-                                .clickable { seekBy(-10_000L) },
+                                .noctGhostAffordance(interactionSource = backInteraction)
+                                .clickable(
+                                    interactionSource = backInteraction,
+                                    indication = null,
+                                    onClickLabel = "-10s",
+                                ) { seekBy(-10_000L) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = "-10",
-                                style = MaterialTheme.typography.labelMedium.copy(
+                                style = MaterialTheme.typography.titleSmall.copy(
                                     fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFeatureSettings = "tnum",
@@ -623,13 +624,18 @@ internal fun FullscreenVideo(
                             )
                         }
                     }
+                    val playInteraction = remember { MutableInteractionSource() }
                     Box(
                         Modifier
+                            .testTag("fullscreen_play_pause")
+                            .minimumInteractiveComponentSize()
                             .size(72.dp)
-                            .clip(transportShape)
-                            .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.88f))
-                            .obsidianSpecularStroke(transportShape, ObsidianStrokeTier.Level2)
-                            .clickable(remember { MutableInteractionSource() }, indication = null) {
+                            .noctGhostAffordance(interactionSource = playInteraction)
+                            .clickable(
+                                interactionSource = playInteraction,
+                                indication = null,
+                                onClickLabel = tr(R.string.play_pause),
+                            ) {
                                 controlsTick++
                                 haptics.playPauseToggle()
                                 pc.togglePlay()
@@ -640,23 +646,27 @@ internal fun FullscreenVideo(
                             if (isPlaying) PrismIcons.Pause else PrismIcons.Play,
                             tr(R.string.play_pause),
                             tint = Color.White,
-                            modifier = Modifier.size(42.dp),
+                            modifier = Modifier.size(44.dp),
                         )
                     }
                     if (!song.isLive) {
+                        val fwdInteraction = remember { MutableInteractionSource() }
                         Box(
                             Modifier
+                                .testTag("fullscreen_seek_forward_10")
                                 .minimumInteractiveComponentSize()
                                 .size(52.dp)
-                                .clip(transportShape)
-                                .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.80f))
-                                .obsidianSpecularStroke(transportShape, ObsidianStrokeTier.Level2)
-                                .clickable { seekBy(10_000L) },
+                                .noctGhostAffordance(interactionSource = fwdInteraction)
+                                .clickable(
+                                    interactionSource = fwdInteraction,
+                                    indication = null,
+                                    onClickLabel = "+10s",
+                                ) { seekBy(10_000L) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = "+10",
-                                style = MaterialTheme.typography.labelMedium.copy(
+                                style = MaterialTheme.typography.titleSmall.copy(
                                     fontFamily = com.prism.music.ui.theme.obsidian.ObsidianFonts.TechnicalMono,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFeatureSettings = "tnum",
@@ -811,15 +821,13 @@ private fun FullscreenHudIconButton(
     loading: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val hudShape = RoundedCornerShape(4.dp)
+    val interaction = remember { MutableInteractionSource() }
     Box(
         Modifier
             .minimumInteractiveComponentSize()
             .size(40.dp)
-            .clip(hudShape)
-            .background(ObsidianColors.SurfaceLevel2.copy(alpha = 0.85f))
-            .obsidianSpecularStroke(hudShape, ObsidianStrokeTier.Level2)
-            .clickable(onClick = onClick),
+            .noctGhostAffordance(interactionSource = interaction)
+            .clickable(interactionSource = interaction, indication = null, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         if (loading) {

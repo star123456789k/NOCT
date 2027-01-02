@@ -361,7 +361,8 @@ class ObsidianDesignSystemTest {
             if (it.exists()) it else java.io.File("app/src/main/java/com/prism/music")
         }
         val playerOptionsSrc = java.io.File(srcRoot, "ui/player/PlayerOptions.kt").readText()
-        assertTrue(playerOptionsSrc.contains("PlayerAtmosphereEffect.ACTIVE_EFFECTS"))
+        assertTrue(playerOptionsSrc.contains("ObsidianMoodSymbols.of("))
+        assertFalse(playerOptionsSrc.contains("PlayerAtmosphereEffect.ACTIVE_EFFECTS"))
         assertFalse(playerOptionsSrc.contains("items(com.prism.music.custom.MoodEffectTheme.entries"))
     }
 
@@ -614,7 +615,7 @@ class ObsidianDesignSystemTest {
         assertEquals(155f, com.prism.music.playback.RtaConfig.MAX_HEIGHT_DP, 0.001f)
         assertEquals(1.1f, com.prism.music.playback.RtaConfig.STROKE_WIDTH_DP, 0.001f)
         assertEquals(0.5f, com.prism.music.playback.RtaConfig.GHOST_PEAK_STROKE_DP, 0.001f)
-        assertEquals(0.12f, com.prism.music.playback.RtaConfig.GHOST_PEAK_ALPHA, 0.001f)
+        assertEquals(0.14f, com.prism.music.playback.RtaConfig.GHOST_PEAK_ALPHA, 0.001f)
         assertEquals(com.prism.music.data.prefs.ScrubberStyle.HAIRLINE, com.prism.music.data.prefs.AppSettings().scrubberStyle)
         assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_ALPHA in 0.35f..0.55f)
         assertTrue(com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_ACTIVE > com.prism.music.ui.player.NOCT_LUMINOUS_TIP_GLOW_RADIUS_IDLE)
@@ -1921,9 +1922,9 @@ class ObsidianDesignSystemTest {
         assertFalse("NowPlaying must not expose full_bleed_video button", nowPlayingSrc.contains("R.string.full_bleed_video"))
         assertTrue("NowPlaying must force videoBehind = false", nowPlayingSrc.contains("val videoBehind = false"))
 
-        // 3. OPUS 774 displays 2.5dp cool silver dot (#DCE3EC) & champagne gold dot kept for Lossless; bitrate defaults OFF
-        assertTrue(
-            "QualityLabel must draw a cool silver dot before OPUS 774",
+        // 3. OPUS 774 has no leading dot; champagne gold dot kept exclusively for Lossless; bitrate defaults OFF
+        assertFalse(
+            "QualityLabel must not draw a leading dot before OPUS 774",
             controlsSrc.contains("noct_scrubber_premium_opus_dot"),
         )
         assertTrue(

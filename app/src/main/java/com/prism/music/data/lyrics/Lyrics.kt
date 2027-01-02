@@ -317,11 +317,50 @@ private fun List<LyricLine>.withLeadingGap(): List<LyricLine> {
     return if (first.timeMs > 3000 && firstOrNull()?.isGap != true) listOf(LyricLine(0, "", first.timeMs, isGap = true)) + this else this
 }
 
-/** Apple Music TTML (word or line timed), as served by Better Lyrics. */
+/** Apple Music TTML (word or line timed), as served by Better Lyrics and YouTube Captions. */
 object Ttml {
-    private val para = Regex("<p\\b([^>]*)>(.*?)</p>", RegexOption.DOT_MATCHES_ALL)
-    private val wordSpan = Regex("<span\\b([^>]*)>([^<]*)</span>")
-    private fun attr(attrs: String, name: String) = Regex("\\b$name=\"([^\"]*)\"").find(attrs)?.groupValues?.get(1)
+    // Use java.util.regex.Pattern + a single reused Matcher instead of Kotlin's Regex.findAll():
+    // Kotlin's MatcherMatchResult.next() allocates a fresh java.util.regex.Matcher on every match,
+    // and Android ICU MatcherNative.setInputImpl copies the entire input into native libc_malloc
+    // each time. Calling .toList() on 2,500+ cues in a 1-2 MB YouTube auto-caption TTML retained
+    // all Matchers simultaneously (O(N * L) -> 5+ GB native heap -> instant LMK kill).
+    private val paraPattern = java.util.regex.Pattern.compile("<p\\b([^>]*)>(.*?)</p>", java.util.regex.Pattern.DOTALL)
+    private val divPattern = java.util.regex.Pattern.compile("<div\\b[^>]*>(.*?)</div>", java.util.regex.Pattern.DOTALL)
+    private val wordSpanPattern = java.util.regex.Pattern.compile("<span\\b([^>]*)>([^<]*)</span>")
+    private val pBeginPattern = java.util.regex.Pattern.compile("<p\\b[^>]*\\bbegin=")
+    private val bgStartPattern = java.util.regex.Pattern.compile("<span[^>]*ttm:role=\"x-bg\"[^>]*>")
+    private val spanTagPattern = java.util.regex.Pattern.compile("<span\\b[^>]*>|</span>")
+    private val htmlTagPattern = java.util.regex.Pattern.compile("<[^>]+>")
+
+    private data class RawPara(val attrs: String, val inner: String)
+
+    private fun isAttrNameChar(ch: Char): Boolean =
+        ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '_' || ch == ':' || ch == '-'
+
+    /** Reads `name="..."` from an XML tag's attribute slice without compiling a Regex per call. */
+    private fun attr(attrs: String, name: String): String? {
+        if (attrs.isEmpty()) return null
+        val needle = "$name=\""
+        var from = 0
+        while (true) {
+            val idx = attrs.indexOf(needle, from)
+            if (idx < 0) return null
+            if (idx == 0 || !isAttrNameChar(attrs[idx - 1])) {
+                val valStart = idx + needle.length
+                val valEnd = attrs.indexOf('"', valStart)
+                return if (valEnd >= 0) attrs.substring(valStart, valEnd) else null
+            }
+            from = idx + 1
+        }
+    }
+
+    private fun stripTags(s: String): String =
+        if ('<' !in s) s else htmlTagPattern.matcher(s).replaceAll("")
+
+    private fun hasWhitespace(s: String, from: Int, to: Int): Boolean {
+        for (i in from until to) if (s[i].isWhitespace()) return true
+        return false
+    }
 
     fun time(t: String?): Long? {
         if (t.isNullOrBlank()) return null
@@ -334,40 +373,48 @@ object Ttml {
      * was inside each, for the background vocals under it (#66).
      */
     private fun splitBackground(content: String): Pair<String, List<String>> {
+        if (!content.contains("x-bg")) return content to emptyList()
         val sb = StringBuilder(content)
         val background = mutableListOf<String>()
         while (true) {
-            val start = Regex("<span[^>]*ttm:role=\"x-bg\"[^>]*>").find(sb) ?: break
+            val sm = bgStartPattern.matcher(sb)
+            if (!sm.find()) break
+            val startFirst = sm.start()
+            val startAfter = sm.end()
             var depth = 0
             var end = -1
-            val tags = Regex("<span\\b[^>]*>|</span>").findAll(sb, start.range.first)
-            for (m in tags) {
-                if (m.value.startsWith("</")) depth-- else depth++
-                if (depth == 0) { end = m.range.last + 1; break }
+            val tm = spanTagPattern.matcher(sb)
+            if (tm.find(startFirst)) {
+                do {
+                    if (sb[tm.start() + 1] == '/') depth-- else depth++
+                    if (depth == 0) { end = tm.end(); break }
+                } while (tm.find())
             }
             if (end < 0) break
             // What's between the background span's own tags.
-            background += sb.substring(start.range.last + 1, end - "</span>".length)
-            sb.delete(start.range.first, end)
+            background += sb.substring(startAfter, end - "</span>".length)
+            sb.delete(startFirst, end)
         }
         return sb.toString() to background
     }
 
     /** A word-timed run of spans as words, a space kept after each word that has one after it. */
     private fun timedWords(content: String): List<LyricWord> {
+        if (!content.contains("<span")) return emptyList()
         val words = mutableListOf<LyricWord>()
         var last = 0
-        for (w in wordSpan.findAll(content)) {
-            val between = content.substring(last, w.range.first)
-            if (words.isNotEmpty() && between.contains(Regex("\\s"))) {
+        val wm = wordSpanPattern.matcher(content)
+        while (wm.find()) {
+            val matchStart = wm.start()
+            if (words.isNotEmpty() && hasWhitespace(content, last, matchStart)) {
                 val prev = words.removeAt(words.lastIndex)
                 words += prev.copy(text = prev.text + " ")
             }
-            val a = w.groupValues[1]
+            val a = wm.group(1) ?: ""
             val s = time(attr(a, "begin")) ?: continue
             val e = time(attr(a, "end")) ?: s
-            words += LyricWord(s, e, w.groupValues[2].decodeEntities())
-            last = w.range.last + 1
+            words += LyricWord(s, e, (wm.group(2) ?: "").decodeEntities())
+            last = wm.end()
         }
         return words
     }
@@ -375,33 +422,50 @@ object Ttml {
     fun parse(ttml: String): List<LyricLine> {
         val wordTimed = ttml.contains("itunes:timing=\"Word\"") || ttml.contains("timing=\"Word\"")
         // Untimed documents (timing="None") are plain lyrics, one line per <p>, verses split by <div>.
-        if (ttml.contains("timing=\"None\"") || !Regex("<p\\b[^>]*\\bbegin=").containsMatchIn(ttml)) {
+        if (ttml.contains("timing=\"None\"") || !pBeginPattern.matcher(ttml).find()) {
             val body = ttml.substringAfter("<body", "")
-            val divs = Regex("<div\\b[^>]*>(.*?)</div>", RegexOption.DOT_MATCHES_ALL).findAll(body).map { it.groupValues[1] }.toList().ifEmpty { listOf(body) }
-            return divs.flatMapIndexed { i, div ->
-                val lines = para.findAll(div).map { LyricLine(-1, it.groupValues[2].replace(Regex("<[^>]+>"), "").decodeEntities().trim()) }
-                    .filter { it.text.isNotBlank() }.toList()
-                if (i > 0 && lines.isNotEmpty()) listOf(LyricLine(-1, "", isGap = true)) + lines else lines
+            val divs = mutableListOf<String>()
+            val dm = divPattern.matcher(body)
+            while (dm.find()) divs += dm.group(1) ?: ""
+            if (divs.isEmpty()) divs += body
+            val untimed = mutableListOf<LyricLine>()
+            divs.forEachIndexed { i, div ->
+                val lines = mutableListOf<LyricLine>()
+                val pm = paraPattern.matcher(div)
+                while (pm.find()) {
+                    val t = stripTags(pm.group(2) ?: "").decodeEntities().trim()
+                    if (t.isNotBlank()) lines += LyricLine(-1, t)
+                }
+                if (i > 0 && lines.isNotEmpty()) untimed += LyricLine(-1, "", isGap = true)
+                untimed += lines
             }
+            return untimed
         }
-        val out = mutableListOf<LyricLine>()
-        val paras = para.findAll(ttml).toList()
+        val paras = ArrayList<RawPara>()
+        val agents = LinkedHashSet<String>()
+        val pm = paraPattern.matcher(ttml)
+        while (pm.find()) {
+            val attrs = pm.group(1) ?: ""
+            val inner = pm.group(2) ?: ""
+            paras += RawPara(attrs, inner)
+            if (attrs.contains("ttm:agent")) attr(attrs, "ttm:agent")?.let { agents += it }
+        }
         // Only a song with more than one singer is drawn as a duet, the first voice ("v1", else whoever sings first) on
         // the left: a one-singer song tagged "v2" or Apple's group voice "v1000" sat wholly on the right (#613).
-        val agents = paras.mapNotNull { attr(it.groupValues[1], "ttm:agent") }.distinct()
         val mainVoice = if (agents.size < 2) null else agents.firstOrNull { it == "v1" } ?: agents.first()
-        for (m in paras) {
-            val attrs = m.groupValues[1]
+        val out = ArrayList<LyricLine>(paras.size)
+        for (p in paras) {
+            val attrs = p.attrs
             val begin = time(attr(attrs, "begin")) ?: continue
             val end = time(attr(attrs, "end")) ?: begin
-            val agent = attr(attrs, "ttm:agent")
-            val (content, bgParts) = splitBackground(m.groupValues[2])
+            val agent = if (mainVoice != null && attrs.contains("ttm:agent")) attr(attrs, "ttm:agent") else null
+            val (content, bgParts) = splitBackground(p.inner)
             val words = if (wordTimed) timedWords(content) else emptyList()
             // Several background runs in one line follow each other with a space between.
-            val background = if (!wordTimed) emptyList() else bgParts.map(::timedWords).filter { it.isNotEmpty() }
+            val background = if (!wordTimed || bgParts.isEmpty()) emptyList() else bgParts.map(::timedWords).filter { it.isNotEmpty() }
                 .flatMapIndexed { i, run -> if (i == 0) run else listOf(run.first().copy(text = " " + run.first().text.trimStart())) + run.drop(1) }
             val text = if (words.isNotEmpty()) words.joinToString("") { it.text }.trim()
-            else content.replace(Regex("<[^>]+>"), "").decodeEntities().trim()
+            else stripTags(content).decodeEntities().trim()
             if (text.isBlank()) continue
             val lineEnd = maxOf(end, background.lastOrNull()?.endMs ?: 0L)
             out += LyricLine(begin, text, lineEnd, words, alignEnd = mainVoice != null && agent != null && agent != mainVoice, background = background)

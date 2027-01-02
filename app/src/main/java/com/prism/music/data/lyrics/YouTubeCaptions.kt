@@ -134,7 +134,14 @@ object YouTubeCaptions {
     )
     private val decorativeNotes = Regex("""[♪♫🎵🎶]+""")
     private val multiSpace = Regex("""[ \t]+""")
-    private val xmlAttrRe = Regex("""\b([a-zA-Z0-9:_-]+)="([^"]*)"""")
+    private val xmlAttrPattern = java.util.regex.Pattern.compile("""\b([a-zA-Z0-9:_-]+)="([^"]*)"""")
+    private val xmlPPattern = java.util.regex.Pattern.compile("""<p\b([^>]*)>(.*?)</p>""", java.util.regex.Pattern.DOTALL)
+    private val xmlSPattern = java.util.regex.Pattern.compile("""<s\b([^>]*)>(.*?)</s>""", java.util.regex.Pattern.DOTALL)
+    private val xmlTextPattern = java.util.regex.Pattern.compile("""<text\b([^>]*)>(.*?)</text>""", java.util.regex.Pattern.DOTALL)
+    private val htmlTagPattern = java.util.regex.Pattern.compile("<[^>]+>")
+    private val numericEntityRe = Regex("&#(\\d+);")
+    private val fmtParamRe = Regex("([?&])fmt=[^&]*")
+    private val tlangParamRe = Regex("([?&])tlang=[^&]*")
 
     /** Reads both caption tracks and supported YouTube auto-translation languages from `/youtubei/v1/player`. */
     fun extractCatalog(playerJson: JsonObject): CaptionCatalog {
@@ -283,8 +290,8 @@ object YouTubeCaptions {
     /** Appends/replaces `fmt` and optional YouTube native auto-translation `tlang` query parameters. */
     fun withParams(baseUrl: String, fmt: String, tlang: String? = null): String {
         var cleaned = baseUrl
-            .replace(Regex("([?&])fmt=[^&]*"), "$1")
-            .replace(Regex("([?&])tlang=[^&]*"), "$1")
+            .replace(fmtParamRe, "$1")
+            .replace(tlangParamRe, "$1")
             .replace("&&", "&")
             .replace("?&", "?")
             .trimEnd('&', '?')
@@ -370,56 +377,63 @@ object YouTubeCaptions {
         if (!xml.contains("<p ") && !xml.contains("<text ")) return null
         val rawCues = ArrayList<CaptionCue>()
 
-        val pRe = Regex("""<p\b([^>]*)>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
-        val sRe = Regex("""<s\b([^>]*)>(.*?)</s>""", RegexOption.DOT_MATCHES_ALL)
-        val pMatches = pRe.findAll(xml).toList()
-        if (pMatches.isNotEmpty()) {
-            for (m in pMatches) {
-                val attrs = parseAttrs(m.groupValues[1])
-                val startMs = attrs["t"]?.toLongOrNull() ?: continue
-                val durMs = attrs["d"]?.toLongOrNull() ?: 4000L
-                val endMs = startMs + durMs.coerceAtLeast(300L)
-                val inner = m.groupValues[2]
-                val sMatches = sRe.findAll(inner).toList()
-                if (sMatches.size >= 2) {
-                    val segPairs = sMatches.map { sm ->
-                        val sa = parseAttrs(sm.groupValues[1])
-                        val off = sa["t"]?.toLongOrNull() ?: 0L
-                        (startMs + off) to decodeXml(sm.groupValues[2])
-                    }
-                    val full = cleanLyricText(segPairs.joinToString("") { it.second })
-                    if (full.isNotBlank() && (keepNonLyricCues || !nonLyricCue.matches(full))) {
-                        val segs = if (segPairs.map { it.first }.distinct().size >= 2) {
-                            buildTimedSegmentsFromOffsets(segPairs, startMs, endMs)
-                        } else emptyList()
-                        rawCues += CaptionCue(startMs, endMs, full, segs)
-                    }
-                } else {
-                    val plain = decodeXml(inner.replace(Regex("<[^>]+>"), ""))
-                    val lines = plain.split('\n').map(::cleanLyricText).filter { it.isNotBlank() && (keepNonLyricCues || !nonLyricCue.matches(it)) }
-                    if (lines.size == 1) {
-                        rawCues += CaptionCue(startMs, endMs, lines[0], emptyList())
-                    } else if (lines.size > 1) {
-                        val total = lines.sumOf { phoneticWeight(it) }.coerceAtLeast(1.0)
-                        val span = (endMs - startMs).coerceAtLeast(600L)
-                        var cursor = startMs
-                        lines.forEachIndexed { i, line ->
-                            val subEnd = if (i == lines.lastIndex) endMs else (cursor + (span * (phoneticWeight(line) / total)).toLong()).coerceAtLeast(cursor + 250L)
-                            rawCues += CaptionCue(cursor, subEnd, line, emptyList())
-                            cursor = subEnd
-                        }
+        // Reuse a single java.util.regex.Matcher over the XML payload to avoid O(N * L) ICU
+        // MatcherNative copies when parsing long YouTube auto-caption transcripts.
+        val pm = xmlPPattern.matcher(xml)
+        var foundP = false
+        while (pm.find()) {
+            foundP = true
+            val attrs = parseAttrs(pm.group(1) ?: "")
+            val startMs = attrs["t"]?.toLongOrNull() ?: continue
+            val durMs = attrs["d"]?.toLongOrNull() ?: 4000L
+            val endMs = startMs + durMs.coerceAtLeast(300L)
+            val inner = pm.group(2) ?: ""
+            val segPairs = ArrayList<Pair<Long, String>>()
+            if (inner.contains("<s")) {
+                val sm = xmlSPattern.matcher(inner)
+                while (sm.find()) {
+                    val sa = parseAttrs(sm.group(1) ?: "")
+                    val off = sa["t"]?.toLongOrNull() ?: 0L
+                    segPairs += (startMs + off) to decodeXml(sm.group(2) ?: "")
+                }
+            }
+            if (segPairs.size >= 2) {
+                val full = cleanLyricText(segPairs.joinToString("") { it.second })
+                if (full.isNotBlank() && (keepNonLyricCues || !nonLyricCue.matches(full))) {
+                    val segs = if (segPairs.map { it.first }.distinct().size >= 2) {
+                        buildTimedSegmentsFromOffsets(segPairs, startMs, endMs)
+                    } else emptyList()
+                    rawCues += CaptionCue(startMs, endMs, full, segs)
+                }
+            } else {
+                val stripped = if ('<' !in inner) inner else htmlTagPattern.matcher(inner).replaceAll("")
+                val plain = decodeXml(stripped)
+                val lines = plain.split('\n').map(::cleanLyricText).filter { it.isNotBlank() && (keepNonLyricCues || !nonLyricCue.matches(it)) }
+                if (lines.size == 1) {
+                    rawCues += CaptionCue(startMs, endMs, lines[0], emptyList())
+                } else if (lines.size > 1) {
+                    val total = lines.sumOf { phoneticWeight(it) }.coerceAtLeast(1.0)
+                    val span = (endMs - startMs).coerceAtLeast(600L)
+                    var cursor = startMs
+                    lines.forEachIndexed { i, line ->
+                        val subEnd = if (i == lines.lastIndex) endMs else (cursor + (span * (phoneticWeight(line) / total)).toLong()).coerceAtLeast(cursor + 250L)
+                        rawCues += CaptionCue(cursor, subEnd, line, emptyList())
+                        cursor = subEnd
                     }
                 }
             }
-        } else {
-            val textRe = Regex("""<text\b([^>]*)>(.*?)</text>""", RegexOption.DOT_MATCHES_ALL)
-            for (m in textRe.findAll(xml)) {
-                val attrs = parseAttrs(m.groupValues[1])
+        }
+        if (!foundP) {
+            val tm = xmlTextPattern.matcher(xml)
+            while (tm.find()) {
+                val attrs = parseAttrs(tm.group(1) ?: "")
                 val startSec = attrs["start"]?.toDoubleOrNull() ?: continue
                 val durSec = attrs["dur"]?.toDoubleOrNull() ?: 4.0
                 val startMs = (startSec * 1000.0).toLong().coerceAtLeast(0L)
                 val endMs = startMs + (durSec * 1000.0).toLong().coerceAtLeast(300L)
-                val plain = decodeXml(m.groupValues[2].replace(Regex("<[^>]+>"), ""))
+                val body = tm.group(2) ?: ""
+                val stripped = if ('<' !in body) body else htmlTagPattern.matcher(body).replaceAll("")
+                val plain = decodeXml(stripped)
                 val lines = plain.split('\n').map(::cleanLyricText).filter { it.isNotBlank() && (keepNonLyricCues || !nonLyricCue.matches(it)) }
                 if (lines.size == 1) {
                     rawCues += CaptionCue(startMs, endMs, lines[0], emptyList())
@@ -648,23 +662,27 @@ object YouTubeCaptions {
 
     private fun parseAttrs(raw: String): Map<String, String> {
         val map = HashMap<String, String>()
-        for (m in xmlAttrRe.findAll(raw)) {
-            map[m.groupValues[1]] = decodeXml(m.groupValues[2])
+        val am = xmlAttrPattern.matcher(raw)
+        while (am.find()) {
+            map[am.group(1) ?: continue] = decodeXml(am.group(2) ?: "")
         }
         return map
     }
 
-    private fun decodeXml(s: String): String = s
-        .replace("&amp;", "&")
-        .replace("&apos;", "'")
-        .replace("&#39;", "'")
-        .replace("&quot;", "\"")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&nbsp;", " ")
-        .replace(Regex("&#(\\d+);")) { m ->
+    private fun decodeXml(s: String): String {
+        if ('&' !in s) return s
+        val base = s
+            .replace("&amp;", "&")
+            .replace("&apos;", "'")
+            .replace("&#39;", "'")
+            .replace("&quot;", "\"")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&nbsp;", " ")
+        return if (!base.contains("&#")) base else base.replace(numericEntityRe) { m ->
             m.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: m.value
         }
+    }
 
     private fun escapeXml(s: String): String = s
         .replace("&", "&amp;")

@@ -61,8 +61,8 @@ object RtaConfig {
     const val AUTO_GAIN_MAX_OFFSET_DB: Float = 18f
     const val AUTO_GAIN_SILENCE_GATE_DB: Float = -64f
 
-    /** 좌우 베젤 끝 4% 정점 코사인 페이드 비율 (20Hz/20kHz 자연 0 안착). */
-    const val EDGE_TAPER_FRACTION: Float = 0.04f
+    /** 좌우 베젤 극단 1.2% 정점 코사인 페이드 비율 (16kHz 포함 22Hz~18.2kHz 100% 무감쇠 유지, 20Hz/20kHz 자연 0 안착). */
+    const val EDGE_TAPER_FRACTION: Float = 0.012f
 
     /** log10 언더플로우 방지 엡실론 및 완전 무음 스냅 임계치. */
     const val EPSILON: Float = 1e-12f
@@ -73,6 +73,16 @@ object RtaConfig {
     const val PAUSE_DECAY_TAU_SEC: Float = 0.090f
     const val PAUSE_LINEAR_FLOOR_RATE: Float = 1.6f
 
+    /** 무음 게이트 임계치 (-62 dBFS 이하 시 선 알파 0.00f 완전 소거, 바닥 1.dp 잔류선 금지). */
+    const val SILENCE_GATE_DB: Float = -62f
+    const val SILENCE_GATE_ATTACK_TAU_SEC: Float = 0.030f
+    const val SILENCE_GATE_RELEASE_TAU_SEC: Float = 0.085f
+
+    /** 5개 뷰 연속 모핑 · 시트 즉시 0fps 정지 · 전체 가사 스크롤 복귀 상수. */
+    const val MORPH_DURATION_MS: Int = 320
+    const val SHEET_PAUSE_THRESHOLD: Float = 0.3f
+    const val LYRICS_SCROLL_RESTORE_MS: Long = 1_500L
+
     /** 타임스탬프 링 버퍼 슬롯 수 (256 슬롯 ≈ 4.27초 @ 60Hz, 대용량 버퍼 + 최대 1200ms BT 싱크 커버). */
     const val RING_BUFFER_CAPACITY: Int = 256
 
@@ -81,18 +91,127 @@ object RtaConfig {
     const val WIDE_MAX_HEIGHT_DP: Float = 112f
     const val OPUS_CLEARANCE_DP: Float = 14f
     const val STROKE_WIDTH_DP: Float = 1.1f
-    const val STROKE_BASE_ALPHA: Float = 0.34f
-    const val STROKE_PEAK_ALPHA: Float = 0.42f
+    const val STROKE_BASE_ALPHA: Float = 0.45f
+    const val STROKE_PEAK_ALPHA: Float = 0.55f
     const val FILL_TOP_ALPHA: Float = 0.12f
-    const val FILL_BOTTOM_ALPHA: Float = 0.02f
+    const val FILL_BOTTOM_ALPHA: Float = 0.00f
     const val CONTROL_HALO_ALPHA: Float = 0.45f
     const val CONTROL_HALO_BLUR_DP: Float = 10f
 
     /** 고스트 피크 홀드 보조선 토큰 (확장 155dp 무대 & 동일 tanh 소프트 리미터 공유). */
     const val GHOST_PEAK_STROKE_DP: Float = 0.5f
-    const val GHOST_PEAK_ALPHA: Float = 0.12f
+    const val GHOST_PEAK_ALPHA: Float = 0.14f
     const val GHOST_PEAK_HOLD_SEC: Float = 0.22f
     const val GHOST_PEAK_FALL_RATE_PER_SEC: Float = 0.55f
+
+    // ---------------------------------------------------------------------------------------------
+    // NOCT v3.0 Pro Mastering Instrument — Pre/Post-DSP 2-Trace RTA & Leica 1-Octave Hz Ruler
+    // ---------------------------------------------------------------------------------------------
+
+    /** Pre-DSP (원음 레퍼런스): 채움 없음 · 0.75.dp 극세사 고스트 실선 (white @ 0.20f, 0.18~0.22f). */
+    const val PRE_TRACE_STROKE_DP: Float = 0.75f
+    const val PRE_TRACE_ALPHA: Float = 0.20f
+
+    /** Post-DSP (후단 출력): 1.15.dp 실버-화이트 곡선 (#FFFFFF @ 0.42~0.50f) + 스모크 채움 (0.09f -> 0.00f). */
+    const val POST_TRACE_STROKE_DP: Float = 1.15f
+    const val POST_TRACE_BASE_ALPHA: Float = 0.42f
+    const val POST_TRACE_PEAK_ALPHA: Float = 0.50f
+    const val POST_FILL_TOP_ALPHA: Float = 0.09f
+    const val POST_FILL_BOTTOM_ALPHA: Float = 0.00f
+
+    /** RTA 바닥선 수평 잔여선(가로실) 완전 소거용 수직 알파 페이드 높이 및 0-알파 바닥 마진. */
+    const val RTA_FLOOR_FADE_DP: Float = 6.0f
+    const val RTA_FLOOR_ZERO_DP: Float = 1.5f
+
+    /** Delta Fill — Boost (Post > Pre): 쿨 플래티넘 (#DCE3EC @ 0.16f) 고정. */
+    const val BOOST_DELTA_COLOR_ARGB: Long = 0xFFDCE3ECL
+    const val BOOST_DELTA_ALPHA: Float = 0.16f
+
+    /** Delta Fill — Cut (Post < Pre): 웜 앰버 (#D49A5A @ 0.09f) 고정. */
+    const val CUT_DELTA_COLOR_ARGB: Long = 0xFFD49A5AL
+    const val CUT_DELTA_ALPHA: Float = 0.09f
+
+    /** Post-DSP 기준 오프셋(Trimmed Median) 추종 시정수 & 출력 믹스 동기화 지연/만료/세션 폴백 상수. */
+    const val POST_REF_OFFSET_TAU_SEC: Float = 0.25f
+    const val POST_DSP_OUTPUT_LATENCY_MS: Long = 24L
+    const val POST_DSP_STALE_TIMEOUT_MS: Long = 420L
+    const val POST_DSP_SILENCE_FALLBACK_MS: Long = 800L
+
+    /** 하단 모서리 라운드(`16K` 글자 보호) 최소 대칭 좌우 안전 여백 — 20Hz~20kHz 최대한 넓게 펼치되 `16K` 절단 차단. */
+    const val RTA_MIN_CORNER_SAFE_PAD_DP: Float = 4f
+    const val RTA_MAX_CORNER_SAFE_PAD_DP: Float = 20f
+
+    /** 하단 로그 스케일 Hz 눈금 — 라이카·브라운 각인 타이포 & 틱 스펙. */
+    const val FREQ_SCALE_LABEL_SP: Float = 8f
+    const val FREQ_SCALE_ACTIVE_ALPHA: Float = 0.24f
+    const val FREQ_SCALE_PAUSED_ALPHA: Float = 0.08f
+    const val FREQ_SCALE_MAJOR_TICK_WIDTH_DP: Float = 1.0f
+    const val FREQ_SCALE_MAJOR_TICK_HEIGHT_DP: Float = 3.0f
+    const val FREQ_SCALE_MAJOR_TICK_ALPHA: Float = 0.16f
+    const val FREQ_SCALE_MINOR_TICK_WIDTH_DP: Float = 0.75f
+    const val FREQ_SCALE_MINOR_TICK_HEIGHT_DP: Float = 2.0f
+    const val FREQ_SCALE_MINOR_TICK_ALPHA: Float = 0.10f
+    const val FREQ_SCALE_BOTTOM_INSET_EXTRA_DP: Float = 2.0f
+
+    /**
+     * 휴대폰 하단 좌·우 디스플레이 라운드 코너 곡률 반경([bottomLeftRadiusPx], [bottomRightRadiusPx])과
+     * 시스템 내비게이션 바 높이([navBarBottomPx])에서 20Hz·20kHz 극단은 라운드에 바짝 붙여 넓게 확보하되,
+     * `16K` 글자(우측 끝에서 자체적으로 `3.23%` 내측 위치)와 틱만 단 1px도 잘리지 않도록
+     * RTA 곡선과 하단 Hz 눈금에 공통 적용할 대칭 좌우 안전 여백(dp)을 산출합니다.
+     */
+    fun computeBottomCornerSafeHorizontalPaddingDp(
+        bottomLeftRadiusPx: Float,
+        bottomRightRadiusPx: Float,
+        navBarBottomPx: Float,
+        density: Float,
+        screenWidthDp: Float = 390f,
+    ): Float {
+        if (density <= 0f) return RTA_MIN_CORNER_SAFE_PAD_DP
+        val rDp = max(bottomLeftRadiusPx, bottomRightRadiusPx).coerceAtLeast(0f) / density
+        val yDp = (navBarBottomPx.coerceAtLeast(0f) / density) + FREQ_SCALE_BOTTOM_INSET_EXTRA_DP
+        val cornerInsetDp = if (rDp > 0f && yDp < rDp) {
+            val dy = rDp - yDp
+            (rDp - sqrt(max(0f, rDp * rDp - dy * dy))).coerceAtLeast(0f)
+        } else {
+            0f
+        }
+        val norm16k = logFreqNormalizedX(16_000f)
+        val builtIn16kRightMarginDp = screenWidthDp.coerceAtLeast(240f) * (1f - norm16k)
+        // 16K 중심에서 우측 화면 끝까지 거리 = pad * (2 * norm16k - 1) + builtIn16kRightMarginDp
+        // "16K" 반폭(~7.5dp) + 2.5dp 여유 = 10dp 이상을 cornerInsetDp 안쪽에 확보
+        val scaleFactor = (2f * norm16k - 1f).coerceAtLeast(0.5f)
+        val requiredPadDp = (cornerInsetDp + 10f - builtIn16kRightMarginDp) / scaleFactor
+        return requiredPadDp.coerceIn(RTA_MIN_CORNER_SAFE_PAD_DP, RTA_MAX_CORNER_SAFE_PAD_DP)
+    }
+
+    /** 로그 축 정규화 X좌표 (`20Hz -> 0.0f`, `20kHz -> 1.0f`, `log10(f / 20) / 3.0`). */
+    fun logFreqNormalizedX(freqHz: Float): Float {
+        if (freqHz <= MIN_FREQ_HZ) return 0f
+        if (freqHz >= MAX_FREQ_HZ) return 1f
+        return (log10(freqHz.toDouble() / MIN_FREQ_HZ.toDouble()) / 3.0).toFloat().coerceIn(0f, 1f)
+    }
+
+    /** 1옥타브 정간격 ISO 10밴드 주 눈금 (정확히 10.034% 등간격: 31 · 63 · 125 · 250 · 500 · 1K · 2K · 4K · 8K · 16K). */
+    data class FreqScaleTick(val freqHz: Float, val label: String, val normalizedX: Float)
+
+    val MAJOR_OCTAVE_TICKS: List<FreqScaleTick> = listOf(
+        31.25f to "31",
+        62.5f to "63",
+        125f to "125",
+        250f to "250",
+        500f to "500",
+        1_000f to "1K",
+        2_000f to "2K",
+        4_000f to "4K",
+        8_000f to "8K",
+        16_000f to "16K",
+    ).map { (hz, label) -> FreqScaleTick(hz, label, logFreqNormalizedX(hz)) }
+
+    /** 반옥타브 미세 버니어 틱 (인접 주 눈금 정확 중간점 +5.017%, 라벨 없음). */
+    val MINOR_HALF_OCTAVE_TICKS_X: FloatArray = FloatArray(MAJOR_OCTAVE_TICKS.size - 1) { i ->
+        val midHz = MAJOR_OCTAVE_TICKS[i].freqHz * sqrt(2.0).toFloat()
+        logFreqNormalizedX(midHz)
+    }
 
     /** 샘플레이트별 60Hz 동적 Hop 크기 산출 (48kHz -> 800 샘플). */
     fun hopSizeForSampleRate(sampleRate: Int): Int {
@@ -144,7 +263,7 @@ object RtaConfig {
         return (MIN_FREQ_HZ.toDouble() * (MAX_FREQ_HZ.toDouble() / MIN_FREQ_HZ.toDouble()).pow(u.toDouble())).toFloat()
     }
 
-    /** 좌우 외곽 4% 정점 코사인 엣지 테이퍼 계수 (양 끝 정확히 0f, 내부 1f). */
+    /** 좌우 외곽 1.2% 정점 코사인 엣지 테이퍼 계수 (양 끝 정확히 0f, 22Hz~18.2kHz 내부 1f). */
     fun edgeTaperGain(index: Int, vertexCount: Int = VERTEX_COUNT): Float {
         val n = vertexCount.coerceAtLeast(2)
         val u = index.coerceIn(0, n - 1).toFloat() / (n - 1).toFloat()
@@ -157,6 +276,30 @@ object RtaConfig {
             else -> 1f
         }
     }
+
+    /**
+     * 최종 화면 Y배열 1패스 3-탭 공간 스무딩 `[0.25, 0.50, 0.25]`.
+     * `midX` 수평 접선 `cubicTo` 직전 단 1회 적용하여 고음역 첨점을 매끈하게 완화하며,
+     * 양 끝 정점(`0`, `count - 1`)은 항상 `0f`에 고정합니다 (사전 할당 버퍼 재사용, GC 0).
+     */
+    fun applySpatialSmoothing3Tap(
+        src: FloatArray,
+        dst: FloatArray,
+        count: Int = min(src.size, dst.size),
+    ) {
+        if (count <= 0) return
+        if (count <= 2) {
+            for (i in 0 until count) dst[i] = 0f
+            return
+        }
+        dst[0] = 0f
+        val last = count - 1
+        for (i in 1 until last) {
+            val smoothed = 0.25f * src[i - 1] + 0.50f * src[i] + 0.25f * src[i + 1]
+            dst[i] = if (smoothed < PAUSE_ZERO_EPSILON) 0f else smoothed.coerceIn(0f, 1f)
+        }
+        dst[last] = 0f
+    }
 }
 
 /**
@@ -168,24 +311,43 @@ class MasteringRtaFrame(
     /** 각 로그 주파수 정점의 최종 정규화 높이 (0f..1f, 다이나믹 확장·tanh 리미터·엣지 테이퍼 적용 완료). */
     val vertices: FloatArray = FloatArray(vertexCount)
 
+    /** 틸트 보정 완료된 정점별 dB 스펙트럼 (Pre/Post 기준 오프셋 정규화용, GC 0). */
+    val tiltDb: FloatArray = FloatArray(vertexCount) { Float.NEGATIVE_INFINITY }
+
+    /** 해당 프레임에 적용된 완만 오토게인 오프셋 (dB) — Post-DSP가 동일 기준 평면 공유. */
+    var autoGainOffsetDb: Float = 0f
+
     /** 능선 피크 미세 강조용 프레임 최대 에너지 (0f..1f). */
     var peakEnergy: Float = 0f
+
+    /** EMA 스무딩된 프레임 AC RMS 평균 레벨 (dBFS, -62 dBFS 이하 무음 게이트 기준). */
+    var avgLevelDb: Float = Float.NEGATIVE_INFINITY
 
     /** Hann 윈도우 중심 보정이 적용된 미디어 타임스탬프 (µs). */
     var timestampUs: Long = 0L
 
     fun clear() {
         vertices.fill(0f)
+        tiltDb.fill(Float.NEGATIVE_INFINITY)
+        autoGainOffsetDb = 0f
         peakEnergy = 0f
+        avgLevelDb = Float.NEGATIVE_INFINITY
         timestampUs = 0L
     }
 
     fun copyFrom(other: MasteringRtaFrame) {
         val n = min(vertexCount, other.vertexCount)
         System.arraycopy(other.vertices, 0, vertices, 0, n)
+        System.arraycopy(other.tiltDb, 0, tiltDb, 0, n)
+        autoGainOffsetDb = other.autoGainOffsetDb
         peakEnergy = other.peakEnergy
+        avgLevelDb = other.avgLevelDb
         timestampUs = other.timestampUs
     }
+
+    /** 평균 레벨이 -62 dBFS 무음 게이트 이하인지 여부. */
+    fun isBelowSilenceGate(): Boolean =
+        !avgLevelDb.isFinite() || avgLevelDb <= RtaConfig.SILENCE_GATE_DB
 
     /** 일시정지/무음 시 탄도 감쇠로 0px까지 부드럽게 수렴 (~350ms). */
     fun decayToSilence(dtSec: Float) {
@@ -201,7 +363,9 @@ class MasteringRtaFrame(
             vertices[i] = cleaned
             if (cleaned > peak) peak = cleaned
         }
+        tiltDb.fill(Float.NEGATIVE_INFINITY)
         peakEnergy = peak
+        avgLevelDb = Float.NEGATIVE_INFINITY
     }
 
     fun isZero(): Boolean {
@@ -234,6 +398,8 @@ class MasteringHorizonRtaAnalyzer(
     private val smoothedPower = FloatArray(RtaConfig.HALF_FFT + 1)
     private val emaMagnitude = FloatArray(vertexCount)
     private val vertexDb = FloatArray(vertexCount) { Float.NEGATIVE_INFINITY }
+    private val rawShapedVertices = FloatArray(vertexCount)
+    private var emaRmsLevel: Float = 0f
 
     // 2초 완만 오토게인 상태 (프레임당 GC 할당 0, reset() 시 기준 헤드룸으로 초기화)
     private var autoGainPeakDb: Float = RtaConfig.DB_CEIL - RtaConfig.AUTO_GAIN_HEADROOM_DB
@@ -267,6 +433,8 @@ class MasteringHorizonRtaAnalyzer(
     fun reset() {
         emaMagnitude.fill(0f)
         vertexDb.fill(Float.NEGATIVE_INFINITY)
+        rawShapedVertices.fill(0f)
+        emaRmsLevel = 0f
         power.fill(0f)
         smoothedPower.fill(0f)
         prefixSum.fill(0.0)
@@ -363,14 +531,22 @@ class MasteringHorizonRtaAnalyzer(
         val sr = sampleRate.coerceAtLeast(8_000)
         ensureTables(sr)
 
-        // 1. Hann 윈도우 적용 + 비트 리버스 배치
+        // 1. Hann 윈도우 적용 + 비트 리버스 배치 + 프레임 AC RMS 산출 (-62 dBFS 무음 게이트용)
+        var sum = 0.0
+        var sumSq = 0.0
         for (i in 0 until RtaConfig.FFT_SIZE) {
             val raw = ring[(startIdx + i) and ringMask]
             val x = if (raw.isFinite()) raw else 0f
+            val xd = x.toDouble()
+            sum += xd
+            sumSq += xd * xd
             val dst = BIT_REV[i]
             re[dst] = x * HANN[i]
             im[dst] = 0f
         }
+        val mean = sum / RtaConfig.FFT_SIZE
+        val acVariance = (sumSq / RtaConfig.FFT_SIZE - mean * mean).coerceAtLeast(0.0)
+        val frameRms = sqrt(acVariance).toFloat()
 
         // 2. 제자리(In-Place) Radix-2 Cooley-Tukey 4096-pt FFT
         var halfSize = 1
@@ -494,10 +670,9 @@ class MasteringHorizonRtaAnalyzer(
 
         // 7. 40dB 표시 창[-48, -8] + pow(1.40) 비선형 다이나믹 확장 + 85% tanh 소프트 리미터 + 4% 엣지 테이퍼
         val agOffsetDb = currentAutoGainOffsetDb
-        var framePeak = 0f
         for (v in 0 until outCount) {
             val db = vertexDb[v]
-            val finalHeight = if (emaMagnitude[v] <= 0f || !db.isFinite()) {
+            val shapedTapered = if (emaMagnitude[v] <= 0f || !db.isFinite()) {
                 0f
             } else {
                 val adjDb = db + agOffsetDb
@@ -506,8 +681,27 @@ class MasteringHorizonRtaAnalyzer(
                 val tapered = shaped * vertexEdgeTaper[v]
                 if (tapered < RtaConfig.PAUSE_ZERO_EPSILON) 0f else tapered
             }
-            out.vertices[v] = finalHeight
-            if (finalHeight > framePeak) framePeak = finalHeight
+            rawShapedVertices[v] = shapedTapered
+        }
+
+        // 8. 최종 화면 Y배열 1패스 3-탭 공간 스무딩 [0.25, 0.50, 0.25] (고음역 첨점 보정, GC 0)
+        RtaConfig.applySpatialSmoothing3Tap(rawShapedVertices, out.vertices, outCount)
+        var framePeak = 0f
+        for (v in 0 until outCount) {
+            val h = out.vertices[v]
+            if (h > framePeak) framePeak = h
+        }
+
+        // 9. EMA AC RMS 평균 레벨 및 Pre/Post 기준 정렬용 tiltDb · autoGainOffsetDb 저장
+        val rmsAlpha = if (frameRms >= emaRmsLevel) attackAlpha else releaseAlpha
+        val nextRms = emaRmsLevel + (frameRms - emaRmsLevel) * rmsAlpha
+        emaRmsLevel = if (nextRms < RtaConfig.LINEAR_SILENCE_FLOOR) 0f else nextRms
+        System.arraycopy(vertexDb, 0, out.tiltDb, 0, outCount)
+        out.autoGainOffsetDb = agOffsetDb
+        out.avgLevelDb = if (emaRmsLevel <= 0f) {
+            Float.NEGATIVE_INFINITY
+        } else {
+            20f * log10(max(emaRmsLevel, RtaConfig.EPSILON))
         }
         out.peakEnergy = framePeak
         out.timestampUs = centerTimestampUs
@@ -561,7 +755,10 @@ class TimestampedRtaRingBuffer(
         var mediaIdHash: Int = 0
         var flushGen: Int = -1
         var peakEnergy: Float = 0f
+        var avgLevelDb: Float = Float.NEGATIVE_INFINITY
+        var autoGainOffsetDb: Float = 0f
         val vertices: FloatArray = FloatArray(vertexCount)
+        val tiltDb: FloatArray = FloatArray(vertexCount) { Float.NEGATIVE_INFINITY }
     }
 
     private val slots = Array(capacity) { Slot(vertexCount) }
@@ -571,7 +768,11 @@ class TimestampedRtaRingBuffer(
     // UI 스레드 단일 소비자용 스크래치 버퍼 (GC 할당 0)
     private val beforeVertices = FloatArray(vertexCount)
     private val afterVertices = FloatArray(vertexCount)
+    private val beforeTiltDb = FloatArray(vertexCount) { Float.NEGATIVE_INFINITY }
+    private val afterTiltDb = FloatArray(vertexCount) { Float.NEGATIVE_INFINITY }
     private var scratchPeak: Float = 0f
+    private var scratchAvgLevelDb: Float = Float.NEGATIVE_INFINITY
+    private var scratchAutoGainOffsetDb: Float = 0f
 
     fun clear() = synchronized(writeLock) {
         for (slot in slots) {
@@ -581,6 +782,9 @@ class TimestampedRtaRingBuffer(
             slot.flushGen = -1
             slot.mediaIdHash = 0
             slot.peakEnergy = 0f
+            slot.avgLevelDb = Float.NEGATIVE_INFINITY
+            slot.autoGainOffsetDb = 0f
+            slot.tiltDb.fill(Float.NEGATIVE_INFINITY)
             slot.seq = s + 2
         }
         writeCount.set(0L)
@@ -595,7 +799,11 @@ class TimestampedRtaRingBuffer(
         slot.mediaIdHash = mediaIdHash
         slot.flushGen = flushGen
         slot.peakEnergy = frame.peakEnergy
-        System.arraycopy(frame.vertices, 0, slot.vertices, 0, min(vertexCount, frame.vertexCount))
+        slot.avgLevelDb = frame.avgLevelDb
+        slot.autoGainOffsetDb = frame.autoGainOffsetDb
+        val n = min(vertexCount, frame.vertexCount)
+        System.arraycopy(frame.vertices, 0, slot.vertices, 0, n)
+        System.arraycopy(frame.tiltDb, 0, slot.tiltDb, 0, n)
         slot.seq = s + 2
         writeCount.incrementAndGet()
     }
@@ -605,6 +813,7 @@ class TimestampedRtaRingBuffer(
         mediaIdHash: Int,
         expectedFlushGen: Int,
         dstVertices: FloatArray,
+        dstTiltDb: FloatArray,
     ): Boolean {
         val slot = slots[slotIdx]
         for (attempt in 0 until 3) {
@@ -613,7 +822,10 @@ class TimestampedRtaRingBuffer(
             if (slot.flushGen != expectedFlushGen || slot.timestampUs == Long.MIN_VALUE) return false
             if (mediaIdHash != 0 && slot.mediaIdHash != 0 && slot.mediaIdHash != mediaIdHash) return false
             scratchPeak = slot.peakEnergy
+            scratchAvgLevelDb = slot.avgLevelDb
+            scratchAutoGainOffsetDb = slot.autoGainOffsetDb
             System.arraycopy(slot.vertices, 0, dstVertices, 0, vertexCount)
+            System.arraycopy(slot.tiltDb, 0, dstTiltDb, 0, vertexCount)
             if (slot.seq == s1) return true
         }
         return false
@@ -667,16 +879,24 @@ class TimestampedRtaRingBuffer(
 
         var hasBefore = false
         var beforePeak = 0f
-        if (bestBeforeIdx >= 0 && readSlot(bestBeforeIdx, mediaIdHash, expectedFlushGen, beforeVertices)) {
+        var beforeAvgDb = Float.NEGATIVE_INFINITY
+        var beforeAgDb = 0f
+        if (bestBeforeIdx >= 0 && readSlot(bestBeforeIdx, mediaIdHash, expectedFlushGen, beforeVertices, beforeTiltDb)) {
             hasBefore = true
             beforePeak = scratchPeak
+            beforeAvgDb = scratchAvgLevelDb
+            beforeAgDb = scratchAutoGainOffsetDb
         }
 
         var hasAfter = false
         var afterPeak = 0f
-        if (bestAfterIdx >= 0 && readSlot(bestAfterIdx, mediaIdHash, expectedFlushGen, afterVertices)) {
+        var afterAvgDb = Float.NEGATIVE_INFINITY
+        var afterAgDb = 0f
+        if (bestAfterIdx >= 0 && readSlot(bestAfterIdx, mediaIdHash, expectedFlushGen, afterVertices, afterTiltDb)) {
             hasAfter = true
             afterPeak = scratchPeak
+            afterAvgDb = scratchAvgLevelDb
+            afterAgDb = scratchAutoGainOffsetDb
         }
 
         val outCount = min(vertexCount, out.vertexCount)
@@ -687,13 +907,32 @@ class TimestampedRtaRingBuffer(
                     val t = ((playheadUs - bestBeforeTs).toFloat() / span.toFloat()).coerceIn(0f, 1f)
                     for (i in 0 until outCount) {
                         out.vertices[i] = beforeVertices[i] + (afterVertices[i] - beforeVertices[i]) * t
+                        val bDb = beforeTiltDb[i]
+                        val aDb = afterTiltDb[i]
+                        out.tiltDb[i] = when {
+                            bDb.isFinite() && aDb.isFinite() -> bDb + (aDb - bDb) * t
+                            bDb.isFinite() -> bDb
+                            aDb.isFinite() -> aDb
+                            else -> Float.NEGATIVE_INFINITY
+                        }
                     }
                     out.peakEnergy = beforePeak + (afterPeak - beforePeak) * t
+                    out.autoGainOffsetDb = beforeAgDb + (afterAgDb - beforeAgDb) * t
+                    out.avgLevelDb = when {
+                        beforeAvgDb.isFinite() && afterAvgDb.isFinite() ->
+                            beforeAvgDb + (afterAvgDb - beforeAvgDb) * t
+                        beforeAvgDb.isFinite() -> beforeAvgDb
+                        afterAvgDb.isFinite() -> afterAvgDb
+                        else -> Float.NEGATIVE_INFINITY
+                    }
                     out.timestampUs = playheadUs
                     true
                 } else if (playheadUs - bestBeforeTs <= 120_000L) {
                     System.arraycopy(beforeVertices, 0, out.vertices, 0, outCount)
+                    System.arraycopy(beforeTiltDb, 0, out.tiltDb, 0, outCount)
                     out.peakEnergy = beforePeak
+                    out.autoGainOffsetDb = beforeAgDb
+                    out.avgLevelDb = beforeAvgDb
                     out.timestampUs = bestBeforeTs
                     true
                 } else {
@@ -702,13 +941,19 @@ class TimestampedRtaRingBuffer(
             }
             hasBefore && (playheadUs - bestBeforeTs) in 0L..120_000L -> {
                 System.arraycopy(beforeVertices, 0, out.vertices, 0, outCount)
+                System.arraycopy(beforeTiltDb, 0, out.tiltDb, 0, outCount)
                 out.peakEnergy = beforePeak
+                out.autoGainOffsetDb = beforeAgDb
+                out.avgLevelDb = beforeAvgDb
                 out.timestampUs = bestBeforeTs
                 true
             }
             hasAfter && (bestAfterTs - playheadUs) in 0L..120_000L -> {
                 System.arraycopy(afterVertices, 0, out.vertices, 0, outCount)
+                System.arraycopy(afterTiltDb, 0, out.tiltDb, 0, outCount)
                 out.peakEnergy = afterPeak
+                out.autoGainOffsetDb = afterAgDb
+                out.avgLevelDb = afterAvgDb
                 out.timestampUs = bestAfterTs
                 true
             }

@@ -170,99 +170,11 @@ fun NerdStatsPanel(modifier: Modifier = Modifier) {
             .verticalScroll(scrollState)
             .padding(top = 6.dp, bottom = 28.dp),
     ) {
-        val titleText = tr(R.string.stats_for_nerds)
-        val pureTitle = com.prism.music.ui.theme.obsidian.ObsidianTypography.isPureTechnicalMonoText(titleText)
-        Text(
-            if (pureTitle) titleText.uppercase() else titleText,
-            color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk,
-            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.microStyleFor(titleText),
+        NoctSignalChainConsole(
+            stats = stats,
+            streamNote = remember(stats) { c.streamNote(stats.videoId) },
+            undecodedNote = undecodedFileNote(stats),
         )
-        Spacer(Modifier.height(10.dp))
-        // A saved copy playing in its own format, or Premium's best held back by the mobile data quality (1.8.7, #373).
-        // Read again whenever the stats change (the source is set as the song's audio is looked up).
-        remember(stats) { c.streamNote(stats.videoId) }?.let {
-            Text(it, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(10.dp))
-        }
-        // The song's file on the phone won't decode here, so the stream plays (1.8.4.1): said where the source is read.
-        undecodedFileNote(stats)?.let {
-            Text(it, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(10.dp))
-        }
-        // Nothing has been decoded yet (e.g. a restored queue that hasn't started).
-        if (stats.codec.isBlank() && stats.streamBitrateKbps <= 0) {
-            Text(tr(R.string.play_the_song_to_see_its), color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.bodyMedium)
-            return@Column
-        }
-        val dacMeta = listOfNotNull(
-            stats.sampleRate.takeIf { it > 0 }?.let { sampleRateText(it).replace(" ", "") },
-            stats.codec.takeIf { it.isNotBlank() }?.let(::codecName),
-            stats.streamBitrateKbps.takeIf { it > 0 }?.let { "${it}KBPS" },
-        ).joinToString(" · ").uppercase()
-        if (dacMeta.isNotEmpty()) {
-            Text(
-                dacMeta,
-                color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk,
-                style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.technicalMicro,
-                maxLines = 1,
-            )
-            Spacer(Modifier.height(10.dp))
-        }
-        // The essentials, big: what the audio is.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile(tr(R.string.codec), codecName(stats.codec), Modifier.weight(1f))
-            StatTile(tr(R.string.bitrate), stats.streamBitrateKbps.takeIf { it > 0 }?.let { tr(R.string.kbps_2, it) } ?: "—", Modifier.weight(1f))
-            StatTile(tr(R.string.sample_rate), sampleRateText(stats.sampleRate), Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(8.dp))
-        StatTile(tr(R.string.source), stats.source.ifBlank { "—" }, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(16.dp))
-        val resolvedMime = resolveAudioMimeType(
-            itag = stats.itag,
-            rawMime = stats.container,
-            hasVideoTrack = stats.videoResolution.isNotBlank(),
-        )
-        val rows = listOf(
-            tr(R.string.video_id) to stats.videoId,
-            tr(R.string.source) to stats.source,
-            tr(R.string.stream) to listOfNotNull(
-                stats.itag.takeIf { it > 0 }?.let { tr(R.string.itag, it) },
-                resolvedMime.takeIf { it.isNotBlank() },
-                stats.client.takeIf { it.isNotBlank() }?.let { tr(R.string.client, it) },
-            ).joinToString(" · "),
-            tr(R.string.codec) to listOfNotNull(stats.codec.takeIf { it.isNotBlank() }, stats.decoder.takeIf { it.isNotBlank() }).joinToString(" · "),
-            tr(R.string.bitrate) to formatStatsBitrateLine(stats.streamBitrateKbps, stats.contentLength),
-            tr(R.string.format) to tr(R.string.hz_ch, stats.sampleRate, stats.channels),
-            tr(R.string.output) to listOfNotNull(
-                tr(R.string.hz, stats.outputEncoding, stats.outputSampleRate).takeIf { it.isNotBlank() },
-                if (stats.offload) tr(R.string.offload).trim().removePrefix("·").trim() else null,
-            ).joinToString(" · "),
-            tr(R.string.device) to stats.outputDevice,
-            tr(R.string.loudness) to (stats.loudnessDb?.let {
-                formatStatsLoudnessLine(it.toFloat(), stats.loudnessMeasured, stats.normalizationGainDb, korean = com.prism.music.isKoreanLocale())
-            } ?: "—"),
-            tr(R.string.effects) to stats.effects,
-            tr(R.string.buffer) to formatStatsBufferLine(stats.bufferMs, stats.bandwidthKbps, korean = com.prism.music.isKoreanLocale()),
-            tr(R.string.session) to tr(R.string.underruns, stats.audioSessionId, stats.underruns),
-        ) + if (stats.videoResolution.isNotBlank()) listOf(tr(R.string.video) to tr(R.string.dropped, stats.videoResolution, stats.videoCodec, stats.droppedFrames)) else emptyList()
-        rows.forEach { (k, v) ->
-            val pureKey = com.prism.music.ui.theme.obsidian.ObsidianTypography.isPureTechnicalMonoText(k)
-            val valText = v.ifBlank { "—" }
-            val pureVal = com.prism.music.ui.theme.obsidian.ObsidianTypography.isPureTechnicalMonoText(valText)
-            Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (pureKey) k.uppercase() else k,
-                    style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.microStyleFor(k),
-                    color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk,
-                    modifier = Modifier.width(96.dp),
-                )
-                Text(
-                    valText,
-                    style = if (pureVal) MonoStyle else MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.9f),
-                )
-            }
-        }
     }
 }
 
@@ -421,29 +333,6 @@ fun BestPartSheet(onDismiss: () -> Unit) {
                 Text(if (auto != null) tr(R.string.back_to_the_part_people_replay) else tr(R.string.forget_my_best_part))
             }
         }
-    }
-}
-
-@Composable
-private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
-    val pureLabel = com.prism.music.ui.theme.obsidian.ObsidianTypography.isPureTechnicalMonoText(label)
-    Column(modifier.clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 12.dp, vertical = 10.dp)) {
-        Text(
-            if (pureLabel) label.uppercase() else label,
-            color = com.prism.music.ui.theme.obsidian.ObsidianColors.TechnicalMicroInk,
-            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.microStyleFor(label),
-            maxLines = 1,
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            value,
-            color = Color.White,
-            style = com.prism.music.ui.theme.obsidian.ObsidianTheme.typography.timeDisplay.copy(
-                fontSize = androidx.compose.ui.unit.TextUnit(14.5f, androidx.compose.ui.unit.TextUnitType.Sp),
-                lineHeight = androidx.compose.ui.unit.TextUnit(19f, androidx.compose.ui.unit.TextUnitType.Sp),
-            ),
-            maxLines = 2,
-        )
     }
 }
 

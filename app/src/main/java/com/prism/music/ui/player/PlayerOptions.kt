@@ -7,6 +7,7 @@ import com.prism.music.ui.theme.PrismIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import com.prism.music.custom.LiquidCapsuleMotion
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -495,15 +497,32 @@ fun PlayerOptionsSheet(
                 ) {
                     com.prism.music.custom.CustomTitleTranslator.launchSongRetranslate(context, c.http, c.translator, song, titleTargetLang)
                 }
+                val videoDl = videos[song.id]
+                val videoDlDone = videoDl?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
+                val videoDlFailed = videoDl?.state == androidx.media3.exoplayer.offline.Download.STATE_FAILED
+                val videoDlSavedHeight = if (videoDlDone) com.prism.music.playback.YouTubeVideoRegistry.downloadMaxHeightOf(song.id) else null
+                val videoOfflineSaveRow = if (!local && !song.isLive && !song.isRss && isVideoTrack) ActionItem(
+                    icon = if (videoDlDone) PrismIcons.DownloadDone else PrismIcons.Download,
+                    label = com.prism.music.trBi("오프라인 동영상 저장", "Download video offline"),
+                    value = when {
+                        videoDlDone -> videoDlSavedHeight?.let { "${it}p · ${tr(R.string.saved_2)}" } ?: tr(R.string.saved_2)
+                        videoDlFailed -> tr(R.string.failed_tap_to_remove)
+                        videoDl != null -> "${videoDl.percent.toInt().coerceAtLeast(0)}%"
+                        else -> com.prism.music.trBi("화질 선택", "Pick quality")
+                    },
+                    active = videoDlDone,
+                    keepOpen = true,
+                ) { pickVideoQuality = true } else null
                 val unifiedRows = buildList {
                     videoQualityRow?.let(::add)
                     videoCaptionsRow?.let(::add)
                     videoSyncRow?.let(::add)
                     videoDetailsRow?.let(::add)
                     watchLaterRow?.let(::add)
+                    videoOfflineSaveRow?.let(::add)
                     layout.groups.forEach { (_, actions) ->
                         actions
-                            .filter { it != MenuAction.ADD_TO_PLAYLIST }
+                            .filter { it != MenuAction.ADD_TO_PLAYLIST && (videoOfflineSaveRow == null || it != MenuAction.VIDEO_DOWNLOAD) }
                             .forEach { action -> addAll(items[action].orEmpty()) }
                     }
                     openInYouTubeRow?.let(::add)
@@ -635,12 +654,12 @@ private fun PlayerOptionsTabBar(
     }
 }
 
-/** 재생 화면 옵션(⋯) 최하단의 비주얼라이저 · 햅틱 · 분위기 이펙트 카드 (이모지 전면 퇴출 · 1.8dp 모노크롬 벡터 심볼). */
+/** 재생 화면 옵션(⋯) 최하단의 비주얼라이저 · 햅틱 · 분위기 이펙트 플랫 섹션 (Plan 3/4: 카드 박스 해체 + 0.5.dp 헤어라인 + 모노크롬 1.8dp 심볼). */
 @Composable
 private fun VisualizerModeQuickCard(
     visualizerOn: Boolean,
     bassHapticLevel: Int,
-    bassHapticSyncMs: Int,
+    @Suppress("UNUSED_PARAMETER") bassHapticSyncMs: Int,
     moodEffectEnabled: Boolean,
     moodEffectOverride: String,
     activeMood: com.prism.music.custom.MoodMatchResult?,
@@ -649,395 +668,375 @@ private fun VisualizerModeQuickCard(
     pausedNotice: String?,
     onSetVisualizerOn: (Boolean) -> Unit,
     onSelectBassHapticLevel: (Int) -> Unit,
-    onChangeBassHapticSyncMs: (Int) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onChangeBassHapticSyncMs: (Int) -> Unit,
     onSetMoodEffectEnabled: (Boolean) -> Unit,
     onSelectMoodOverride: (String) -> Unit,
 ) {
     val haptics = com.prism.music.ui.theme.rememberHaptics()
     val context = androidx.compose.ui.platform.LocalContext.current
-    val outerCardRadius = com.prism.music.custom.CustomLiquidGlass.OBSIDIAN_SHEET_GROUP_RADIUS
-    val cardPadding = 8.dp
-    val cardShape = RoundedCornerShape(outerCardRadius)
-    val innerButtonShape = RoundedCornerShape(4.dp)
-
     val hapticLabels = com.prism.music.custom.CustomSettings.BASS_HAPTIC_LABELS
 
     @Composable
-    fun optionPillMod(shape: androidx.compose.ui.graphics.Shape, active: Boolean, onClick: () -> Unit): Modifier {
-        val base = Modifier
-            .clip(shape)
-            .background(
-                if (active) ObsidianColors.AnchorFill
-                else ObsidianColors.SurfaceLevel2,
+    fun OptionFlatSection(
+        title: String,
+        showTopDivider: Boolean = true,
+        body: @Composable ColumnScope.() -> Unit,
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            if (showTopDivider) {
+                com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+            }
+            Eyebrow(
+                title,
+                Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
             )
-        return (if (active) {
-            base
-        } else {
-            base.obsidianSpecularStroke(shape, ObsidianStrokeTier.Level2)
-        }).clickable(onClick = onClick)
-    }
-
-    @Composable
-    fun optionPillContentColor(active: Boolean): Color = if (active) {
-        ObsidianColors.AnchorInk
-    } else {
-        ObsidianColors.TextSecondary
-    }
-
-    @Composable
-    fun OptionSectionCard(title: String, body: @Composable ColumnScope.() -> Unit) {
-        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
-            Eyebrow(title, Modifier.padding(start = 8.dp, bottom = 8.dp))
-            Box(
+            Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(cardShape)
-                    .background(ObsidianColors.SurfaceLevel1)
-                    .obsidianSpecularStroke(cardShape, ObsidianStrokeTier.Level1),
-            ) {
-                Column(Modifier.fillMaxWidth().padding(cardPadding), content = body)
-            }
+                    .padding(horizontal = 20.dp),
+                content = body,
+            )
         }
     }
 
-    // 1. 비주얼라이저 그룹 (Mastering Horizon RTA + 고스트 피크 홀드)
-    val ghostPeakHold = com.prism.music.custom.CustomSettings.rememberRtaGhostPeakHoldEnabled()
-    OptionSectionCard(com.prism.music.trBi("비주얼라이저", "Visualizer")) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(innerButtonShape)
-                .toggleable(
-                    value = visualizerOn,
-                    role = Role.Switch,
-                    onValueChange = { next ->
-                        haptics.click()
-                        onSetVisualizerOn(next)
-                    },
-                )
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(
-                    text = com.prism.music.trBi("마스터링 호라이즌 RTA", "Mastering Horizon RTA"),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontSize = 13.5.sp,
-                    color = ObsidianColors.TextPrimary,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = if (visualizerOn) {
-                        com.prism.music.trBi("20Hz–20kHz 1/12옥타브 60fps 풀블리드 켜짐", "20Hz–20kHz 1/12-oct 60fps full-bleed on")
-                    } else {
-                        com.prism.music.trBi("꺼짐 · 오디오 하드웨어 오프로드 보호", "Off · Hardware audio offload preserved")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = 11.sp,
-                    color = ObsidianColors.TextSecondary,
-                )
+    Column(Modifier.fillMaxWidth().testTag("effects_sheet_flat_list")) {
+        // 1. 비주얼라이저 그룹 (Mastering Horizon RTA + 고스트 피크 홀드 + DSP 전·후 비교 + 하단 Hz 눈금)
+        val ghostPeakHold = com.prism.music.custom.CustomSettings.rememberRtaGhostPeakHoldEnabled()
+        val dspCompareOn = com.prism.music.custom.CustomSettings.rememberRtaDspCompareEnabled()
+        val freqScaleOn = com.prism.music.custom.CustomSettings.rememberRtaFreqScaleEnabled()
+        var dspPermDeniedNotice by remember { mutableStateOf(false) }
+        val dspAudioPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            if (granted) {
+                dspPermDeniedNotice = false
+                com.prism.music.custom.CustomSettings.setRtaDspCompareEnabled(context, true)
+            } else {
+                dspPermDeniedNotice = true
+                com.prism.music.custom.CustomSettings.setRtaDspCompareEnabled(context, false)
             }
-            com.prism.music.ui.components.PrismSwitch(
-                checked = visualizerOn,
-                onCheckedChange = null,
-            )
         }
-        if (visualizerOn) {
-            Spacer(Modifier.height(4.dp))
+        OptionFlatSection(com.prism.music.trBi("비주얼라이저", "Visualizer"), showTopDivider = false) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(innerButtonShape)
+                    .heightIn(min = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.MinTouchHeight)
                     .toggleable(
-                        value = ghostPeakHold,
+                        value = visualizerOn,
                         role = Role.Switch,
                         onValueChange = { next ->
                             haptics.click()
-                            com.prism.music.custom.CustomSettings.setRtaGhostPeakHoldEnabled(context, next)
+                            onSetVisualizerOn(next)
                         },
                     )
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
-                        text = com.prism.music.trBi("고스트 피크 홀드", "Ghost Peak Hold"),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontSize = 12.5.sp,
+                        text = com.prism.music.trBi("마스터링 호라이즌 RTA", "Mastering Horizon RTA"),
+                        style = MaterialTheme.typography.bodyLarge,
                         color = ObsidianColors.TextPrimary,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        text = com.prism.music.trBi("메인 곡선 위 0.5dp 느린 낙하 보조선", "0.5dp slow-falling peak-hold trace"),
+                        text = if (visualizerOn) {
+                            com.prism.music.trBi("20Hz–20kHz 1/14옥타브 60fps 풀블리드 켜짐", "20Hz–20kHz 1/14-oct 60fps full-bleed on")
+                        } else {
+                            com.prism.music.trBi("꺼짐 · 오디오 하드웨어 오프로드 보호", "Off · Hardware audio offload preserved")
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        fontSize = 11.sp,
-                        color = ObsidianColors.TextSecondary,
+                        color = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.StaticMetaInk,
                     )
                 }
                 com.prism.music.ui.components.PrismSwitch(
-                    checked = ghostPeakHold,
+                    checked = visualizerOn,
                     onCheckedChange = null,
                 )
             }
-        }
-        if (pausedNotice != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = pausedNotice,
-                style = MaterialTheme.typography.bodySmall,
-                color = ObsidianColors.TextSecondary,
-                modifier = Modifier.padding(horizontal = 6.dp),
-            )
-        }
-    }
-
-    // 2. 햅틱 그룹 (서브 옵션 선택지에만 순백 하이라이트 사용)
-    OptionSectionCard(com.prism.music.trBi("햅틱", "Haptics")) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = com.prism.music.trBi("서브우퍼 저음 햅틱", "Subwoofer Bass Haptics"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = ObsidianColors.TextPrimary,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = com.prism.music.trBi("모든 곡에 저음 진동 적용", "Applies low-end bass vibration to all songs"),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = 11.sp,
-                    color = ObsidianColors.TextSecondary,
-                )
-            }
-            Text(
-                text = hapticLabels[bassHapticLevel.coerceIn(0, hapticLabels.lastIndex)],
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (bassHapticLevel > 0) ObsidianColors.TextPrimary else ObsidianColors.TextSecondary,
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            hapticLabels.forEachIndexed { idx, label ->
-                val active = bassHapticLevel == idx
-                Box(
+            if (visualizerOn) {
+                com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider()
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .then(
-                            optionPillMod(innerButtonShape, active) {
-                                if (!active) {
-                                    onSelectBassHapticLevel(idx)
+                        .fillMaxWidth()
+                        .heightIn(min = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.MinTouchHeight)
+                        .toggleable(
+                            value = ghostPeakHold,
+                            role = Role.Switch,
+                            onValueChange = { next ->
+                                haptics.click()
+                                com.prism.music.custom.CustomSettings.setRtaGhostPeakHoldEnabled(context, next)
+                            },
+                        )
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = com.prism.music.trBi("고스트 피크 홀드", "Ghost Peak Hold"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (dspCompareOn) ObsidianColors.TextPrimary.copy(alpha = 0.56f) else ObsidianColors.TextPrimary,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = if (dspCompareOn) {
+                                com.prism.music.trBi("DSP 비교 시 자동 숨김 · 화면 최대 2곡선 유지", "Auto-hidden during DSP compare · max 2 curves")
+                            } else {
+                                com.prism.music.trBi("메인 곡선 위 0.5dp 느린 낙하 보조선", "0.5dp slow-falling peak-hold trace")
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.StaticMetaInk,
+                        )
+                    }
+                    com.prism.music.ui.components.PrismSwitch(
+                        checked = ghostPeakHold,
+                        onCheckedChange = null,
+                    )
+                }
+
+                val postCaptureStatus by com.prism.music.playback.PostDspCaptureTelemetry.statusFlow.collectAsState()
+                val dspStatusCaption = when {
+                    dspPermDeniedNotice || (dspCompareOn && postCaptureStatus == com.prism.music.playback.PostDspCaptureStatus.PERMISSION_REQUIRED) ->
+                        com.prism.music.trBi("전역 출력 캡처를 위해 마이크(오디오) 권한이 필요합니다", "Audio permission is required for Post-DSP capture")
+                    !dspCompareOn ->
+                        com.prism.music.trBi("원음(Pre) + 전역 출력 DSP(Post) · 플래티넘 부스트 / 앰버 컷", "Pre-DSP ref + global mix Post-DSP · platinum boost / amber cut")
+                    postCaptureStatus == com.prism.music.playback.PostDspCaptureStatus.CAPTURING_GLOBAL_MIX ->
+                        com.prism.music.trBi("전역 출력 믹스(세션 0) 실시간 비교 중 · BT 지연 동기화", "Live global output mix (session 0) compare · BT sync aligned")
+                    postCaptureStatus == com.prism.music.playback.PostDspCaptureStatus.CAPTURING_APP_SESSION ->
+                        com.prism.music.trBi("플레이어 세션 실시간 비교 중 (전역 믹스 제한 기기 자동 폴백)", "Live player session compare (auto fallback from restricted session 0)")
+                    postCaptureStatus == com.prism.music.playback.PostDspCaptureStatus.UNAVAILABLE_FALLBACK ->
+                        com.prism.music.trBi("기기 출력 제한으로 단일 RTA 대기 · 일반 출력 경로에서 자동 재연결", "Single RTA fallback on restricted output · auto-reconnects when available")
+                    else ->
+                        com.prism.music.trBi("재생 시 전역 출력 믹스(세션 0) 자동 연결 · 플래티넘 부스트 / 앰버 컷", "Connects to global mix (session 0) on playback · platinum boost / amber cut")
+                }
+                com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rta_dsp_compare_toggle")
+                        .heightIn(min = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.MinTouchHeight)
+                        .toggleable(
+                            value = dspCompareOn,
+                            role = Role.Switch,
+                            onValueChange = { next ->
+                                haptics.click()
+                                if (!next) {
+                                    dspPermDeniedNotice = false
+                                    com.prism.music.custom.CustomSettings.setRtaDspCompareEnabled(context, false)
+                                } else if (com.prism.music.playback.GlobalMixPostDspCapture.hasRecordAudioPermission(context)) {
+                                    dspPermDeniedNotice = false
+                                    com.prism.music.custom.CustomSettings.setRtaDspCompareEnabled(context, true)
+                                } else {
+                                    dspAudioPermLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
                                 }
                             },
                         )
-                        .padding(vertical = 8.dp, horizontal = 2.dp),
-                    contentAlignment = Alignment.Center,
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = com.prism.music.trBi("DSP 전·후 비교 (2-Trace)", "Pre/Post-DSP Compare (2-Trace)"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ObsidianColors.TextPrimary,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = dspStatusCaption,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.StaticMetaInk,
+                        )
+                    }
+                    com.prism.music.ui.components.PrismSwitch(
+                        checked = dspCompareOn,
+                        onCheckedChange = null,
+                    )
+                }
+
+                com.prism.music.ui.theme.obsidian.NoctFlatSheetDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rta_freq_scale_toggle")
+                        .heightIn(min = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.MinTouchHeight)
+                        .toggleable(
+                            value = freqScaleOn,
+                            role = Role.Switch,
+                            onValueChange = { next ->
+                                haptics.click()
+                                com.prism.music.custom.CustomSettings.setRtaFreqScaleEnabled(context, next)
+                            },
+                        )
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = com.prism.music.trBi("하단 주파수 눈금 (Hz)", "Bottom Frequency Scale (Hz)"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ObsidianColors.TextPrimary,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = com.prism.music.trBi("1옥타브 10밴드 + 반옥타브 눈금 (31Hz–16kHz)", "1-octave 10-band + half-octave vernier scale (31Hz–16kHz)"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.StaticMetaInk,
+                        )
+                    }
+                    com.prism.music.ui.components.PrismSwitch(
+                        checked = freqScaleOn,
+                        onCheckedChange = null,
+                    )
+                }
+            }
+            if (pausedNotice != null) {
+                Text(
+                    text = pausedNotice,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.StaticMetaInk,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
+                )
+            }
+        }
+
+        // 2. 햅틱 그룹 (5개 사각 박스 해체 → 수평 타이포그래피 도트 셀렉터: • 끄기 초미세 미세 보통 강함)
+        OptionFlatSection(com.prism.music.trBi("햅틱", "Haptics")) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
                     Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontSize = 10.5.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        color = optionPillContentColor(active),
-                        maxLines = 1,
+                        text = com.prism.music.trBi("서브우퍼 저음 햅틱", "Subwoofer Bass Haptics"),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = ObsidianColors.TextPrimary,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = com.prism.music.trBi("모든 곡에 저음 진동 적용", "Applies low-end bass vibration to all songs"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.StaticMetaInk,
+                    )
+                }
+                Text(
+                    text = hapticLabels[bassHapticLevel.coerceIn(0, hapticLabels.lastIndex)],
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (bassHapticLevel > 0) ObsidianColors.PureWhite else com.prism.music.ui.theme.obsidian.NoctBareActionTokens.StaticMetaInk,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+                    .testTag("haptic_dot_selector_row"),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                hapticLabels.forEachIndexed { idx, label ->
+                    val active = bassHapticLevel == idx
+                    com.prism.music.ui.theme.obsidian.NoctDotTabItem(
+                        label = label,
+                        selected = active,
+                        onClick = {
+                            if (!active) {
+                                onSelectBassHapticLevel(idx)
+                            }
+                        },
+                        testTagName = "haptic_dot_level_$idx",
                     )
                 }
             }
         }
-    }
 
-    // 3. 분위기 이펙트 그룹 (기본 OFF · 추상 광학 대기 6종 + 자동 매칭, 최대 알파 0.25f)
-    OptionSectionCard(com.prism.music.trBi("분위기 이펙트", "Mood Effects")) {
-        val pinnedAtmosphere = remember(moodEffectOverride) {
-            if (moodEffectOverride.isBlank()) null
-            else com.prism.music.custom.PlayerAtmosphereEffect.fromStoredOrLegacy(moodEffectOverride)
-        }
-        val statusIcon: ImageVector? = when {
-            !moodEffectEnabled -> ObsidianMoodSymbols.of(com.prism.music.custom.PlayerAtmosphereEffect.OFF)
-            pinnedAtmosphere != null -> ObsidianMoodSymbols.of(pinnedAtmosphere)
-            activeAtmosphere.isActive -> ObsidianMoodSymbols.of(activeAtmosphere)
-            noLyricsAccent -> ObsidianMoodSymbols.AccentRing
-            else -> ObsidianMoodSymbols.AutoSparkle
-        }
-        val statusLabel = when {
-            !moodEffectEnabled -> com.prism.music.trBi("꺼짐", "Off")
-            pinnedAtmosphere != null -> "${pinnedAtmosphere.label} · ${pinnedAtmosphere.subtitle}"
-            activeAtmosphere.isActive && activeMood != null -> com.prism.music.trBi(
-                "자동 · ${activeAtmosphere.label} (${activeMood.theme.label})",
-                "Auto · ${activeAtmosphere.label} (${activeMood.theme.label})",
-            )
-            activeAtmosphere.isActive -> com.prism.music.trBi(
-                "자동 · ${activeAtmosphere.label}",
-                "Auto · ${activeAtmosphere.label}",
-            )
-            noLyricsAccent -> com.prism.music.trBi("자동 · 앨범 톤 연동", "Auto · Album tone")
-            else -> com.prism.music.trBi("자동 · 분위기 분석 중", "Auto · Analyzing mood")
-        }
-        val statusTint = if (moodEffectEnabled) ObsidianColors.TextPrimary else ObsidianColors.TextSecondary
+        // 3. 분위기 이펙트 그룹 (ON = 자동 매칭 / OFF = 꺼짐, 수동 선택지 없음)
+        OptionFlatSection(com.prism.music.trBi("분위기 이펙트", "Mood Effects")) {
+            val statusIcon: ImageVector? = when {
+                !moodEffectEnabled -> ObsidianMoodSymbols.of(com.prism.music.custom.PlayerAtmosphereEffect.OFF)
+                activeAtmosphere.isActive -> ObsidianMoodSymbols.of(activeAtmosphere)
+                noLyricsAccent -> ObsidianMoodSymbols.AccentRing
+                else -> ObsidianMoodSymbols.AutoSparkle
+            }
+            val statusLabel = when {
+                !moodEffectEnabled -> com.prism.music.trBi("꺼짐", "Off")
+                activeAtmosphere.isActive && activeMood != null -> com.prism.music.trBi(
+                    "자동 · ${activeAtmosphere.label} (${activeMood.theme.label})",
+                    "Auto · ${activeAtmosphere.label} (${activeMood.theme.label})",
+                )
+                activeAtmosphere.isActive -> com.prism.music.trBi(
+                    "자동 · ${activeAtmosphere.label}",
+                    "Auto · ${activeAtmosphere.label}",
+                )
+                noLyricsAccent -> com.prism.music.trBi("자동 · 앨범 톤 연동", "Auto · Album tone")
+                else -> com.prism.music.trBi("자동 · 분위기 분석 중", "Auto · Analyzing mood")
+            }
+            val statusTint = if (moodEffectEnabled) ObsidianColors.TextPrimary else com.prism.music.ui.theme.obsidian.NoctBareActionTokens.StaticMetaInk
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(innerButtonShape)
-                .toggleable(
-                    value = moodEffectEnabled,
-                    role = Role.Switch,
-                    onValueChange = { next ->
-                        haptics.click()
-                        onSetMoodEffectEnabled(next)
-                    },
-                )
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(
-                    text = com.prism.music.trBi("자동 분위기 이펙트", "Auto Mood Effect"),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = ObsidianColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    if (statusIcon != null) {
-                        Icon(
-                            imageVector = statusIcon,
-                            contentDescription = null,
-                            tint = statusTint,
-                            modifier = Modifier.size(12.dp),
-                        )
-                    }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("auto_mood_effect_toggle")
+                    .heightIn(min = com.prism.music.ui.theme.obsidian.NoctBareActionTokens.MinTouchHeight)
+                    .toggleable(
+                        value = moodEffectEnabled,
+                        role = Role.Switch,
+                        onValueChange = { next ->
+                            haptics.click()
+                            if (next && moodEffectOverride.isNotBlank()) {
+                                onSelectMoodOverride("")
+                            }
+                            onSetMoodEffectEnabled(next)
+                        },
+                    )
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
-                        text = statusLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontSize = 11.sp,
-                        fontWeight = if (moodEffectEnabled) FontWeight.Medium else FontWeight.Normal,
-                        color = statusTint,
+                        text = com.prism.music.trBi("자동 분위기 이펙트", "Auto Mood Effect"),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = ObsidianColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-            }
-            com.prism.music.ui.components.PrismSwitch(
-                checked = moodEffectEnabled,
-                onCheckedChange = null,
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        LazyRow(
-            modifier = Modifier.fillMaxWidth().testTag("mood_effects_chip_row"),
-            contentPadding = PaddingValues(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            item(key = "mood_off") {
-                val isOff = !moodEffectEnabled
-                val chipShape = com.prism.music.ui.theme.AppCorners.Pill
-                val contentColor = optionPillContentColor(isOff)
-                Row(
-                    modifier = optionPillMod(chipShape, isOff) {
-                        if (!isOff) {
-                            haptics.click()
-                            onSetMoodEffectEnabled(false)
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        if (statusIcon != null) {
+                            Icon(
+                                imageVector = statusIcon,
+                                contentDescription = null,
+                                tint = statusTint,
+                                modifier = Modifier.size(12.dp),
+                            )
                         }
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (moodEffectEnabled) FontWeight.Medium else FontWeight.Normal,
+                            color = statusTint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                        .padding(horizontal = 11.dp, vertical = 6.dp)
-                        .testTag("mood_chip_off"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        imageVector = ObsidianMoodSymbols.of(com.prism.music.custom.PlayerAtmosphereEffect.OFF),
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = com.prism.music.custom.PlayerAtmosphereEffect.OFF.label,
-                        fontSize = 11.5.sp,
-                        fontWeight = if (isOff) FontWeight.SemiBold else FontWeight.Medium,
-                        color = contentColor,
-                        maxLines = 1,
-                    )
                 }
-            }
-            item(key = "mood_auto") {
-                val isAuto = moodEffectEnabled && moodEffectOverride.isBlank()
-                val chipShape = com.prism.music.ui.theme.AppCorners.Pill
-                val contentColor = optionPillContentColor(isAuto)
-                Row(
-                    modifier = optionPillMod(chipShape, isAuto) {
-                        haptics.click()
-                        onSetMoodEffectEnabled(true)
-                        onSelectMoodOverride("")
-                    }
-                        .padding(horizontal = 11.dp, vertical = 6.dp)
-                        .testTag("mood_chip_auto"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        imageVector = ObsidianMoodSymbols.AutoSparkle,
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = com.prism.music.trBi("자동", "Auto"),
-                        fontSize = 11.5.sp,
-                        fontWeight = if (isAuto) FontWeight.SemiBold else FontWeight.Medium,
-                        color = contentColor,
-                        maxLines = 1,
-                    )
-                }
-            }
-            items(com.prism.music.custom.PlayerAtmosphereEffect.ACTIVE_EFFECTS, key = { it.name }) { atmo ->
-                val active = moodEffectEnabled && pinnedAtmosphere == atmo
-                val chipShape = com.prism.music.ui.theme.AppCorners.Pill
-                val contentColor = optionPillContentColor(active)
-                Row(
-                    modifier = optionPillMod(chipShape, active) {
-                        haptics.click()
-                        if (active) {
-                            onSelectMoodOverride("")
-                        } else {
-                            onSetMoodEffectEnabled(true)
-                            onSelectMoodOverride(atmo.name)
-                        }
-                    }
-                        .padding(horizontal = 11.dp, vertical = 6.dp)
-                        .testTag("mood_chip_${atmo.name.lowercase()}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        imageVector = ObsidianMoodSymbols.of(atmo),
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = atmo.label,
-                        fontSize = 11.5.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                        color = contentColor,
-                        maxLines = 1,
-                    )
-                }
+                com.prism.music.ui.components.PrismSwitch(
+                    checked = moodEffectEnabled,
+                    onCheckedChange = null,
+                )
             }
         }
     }

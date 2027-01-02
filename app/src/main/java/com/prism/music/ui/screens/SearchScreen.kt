@@ -8,6 +8,8 @@ import com.prism.music.data.friendlyMessage
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.unit.em
@@ -61,6 +63,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -70,6 +74,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -333,21 +338,71 @@ fun SearchScreen(bottomPadding: Dp) {
             com.prism.music.ui.components.ScreenHeader(tr(R.string.search), Modifier.padding(bottom = 2.dp), eyebrow = "SEARCH")
         }
         if (focused || query.isNotBlank()) Spacer(Modifier.statusBarsPadding())
-        GlassSurface(Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(54.dp), shape = ui.shape(27.dp), elevation = 6.dp, inPage = true) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(PrismIcons.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        val searchHairlineColor by animateColorAsState(
+            targetValue = MaterialTheme.colorScheme.onSurface.copy(alpha = if (focused) 0.52f else 0.14f),
+            animationSpec = tween(durationMillis = 180),
+            label = "noct_search_hairline_color",
+        )
+        val searchIconColor by animateColorAsState(
+            targetValue = MaterialTheme.colorScheme.onSurface.copy(alpha = if (focused) 0.88f else 0.48f),
+            animationSpec = tween(durationMillis = 180),
+            label = "noct_search_icon_color",
+        )
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 20.dp)
+                .padding(top = 6.dp, bottom = 10.dp)
+                .fillMaxWidth()
+                .heightIn(min = 50.dp)
+                .testTag("noct_search_hairline_bar")
+                .drawBehind {
+                    val strokePx = 0.75.dp.toPx()
+                    val y = size.height - strokePx / 2f
+                    drawLine(
+                        color = searchHairlineColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = strokePx,
+                    )
+                },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = PrismIcons.Search,
+                    contentDescription = null,
+                    tint = searchIconColor,
+                    modifier = Modifier.size(19.dp),
+                )
                 Spacer(Modifier.width(12.dp))
-                Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text(tr(R.string.songs_albums_artists_lyrics), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = tr(R.string.songs_albums_artists_lyrics),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     BasicTextField(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { submit(query) }),
-                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).onFocusChanged { focused = it.isFocused }
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { focused = it.isFocused }
                             // A hardware keyboard's Enter (a tablet's, a Chromebook's) searches as the on-screen key does;
                             // it used to leave the suggestions over the results and the keyboard up.
                             .onPreviewKeyEvent { e ->
@@ -357,11 +412,32 @@ fun SearchScreen(bottomPadding: Dp) {
                             },
                     )
                 }
-                if (query.isNotEmpty()) IconButton(onClick = { query = ""; live = ""; top = null; list = null; ytChannelsList = null; ytChannelsContinuation = null; continuation = null; searchGeneration += 1; focusRequester.requestFocus() }) {
-                    Icon(PrismIcons.Close, tr(R.string.clear))
-                } else IconButton(onClick = { nav.go(com.prism.music.ui.Routes.RECOGNIZE) }) {
-                    // What's playing around you (song recognition).
-                    Icon(PrismIcons.Recognize, tr(R.string.widget_recognize_empty), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (query.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            query = ""; live = ""; top = null; list = null
+                            ytChannelsList = null; ytChannelsContinuation = null; continuation = null
+                            searchGeneration += 1
+                            focusRequester.requestFocus()
+                        },
+                    ) {
+                        Icon(
+                            imageVector = PrismIcons.Close,
+                            contentDescription = tr(R.string.clear),
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                } else {
+                    IconButton(onClick = { nav.go(com.prism.music.ui.Routes.RECOGNIZE) }) {
+                        // What's playing around you (song recognition).
+                        Icon(
+                            imageVector = PrismIcons.Recognize,
+                            contentDescription = tr(R.string.widget_recognize_empty),
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         }

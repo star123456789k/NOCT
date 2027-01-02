@@ -202,6 +202,10 @@ data class ObsidianColors(
         val TextSecondary: Color = TextMetaOnL0
         val TextTertiary: Color = TextMetaOnL0
 
+        /** Plan 1/4 Intangible Affordance tokens (kept distinct from TextSecondary #868692). */
+        val BareActionStaticMeta: Color = Color(0xFF767682)
+        val BareActionInk: Color = Color(0xFFD8D8E2)
+
         /** Decorative-only symbols (`·`, `>`, minor eyebrow chrome) suppressed to 28%. */
         val DecorativeSymbol: Color = Color.White.copy(alpha = 0.28f)
 

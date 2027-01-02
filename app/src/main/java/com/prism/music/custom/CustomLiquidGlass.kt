@@ -745,9 +745,9 @@ object CustomLiquidGlass {
         if (allowLiveBlur && hazeState != null) {
             val veil = remember(denseTextOverlay) {
                 if (denseTextOverlay) {
-                    OBSIDIAN_DENSE_OVERLAY_TINT.copy(alpha = OBSIDIAN_DENSE_OVERLAY_BLUR_ALPHA)
+                    com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2SheetBackground
                 } else {
-                    ObsidianColors.SurfaceLevel1.copy(alpha = 0.86f)
+                    com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2DeckBackground
                 }
             }
             val blurStyle = remember(veil) {
@@ -770,9 +770,9 @@ object CustomLiquidGlass {
         val windowBlurActive = allowLiveBlur && supportsModalWindowBlur()
         if (windowBlurActive) {
             val fill = if (denseTextOverlay) {
-                OBSIDIAN_DENSE_OVERLAY_TINT.copy(alpha = OBSIDIAN_DENSE_OVERLAY_BLUR_ALPHA)
+                com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2SheetBackground
             } else {
-                ObsidianColors.SurfaceLevel1.copy(alpha = 0.86f)
+                com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2DeckBackground
             }
             return this
                 .clip(shape)
@@ -780,12 +780,12 @@ object CustomLiquidGlass {
                 .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.SheetTopGlow)
         }
 
-        // API < 31 / 저사양 / non-blur 폴백: 아노다이징 스모크드 옵시디언 (상단 0..12% 곡면 림만 발광)
+        // API < 31 / 저사양 / non-blur 폴백: Z2 스모크드 시트 (#09090B @ 94% ~ #101014 @ 98%)
         return if (denseTextOverlay) {
             val denseGradient = remember {
                 Brush.verticalGradient(
-                    0f to Color(0xFF15151A).copy(alpha = OBSIDIAN_DENSE_OVERLAY_FALLBACK_ALPHA),
-                    1f to OBSIDIAN_DENSE_OVERLAY_TINT.copy(alpha = 0.98f),
+                    0f to com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2SheetBackground,
+                    1f to com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2DeckBaseColor.copy(alpha = com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2SheetAlpha),
                 )
             }
             this
@@ -794,12 +794,9 @@ object CustomLiquidGlass {
                 .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.SheetTopGlow)
         } else {
             this
-                .anodizedSmokedObsidian(
-                    shape = shape,
-                    withShadow = false,
-                    floatingStroke = true,
-                    strokeTier = ObsidianStrokeTier.SheetTopGlow,
-                )
+                .clip(shape)
+                .background(com.prism.music.ui.theme.obsidian.NoctOverlayTokens.Z2SheetBackground, shape)
+                .obsidianSpecularStroke(shape = shape, tier = ObsidianStrokeTier.SheetTopGlow)
         }
     }
 

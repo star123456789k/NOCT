@@ -328,11 +328,18 @@ class CanvasRepository(private val http: OkHttpClient) {
         token?.let { if (now < tokenExpires - 60_000) return it }
         if (now < tokenRetryAfter) return null
         val html = get("https://music.apple.com/us/browse")
-        val scripts = html?.let { Regex("/assets/index(?:-legacy)?[~-][A-Za-z0-9_-]+\\.js").findAll(it).map { m -> m.value }.distinct().toList() }.orEmpty()
+        val scripts = LinkedHashSet<String>()
+        if (html != null) {
+            val sm = java.util.regex.Pattern.compile("/assets/index(?:-legacy)?[~-][A-Za-z0-9_-]+\\.js").matcher(html)
+            while (sm.find()) scripts += sm.group()
+        }
+        val jwtPattern = java.util.regex.Pattern.compile("ey[A-Za-z0-9_-]+\\.ey[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")
         for (path in scripts) {
             val js = get("https://music.apple.com$path") ?: continue
-            val jwts = Regex("ey[A-Za-z0-9_-]+\\.ey[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+").findAll(js).map { it.value }.distinct()
-                .mapNotNull { jwt -> expiry(jwt)?.let { jwt to it } }.filter { it.second > now }.toList()
+            val seenJwts = LinkedHashSet<String>()
+            val jm = jwtPattern.matcher(js)
+            while (jm.find()) seenJwts += jm.group()
+            val jwts = seenJwts.mapNotNull { jwt -> expiry(jwt)?.let { jwt to it } }.filter { it.second > now }
             val pick = jwts.firstOrNull { isWebPlayer(it.first) } ?: jwts.firstOrNull() ?: continue
             token = pick.first
             tokenExpires = pick.second

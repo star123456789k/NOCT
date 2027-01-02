@@ -237,17 +237,21 @@ object Tier0GoogleTranslator {
      */
     internal fun splitGtxDelimited(rawTranslated: String, expectedCount: Int): List<String?>? {
         if (expectedCount <= 0) return emptyList()
-        val matches = LOOSE_DELIM_REGEX.findAll(rawTranslated).toList()
+        // Reuse a single java.util.regex.Matcher to avoid O(N * L) ICU native string copies.
+        val matches = ArrayList<Triple<Int, Int, Int>>(expectedCount)
+        val matcher = LOOSE_DELIM_REGEX.toPattern().matcher(rawTranslated)
+        while (matcher.find()) {
+            val idx = matcher.group(1)?.toIntOrNull() ?: return null
+            matches += Triple(idx, matcher.start(), matcher.end())
+        }
         if (matches.size != expectedCount) return null
 
         val mapped = arrayOfNulls<String>(expectedCount)
         for (i in matches.indices) {
-            val match = matches[i]
-            val idx = match.groupValues[1].toIntOrNull() ?: return null
+            val (idx, _, contentStart) = matches[i]
             if (idx !in 0 until expectedCount) return null
             if (mapped[idx] != null) return null
-            val contentStart = match.range.last + 1
-            val contentEnd = if (i + 1 < matches.size) matches[i + 1].range.first else rawTranslated.length
+            val contentEnd = if (i + 1 < matches.size) matches[i + 1].second else rawTranslated.length
             val segment = rawTranslated.substring(contentStart, contentEnd).trim()
             if (segment.isEmpty()) return null
             mapped[idx] = segment
